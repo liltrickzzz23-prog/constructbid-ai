@@ -59,6 +59,7 @@ def test_extract_row_parsing_keeps_fields_and_full_description(tmp_path):
         d = pn.data
         assert d["pop_state"] == "VA" and d["pop_city"] == "Salem" and d["poc_email"] == "pat@va.gov"
         assert d["response_deadline_raw"].endswith("-05:00") and d["set_aside"] != "SDVOSBC"
+        assert SYNC.row_to_notice({"notice_id": "x", "sa_code": "NONE", "sa_desc": "No Set aside used"})["set_aside"] == "Full & Open"
         assert d["sam_sol_number"] == "36C24626Q0001" and d["scope"] == ""   # description stored once, not twice
     finally:
         se.query(PublicNotice).delete(); se.commit(); se.close()
@@ -111,7 +112,8 @@ def test_first_match_is_recovery_without_notifications_then_normal(tmp_path, aut
     monkeypatch.setattr(m, "background_jobs_enabled", lambda: True)
     past = (_date.today() - _td(days=3)).isoformat()
     rows = [_row("p1", "SOL-1", "HVAC Upgrade Building 4"), _row("p2", "SOL-2", "Closed HVAC job", due=past),
-            _row("p3", "SOL-3", "Roofing", naics="238160"), _row("p4", "SOL-4", "Chiller Replacement", typ="Award Notice")]
+            _row("p3", "SOL-3", "Roofing", naics="238160"), _row("p4", "SOL-4", "Chiller Replacement", typ="Award Notice"),
+            _row("p6", "SOL-6", "HVAC Market Research", typ="Sources Sought")]
     se = SessionLocal()
     try:
         cid = _cid(auth)

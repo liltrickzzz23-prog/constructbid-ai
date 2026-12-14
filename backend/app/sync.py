@@ -15,7 +15,7 @@ from app.database import SessionLocal, PublicNotice, SyncRun, AdminAlert, Compan
 
 class _Ing:
     """Small helpers (the full versions live in the redesign's ingest module)."""
-    SA_MAP = {"SBA":"Small Business","SBP":"Small Business","8A":"8(a)","8AN":"8(a)","HZC":"HUBZone","HZS":"HUBZone","SDVOSBC":"SDVOSB","SDVOSBS":"SDVOSB","VOSBC":"VOSB","VOSBS":"VOSB","WOSB":"WOSB","WOSBSS":"WOSB","EDWOSB":"EDWOSB","EDWOSBSS":"EDWOSB","":"Full & Open"}
+    SA_MAP = {"SBA":"Small Business","SBP":"Small Business","8A":"8(a)","8AN":"8(a)","HZC":"HUBZone","HZS":"HUBZone","SDVOSBC":"SDVOSB","SDVOSBS":"SDVOSB","VOSBC":"VOSB","VOSBS":"VOSB","WOSB":"WOSB","WOSBSS":"WOSB","EDWOSB":"EDWOSB","EDWOSBSS":"EDWOSB","NONE":"Full & Open","":"Full & Open"}
     @staticmethod
     def parse_deadline(raw):
         if not raw: return "", ""
@@ -295,7 +295,8 @@ def match_company(se, cd, score, min_score=40, since=None):
     for n in sorted(notices, key=lambda x: x.get("sam_posted_date") or ""):
         key = (n.get("title") or "").strip().lower() + "|" + (n.get("agency") or "").strip().lower()
         if n["sam_notice_id"] in seen_ids or key in seen_keys: skipped += 1; continue
-        if (n.get("sam_type") or "").lower().startswith("award"): continue
+        t = (n.get("sam_type") or "").lower()
+        if not ("presol" in t or "solicitation" in t or "combined" in t): continue   # same notice types the API search used (p, o, k)
         row = {k: n.get(k) for k in OPP_COLS}
         row["scope"] = (n.get("description_text") or n.get("title") or "")[:SCOPE_MAX]
         row["location"] = row["location"] or ""
