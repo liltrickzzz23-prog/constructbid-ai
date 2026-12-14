@@ -181,10 +181,21 @@ class CompanySync(Base):
     __tablename__ = "company_sync"
     company_id = Column(String, primary_key=True)
     first_matched_at = Column(DateTime, nullable=True)
+    paused_since = Column(DateTime, nullable=True)     # access ended; matching paused until it returns
     last_attempt_at = Column(DateTime, nullable=True)
     last_success_at = Column(DateTime, nullable=True)
     last_error = Column(String, nullable=True)
     last_counts = Column(JSON, default=dict)
+
+class CompanyAccess(Base):
+    """Admin-controlled complimentary access (internal accounts, partners, approved exceptions). No Stripe needed."""
+    __tablename__ = "company_access"
+    company_id = Column(String, primary_key=True)
+    complimentary = Column(Boolean, default=False)
+    note = Column(String, default="")
+    granted_by = Column(String, default="")
+    granted_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
 
 def init_db():
     if not engine: print("[DB] No DATABASE_URL"); return

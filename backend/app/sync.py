@@ -38,6 +38,8 @@ EXTRACT_URL = os.environ.get("SAM_EXTRACT_URL",
     "https://sam.gov/api/prod/fileextractservices/v1/api/download/Contract%20Opportunities/datagov/ContractOpportunitiesFullCSV.csv?privacy=Public")
 STALE_HOURS = float(os.environ.get("SYNC_STALE_HOURS", "30"))      # admin alert threshold
 CUSTOMER_STALE_HOURS = float(os.environ.get("CUSTOMER_STALE_HOURS", "36"))
+SOURCE_STALE_HOURS = float(os.environ.get("SOURCE_STALE_HOURS", "40"))          # SAM.gov's file itself not updated
+CUSTOMER_SOURCE_STALE_HOURS = float(os.environ.get("CUSTOMER_SOURCE_STALE_HOURS", "50"))
 KEY_ROTATE_DAYS = 90
 
 def redact(s):
@@ -67,29 +69,37 @@ def finish_run(se, run, ok, counts=None, error_kind=None, error_detail=None, new
 # ---------------- Alerts ----------------
 
 async def alert(se, kind, message, dedupe_hours=12):
-    """Record an admin alert and email it if RESEND_API_KEY and ADMIN_ALERT_EMAIL are set. Deduplicated."""
+    """Record an admin alert and email it when ADMIN_ALERT_EMAIL and an email key are set. Deduplicated per kind.
+    ALERT_RESEND_API_KEY (alerts only) is preferred so an environment can send alerts without enabling any other email."""
     since = datetime.utcnow() - timedelta(hours=dedupe_hours)
     if se.query(AdminAlert).filter(AdminAlert.kind == kind, AdminAlert.created_at >= since).first(): return False
     a = AdminAlert(id=uuid.uuid4().hex[:16], kind=kind, message=redact(message), delivered="log")
     se.add(a); se.commit()
     print(f"[ALERT] {kind}: {a.message}")
-    rk = os.environ.get("RESEND_API_KEY", ""); to = os.environ.get("ADMIN_ALERT_EMAIL", "")
+    rk = os.environ.get("ALERT_RESEND_API_KEY") or os.environ.get("RESEND_API_KEY", ""); to = os.environ.get("ADMIN_ALERT_EMAIL", "")
     if rk and to:
         try:
             async with httpx.AsyncClient(timeout=20) as c:
                 r = await c.post("https://api.resend.com/emails", headers={"Authorization": f"Bearer {rk}"},
                     json={"from": os.environ.get("ALERT_FROM", "ConstructBid Alerts <alerts@constructbidai.com>"), "to": [to],
                           "subject": f"ConstructBid data alert: {kind.replace('_', ' ')}", "text": a.message})
-            a.delivered = "email" if r.status_code < 300 else "failed"
-        except Exception:
-            a.delivered = "failed"
+            a.delivered = "email" if r.status_code < 300 else f"failed ({r.status_code})"
+        except Exception as e:
+            a.delivered = f"failed ({classify(e) or 'other'})"
         se.commit()
     return True
 
 # ---------------- Extract download and parsing ----------------
 
+MIN_ROWS = int(os.environ.get("EXTRACT_MIN_ROWS", "20000"))          # SAM.gov's file has ~70,000+ active notices
+REJECT_BELOW = 0.5      # fewer than half of the last good file's rows: reject the whole file
+NO_DEACTIVATE_BELOW = 0.9   # between 50% and 90%: add and update, but don't mark anything inactive
+MAX_PARSE_ERROR_RATE = 0.01
+REQUIRED_COLUMNS = ("notice_id", "title", "naics", "deadline", "posted", "type", "active")
+
 async def download_extract(path, retries=3):
-    """Stream the daily file to disk. Retries network errors and 5xx/429 with backoff."""
+    """Stream the daily file to disk. Retries network errors, 5xx and 429 with backoff.
+    A download that ends early (fewer bytes than the server announced) counts as a failed attempt."""
     last = None
     for attempt in range(1, retries + 1):
         try:
@@ -99,14 +109,18 @@ async def download_extract(path, retries=3):
                         last = ("http" if r.status_code != 429 else "rate_limit", f"HTTP {r.status_code}", r.status_code)
                         if r.status_code in (429,) or r.status_code >= 500: raise httpx.HTTPStatusError("retry", request=r.request, response=r)
                         return False, attempt, last
-                    lm = r.headers.get("last-modified")
+                    lm = r.headers.get("last-modified"); cl = r.headers.get("content-length")
                     with open(path, "wb") as f:
                         async for chunk in r.aiter_bytes(1 << 20): f.write(chunk)
-                    return True, attempt, {"last_modified": lm, "bytes": os.path.getsize(path)}
+                    size = os.path.getsize(path)
+                    if cl and cl.isdigit() and int(cl) != size:
+                        last = ("network", f"Incomplete download: {size} of {cl} bytes", None)
+                        raise httpx.ReadError("incomplete")
+                    return True, attempt, {"last_modified": lm, "bytes": size}
         except httpx.HTTPStatusError:
             pass
         except Exception as e:
-            last = (classify(e) or "network", str(e), None)
+            if not (last and last[1].startswith("Incomplete")): last = (classify(e) or "network", str(e), None)
         await asyncio.sleep(min(60, 5 * 2 ** attempt))
     return False, retries, last
 
@@ -169,56 +183,107 @@ def all_company_naics(se):
             if re.fullmatch(r"\d{2,6}", c): codes.add(c)
     return codes
 
-def import_extract_file(se, path, batch=2000, naics_filter=None):
-    """Upsert rows into public_notices. Only notices in NAICS codes some company uses are stored (naics_filter),
-    which keeps storage small; widening it later only needs the next daily import. Notices that were active and are
-    missing from today's file are marked inactive."""
+class ImportRejected(Exception):
+    def __init__(self, kind, detail): super().__init__(detail); self.kind = kind; self.detail = detail
+
+def last_good_import(se):
+    return se.query(SyncRun).filter(SyncRun.kind == "extract", SyncRun.status.in_(["success", "success_zero"])).order_by(SyncRun.started_at.desc()).first()
+
+def _mapped_rows(path):
+    f = open_text(path)
+    rd = csv.DictReader(f)
+    mapping = {h: COLS.get(_norm(h)) for h in (rd.fieldnames or [])}
+    missing = [c for c in REQUIRED_COLUMNS if c not in mapping.values()]
+    return f, rd, mapping, missing
+
+def validate_extract(se, path, last_modified=None):
+    """Pass 1: read the whole file without changing anything. Raises ImportRejected if it looks wrong."""
+    f, rd, mapping, missing = _mapped_rows(path)
+    with f:
+        if missing: raise ImportRejected("format_changed", f"SAM.gov file is missing expected columns: {missing}. Header: {(rd.fieldnames or [])[:15]}")
+        rows = errors = 0; ids = set(); dup = 0
+        try:
+            for raw in rd:
+                rows += 1
+                r = {mapping[k]: v for k, v in raw.items() if k in mapping and mapping[k]}
+                try: n = row_to_notice(r)
+                except Exception: errors += 1; continue
+                if not n: errors += 1; continue
+                if n["sam_notice_id"] in ids: dup += 1
+                ids.add(n["sam_notice_id"])
+        except csv.Error as e:
+            raise ImportRejected("corrupt", f"SAM.gov file could not be read past row {rows}: {e}")
+    prev = last_good_import(se)
+    prev_rows = ((prev.counts or {}).get("rows") or 0) if prev else 0
+    info = {"rows": rows, "parse_errors": errors, "duplicate_ids": dup, "previous_rows": prev_rows, "unique_ids": len(ids)}
+    if rows < MIN_ROWS: raise ImportRejected("incomplete", f"SAM.gov file has only {rows} rows (expected at least {MIN_ROWS}). Nothing was changed.")
+    if errors > rows * MAX_PARSE_ERROR_RATE: raise ImportRejected("corrupt", f"{errors} of {rows} rows could not be read. Nothing was changed.")
+    if prev_rows and rows < prev_rows * REJECT_BELOW: raise ImportRejected("incomplete", f"SAM.gov file has {rows} rows, under half of the last good file ({prev_rows}). Nothing was changed.")
+    info["deactivate"] = not prev_rows or rows >= prev_rows * NO_DEACTIVATE_BELOW
+    info["same_file"] = bool(prev and last_modified and (prev.counts or {}).get("file_last_modified") == last_modified)
+    return info
+
+def import_extract_file(se, path, batch=2000, naics_filter=None, deactivate=True):
+    """Pass 2: upsert rows into public_notices in ONE transaction; any error rolls everything back.
+    All notices are stored (naics_filter only for tests), so a new customer's NAICS codes match immediately.
+    Notices that were active and are missing from today's file are marked inactive only when deactivate=True."""
     counts = {"rows": 0, "kept": 0, "new": 0, "updated": 0, "unchanged": 0, "skipped": 0, "deactivated": 0, "with_description": 0}
     naics_filter = list(naics_filter) if naics_filter is not None else None
     existing = {nid: h for nid, h in se.query(PublicNotice.notice_id, PublicNotice.content_hash).all()}
     seen = set(); now = datetime.utcnow(); pending_new = []
-    with open_text(path) as f:
-        rd = csv.DictReader(f)
-        mapping = {h: COLS.get(_norm(h)) for h in (rd.fieldnames or [])}
-        if "notice_id" not in mapping.values(): raise ValueError(f"Unexpected extract columns: {(rd.fieldnames or [])[:12]}")
-        counts["columns"] = len(rd.fieldnames or [])
-        for raw in rd:
-            r = {mapping[k]: v for k, v in raw.items() if k in mapping and mapping[k]}
-            n = row_to_notice(r); counts["rows"] += 1
-            if not n: counts["skipped"] += 1; continue
-            if naics_filter is not None and not _naics_match(n["naics"], naics_filter): continue
-            counts["kept"] += 1
-            nid = n["sam_notice_id"]; seen.add(nid)
-            desc = n.pop("_description_full")
-            if desc: n["scope"] = ""   # the full text lives in description_text; don't store it twice
-            if desc: counts["with_description"] += 1
-            h = ING.content_hash(*[n.get(k) for k in HASH_FIELDS], desc)
-            if nid not in existing:
-                pending_new.append(PublicNotice(notice_id=nid, group_key=ING.group_key(n), naics=n["naics"], posted_date=n["sam_posted_date"],
-                    response_deadline=n["due_date"], active=n.get("sam_active"), data=n, description_text=desc, content_hash=h, source="extract",
-                    first_seen_at=now, last_seen_at=now, last_changed_at=now))
-                existing[nid] = h; counts["new"] += 1
-                if len(pending_new) >= batch: se.add_all(pending_new); se.commit(); pending_new = []
-            elif existing[nid] != h:
-                pn = se.get(PublicNotice, nid)
-                pn.data = n; pn.description_text = desc or pn.description_text; pn.content_hash = h; pn.response_deadline = n["due_date"]
-                pn.active = n.get("sam_active"); pn.last_seen_at = now; pn.last_changed_at = now; pn.group_key = ING.group_key(n)
-                counts["updated"] += 1
-                if counts["updated"] % batch == 0: se.commit()
-            else:
-                counts["unchanged"] += 1
-    if pending_new: se.add_all(pending_new)
-    se.commit()
-    # Seen today: refresh last_seen_at in bulk. Not in today's active file: mark inactive (kept for history).
-    from sqlalchemy import update
-    gone = [nid for nid in existing if nid not in seen]
-    for i in range(0, len(gone), 1000):
-        res = se.execute(update(PublicNotice).where(PublicNotice.notice_id.in_(gone[i:i+1000]), PublicNotice.active != "No").values(active="No", last_changed_at=now))
-        counts["deactivated"] += res.rowcount or 0
-    se.commit()
+    try:
+        f, rd, mapping, missing = _mapped_rows(path)
+        with f:
+            if missing: raise ImportRejected("format_changed", f"Unexpected extract columns: {(rd.fieldnames or [])[:12]}")
+            counts["columns"] = len(rd.fieldnames or [])
+            for raw in rd:
+                r = {mapping[k]: v for k, v in raw.items() if k in mapping and mapping[k]}
+                n = row_to_notice(r); counts["rows"] += 1
+                if not n: counts["skipped"] += 1; continue
+                if naics_filter is not None and not _naics_match(n["naics"], naics_filter): continue
+                counts["kept"] += 1
+                nid = n["sam_notice_id"]
+                if nid in seen: continue
+                seen.add(nid)
+                desc = n.pop("_description_full")
+                if desc: counts["with_description"] += 1; n["scope"] = ""
+                h = ING.content_hash(*[n.get(k) for k in HASH_FIELDS], desc)
+                if nid not in existing:
+                    pending_new.append(PublicNotice(notice_id=nid, group_key=ING.group_key(n), naics=n["naics"], posted_date=n["sam_posted_date"],
+                        response_deadline=n["due_date"], active=n.get("sam_active"), data=n, description_text=desc, content_hash=h, source="extract",
+                        first_seen_at=now, last_seen_at=now, last_changed_at=now))
+                    existing[nid] = h; counts["new"] += 1
+                    if len(pending_new) >= batch: se.add_all(pending_new); se.flush(); pending_new = []
+                elif existing[nid] != h:
+                    pn = se.get(PublicNotice, nid)
+                    pn.data = n; pn.description_text = desc or pn.description_text; pn.content_hash = h; pn.response_deadline = n["due_date"]
+                    pn.active = n.get("sam_active"); pn.last_seen_at = now; pn.last_changed_at = now; pn.group_key = ING.group_key(n)
+                    counts["updated"] += 1
+                    if counts["updated"] % batch == 0: se.flush()
+                else:
+                    counts["unchanged"] += 1
+        if pending_new: se.add_all(pending_new); se.flush()
+        from sqlalchemy import update
+        if deactivate:
+            gone = [nid for nid in existing if nid not in seen]
+            for i in range(0, len(gone), 1000):
+                res = se.execute(update(PublicNotice).where(PublicNotice.notice_id.in_(gone[i:i+1000]), PublicNotice.active != "No").values(active="No", last_changed_at=now))
+                counts["deactivated"] += res.rowcount or 0
+        else:
+            counts["deactivation_skipped"] = True
+        se.commit()
+    except Exception:
+        se.rollback(); raise
     return counts
 
+def prune_inactive(se, days=int(os.environ.get("PRUNE_INACTIVE_DAYS", "120"))):
+    """Delete central copies of notices inactive for a long time. Company opportunities are separate rows and are never touched."""
+    cutoff = datetime.utcnow() - timedelta(days=days)
+    n = se.query(PublicNotice).filter(PublicNotice.active == "No", PublicNotice.last_changed_at < cutoff).delete(synchronize_session=False)
+    se.commit(); return n
+
 async def run_extract_sync(trigger="scheduled"):
+    """Download, validate, then apply. A file that fails validation changes nothing and keeps the last good data."""
     se = SessionLocal()
     run = start_run(se, "extract", trigger)
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".csv"); tmp.close()
@@ -227,18 +292,29 @@ async def run_extract_sync(trigger="scheduled"):
         run.attempts = attempts
         if not ok:
             kind, detail, status = info if isinstance(info, tuple) else ("other", str(info), None)
-            finish_run(se, run, False, {}, kind, f"Download failed after {attempts} attempts: {detail}")
-            await alert(se, "extract_failed", f"Daily SAM.gov extract download failed ({kind}): {detail}")
+            finish_run(se, run, False, {}, kind, f"Download failed after {attempts} attempts: {detail}. Existing data kept.")
+            await alert(se, "extract_failed", f"Daily SAM.gov file download failed ({kind}): {detail}. Customers still see the last good data.")
             return {"id": run.id, "status": run.status}
         t0 = time.time()
-        counts = import_extract_file(se, tmp.name, naics_filter=all_company_naics(se))
-        counts.update(file_bytes=info.get("bytes"), file_last_modified=info.get("last_modified"), seconds=round(time.time() - t0, 1))
+        v = validate_extract(se, tmp.name, info.get("last_modified"))
+        counts = import_extract_file(se, tmp.name, deactivate=v["deactivate"])
+        counts.update(file_bytes=info.get("bytes"), file_last_modified=info.get("last_modified"), seconds=round(time.time() - t0, 1),
+                      parse_errors=v["parse_errors"], previous_rows=v["previous_rows"], same_file_as_last=v["same_file"])
+        try: counts["pruned"] = prune_inactive(se)
+        except Exception: se.rollback()
         finish_run(se, run, True, counts)
+        if not v["deactivate"]:
+            await alert(se, "extract_small", f"Today's SAM.gov file has {counts['rows']} rows versus {v['previous_rows']} last time. New and changed notices were added, but nothing was marked inactive.")
         return {"id": run.id, "status": run.status, "counts": counts}
+    except ImportRejected as e:
+        se.rollback()
+        finish_run(se, run, False, {}, e.kind, e.detail)
+        await alert(se, "extract_rejected", f"Today's SAM.gov file was rejected ({e.kind}): {e.detail}")
+        return {"id": run.id, "status": run.status}
     except Exception as e:
         se.rollback()
-        finish_run(se, run, False, {}, classify(e) or "other", str(e))
-        await alert(se, "extract_failed", f"Daily SAM.gov extract import failed: {e}")
+        finish_run(se, run, False, {}, classify(e) or "other", f"{e}. Existing data kept.")
+        await alert(se, "extract_failed", f"Daily SAM.gov import failed and was rolled back: {e}")
         return {"id": run.id, "status": run.status}
     finally:
         try: os.unlink(tmp.name)
@@ -275,6 +351,8 @@ def candidate_notices(se, cd, since=None, only_open=True, today=None):
         out.append(d)
     return out
 
+def _sol(x): return re.sub(r"[^A-Z0-9]", "", (x or "").upper())
+
 OPP_COLS = ("title", "agency", "naics", "location", "due_date", "value", "set_aside", "scope", "status", "source", "sam_notice_id",
             "sam_sol_number", "sam_posted_date", "sam_type", "sam_link", "poc_name", "poc_email", "poc_phone")
 SCOPE_MAX = 8000
@@ -284,31 +362,47 @@ def match_company(se, cd, score, min_score=40, since=None):
     pins are untouched. Dedupes on notice id and on title+agency, the same rules as the existing refresh.
     The first match for a company is a recovery: it adds the missed notices but sends no notifications."""
     st = se.get(CompanySync, cd["id"])
-    recovery = not (st and st.first_matched_at)
+    recovery = not (st and st.first_matched_at) or bool(st and st.paused_since)   # first match, or access just returned
     if not st: st = CompanySync(company_id=cd["id"], last_counts={}); se.add(st)
     st.last_attempt_at = datetime.utcnow()
     notices = candidate_notices(se, cd, since=None if recovery else (st.last_success_at - timedelta(hours=2) if st.last_success_at else None))
-    existing = se.query(Opportunity.sam_notice_id, Opportunity.title, Opportunity.agency).filter(Opportunity.company_id == cd["id"]).all()
-    seen_ids = {e[0] for e in existing if e[0]}
-    seen_keys = {(e[1] or "").strip().lower() + "|" + (e[2] or "").strip().lower() for e in existing}
-    added = 0; skipped = 0; nfy = []
+    rows = se.query(Opportunity).filter(Opportunity.company_id == cd["id"]).all()
+    seen_ids = {r.sam_notice_id for r in rows if r.sam_notice_id}
+    seen_keys = {(r.title or "").strip().lower() + "|" + (r.agency or "").strip().lower() for r in rows}
+    by_sol = {}
+    for r in sorted((r for r in rows if r.source == "sam.gov" and r.sam_sol_number), key=lambda r: (r.sam_posted_date or "")[:10]):
+        by_sol[_sol(r.sam_sol_number)] = r          # the newest row for each solicitation
+    added = 0; updated = 0; skipped = 0; nfy = []
     for n in sorted(notices, key=lambda x: x.get("sam_posted_date") or ""):
-        key = (n.get("title") or "").strip().lower() + "|" + (n.get("agency") or "").strip().lower()
-        if n["sam_notice_id"] in seen_ids or key in seen_keys: skipped += 1; continue
         t = (n.get("sam_type") or "").lower()
         if not ("presol" in t or "solicitation" in t or "combined" in t): continue   # same notice types the API search used (p, o, k)
+        if n["sam_notice_id"] in seen_ids: skipped += 1; continue
+        sol = _sol(n.get("sam_sol_number"))
+        row = by_sol.get(sol) if sol else None
+        if row is not None:
+            # A newer notice for a procurement this company already has (amendment, deadline change, solicitation
+            # following a presolicitation). Refresh SAM.gov's facts; never touch status, notes, outcome or value.
+            if (n.get("sam_posted_date") or "")[:10] >= (row.sam_posted_date or "")[:10]:
+                for k in ("title", "due_date", "sam_type", "sam_notice_id", "sam_posted_date", "sam_link", "poc_name", "poc_email", "poc_phone"):
+                    if n.get(k): setattr(row, k, n[k])
+                if n.get("description_text"): row.scope = n["description_text"][:SCOPE_MAX]
+                updated += 1
+            seen_ids.add(n["sam_notice_id"]); continue
+        key = (n.get("title") or "").strip().lower() + "|" + (n.get("agency") or "").strip().lower()
+        if key in seen_keys: skipped += 1; continue
         row = {k: n.get(k) for k in OPP_COLS}
         row["scope"] = (n.get("description_text") or n.get("title") or "")[:SCOPE_MAX]
         row["location"] = row["location"] or ""
         sc = score(row, cd)
         if sc["score"] < min_score: continue
-        se.add(Opportunity(id=f"sam-{uuid.uuid4().hex[:8]}", company_id=cd["id"], **row))
+        o = Opportunity(id=f"sam-{uuid.uuid4().hex[:8]}", company_id=cd["id"], **row); se.add(o)
         seen_ids.add(n["sam_notice_id"]); seen_keys.add(key); added += 1
+        if sol: by_sol[sol] = o
         nfy.append({**row, **sc})
     now = datetime.utcnow()
-    st.last_success_at = now; st.last_error = None
-    if recovery: st.first_matched_at = now
-    st.last_counts = {"candidates": len(notices), "added": added, "skipped_existing": skipped, "recovery": recovery}
+    st.last_success_at = now; st.last_error = None; st.paused_since = None
+    if not st.first_matched_at: st.first_matched_at = now
+    st.last_counts = {"candidates": len(notices), "added": added, "updated": updated, "skipped_existing": skipped, "recovery": recovery}
     se.commit()
     return st.last_counts, ([] if recovery else nfy)
 
@@ -319,6 +413,16 @@ def health(se):
     ok = last("extract", ["success", "success_zero"]); att = last("extract", ["success", "success_zero", "failed", "running"])
     now = datetime.utcnow()
     age_h = (now - ok.finished_at).total_seconds() / 3600 if ok and ok.finished_at else None
+    # How old SAM.gov's own file is (it is regenerated once a day). Catches a file SAM.gov stopped updating.
+    src_h = None; src_at = None
+    lm = (ok.counts or {}).get("file_last_modified") if ok else None
+    if lm:
+        try:
+            from email.utils import parsedate_to_datetime
+            src_at = parsedate_to_datetime(lm).replace(tzinfo=None); src_h = (now - src_at).total_seconds() / 3600
+        except Exception: pass
+    m_ok = last("match", ["success", "success_zero"])
+    match_h = (now - m_ok.finished_at).total_seconds() / 3600 if m_ok and m_ok.finished_at else None
     key_issued = os.environ.get("SAM_SYSTEM_KEY_ISSUED_AT")
     key_age = None
     if key_issued:
@@ -330,8 +434,11 @@ def health(se):
         "last_attempt_status": att.status if att else None,
         "last_error": (att.error_kind + ": " + (att.error_detail or "")) if att and att.status == "failed" else None,
         "hours_since_success": round(age_h, 1) if age_h is not None else None,
-        "stale_for_admin": age_h is None or age_h > STALE_HOURS,
-        "stale_for_customers": age_h is None or age_h > CUSTOMER_STALE_HOURS,
+        "sam_file_published_at": src_at.isoformat() if src_at else None,
+        "sam_file_age_hours": round(src_h, 1) if src_h is not None else None,
+        "hours_since_match": round(match_h, 1) if match_h is not None else None,
+        "stale_for_admin": age_h is None or age_h > STALE_HOURS or (src_h is not None and src_h > SOURCE_STALE_HOURS) or (match_h is not None and match_h > STALE_HOURS),
+        "stale_for_customers": age_h is None or age_h > CUSTOMER_STALE_HOURS or (src_h is not None and src_h > CUSTOMER_SOURCE_STALE_HOURS),
         "system_key": {"configured": bool(os.environ.get("SAM_SYSTEM_API_KEY")), "age_days": key_age,
                        "rotate_by_days_left": (KEY_ROTATE_DAYS - key_age) if key_age is not None else None},
     }
@@ -340,7 +447,11 @@ async def watchdog(se):
     """Alert when syncs stop or a key is due. Safe to call often; alerts are deduplicated."""
     h = health(se)
     if h["stale_for_admin"]:
-        await alert(se, "sync_stale", f"No successful SAM.gov sync for {h['hours_since_success'] or 'unknown'} hours. Last attempt: {h['last_attempt_status']} {h['last_error'] or ''}")
+        why = []
+        if h["hours_since_success"] is None or h["hours_since_success"] > STALE_HOURS: why.append(f"no successful import for {h['hours_since_success'] or 'unknown'} hours (last attempt: {h['last_attempt_status']} {h['last_error'] or ''})")
+        if h["sam_file_age_hours"] is not None and h["sam_file_age_hours"] > SOURCE_STALE_HOURS: why.append(f"SAM.gov's own file hasn't been updated for {h['sam_file_age_hours']} hours")
+        if h["hours_since_match"] is not None and h["hours_since_match"] > STALE_HOURS: why.append(f"matching to customers hasn't run for {h['hours_since_match']} hours")
+        await alert(se, "sync_stale", "SAM.gov data is out of date: " + "; ".join(why or ["unknown"]))
     k = h["system_key"]
     if k["configured"] and k["rotate_by_days_left"] is not None and k["rotate_by_days_left"] <= 15:
         await alert(se, "key_rotation", f"SAM.gov system API key must be renewed in {k['rotate_by_days_left']} days.", dedupe_hours=72)
