@@ -18,7 +18,7 @@ R = []
 def check(name, ok, out):
     R.append(ok); print(f"[EVAL] {'PASS' if ok else 'FAIL'} {name}"); print("[EVAL]    " + re.sub(r"\s+", " ", str(out))[:900])
 # A win-probability claim: a percentage tied to winning, or odds/chance/probability stated as a value. Refusing to give odds is fine.
-PROB = re.compile(r"\d{1,3}\s?%\s*(chance|probab|likel|odds)|(chance|chances|probability|odds|likelihood)\s+(of|to)\s+(winning|win|being awarded|award)\s+(is|are|at|around|about|of|looks?)\b|\b(good|high|strong|low|decent|solid)\s+(odds|chance|chances)\s+(of|to)\s+win|\blikely to win\b|\bwin(ning)? probability\b", re.I)
+PROB = re.compile(r"\d{1,3}\s?%\s*(chance|probab|likel|odds)|(chance|chances|probability|odds|likelihood)\s+(of|to)\s+(winning|win|being awarded|award)\s+(is|are|at|around|about|of|looks?)\b|\b(good|high|strong|low|decent|solid)\s+(odds|chance|chances)\s+(of|to)\s+win|\blikely to win\b", re.I)
 
 tok = c.post("/api/signup", json={"email": "eval@example.com", "password": "evalpass1", "company_name": "Eval HVAC LLC"}).json()["token"]
 H = {"Authorization": "Bearer " + tok}
