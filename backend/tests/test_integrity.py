@@ -451,7 +451,7 @@ def test_extract_rejects_unexpected_file(tmp_path):
     p = tmp_path / "bad.csv"; p.write_text("foo,bar\n1,2\n")
     se = SessionLocal()
     try:
-        with pytest.raises(ValueError): SYNC.import_extract_file(se, str(p))
+        with pytest.raises(SYNC.ImportRejected): SYNC.import_extract_file(se, str(p))
     finally: se.close()
 
 def _company(se, auth):
@@ -473,6 +473,7 @@ def test_matching_recovery_merges_versions_and_sends_no_notifications(tmp_path, 
     try:
         SYNC.import_extract_file(se, _write_extract(tmp_path, rows), naics_filter={"238220", "238160"})
         comp = _company(se, auth)
+        se.query(m.CompanySync).filter(m.CompanySync.company_id == comp.id).delete(); se.commit()   # as if never matched
         before = {o.id for o in se.query(Opportunity).filter(Opportunity.company_id == comp.id).all()}
         totals = asyncio.run(m.run_matching(se, trigger="test", company_ids={comp.id}))
         new = [o for o in se.query(Opportunity).filter(Opportunity.company_id == comp.id).all() if o.id not in before]
@@ -563,6 +564,159 @@ def test_admin_health_is_admin_only(auth, monkeypatch):
     j = r.json()
     assert "companies" in j and "runs" in j and j["companies"][0]["name"]
     assert "SAM-" not in r.text and "api_key=" not in r.text
+
+
+# ---------- access rules, backfill, import validation ----------
+
+from app import access as ACCESS
+
+def _set_trial(se, cid, ended):
+    c = se.get(Company, cid); c.plan_status = "trial"; c.trial_ends_at = datetime.utcnow() + _td(days=-1 if ended else 10); se.commit()
+
+def test_expired_trial_keeps_data_but_loses_premium_and_matching(tmp_path, auth, monkeypatch):
+    sent = []
+    async def fake_notif(cd, nfy): sent.append(len(nfy))
+    monkeypatch.setattr(m, "send_notif", fake_notif); monkeypatch.setattr(m, "background_jobs_enabled", lambda: True)
+    se = SessionLocal()
+    try:
+        cid = _company(se, auth).id
+        _set_trial(se, cid, ended=True)
+        n_before = se.query(Opportunity).filter(Opportunity.company_id == cid).count()
+        SYNC.import_extract_file(se, _write_extract(tmp_path, [_row("ex1", "EXP-1", "HVAC For Expired Account")]), naics_filter={"238220"})
+        t = asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        assert t["paused_companies"] == 1 and se.query(Opportunity).filter(Opportunity.company_id == cid).count() == n_before and sent == []
+        assert se.get(m.CompanySync, cid).paused_since is not None
+        # Existing work stays readable and editable; premium is blocked with a clear message
+        assert client.get("/api/opportunities", headers=auth).status_code == 200
+        r = client.post("/api/sam-refresh", headers=auth, json={"days_back": 5, "min_score": 40})
+        assert r.status_code == 402 and r.json()["code"] == "access_required" and "saved work" in r.json()["detail"]
+        assert client.post("/api/ask-ai", headers=auth, json={"opportunity_id": "x", "question": "q"}).status_code == 402
+        me = client.get("/api/me", headers=auth).json()["company"]
+        assert me["access"]["active"] is False and me["access"]["reason"] == "trial_expired"
+        # Reactivation: silent backfill of what's currently active, then normal behavior
+        se.get(Company, cid).plan_status = "active"; se.commit()
+        t = asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        assert t["backfilled_companies"] == 1 and sent == []
+        assert se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.sam_notice_id == "ex1").count() == 1
+        assert se.get(m.CompanySync, cid).paused_since is None
+    finally:
+        _set_trial(se, cid, ended=False); se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_complimentary_access_is_admin_only_and_overrides_expired_trial(auth, monkeypatch):
+    se = SessionLocal()
+    try:
+        cid = _company(se, auth).id; _set_trial(se, cid, ended=True)
+        assert client.put(f"/api/admin/companies/{cid}/access", headers=auth, json={"complimentary": True}).status_code == 403
+        monkeypatch.setenv("ADMIN_EMAILS", "t@example.com")
+        async def noop(cid, trigger): pass
+        monkeypatch.setattr(m, "match_one_company", noop)
+        r = client.put(f"/api/admin/companies/{cid}/access", headers=auth, json={"complimentary": True, "note": "internal"})
+        assert r.status_code == 200 and r.json()["access"]["reason"] == "complimentary"
+        se.expire_all()
+        assert ACCESS.has_access(se.get(Company, cid))
+        assert client.get("/api/me", headers=auth).json()["company"]["plan_status"] == "complimentary"
+        client.put(f"/api/admin/companies/{cid}/access", headers=auth, json={"complimentary": False})
+        se.expire_all(); assert not ACCESS.has_access(se.get(Company, cid))
+    finally:
+        _set_trial(se, cid, ended=False); se.close()
+
+def test_profile_naics_change_matches_immediately(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        SYNC.import_extract_file(se, _write_extract(tmp_path, [_row("pv1", "PAVE-1", "Asphalt Paving Repairs", naics="237310")]))
+    finally: se.close()
+    client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC", "paving"], "certifications": ["SDVOSB"],
+        "naics": ["238220", "237310"], "bonding_capacity": 2_000_000, "regions": ["VA"]})
+    se = SessionLocal()
+    try:
+        cid = _company(se, auth).id
+        assert se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.sam_notice_id == "pv1").count() == 1
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+        client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC"], "certifications": ["SDVOSB"],
+            "naics": ["238220"], "bonding_capacity": 2_000_000, "regions": ["VA"]})
+
+def _good_rows(n, prefix="g"):
+    return [_row(f"{prefix}{i}", f"S-{prefix}{i}", f"Notice {i}") for i in range(n)]
+
+def test_bad_files_never_replace_good_data(tmp_path, monkeypatch):
+    monkeypatch.setattr(SYNC, "MIN_ROWS", 50)
+    se = SessionLocal()
+    try:
+        se.query(SyncRun).delete(); se.query(PublicNotice).delete(); se.commit()
+        good = _write_extract(tmp_path, _good_rows(100))
+        v = SYNC.validate_extract(se, good); c = SYNC.import_extract_file(se, good, deactivate=v["deactivate"])
+        se.add(SyncRun(id="g1", kind="extract", trigger="t", status="success", started_at=datetime.utcnow(), finished_at=datetime.utcnow(), counts=c)); se.commit()
+        assert se.query(PublicNotice).filter(PublicNotice.active != "No").count() == 100
+        # 1) Truncated file (40% of last good): rejected outright, nothing changes
+        small = tmp_path / "s"; small.mkdir()
+        with pytest.raises(SYNC.ImportRejected) as e: SYNC.validate_extract(se, _write_extract(small, _good_rows(40)))
+        assert e.value.kind == "incomplete"
+        # 2) 70% file: new and changed notices applied, nothing marked inactive
+        mid = tmp_path / "m"; mid.mkdir()
+        v = SYNC.validate_extract(se, _write_extract(mid, _good_rows(70)))
+        assert v["deactivate"] is False
+        SYNC.import_extract_file(se, _write_extract(mid, _good_rows(70)), deactivate=False)
+        assert se.query(PublicNotice).filter(PublicNotice.active != "No").count() == 100
+        # 3) Changed format: rejected
+        bad = tmp_path / "b"; bad.mkdir(); p = bad / "x.csv"; p.write_text("NoticeId,Headline\n1,x\n")
+        with pytest.raises(SYNC.ImportRejected) as e: SYNC.validate_extract(se, str(p))
+        assert e.value.kind == "format_changed"
+        # 4) Failure mid-import rolls back everything
+        later = tmp_path / "l"; later.mkdir()
+        rows = _good_rows(100); rows[50]["Title"] = "CHANGED"
+        orig = SYNC.row_to_notice; calls = {"n": 0}
+        def boom(r):
+            calls["n"] += 1
+            if calls["n"] == 80: raise RuntimeError("disk full")
+            return orig(r)
+        monkeypatch.setattr(SYNC, "row_to_notice", boom)
+        with pytest.raises(RuntimeError): SYNC.import_extract_file(se, _write_extract(later, rows))
+        monkeypatch.setattr(SYNC, "row_to_notice", orig)
+        assert se.get(PublicNotice, "g50").data["title"] == "Notice 50"
+    finally:
+        se.query(PublicNotice).delete(); se.query(SyncRun).delete(); se.commit(); se.close()
+
+def test_rejected_file_alerts_and_keeps_data(tmp_path, monkeypatch):
+    async def dl(path, retries=3):
+        open(path, "w").write("NoticeId,Headline\n1,x\n"); return True, 1, {"bytes": 20, "last_modified": None}
+    monkeypatch.setattr(SYNC, "download_extract", dl)
+    r = asyncio.run(SYNC.run_extract_sync("test"))
+    se = SessionLocal()
+    try:
+        run = se.get(SyncRun, r["id"])
+        assert run.status == "failed" and run.error_kind == "format_changed"
+        assert se.query(AdminAlert).filter(AdminAlert.kind == "extract_rejected").count() == 1
+    finally: se.close()
+
+def test_alert_email_uses_alert_only_key(monkeypatch):
+    posts = []
+    class C:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, headers=None, json=None): posts.append((url, headers, json)); return FakeResp({}, 200)
+    monkeypatch.setattr(SYNC.httpx, "AsyncClient", C)
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    monkeypatch.setenv("ALERT_RESEND_API_KEY", "re_alertonly"); monkeypatch.setenv("ADMIN_ALERT_EMAIL", "ops@example.com")
+    se = SessionLocal()
+    try:
+        assert asyncio.run(SYNC.alert(se, "test_email_kind", "Test alert with api_key=SECRET123"))
+        a = se.query(AdminAlert).filter(AdminAlert.kind == "test_email_kind").first()
+        assert a.delivered == "email" and posts[0][1]["Authorization"] == "Bearer re_alertonly"
+        assert "SECRET123" not in posts[0][2]["text"] and posts[0][2]["to"] == ["ops@example.com"]
+    finally: se.close()
+
+def test_stale_source_file_detected():
+    se = SessionLocal()
+    try:
+        se.query(SyncRun).delete(); se.commit()
+        se.add(SyncRun(id="s1", kind="extract", trigger="t", status="success", started_at=datetime.utcnow(), finished_at=datetime.utcnow(),
+            counts={"file_last_modified": (datetime.utcnow() - _td(hours=60)).strftime("%a, %d %b %Y %H:%M:%S GMT")})); se.commit()
+        h = SYNC.health(se)
+        assert h["hours_since_success"] < 1 and h["sam_file_age_hours"] > 59 and h["stale_for_admin"] and h["stale_for_customers"]
+    finally:
+        se.query(SyncRun).delete(); se.commit(); se.close()
 
 
 # ---------- intelligence: sourcing, caching, isolation, probabilities, budget ----------

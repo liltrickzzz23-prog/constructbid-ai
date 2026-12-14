@@ -1,7 +1,7 @@
 """
 ConstructBid AI v8 — Full SaaS with AI chat, onboarding, weekly digest.
 """
-from fastapi import FastAPI,HTTPException,Request
+from fastapi import FastAPI,HTTPException,Request,BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
@@ -10,7 +10,8 @@ import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe
 import re as _re
 from datetime import datetime,date,timedelta
 from contextlib import asynccontextmanager
-from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,OppEvent,IngestStatus
+from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,OppEvent,IngestStatus,CompanySync,CompanyAccess
+from app import access as ACCESS
 from app import ingest as ING
 
 JWT_SECRET=os.environ.get("JWT_SECRET","constructbid-secret")
@@ -69,16 +70,13 @@ def gu(r):
     except jwt.ExpiredSignatureError:raise HTTPException(401,"Session expired")
     except:raise HTTPException(401,"Invalid token")
 def check_sub(c):
-    s=c.plan_status or"trial"
-    if s=="active":return True
-    if s=="trial" and c.trial_ends_at:return datetime.utcnow()<c.trial_ends_at
-    if s=="trial":return True
-    return False
+    """Active access: paid plan, unexpired trial, or admin-granted complimentary access."""
+    return ACCESS.has_access(c)
 def require_sub(request):
     u=gu(request);se=SessionLocal()
     try:
         c=se.query(Company).filter(Company.id==u["company_id"]).first()
-        if not c or not check_sub(c):raise HTTPException(403,"Your free trial has ended. Upgrade to Pro to continue using this feature.")
+        if not c or not check_sub(c):raise HTTPException(402,ACCESS.TRIAL_ENDED_MSG)
     finally:se.close()
 def plan_info(c):
     if not c:return{"plan_status":"trial"}
@@ -87,6 +85,8 @@ def plan_info(c):
         dl=(c.trial_ends_at-datetime.utcnow()).days;i["trial_days_left"]=max(0,dl)
         if dl<0:i["plan_status"]="expired"
     elif s=="active":i["trial_days_left"]=None
+    st=ACCESS.access_state(c);i["access"]=st
+    if st["reason"]=="complimentary":i["plan_status"]="complimentary";i["trial_days_left"]=None
     return i
 
 # Notifications
@@ -373,35 +373,60 @@ async def ar_loop():
         ars["next_run"]=(datetime.utcnow()+timedelta(hours=ARH)).isoformat()
         await asyncio.sleep(ARH*3600)
 
-async def run_matching(se,trigger="scheduled",company_ids=None,recovery_ids=()):
-    """Match central public notices to each company. A company's first central match is a recovery (no notifications)."""
+async def run_matching(se,trigger="scheduled",company_ids=None):
+    """Match the central SAM.gov data to each company that has active access.
+    - Without access (trial ended, cancelled): no new matches or notifications; matching is marked paused.
+    - First match ever, or first match after access returns: a silent backfill of currently active, relevant
+      notices (no notifications), so the dashboard fills immediately without a flood of emails.
+    - Otherwise: only notices that changed since the last match, with normal notifications."""
     from app import sync as SYNC
-    run=SYNC.start_run(se,"match",trigger);totals={"companies":0,"added":0,"updated":0}
+    run=SYNC.start_run(se,"match",trigger);totals={"companies":0,"added":0,"updated":0,"backfilled_companies":0,"paused_companies":0,"failed_companies":0}
     try:
         for comp in se.query(Company).all():
             if company_ids and comp.id not in company_ids:continue
             cd=c2d(comp)
-            if not cd.get("naics") or not check_sub(comp):continue
-            st=se.query(IngestStatus).filter(IngestStatus.company_id==comp.id).first()
-            central_before=bool(st and (st.last_counts or {}).get("central"))
-            recovery=comp.id in recovery_ids or not central_before
-            since=None if recovery else (st.last_success_at-timedelta(hours=2) if st and st.last_success_at else None)
-            c,nfy=SYNC.match_company(se,cd,upsert_notices,since=since,recovery=recovery)
-            c.update(central=True,recovery=recovery);record_ingest(se,comp.id,True,c);st2=se.query(IngestStatus).filter(IngestStatus.company_id==comp.id).first();st2.last_counts=c
-            se.commit()
+            cs=se.get(CompanySync,comp.id)
+            if not cs:cs=CompanySync(company_id=comp.id,last_counts={});se.add(cs)
+            if not check_sub(comp):
+                if not cs.paused_since:cs.paused_since=datetime.utcnow()
+                se.commit();totals["paused_companies"]+=1;continue
+            if not cd.get("naics"):se.commit();continue
+            backfill=not cs.first_matched_at or bool(cs.paused_since)
+            since=None if backfill else (cs.last_success_at-timedelta(hours=2) if cs.last_success_at else None)
+            cs.last_attempt_at=datetime.utcnow()
+            try:
+                c,nfy=SYNC.match_company(se,cd,upsert_notices,since=since,recovery=backfill)
+            except Exception as e:
+                se.rollback();cs=se.get(CompanySync,comp.id)
+                if cs:cs.last_error=SYNC.redact(str(e));se.commit()
+                totals["failed_companies"]+=1;print(f"[SYNC] match failed for {comp.id}: {SYNC.redact(e)}");continue
+            now=datetime.utcnow()
+            c.update(backfill=backfill,trigger=trigger)
+            if not cs.first_matched_at:cs.first_matched_at=now
+            cs.paused_since=None;cs.last_success_at=now;cs.last_error=None;cs.last_counts=c
+            record_ingest(se,comp.id,True,c);se.commit()
             nm=cd.get("notify_min_score",75);nfy=[x for x in nfy if x.get("score",0)>=nm]
             if nfy and background_jobs_enabled():await send_notif(cd,nfy)
-            totals["companies"]+=1;totals["added"]+=c["added"];totals["updated"]+=c["updated"]
+            totals["companies"]+=1;totals["added"]+=c["added"];totals["updated"]+=c["updated"];totals["backfilled_companies"]+=1 if backfill else 0
+        if totals["failed_companies"]:
+            await SYNC.alert(se,"match_partial",f"Matching failed for {totals['failed_companies']} companies; see admin health.")
         SYNC.finish_run(se,run,True,totals,new_count_key="added")
     except Exception as e:
         se.rollback();SYNC.finish_run(se,run,False,totals,SYNC.classify(e) or "other",str(e))
         await SYNC.alert(se,"match_failed",f"Matching failed: {e}")
     return totals
 
+async def match_one_company(cid,trigger):
+    """Background job: match one company now (after upgrading, reactivation, or a NAICS change)."""
+    se=SessionLocal()
+    try:await run_matching(se,trigger=trigger,company_ids={cid})
+    except Exception as e:print(f"[SYNC] {trigger} for {cid} failed: {e}")
+    finally:se.close()
+
 async def maybe_send_digest(se,comp,cd):
     cid=comp.id;today=date.today()
     freq=cd.get("digest_frequency","weekly")
-    if not(freq and freq!="off" and cd.get("notify_email")) or not background_jobs_enabled():return
+    if not(freq and freq!="off" and cd.get("notify_email")) or not background_jobs_enabled() or not check_sub(comp):return
     should=(digest_tracker.get(cid)!=str(today)) if freq=="daily" else (today.weekday()==0 and digest_tracker.get(cid)!=str(today))
     if not should:return
     nm=cd.get("notify_min_score",75);lookback=datetime.utcnow()-timedelta(days=1 if freq=="daily" else 7);fresh=[]
@@ -434,6 +459,23 @@ async def lifespan(app):
 
 app=FastAPI(title="ConstructBid AI",version="8.0.0",lifespan=lifespan)
 app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_methods=["*"],allow_headers=["*"])
+
+@app.middleware("http")
+async def premium_gate(request:Request,call_next):
+    """Premium features need active access. Accounts keep their existing data either way."""
+    if ACCESS.is_premium_path(request.method,request.url.path):
+        from starlette.responses import JSONResponse
+        try:
+            u=gu(request)
+        except HTTPException as e:
+            return JSONResponse({"detail":e.detail},status_code=e.status_code)
+        se=SessionLocal()
+        try:
+            c=se.query(Company).filter(Company.id==u["company_id"]).first()
+            if not c or not check_sub(c):
+                return JSONResponse({"detail":ACCESS.TRIAL_ENDED_MSG,"code":"access_required"},status_code=402)
+        finally:se.close()
+    return await call_next(request)
 
 # Staging access restriction: when PREVIEW_PASSWORD is set, every request needs HTTP Basic auth.
 import base64 as _b64,secrets as _secrets
@@ -820,14 +862,17 @@ def get_co(request:Request):
     finally:se.close()
 
 @app.put("/api/company")
-def upd_co(data:CompanyUpd,request:Request):
+def upd_co(data:CompanyUpd,request:Request,bg:BackgroundTasks):
     u=gu(request);se=SessionLocal()
     try:
         c=se.query(Company).filter(Company.id==u["company_id"]).first()
         if not c:raise HTTPException(404)
+        before=sorted(c.naics or [])
         for k,v in data.dict().items():
             if v is not None:setattr(c,k,v)
-        c.updated_at=datetime.utcnow();se.commit();return c2d(c)
+        c.updated_at=datetime.utcnow();se.commit()
+        if sorted(c.naics or [])!=before and c.naics and check_sub(c):bg.add_task(match_one_company,c.id,"profile_change")
+        return c2d(c)
     finally:se.close()
 
 # Opportunities
@@ -938,6 +983,16 @@ async def sam_refresh(req:SAMReq,request:Request):
         return{"fetched":c.get("candidates",0),"added":c.get("added",0),"updated":c.get("updated",0),"message":msg,"data_as_of":h["last_success_at"]}
     finally:se.close()
 
+@app.get("/api/data-status")
+def data_status(request:Request):
+    """Freshness of SAM.gov data for the signed-in customer. No error details or credentials."""
+    from app import sync as SYNC
+    gu(request);se=SessionLocal()
+    try:
+        h=SYNC.health(se)
+        return{"last_success_at":h["last_success_at"],"hours_since_success":h["hours_since_success"],"stale":h["stale_for_customers"]}
+    finally:se.close()
+
 @app.get("/api/health/sync")
 def sync_health_public():
     """For an external uptime monitor: 200 when SAM.gov data is fresh, 503 when stale. No details or credentials."""
@@ -975,7 +1030,9 @@ async def admin_health(request:Request):
             n=se.query(Opportunity).filter(Opportunity.company_id==c.id,Opportunity.superseded_by.is_(None)).count()
             newest=se.query(Opportunity.created_at).filter(Opportunity.company_id==c.id).order_by(Opportunity.created_at.desc()).first()
             lsa=st.last_success_at if st else None
-            comps.append({"id":c.id,"name":(c.name or "").strip(),"plan":c.plan_status,"naics":c.naics or [],"opportunities":n,
+            cs=se.get(CompanySync,c.id)
+            comps.append({"id":c.id,"name":(c.name or "").strip(),"plan":c.plan_status,"access":ACCESS.access_state(c,se),"naics":c.naics or [],
+                "matching_paused_since":cs.paused_since.isoformat() if cs and cs.paused_since else None,"opportunities":n,
                 "newest_opportunity_at":newest[0].isoformat() if newest and newest[0] else None,
                 "last_match_at":lsa.isoformat() if lsa else None,"last_error":st.last_error if st else None,"last_counts":st.last_counts if st else None,
                 "affected":(not lsa) or (datetime.utcnow()-lsa).total_seconds()>36*3600 or not c.naics})
@@ -991,6 +1048,25 @@ async def admin_health(request:Request):
                     "avg_in":int(sum(x.input_tokens for x in usage if x.kind==k)/max(1,sum(1 for x in usage if x.kind==k))),
                     "avg_out":int(sum(x.output_tokens for x in usage if x.kind==k)/max(1,sum(1 for x in usage if x.kind==k)))} for k in {x.kind for x in usage}}},
             "alerting":{"email_configured":bool(os.environ.get("RESEND_API_KEY") and os.environ.get("ADMIN_ALERT_EMAIL")),"scheduler_on":background_jobs_enabled() or os.environ.get("SYNC_SCHEDULER","")=="1"}}
+    finally:se.close()
+
+class AccessReq(BaseModel):
+    complimentary:bool;note:Optional[str]=""
+
+@app.put("/api/admin/companies/{cid}/access")
+async def admin_set_access(cid:str,req:AccessReq,request:Request):
+    """Grant or remove complimentary access (internal accounts, partners, approved exceptions). Admins only."""
+    us=_is_admin(request);se=SessionLocal()
+    try:
+        c=se.get(Company,cid)
+        if not c:raise HTTPException(404,"Company not found")
+        was=check_sub(c)
+        ca=se.get(CompanyAccess,cid)
+        if not ca:ca=CompanyAccess(company_id=cid,granted_at=datetime.utcnow());se.add(ca)
+        ca.complimentary=req.complimentary;ca.note=(req.note or "")[:200];ca.granted_by=us.email;ca.updated_at=datetime.utcnow()
+        se.commit();se.refresh(c);now=check_sub(c)
+        if now and not was:asyncio.create_task(match_one_company(cid,"complimentary_granted"))
+        return{"company_id":cid,"complimentary":ca.complimentary,"note":ca.note,"access":ACCESS.access_state(c)}
     finally:se.close()
 
 @app.post("/api/admin/sync-now")
@@ -1339,7 +1415,9 @@ async def webhook(request:Request):
             cid=d.get("metadata",{}).get("company_id","")
             if cid:
                 co=se.query(Company).filter(Company.id==cid).first()
-                if co:co.plan_status="active";co.stripe_subscription_id=d.get("subscription","");se.commit()
+                if co:
+                    co.plan_status="active";co.stripe_subscription_id=d.get("subscription","");se.commit()
+                    asyncio.create_task(match_one_company(co.id,"subscribed"))   # fill the dashboard right away, silently
         elif et in("customer.subscription.deleted","customer.subscription.paused"):
             sid=d.get("id","")
             if sid:

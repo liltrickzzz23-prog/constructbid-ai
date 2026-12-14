@@ -604,6 +604,16 @@ function ingestLine(){
   if (!d.last_success_at) return 'SAM.gov data has not been loaded yet.';
   return `SAM.gov data updated ${ago(d.last_success_at+'Z')}. ConstructBid refreshes it daily.`;
 }
+/* Trial ended or subscription lapsed: say plainly what still works and what upgrading brings back. */
+function accessBanner(){
+  const a = S.me && S.me.company && S.me.company.access; if(!a || a.active) return '';
+  const what = a.reason==='trial_expired' ? `Your free trial ended${a.ended_at?' '+fmtDate(a.ended_at.slice(0,10),{month:'short',day:'numeric'}):''}.` : 'Your subscription has ended.';
+  return `<div class="banner" role="status" style="justify-content:space-between;flex-wrap:wrap">${ic('alert')}<span style="flex:1;min-width:240px"><b>${esc(what)}</b> Your profile, saved opportunities, notes and statuses are all still here. Subscribe to get new contract matches, alerts and the AI tools again. Your dashboard fills with current matching contracts as soon as you do.</span><button class="btn sm primary" data-upgrade>Subscribe</button></div>`;
+}
+async function upgrade(){
+  try{ const d=await api('/api/create-checkout',{method:'POST'}); if(d && d.checkout_url) location.href=d.checkout_url; }
+  catch(e){ toast(e.message); }
+}
 /* Shown to customers when the shared SAM.gov data is out of date. Says only what is true; never shows error details or keys. */
 function staleBanner(){
   const d = S.today && S.today.data; if(!d || !d.stale_for_customers) return '';
@@ -649,7 +659,7 @@ function viewToday(){
   const pipelineValue = pursuing.reduce((s,x)=>s+(x.value||0),0);
   return `<div class="top"><div><h1>${greet}, ${esc((co.name||'there').trim())}</h1><div class="sub">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div></div>
       <div class="acts"><button class="btn" data-go="opps">${ic('opps')}Find contracts</button></div></div>
-    ${staleBanner()}
+    ${accessBanner()}${staleBanner()}
     ${!S.loaded||!S.today? `<div class="hero"><div class="hd">Loading your briefing…</div><div class="facts">${'<div class="fact"><div class="skel" style="height:30px;width:40px;opacity:.3"></div></div>'.repeat(4)}</div></div>` :
     `<section class="hero" aria-label="Briefing"><div class="hd"><span style="display:flex;gap:8px;align-items:center">${ic('spark')}${esc(sinceTxt)}</span><span class="ingest">${esc(ingestLine())}</span></div>
       <div class="facts">${facts.map(([n,l,p],i)=>`<button class="fact" data-fact="${i}" ${n?'':'disabled'}><div class="n">${n}</div><div class="l">${esc(l)}</div></button>`).join('')}</div></section>`}
@@ -711,7 +721,7 @@ function viewOpps(){
   const shown = list.slice(0, S.limit||60);
   return `<div class="top"><div><h1>Opportunities</h1><div class="sub">${S.loaded?`${all.length} procurements from SAM.gov and your own entries. ${esc(ingestLine())}`:''}</div></div>
       <div class="acts"><button class="btn" data-refresh ${S.busy.refresh?'disabled':''}>${ic('refresh')}${S.busy.refresh?'Checking…':'Check SAM.gov'}</button>${classicLink('Add or import')}</div></div>
-    ${staleBanner()}
+    ${accessBanner()}${staleBanner()}
     ${S.onlyIds?`<div class="banner info">${ic('spark')}Showing ${plural(S.onlyIds.length,'opportunity','opportunities')} from your briefing. <button class="linkbtn" data-clearonly>Show all</button></div>`:''}
     <div class="tabs" role="tablist">${TABS.map(([k,l])=>`<button class="tab ${S.tab===k&&!S.onlyIds?'on':''}" role="tab" aria-selected="${S.tab===k}" data-settab="${k}">${l}<span class="c">${S.loaded?filterCount(all,k):''}</span></button>`).join('')}</div>
     <div class="tools">
@@ -928,6 +938,7 @@ document.addEventListener('click', e=>{
   if('more' in d && t.classList.contains('btn')){ S.limit=(S.limit||60)+60; render(); return; }
   if(t.classList.contains('closeP')){ closePanel(); return; }
   if('refresh' in d){ refreshSAM(); return; }
+  if('upgrade' in d){ upgrade(); return; }
   if('clear' in d){ Object.assign(S,{q:'',due:'any',sa:'any',st:'any',fit:'mod',stage:'any',onlyIds:null}); render(); return; }
   if(d.themeSet){ setTheme(d.themeSet); return; }
   if('logout' in d){ logout(); return; }
