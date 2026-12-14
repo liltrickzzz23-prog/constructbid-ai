@@ -11,6 +11,7 @@ from datetime import datetime, date as _date, timedelta as _td
 from fastapi.testclient import TestClient
 import app.main as m
 from app import sync as SYNC
+SYNC.STORE_ALL = True   # most tests load notices directly; the NAICS-filtered default has its own test
 from app.database import init_db, SessionLocal, PublicNotice, SyncRun, AdminAlert, Opportunity, Company, CompanySync
 init_db()
 client = TestClient(m.app)
@@ -341,3 +342,37 @@ def test_amendment_updates_deadline_but_not_user_work(tmp_path, auth):
         assert se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.sam_sol_number == "AMEND-77").count() == 1
     finally:
         se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_new_naics_code_gets_a_targeted_import(tmp_path, auth, monkeypatch):
+    monkeypatch.setattr(SYNC, "STORE_ALL", False); monkeypatch.setattr(SYNC, "MIN_ROWS", 1)
+    rows = [_row("dr1", "DREDGE-1", "Harbor Dredging", naics="237990")] + [_row(f"o{i}", f"OT-{i}", f"Other {i}", naics="541511") for i in range(5)]
+    path = _write_extract(tmp_path, rows)
+    async def dl(p, retries=3):
+        import shutil; shutil.copy(path, p); return True, 1, {"bytes": 1, "last_modified": "Mon, 14 Dec 2026 04:30:16 GMT"}
+    monkeypatch.setattr(SYNC, "download_extract", dl)
+    se = SessionLocal()
+    try:
+        se.query(SyncRun).delete(); se.query(PublicNotice).delete(); se.commit()
+        assert SYNC.uncovered_naics(se, ["237990"]) == ["237990"]
+    finally: se.close()
+    client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC", "dredging"], "certifications": ["SDVOSB"],
+        "naics": ["238220", "237990"], "bonding_capacity": 2_000_000, "regions": ["VA"]})
+    se = SessionLocal()
+    try:
+        cid = _cid(auth)
+        assert se.get(PublicNotice, "dr1") is not None and se.get(PublicNotice, "o1") is None      # only the new code was imported
+        assert se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.sam_notice_id == "dr1").count() == 1
+        assert SYNC.uncovered_naics(se, ["237990"]) == []
+    finally:
+        se.query(PublicNotice).delete(); se.query(SyncRun).delete(); se.commit(); se.close()
+        client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC"], "certifications": ["SDVOSB"],
+            "naics": ["238220"], "bonding_capacity": 2_000_000, "regions": ["VA"]})
+
+def test_only_one_import_at_a_time():
+    se = SessionLocal()
+    try:
+        se.add(SyncRun(id="busy1", kind="extract", trigger="t", status="running", started_at=datetime.utcnow(), counts={})); se.commit()
+        assert asyncio.run(SYNC.run_extract_sync("test"))["status"] == "skipped_running"
+    finally:
+        se.query(SyncRun).delete(); se.commit(); se.close()
+
