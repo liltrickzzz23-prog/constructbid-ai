@@ -134,7 +134,23 @@ async def send_opportunity_digest(company,opps_list,period_label):
     except Exception as e:print("[OPP-DIGEST] Error: "+str(e))
 
 # Scoring
-SK=["cemetery","columbarium","gravesite","burial","headstone","memorial","interment","construction","renovation","remodel","expansion","demolition","design-build","design build","facilities","maintenance","grounds","landscaping","mowing","irrigation","hvac","plumbing","mechanical","electrical","roofing","painting","concrete","masonry","site prep","excavation","grading","paving","drainage","fencing","restoration","historic","rehabilitation","lease","leasing","repair","replace","install","upgrade","improve"]
+# Cemetery work keywords only count for companies whose services mention cemetery work.
+CEMETERY_KW=["cemetery","columbarium","gravesite","burial","headstone","memorial","interment"]
+SK=["construction","renovation","remodel","expansion","demolition","design-build","design build","facilities","maintenance","grounds","landscaping","mowing","irrigation","hvac","plumbing","mechanical","electrical","roofing","painting","concrete","masonry","site prep","excavation","grading","paving","drainage","fencing","restoration","historic","rehabilitation","lease","leasing","repair","replace","install","upgrade","improve"]
+# Bordering states (50 states + DC). Used to give partial location credit.
+STATE_ADJ={"AL":["FL","GA","MS","TN"],"AK":[],"AZ":["CA","CO","NV","NM","UT"],"AR":["LA","MS","MO","OK","TN","TX"],
+"CA":["AZ","NV","OR"],"CO":["AZ","KS","NE","NM","OK","UT","WY"],"CT":["MA","NY","RI"],"DE":["MD","NJ","PA"],
+"DC":["MD","VA"],"FL":["AL","GA"],"GA":["AL","FL","NC","SC","TN"],"HI":[],"ID":["MT","NV","OR","UT","WA","WY"],
+"IL":["IN","IA","KY","MO","WI"],"IN":["IL","KY","MI","OH"],"IA":["IL","MN","MO","NE","SD","WI"],"KS":["CO","MO","NE","OK"],
+"KY":["IL","IN","MO","OH","TN","VA","WV"],"LA":["AR","MS","TX"],"ME":["NH"],"MD":["DE","PA","VA","WV","DC"],
+"MA":["CT","NH","NY","RI","VT"],"MI":["IN","OH","WI"],"MN":["IA","ND","SD","WI"],"MS":["AL","AR","LA","TN"],
+"MO":["AR","IL","IA","KS","KY","NE","OK","TN"],"MT":["ID","ND","SD","WY"],"NE":["CO","IA","KS","MO","SD","WY"],
+"NV":["AZ","CA","ID","OR","UT"],"NH":["ME","MA","VT"],"NJ":["DE","NY","PA"],"NM":["AZ","CO","OK","TX","UT"],
+"NY":["CT","MA","NJ","PA","VT"],"NC":["GA","SC","TN","VA"],"ND":["MN","MT","SD"],"OH":["IN","KY","MI","PA","WV"],
+"OK":["AR","CO","KS","MO","NM","TX"],"OR":["CA","ID","NV","WA"],"PA":["DE","MD","NJ","NY","OH","WV"],"RI":["CT","MA"],
+"SC":["GA","NC"],"SD":["IA","MN","MT","NE","ND","WY"],"TN":["AL","AR","GA","KY","MS","MO","NC","VA"],
+"TX":["AR","LA","NM","OK"],"UT":["AZ","CO","ID","NV","NM","WY"],"VT":["MA","NH","NY"],"VA":["KY","MD","NC","TN","WV","DC"],
+"WA":["ID","OR"],"WV":["KY","MD","OH","PA","VA"],"WI":["IL","IA","MI","MN"],"WY":["CO","ID","MT","NE","SD","UT"]}
 def score(o,c):
     s=0;re=[];fl=[]
     cn=c.get("naics",[]);cc=[x.upper() for x in c.get("certifications",[])];cr=c.get("regions",[])
@@ -163,8 +179,9 @@ def score(o,c):
         else:fl.append("disq")
     else:s+=10
     dk={w.lower() for sv in cs for w in sv.split() if len(w)>3}
-    ak=set(SK)|dk;mk=[k for k in ak if k in ot]
-    hs=[k for k in["cemetery","columbarium","gravesite","burial","memorial"] if k in ot]
+    does_cem=any(k in " ".join(cs) for k in CEMETERY_KW)
+    ak=set(SK)|dk|(set(CEMETERY_KW) if does_cem else set());mk=[k for k in ak if k in ot]
+    hs=[k for k in["cemetery","columbarium","gravesite","burial","memorial"] if k in ot] if does_cem else []
     if hs:kw=min(20,12+len(mk)*2);re.append(f"✓ Strong: {', '.join(hs[:3])}")
     elif len(mk)>=4:kw=min(20,len(mk)*3);re.append(f"✓ Good: {', '.join(list(mk)[:5])}")
     elif len(mk)>=2:kw=min(14,len(mk)*4);re.append(f"◐ Partial: {', '.join(list(mk)[:4])}")
@@ -172,10 +189,10 @@ def score(o,c):
     elif on in cn:kw=8;re.append("○ NAICS relevant")
     else:kw=0;re.append("✗ No keywords match")
     s+=kw
-    adj={"VA":["MD","DC","WV","NC","TN"],"MD":["VA","DC","WV","PA"],"DC":["VA","MD"],"OH":["MI","IN","KY","WV","PA"],"MI":["OH","IN","WI"],"IN":["MI","OH","IL","KY"],"OK":["TX","KS","AR"],"CA":["OR","NV","AZ"],"TN":["VA","NC","GA","AL","KY"]}
+    ol=ol.strip().upper();cr=[str(r).strip().upper() for r in cr]
     if not ol:s+=6
     elif ol in cr:s+=10;re.append(f"✓ In {ol}")
-    elif any(ol in adj.get(r,[]) for r in cr):s+=5;re.append(f"◐ {ol} adjacent")
+    elif any(ol in STATE_ADJ.get(r,[]) for r in cr):s+=5;re.append(f"◐ {ol} adjacent")
     else:s+=1;re.append(f"△ {ol} outside")
     if ov<=0:s+=4
     elif ov<=cb*.5:s+=5
@@ -473,8 +490,16 @@ async def competition(oid:str,request:Request):
             return{"competitors":[],"cached":False,"note":"Competitor lookup failed. Please try again later."}
     finally:se.close()
 
+# Largest contract size shown in Recompetes. Without a cap, USAspending results sorted by
+# award size are dominated by $100M+ contracts held by large primes that small firms won't win.
+RECOMPETE_DEFAULT_CAP=25_000_000
+def recompete_cap(bonding,override=None):
+    if override and override>0:return float(override)
+    if bonding and bonding>0:return float(max(bonding*3,5_000_000))
+    return float(RECOMPETE_DEFAULT_CAP)
+
 @app.get("/api/recompetes")
-async def recompetes(request:Request):
+async def recompetes(request:Request,max_value:Optional[float]=None):
     u=gu(request);se=SessionLocal()
     try:
         co=se.query(Company).filter(Company.id==u["company_id"]).first()
@@ -482,10 +507,11 @@ async def recompetes(request:Request):
         raw=co.naics if isinstance(co.naics,list) else [x.strip() for x in str(co.naics or "").replace(";",",").split(",")];naics_list=[str(n).strip() for n in (raw or []) if str(n).strip()]
         if not naics_list:return{"recompetes":[],"note":"Add NAICS codes to your company profile to see expiring contracts in your space."}
         naics_list=naics_list[:4]
-        ck="recompete|"+"|".join(sorted(naics_list))
+        cap=recompete_cap(co.bonding_capacity or 0,max_value)
+        ck="recompete|"+"|".join(sorted(naics_list))+f"|cap{int(cap)}"
         cached=se.query(EntityCache).filter(EntityCache.cache_key==ck).first()
         if cached and cached.fetched_at and (datetime.utcnow()-cached.fetched_at).days<7:
-            return{"recompetes":cached.payload or [],"cached":True}
+            return{"recompetes":cached.payload or [],"cached":True,"max_value":cap}
         today=datetime.utcnow().date()
         horizon=today+timedelta(days=365)
         results=[]
@@ -494,6 +520,7 @@ async def recompetes(request:Request):
                 for page in range(1,4):
                     r=await c.post("https://api.usaspending.gov/api/v2/search/spending_by_award/",json={
                         "filters":{"award_type_codes":["A","B","C","D"],"naics_codes":naics_list,
+                            "award_amounts":[{"lower_bound":0,"upper_bound":cap}],
                             "time_period":[{"start_date":(today-timedelta(days=1825)).isoformat(),"end_date":today.isoformat()}]},
                         "fields":["Award ID","Recipient Name","Award Amount","Awarding Agency","Start Date","End Date","NAICS"],
                         "sort":"Award Amount","order":"desc","limit":100,"page":page})
@@ -511,6 +538,9 @@ async def recompetes(request:Request):
             if not ed:continue
             try:edd=datetime.strptime(ed,"%Y-%m-%d").date()
             except:continue
+            try:val=float(a.get("Award Amount") or 0)
+            except:val=0
+            if val>cap:continue
             if today<=edd<=horizon:
                 months=round((edd-today).days/30.4,1)
                 n=a.get("NAICS") or {}
@@ -523,7 +553,7 @@ async def recompetes(request:Request):
         if cached:cached.payload=recs;cached.fetched_at=datetime.utcnow()
         else:se.add(EntityCache(id=uu.uuid4().hex[:12],cache_key=ck,payload=recs,fetched_at=datetime.utcnow()))
         se.commit()
-        return{"recompetes":recs,"cached":False}
+        return{"recompetes":recs,"cached":False,"max_value":cap}
     finally:se.close()
 
 # AI Chat
@@ -563,7 +593,10 @@ Opportunity:
 AI Score: {sc['score']}/100 ({sc['recommendation']})
 Reasons: {'; '.join(sc['reasons'])}
 
-Answer the user's question concisely and specifically about this opportunity. Be direct and actionable. If they ask "can we win this?" give honest odds and explain why.
+Answer the user's question concisely and specifically about this opportunity. Be direct and actionable.
+The fit score above is a rule-based match between the company profile and the notice. It is NOT a probability of winning, and you have no data on competing bids, pricing or evaluation results.
+Never give odds, percentages or a likelihood of winning, even if asked. If they ask "can we win this?", explain the strengths that help, the gaps or eligibility risks that could hurt, and what they should verify before bidding.
+Only state facts that appear in the company profile or opportunity data above. If something is unknown (for example the contract value or bonding requirement), say it is not listed.
 
 User question: {req.question}"""
 
@@ -799,7 +832,7 @@ Write only the proposal section content. No preamble, no meta-commentary."""
 @app.post("/api/field-report")
 def field_report(req:FRReq,request:Request):
     gu(request);today=datetime.now().strftime("%A, %B %d, %Y")
-    return{"report":f"DAILY FIELD REPORT\n{'━'*40}\nDate: {today}\nProject: {req.project_name}\nPrepared by: [Name]\n\n─── WORK PERFORMED ───\n{req.notes}\n\n─── LABOR ───\n• Crew: [#]\n• Subs: [List]\n\n─── ISSUES ───\n• [Describe]\n\n─── SAFETY ───\n• Incidents: None\n\n─── TOMORROW ───\n• [Plan]\n{'━'*40}"}
+    return{"report":f"DAILY FIELD REPORT\n{'━'*40}\nDate: {today}\nProject: {req.project_name}\nPrepared by: [Name]\n\n─── WORK PERFORMED ───\n{req.notes}\n\n─── LABOR ───\n• Crew: [#]\n• Subs: [List]\n\n─── ISSUES ───\n• [Describe]\n\n─── SAFETY ───\n• Not reported. Record any incidents or near misses here.\n\n─── TOMORROW ───\n• [Plan]\n{'━'*40}"}
 
 @app.get("/api/projects")
 def projects(request:Request):
