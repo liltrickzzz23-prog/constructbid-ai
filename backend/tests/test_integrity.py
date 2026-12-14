@@ -77,6 +77,13 @@ def test_region_matching_ignores_case():
     assert "✓ In VA" in m.score(opp(location="va"), co)["reasons"]
 
 
+def test_nationwide_service_area_counts_everywhere():
+    for r in ["USA", "Nationwide", "us"]:
+        co = {**GENERAL_CO, "regions": [r]}
+        reasons = m.score(opp(location="MI"), co)["reasons"]
+        assert "✓ Nationwide service area (MI)" in reasons and not any("outside" in x for x in reasons)
+
+
 def test_non_adjacent_state_is_outside():
     assert "△ CA outside" in m.score(opp(location="CA"), GENERAL_CO)["reasons"]
 
