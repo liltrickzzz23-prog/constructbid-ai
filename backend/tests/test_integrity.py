@@ -503,3 +503,10 @@ def test_preview_password_gate(monkeypatch):
     # later API calls carry their own Bearer token; the cookie lets them through
     assert c.get("/api/status", headers={"Authorization": "Bearer abc"}).status_code == 200
     monkeypatch.delenv("PREVIEW_PASSWORD")
+
+
+def test_probability_scrubber_is_precise():
+    keep = ["A bid bond of 20% is required.", "It is a 100% SDVOSB set-aside.", "I can't give you odds.", "Small businesses won 40% of similar awards last year per the notice."]
+    drop = ["You have about a 70% chance of winning.", "Your odds of winning are high.", "The chance of winning is about 40.", "You have good odds of winning this.", "You are likely to win."]
+    for k in keep: assert INTEL.scrub_probabilities(k) == k, k
+    for d in drop: assert INTEL.scrub_probabilities(d) == "", d

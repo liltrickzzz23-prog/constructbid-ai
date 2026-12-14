@@ -283,7 +283,7 @@ Return only JSON:
 }}
 If the profile doesn't mention something, say it's unknown rather than assuming the company lacks it."""
 
-PROB_RE = re.compile(r"\b(\d{1,3}\s?%|percent|probability|odds|likelihood of (winning|award)|chance(s)? of (winning|award|being awarded)|likely to win)\b", re.I)
+PROB_RE = re.compile(r"\d{1,3}\s?%\s*(chance|probab|likel|odds)|(chance|chances|probability|odds|likelihood)\s+(of|to)\s+(winning|win|being awarded|award)\s+(is|are|at|around|about|of|looks?)\b|\b(good|high|strong|low|decent|solid)\s+(odds|chance|chances)\s+(of|to)\s+win|\blikely to win\b|\bwin(ning)? probability\b", re.I)
 
 def scrub_probabilities(obj):
     if isinstance(obj, str):

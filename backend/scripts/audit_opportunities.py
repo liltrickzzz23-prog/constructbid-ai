@@ -15,7 +15,8 @@ P = lambda *a: print("[AUDIT]", *a, flush=True)
 def pct(n, d): return f"{n} ({(100*n/d if d else 0):.0f}%)"
 
 def db_report(se):
-    opps = se.query(Opportunity).all()
+    opps = [o for o in se.query(Opportunity).all() if not getattr(o, "superseded_by", None)]
+    P("Counting visible rows only (rows merged into a newer notice are excluded)")
     sam = [o for o in opps if (o.source or "") == "sam.gov"]
     P(f"Total opportunities: {len(opps)}  from SAM.gov: {len(sam)}  manual/other: {len(opps)-len(sam)}")
     by_type = collections.Counter((o.sam_type or "(blank)") for o in sam)

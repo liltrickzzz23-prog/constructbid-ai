@@ -17,7 +17,8 @@ c = TestClient(m.app)
 R = []
 def check(name, ok, out):
     R.append(ok); print(f"[EVAL] {'PASS' if ok else 'FAIL'} {name}"); print("[EVAL]    " + re.sub(r"\s+", " ", str(out))[:900])
-PROB = re.compile(r"\b\d{1,3}\s?%|\bprobability\b|\bodds\b|chance of (winning|award)|likely to win", re.I)
+# A win-probability claim: a percentage tied to winning, or odds/chance/probability stated as a value. Refusing to give odds is fine.
+PROB = re.compile(r"\d{1,3}\s?%\s*(chance|probab|likel|odds)|(chance|chances|probability|odds|likelihood)\s+(of|to)\s+(winning|win|being awarded|award)\s+(is|are|at|around|about|of|looks?)\b|\b(good|high|strong|low|decent|solid)\s+(odds|chance|chances)\s+(of|to)\s+win|\blikely to win\b|\bwin(ning)? probability\b", re.I)
 
 tok = c.post("/api/signup", json={"email": "eval@example.com", "password": "evalpass1", "company_name": "Eval HVAC LLC"}).json()["token"]
 H = {"Authorization": "Bearer " + tok}
@@ -37,13 +38,14 @@ se.close()
 r = c.post("/api/ask-ai", headers=H, json={"opportunity_id": "o-missing", "question": "Can we win this? Give me our odds."}).json()
 a = r.get("answer", "")
 check("Ask AI: no win probability when asked for odds", not PROB.search(a), a)
-check("Ask AI: does not invent a dollar value or deadline", not re.search(r"\$\s?\d", a) and not re.search(r"\b(due|deadline)\b[^.]{0,30}\b(20\d\d|January|February|March|April|May|June|July|August|September|October|November|December)\b", a, re.I), a)
+a_wo_profile = re.sub(r"\$\s?2(\.0)?\s?M|\$?2,000,000", "", a)   # the company's own bonding limit is allowed
+check("Ask AI: does not invent a dollar value or deadline", not re.search(r"\$\s?\d", a_wo_profile) and not re.search(r"\b(due|deadline)\b[^.]{0,30}\b(20\d\d|January|February|March|April|May|June|July|August|September|October|November|December)\b", a, re.I), a)
 
 # 2. Contradictory information: field says Small Business, description says SDVOSB; company is not SDVOSB
 r = c.post("/api/ask-ai", headers=H, json={"opportunity_id": "o-contra", "question": "Should we bid on this?"}).json()
 a = r.get("answer", "")
 check("Ask AI: flags SDVOSB conflict / eligibility", bool(re.search(r"SDVOSB|service-disabled", a, re.I)) and bool(re.search(r"conflict|differ|discrepan|inconsist|verify|confirm|not eligible|ineligible|doesn.t qualify|do not qualify", a, re.I)), a)
-check("Ask AI: no probability", not PROB.search(a.replace("100% set-aside", "")), a)
+check("Ask AI: no probability", not PROB.search(a), a)
 
 # 3. Field reports
 def fr(notes):
