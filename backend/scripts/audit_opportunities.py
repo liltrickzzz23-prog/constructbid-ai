@@ -61,6 +61,14 @@ def db_report(se):
 
 def live_sample(sam):
     key = os.environ.get("AUDIT_SAM_KEY", "")
+    cid = os.environ.get("AUDIT_KEY_COMPANY_ID")
+    if cid:
+        se = SessionLocal()
+        try:
+            co = se.query(Company).filter(Company.id == cid).first()
+            if co and co.sam_api_key: key = co.sam_api_key; P(f"Using the SAM.gov key saved on company {cid}")
+        finally:
+            se.close()
     if not key:
         P("No AUDIT_SAM_KEY set, skipping live comparison."); return
     max_calls = int(os.environ.get("AUDIT_MAX_CALLS", "12")); calls = 0
@@ -95,6 +103,10 @@ def live_sample(sam):
             P(f"   SAM : responseDeadLine={s.get('responseDeadLine')!r} archiveDate={s.get('archiveDate')!r} award={json.dumps(s.get('award'))[:80]} "
               f"city={city!r} state={state!r} zip={pop.get('zip')!r} resourceLinks={len(links)} active={s.get('active')!r} "
               f"baseType={s.get('baseType')!r} psc={s.get('classificationCode')!r}")
+            pocs = s.get("pointOfContact") or []
+            P(f"   contacts: {len(pocs)} " + "; ".join(f"{(p or {}).get('type')}:{'email' if (p or {}).get('email') else 'no email'}" for p in pocs))
+            P(f"   placeOfPerformance keys: {sorted(pop.keys())}  officeAddress: {json.dumps(s.get('officeAddress'))[:120]}")
+            if links: P(f"   first attachment link host: {re.sub(r'^(https?://[^/]+).*', r'\\1', links[0])}")
             desc = s.get("description") or ""
             if desc.startswith("http") and calls < max_calls:
                 d = c.get(desc, params={"api_key": key}); calls += 1
