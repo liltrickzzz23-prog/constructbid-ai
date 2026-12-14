@@ -229,6 +229,67 @@ button.fact:hover .l{color:var(--hero-text);text-decoration:underline}
   .search{width:100%}
   .att .it{flex-wrap:wrap}.att .it .btn{margin-left:48px}
 }
+
+/* ---- Phase 2 additions ---- */
+.ai-mark{color:var(--mark);margin-left:2px}
+.wrap{container-type:inline-size}
+@container (max-width:820px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}.row .g{grid-template-columns:1fr 1fr;gap:10px 14px}.row .g>div:first-child{grid-column:1/-1}.row .g .fit{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px}.grid2{grid-template-columns:1fr}}
+body.panel-open main{padding-right:clamp(40px,calc(540px + 24px),600px)}
+@media (max-width:1280px){body.panel-open main{padding-right:40px}}
+.row{padding:14px 16px}
+.row .g{grid-template-columns:minmax(0,1fr) 130px 150px 150px;gap:16px}
+.row .tl{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.row .t{font-size:15.5px}
+.row .meta{margin-top:4px;gap:12px}
+.row .foot{margin-top:10px}
+.row .foot .why{margin-top:0;flex:1;min-width:0;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--text)}
+.row.is-closed{opacity:.7}
+.fit .vf{font-size:11.5px;color:var(--muted)}
+.stg{display:inline-flex;align-items:center;min-height:22px;padding:1px 8px;border-radius:5px;font-size:11.5px;font-weight:600;letter-spacing:.01em}
+.stg.open{background:var(--good-soft);color:var(--good)}
+.stg.soon{background:var(--brand-soft);color:var(--brand)}
+.stg.info{background:var(--chip);color:var(--muted)}
+.stg.closed{background:var(--chip);color:var(--muted);text-decoration:line-through}
+.hero .ingest{color:var(--hero-muted);font-size:12.5px}
+.fact[disabled]{cursor:default}
+button.pl{width:100%;background:none;border:0;border-top:1px solid var(--line);text-align:left;color:inherit;padding:9px 0}
+button.pl:hover b{color:var(--brand)}
+.banner.info{background:var(--brand-soft);color:var(--brand)}
+.stagebox{margin:12px 0 0;padding:10px 12px;border-radius:8px;background:var(--surf2);border:1px solid var(--line);font-size:13px}
+.cov{display:flex;gap:7px;align-items:flex-start;margin-top:10px;font-size:12.5px;color:var(--muted)}
+.rec{border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.verdict{display:inline-block;font-weight:700;font-size:13px;padding:3px 10px;border-radius:5px}
+.v-good{background:var(--good-soft);color:var(--good)}.v-mid{background:var(--warn-soft);color:var(--warn)}.v-bad{background:var(--chip);color:var(--muted)}
+.rl{margin-top:8px}.rl .rh{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.rl ul{margin:4px 0 0;padding-left:18px;font-size:13.5px}.rl p{margin:4px 0 0;font-size:13.5px}
+.kvs{display:grid;gap:4px;margin-top:8px;font-size:13px}.kvs>div{display:grid;grid-template-columns:110px 1fr;gap:8px}.kvs>div>span:first-child{color:var(--muted)}
+.cli{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);font-size:13.5px;cursor:pointer}
+.cli input{margin-top:3px;accent-color:var(--brand);width:16px;height:16px}
+.ai2{border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.mrow{display:flex;align-items:center;gap:12px;padding:14px 16px;border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left;color:var(--text);text-decoration:none!important}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
+.col{background:var(--surf2);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.col .ch{display:flex;justify-content:space-between;align-items:center}.col h2{font-size:15px}
+.cnt2{font-size:12px;color:var(--muted);background:var(--chip);border-radius:10px;padding:1px 8px}
+.pcard{display:block;width:100%;text-align:left;background:var(--surf);border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:inherit}
+.pcard:hover{border-color:var(--line-strong)}
+.pcard .t2{font:600 14.5px/1.3 var(--font-display)}.pcard .m2{display:flex;gap:5px;align-items:center;font-size:12.5px;color:var(--muted);margin:4px 0 8px}
+.pcard .m3{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);margin-bottom:6px}
+.empty.sm{padding:18px 12px;font-size:13px}
+.calh{display:flex;align-items:center;gap:8px;margin-bottom:12px}.calh h2{font-size:18px;flex:1;text-align:center}
+.calg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ch2{padding:8px;font-size:12px;font-weight:600;color:var(--muted);background:var(--surf2)}
+.cell{background:var(--surf);min-height:96px;padding:6px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.cell.out{background:var(--surf2)}.cell.out .dn{color:var(--muted)}
+.dn{font-size:12.5px;font-weight:600}.dn.today{background:var(--brand);color:var(--brand-text);border-radius:50%;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center}
+.cev{font-size:11.5px;line-height:1.3;font-weight:500;padding:3px 6px;border-radius:4px;border:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--chip);color:var(--text)}
+.cev.urgent{background:var(--urgent-soft);color:var(--urgent)}.cev.brand{background:var(--brand-soft);color:var(--brand)}
+.ag{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:14px 0 6px}
+.arow{display:flex;gap:12px;padding:10px 0;border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left;color:inherit}
+.bar2{width:3px;border-radius:2px;background:var(--muted);flex:0 0 3px}.bar2.urgent{background:var(--urgent)}.bar2.brand{background:var(--brand)}
+@media (max-width:1100px){.row .g{grid-template-columns:minmax(0,1fr) 120px 140px}.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:860px){.board{grid-template-columns:1fr}.cell{min-height:64px}.cev{font-size:10.5px}.calg .cev{padding:2px 3px}}
+
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -240,13 +301,13 @@ button.fact:hover .l{color:var(--hero-text);text-decoration:underline}
 
 <script>
 /* ======================================================================
-   ConstructBid AI, redesigned interface (Phase 1).
-   Uses only the existing API. Shares the login token, viewed list (cb_seen)
+   ConstructBid AI, redesigned interface (Phase 2).
+   Uses only real account data from the API. Shares the login token, viewed list (cb_seen)
    and saved list (cb_pinned) with the classic dashboard at /dashboard.
    ====================================================================== */
-const S = { token: localStorage.getItem('cb_token'), me: null, company: null, opps: [], loaded: false, err: null,
-  view: (location.hash.replace('#/','') || 'today'), sel: null, tab: 'review', q: '', due: 'any', sa: 'any', st: 'any', fit: 'mod', sort: 'fit',
-  onboarding: null, refresh: null, ai: {}, busy: {} };
+const S = { token: localStorage.getItem('cb_token'), me: null, opps: [], loaded: false, err: null,
+  view: (location.hash.replace('#/','').split('?')[0] || 'today'), sel: null, tab: 'review', q: '', due: 'any', sa: 'any', st: 'any', fit: 'mod', stage: 'any', sort: 'fit',
+  onboarding: null, today: null, intel: {}, ai: {}, busy: {}, checklists: {}, checklist: {} };
 
 /* ---------- utilities ---------- */
 const $ = (s, r=document) => r.querySelector(s);
@@ -271,124 +332,151 @@ const ICONS = {
   x:'<path d="M6 6l12 12M18 6 6 18"/>', arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>', ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>', moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>', sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/>',
   out:'<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/>', classic:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
-  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>', send:'<path d="m4 12 16-8-6 16-3-7z"/>', mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>', send:'<path d="m4 12 16-8-6 16-3-7z"/>',
+  doc:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>', hist:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
   more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'
 };
 const ic = (n, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||''}</svg>`;
 const STATES = {AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'Washington, DC',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming',PR:'Puerto Rico',GU:'Guam',VI:'U.S. Virgin Islands'};
 const stateName = c => c ? (STATES[String(c).toUpperCase()] || c) : '';
 const STATE_WORDS = new Set(['IN','OR','ME','OK','HI','OH','LA','CO','ID','AL','PA','MA','DE','GA','MO']);
-const SMALL = new Set(['of','the','and','for','in','on','at','to','a','an','or','by']);
-const ACRONYMS = /^(HVAC|VA|VAMC|DOD|USACE|NPS|GSA|USPFO|JFHQ|EHRM|SDVOSB|VOSB|HUBZONE|8\(A\)|NAICS|IDIQ|MATOC|SATOC|BPA|RTU|AHU|HQ|AFB|NG|US|USA|II|III|IV|LED|ADA|FY\d*|[A-Z]?\d+[A-Z]*)$/;
+const SMALL = new Set(['of','the','and','for','in','on','at','to','a','an','or','by','with']);
+const ACRONYMS = /^(HVAC|VA|VAMC|VAHCS|DOD|USACE|NPS|GSA|USPFO|JFHQ|EHRM|SDVOSB|VOSB|HUBZONE|NAICS|IDIQ|MATOC|SATOC|BPA|RTU|AHU|HQ|AFB|NG|US|USA|II|III|IV|LED|ADA|IRS|FY\d*)$/;
 function smartCase(s){
   const letters = s.replace(/[^A-Za-z]/g,'');
-  if (!letters || letters !== letters.toUpperCase()) return s;          // only fix ALL-CAPS text
+  if (!letters || letters !== letters.toUpperCase()) return s;
   return s.toLowerCase().split(/(\s+|-|\/)/).map((w,i)=>{
-    const up = w.toUpperCase(); const core = up.replace(/[^A-Z0-9()]/g,'').replace(/[()]/g,'');
-    if (ACRONYMS.test(core) || /\d/.test(core) && /[A-Z]/.test(core)) return up;
-    if (core.length>=2 && core.length<=5 && !/[AEIOU]/.test(core)) return up;            // codes like VGLZ, NAVFAC parts
-    if (core.length===2 && STATES[core] && !STATE_WORDS.has(core)) return up;              // MI, VA, MD
-
+    const up = w.toUpperCase(); const core = up.replace(/[^A-Z0-9]/g,'');
+    if (ACRONYMS.test(core) || (/\d/.test(core) && /[A-Z]/.test(core))) return up;
+    if (core.length>=2 && core.length<=5 && !/[AEIOU]/.test(core)) return up;
+    if (core.length===2 && STATES[core] && !STATE_WORDS.has(core)) return up;
     if (i>0 && SMALL.has(w)) return w; return w.charAt(0).toUpperCase()+w.slice(1);
   }).join('');
 }
+/* Rule-based short title. Used until the AI display title is available. The original stays in the detail panel. */
 function cleanTitle(t){
-  let s = String(t||'').trim().replace(/^[A-Z0-9]{1,6}--+\s*/,'').replace(/\s{2,}/g,' ');
-  s = smartCase(s); return s || 'Untitled notice';
+  let s = String(t||'').trim();
+  s = s.replace(/^(PRESOLICITATION|SOURCES SOUGHT|COMBINED SYNOPSIS\/SOLICITATION|SOLICITATION|SPECIAL NOTICE|NOTICE OF INTENT|RFI|REQUEST FOR INFORMATION)\s*[:\-–]\s*/i,'');
+  s = s.replace(/^[A-Z0-9]{1,6}--+\s*/,'');                                     // PSC prefixes like Z2DA--
+  let parts = s.split(/\s+\|\s+/).map(x=>x.trim()).filter(Boolean);
+  parts = parts.filter(p=>!/^(CON|SVC|SUP|NRM|MINOR|MAJOR)\b/i.test(p) && !/^\(?[A-Z]{2,4}-\d{2}-\d{5,}\)?$/i.test(p));
+  if (parts.length>1) parts = parts.filter(p=>/[a-z]{3,}/i.test(p.replace(/\b[A-Z0-9]*\d[A-Z0-9]*\b/g,'')) );
+  s = parts.sort((a,b)=>b.length-a.length)[0] || s;
+  s = s.replace(/\([^)]*\d[^)]*\)/g,' ')                                          // (VA-26-00014169)
+       .replace(/\b\d{3}-\d{2}-\d{2,4}\b,?/g,' ')                                   // 573-21-106
+       .replace(/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6,}\b/g,' ')           // LTUY232044, W912DY26R0001
+       .replace(/\s{2,}/g,' ').replace(/^[\s,|:\-–]+|[\s,|:\-–]+$/g,'');
+  s = smartCase(s);
+  return s || smartCase(String(t||'').trim()) || 'Untitled notice';
 }
 function agencyParts(raw){
   const parts = String(raw||'').split(/\s*[.›>]\s*/).map(x=>x.trim()).filter(Boolean);
   const out=[]; for (const p of parts){ if(!out.some(o=>o.toLowerCase()===p.toLowerCase())) out.push(p); }
   return out.map(p=>smartCase(p).replace(/,\s*Department of( the)?$/i,'').replace(/^Dept Of /,'Dept of '));
 }
+const AGENCY_SHORT = [[/veterans affairs/i,'VA'],[/army corps of engineers/i,'Army Corps of Engineers'],[/national guard/i,'National Guard'],[/dept of the army/i,'Army'],
+  [/dept of the navy/i,'Navy'],[/dept of the air force/i,'Air Force'],[/general services administration/i,'GSA'],[/national park service/i,'National Park Service'],
+  [/homeland security/i,'DHS'],[/interior/i,'Interior'],[/agriculture/i,'USDA'],[/defense logistics/i,'DLA'],[/health and human services/i,'HHS'],[/energy/i,'Energy']];
 function agencyShort(raw){
   const p = agencyParts(raw); if (!p.length) return 'Agency not listed';
-  let i = 0; if (p.length>=3 && /defense/i.test(p[0])) i = 1;
-  return p.slice(i, i+2).join(', ');
+  const joined = p.join(' ');
+  const hits = AGENCY_SHORT.filter(([re])=>re.test(joined)).map(x=>x[1]);
+  const base = hits.find(h=>h!=='Army') ? hits.filter(h=>!(h==='Army' && hits.length>1)).slice(0,2).join(' · ') : (hits[0]||'');
+  const office = p[p.length-1];
+  if (base) return /^(W\w{3,}|[A-Z0-9-]{5,})\b/.test(office) || p.length<2 ? base : `${base}, ${office.replace(/\s*\([^)]*\)$/,'')}`.slice(0,70);
+  return p.slice(p.length>=3 && /defense/i.test(p[0])?1:0).slice(0,2).join(', ');
 }
 const money = v => !v ? '' : v>=1e6 ? '$'+(v/1e6).toFixed(v>=1e7?0:1)+'M' : v>=1e3 ? '$'+Math.round(v/1e3)+'K' : '$'+Math.round(v);
 const dayMs = 864e5;
 function parseDate(s){ if(!s) return null; const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s); if(!m) return null; return new Date(+m[1],+m[2]-1,+m[3]); }
 function daysLeft(s){ const d=parseDate(s); if(!d) return null; const t=new Date(); t.setHours(0,0,0,0); return Math.round((d-t)/dayMs); }
 const fmtDate = (s,opt={weekday:'short',month:'short',day:'numeric'}) => { const d=parseDate(s); return d? d.toLocaleDateString('en-US',opt):''; };
+function fmtTime(raw){ const m=/T(\d{2}):(\d{2})/.exec(raw||''); if(!m) return ''; let h=+m[1]; const ap=h>=12?'PM':'AM'; h=h%12||12; const z=/([+-]\d{2}):?\d{2}$/.exec(raw); const tz={'-05':'ET','-04':'ET','-06':'CT','-07':'MT','-08':'PT','-10':'HT','-09':'AKT'}[z?z[1]:'']||''; return `${h}:${m[2]} ${ap}${tz?' '+tz:''}`; }
 const plural = (n,w,p) => n===1? `${n} ${w}` : `${n} ${p||w+'s'}`;
+const ago = iso => { const d=new Date(iso); if(isNaN(d)) return ''; const h=(Date.now()-d)/36e5; return h<1?'just now':h<24?Math.round(h)+' hours ago':d.toLocaleDateString('en-US',{month:'short',day:'numeric'}); };
 function seen(){ try{return JSON.parse(localStorage.getItem('cb_seen')||'[]')}catch{return[]} }
-function markSeen(id){ const s=seen(); if(!s.includes(id)){ s.push(id); localStorage.setItem('cb_seen',JSON.stringify(s.slice(-500))); } }
+function markSeen(id){ const s=seen(); if(!s.includes(id)){ s.push(id); localStorage.setItem('cb_seen',JSON.stringify(s.slice(-800))); } }
 function pinned(){ try{return JSON.parse(localStorage.getItem('cb_pinned')||'[]')}catch{return[]} }
 function togglePin(id){ const p=pinned(); const i=p.indexOf(id); if(i>=0)p.splice(i,1); else p.push(id); localStorage.setItem('cb_pinned',JSON.stringify(p)); return i<0; }
 
 /* ---------- API ---------- */
 async function api(path, opts={}){
-  const r = await fetch(path, {...opts, headers:{'Content-Type':'application/json', ...(S.token?{Authorization:'Bearer '+S.token}:{}) , ...(opts.headers||{})}});
-  if (r.status===401){ localStorage.removeItem('cb_token'); S.token=null; render(); throw new Error('Please sign in again'); }
+  const r = await fetch(path, {...opts, credentials:'same-origin', headers:{'Content-Type':'application/json', ...(S.token?{Authorization:'Bearer '+S.token}:{}) , ...(opts.headers||{})}});
+  if (r.status===401 && !path.includes('/login')){ localStorage.removeItem('cb_token'); S.token=null; render(); throw new Error('Please sign in again'); }
   let d=null; try{ d=await r.json(); }catch{}
-  if (!r.ok) throw new Error((d&&d.detail)||('Request failed ('+r.status+')'));
+  if (!r.ok) { const e=new Error((d&&d.detail)||('Request failed ('+r.status+')')); e.status=r.status; throw e; }
   return d;
 }
 
-/* ---------- Interpreting the Fit Score engine's reasons ----------
-   The engine returns short reason strings. We translate them into plain English and sort them
-   into "why it matches" and "concerns". Nothing here adds facts the engine didn't report. */
+/* ---------- Interpreting the Fit Score engine ----------
+   Technical fit (the score), practical fit (location, bonding) and verification (what we don't know yet)
+   are kept separate. Nothing here adds facts the engine or SAM.gov didn't report. */
 function interpret(o){
-  const good=[], concerns=[], flags={outside:false,bonding:false,disq:false,expired:false,naicsOff:false};
+  const good=[], concerns=[], unknown=[], flags={outside:false,bonding:false,disq:false,expired:false};
   for (const r of (o.reasons||[])){
     const t = r.replace(/^[✓◐○△✗⚠]\s*/,'');
     if (/DISQUALIFIED/.test(r)){ flags.disq=true; continue; }
     if (/EXPIRED/.test(r)){ flags.expired=true; continue; }
     let m;
-    if ((m=/^NAICS (\S+) — exact match/.exec(t))) good.push({a:`Your NAICS code ${m[1]}`, b:'The notice is classified under a code in your profile'});
-    else if ((m=/^NAICS (\S+) — related/.exec(t))) good.push({a:`Related NAICS code ${m[1]}`, b:'Shares an industry group with a code in your profile'});
-    else if ((m=/^NAICS (\S+) — same group/.exec(t))) concerns.push({k:'warn',a:`NAICS ${m[1]} is only loosely related`, b:'Same sector as your codes, different industry'});
-    else if ((m=/^NAICS (\S*) — outside/.exec(t))){ flags.naicsOff=true; concerns.push({k:'warn',a:`NAICS ${m[1]||'not listed'} is outside your codes`, b:'Check that this is work you do'}); }
-    else if (/SDVOSB matches/.test(t)) good.push({a:'SDVOSB set-aside', b:'Your profile lists SDVOSB certification'});
+    if ((m=/^NAICS (\S+) — exact match/.exec(t))) good.push({a:`NAICS ${m[1]} is in your profile`, b:'The notice is classified under one of your codes'});
+    else if ((m=/^NAICS (\S+) — related/.exec(t))) good.push({a:`NAICS ${m[1]} is related to yours`, b:'Same industry group as a code in your profile'});
+    else if ((m=/^NAICS (\S+) — same group/.exec(t))) concerns.push({k:'warn',a:`NAICS ${m[1]} is only loosely related`, b:'Same sector, different industry'});
+    else if ((m=/^NAICS (\S*) — outside/.exec(t))) concerns.push({k:'warn',a:`NAICS ${m[1]||'not listed'} is outside your codes`, b:'Check that this is work you do'});
+    else if (/SDVOSB matches/.test(t)) good.push({a:'SDVOSB set-aside, and you are SDVOSB', b:'From your company profile'});
     else if (/SDVOSB required/.test(t)) concerns.push({k:'urgent',a:'Requires SDVOSB certification', b:'Your profile does not list it'});
     else if (/^Small business/.test(t)) good.push({a:'Small business set-aside', b:'Confirm you meet the size standard for this NAICS code'});
     else if (/^Full & open/.test(t)) good.push({a:'Open to all businesses', b:'No set-aside, so expect more competition'});
-    else if ((m=/^(Strong|Good|Partial|Weak): (.+)/.exec(t))) (m[1]==='Weak'?concerns:good).push(m[1]==='Weak'? {k:'muted',a:'Few of your service keywords appear', b:'Matched: '+m[2]} : {a:'Matches your services', b:'Notice mentions: '+m[2]});
+    else if ((m=/^(Strong|Good|Partial): (.+)/.exec(t))) good.push({a:'Mentions your trade', b:'Matched words: '+m[2]});
+    else if ((m=/^Weak: (.+)/.exec(t))) concerns.push({k:'muted',a:'Only one of your trade words appears', b:'Matched: '+m[1]});
+    else if ((m=/^Only general terms: (.+)/.exec(t))) concerns.push({k:'muted',a:'Only general construction words match', b:'Matched: '+m[1]+'. Check the scope is your trade.'});
+    else if (/^No keywords match/.test(t)) concerns.push({k:'muted',a:'None of your trade words appear', b:'Read the scope to confirm it fits'});
     else if (/^NAICS relevant/.test(t)) {}
-    else if (/^No keywords match/.test(t)) concerns.push({k:'muted',a:'None of your service keywords appear', b:'Read the description to confirm the scope'});
-    else if ((m=/^In (\w+)/.exec(t))) good.push({a:`In your service area`, b:stateName(m[1])});
+    else if ((m=/^In (\w+)/.exec(t))) good.push({a:'In your service area', b:stateName(m[1])});
     else if ((m=/^Nationwide service area \((\w+)\)/.exec(t))) good.push({a:'You serve nationwide', b:stateName(m[1])});
-    else if ((m=/^(\w+) adjacent/.exec(t))) concerns.push({k:'warn',a:`${stateName(m[1])}, next to your service area`, b:'Make sure you can staff and mobilize there'});
+    else if ((m=/^(\w+) adjacent/.exec(t))) concerns.push({k:'warn',a:`${stateName(m[1])} borders your service area`, b:'Make sure you can staff and mobilize there'});
     else if ((m=/^(\w+) outside/.exec(t))){ flags.outside=true; concerns.push({k:'warn',a:`${stateName(m[1])} is outside your service area`, b:'Only practical if you are willing to travel'}); }
-    else if ((m=/^\$(.+) exceeds bonding/.exec(t))){ flags.bonding=true; concerns.push({k:'urgent',a:`Estimated $${m[1]} is above your bonding capacity`, b:'You may not be able to bond this job'}); }
+    else if ((m=/^\$(.+) exceeds bonding/.exec(t))){ flags.bonding=true; concerns.push({k:'urgent',a:`Value of $${m[1]} is above your bonding capacity`, b:'You may not be able to bond this job'}); }
     else concerns.push({k:'muted',a:t,b:''});
   }
-  if (!o.value) concerns.push({k:'muted',a:'Contract value not listed',b:'Bonding needs can’t be checked from the notice'});
-  if (!o.location) concerns.push({k:'muted',a:'Place of performance not listed',b:'Check the notice for the job site'});
-  // Label: technical match strength, demoted when the job is not practical.
+  if (!o.due_date && o.stage && o.stage.accepting) unknown.push('Response deadline not listed');
+  if (!o.value && !(o.ai && o.ai.magnitude)) unknown.push('Value not listed, so bonding can’t be checked');
+  if (!o.location) unknown.push('Place of performance not listed');
   let label, cls;
-  if (flags.expired){ label='Closed'; cls='f-weak'; }
+  if (o.stage && o.stage.cancelled){ label='Appears cancelled'; cls='f-weak'; }
+  else if (flags.expired || (o.stage && o.stage.open===false && o.stage.accepting)){ label='Closed'; cls='f-weak'; }
   else if (flags.disq){ label='Not eligible'; cls='f-no'; }
-  else if (o.score>=75 && !flags.outside && !flags.bonding){ label='Strong fit'; cls='f-strong'; }
-  else if (o.score>=75){ label = flags.bonding? 'Good match, bonding risk' : 'Good match, outside your area'; cls='f-mod'; }
+  else if (o.score>=75 && (flags.outside || flags.bonding)){ label = flags.bonding? 'Good match, bonding risk' : 'Good match, outside your area'; cls='f-mod'; }
+  else if (o.score>=75 && unknown.length){ label='Strong technical match'; cls='f-strong'; }
+  else if (o.score>=75){ label='Strong fit'; cls='f-strong'; }
   else if (o.score>=55){ label='Moderate fit'; cls='f-mod'; }
   else { label='Weak fit'; cls='f-weak'; }
-  const practical = cls==='f-strong';
-  // One-line "why"
-  let why='';
+  const practical = o.score>=75 && !flags.outside && !flags.bonding && !flags.disq && !flags.expired;
   const g = good.map(x=>x.a);
-  if (flags.disq) why = concerns.find(c=>c.k==='urgent')?.a || 'A set-aside requirement your profile does not meet.';
-  else if (g.length) why = g.slice(0,3).join(' · ');
-  else why = 'Few signals match your profile.';
-  return {good, concerns, flags, label, cls, practical, why};
+  const why = flags.disq ? (concerns.find(c=>c.k==='urgent')?.a || 'A set-aside requirement your profile doesn’t meet.') : g.length ? g.slice(0,3).join(' · ') : 'Few signals match your profile.';
+  return {good, concerns, unknown, flags, label, cls, practical, why};
 }
 
 function enrich(o){
   const x = {...o};
-  x.titleClean = cleanTitle(o.title);
+  x.titleClean = (o.ai && o.ai.display_title) || cleanTitle(o.title);
   x.agencyShort = agencyShort(o.agency);
-  x.place = o.location ? stateName(o.location) : '';
+  x.place = o.pop_city && (o.pop_state||o.location) ? `${smartCase(o.pop_city)}, ${o.pop_state||o.location}` : (o.location ? stateName(o.location) : '');
   x.days = daysLeft(o.due_date);
-  x.fit = interpret(o);
-  x.isNew = !seen().includes(o.id);
-  x.saved = pinned().includes(o.id);
+  x.stage = o.stage || {key:'unknown',label:'Notice',accepting:false,open:null};
+  x.fit = interpret(x);
+  x.isNew = !seen().includes(o.id) && !(o.merged_ids||[]).some(id=>seen().includes(id));
+  x.saved = pinned().includes(o.id) || (o.merged_ids||[]).some(id=>pinned().includes(id));
   x.decided = ['pursuing','submitted','won','lost','passed'].includes(o.status);
-  x.descIsLink = /^https?:\/\//i.test((o.scope||'').trim());
+  x.closed = x.fit.label==='Closed' || x.fit.label==='Appears cancelled' || (x.days!==null && x.days<0);
   return x;
 }
 const OPPS = () => S.opps.map(enrich);
-function lastRun(){ const r=S.refresh?.last_run; if(!r) return null; const d=new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(r)? r : r+'Z'); return isNaN(d)? null : d; }
+function stageClass(x){ if(x.closed) return 'closed'; if(x.stage.accepting) return 'open'; if(x.stage.key==='presolicitation') return 'soon'; return 'info'; }
+function stageTag(x){
+  const k=stageClass(x);
+  const txt = x.closed ? (x.fit.label==='Appears cancelled'?'Cancelled':'Closed') : x.stage.accepting ? (x.days===null?`${x.stage.label}, deadline not listed`:x.stage.label) : x.stage.key==='presolicitation' ? 'Presolicitation, not taking bids yet' : x.stage.label;
+  return `<span class="stg ${k}">${esc(txt)}</span>`;
+}
 
 /* ---------- Data loading ---------- */
 async function load(){
@@ -396,8 +484,9 @@ async function load(){
     const [me, opps] = await Promise.all([api('/api/me'), api('/api/opportunities')]);
     S.me=me; S.opps=opps||[]; S.loaded=true; S.err=null;
     render();
-    api('/api/onboarding').then(d=>{S.onboarding=d; if(S.view==='today')render();}).catch(()=>{});
-    api('/api/auto-refresh-status').then(d=>{S.refresh=d; if(S.view==='today'||S.view==='opps')render();}).catch(()=>{});
+    api('/api/onboarding').then(d=>{S.onboarding=d; render();}).catch(()=>{});
+    api('/api/today').then(d=>{S.today=d; render();}).catch(()=>{});
+    api('/api/checklists').then(d=>{S.checklists=d||{}; if(S.view==='pipe') render();}).catch(()=>{});
   }catch(e){ S.err=e.message; S.loaded=true; render(); }
 }
 
@@ -412,17 +501,44 @@ async function setStatus(id, status, opts={}){
   const o = S.opps.find(x=>x.id===id); if(!o) return;
   const prev=o.status; o.status=status; markSeen(id);
   const row=document.querySelector(`[data-row="${id}"]`);
-  if(row && opts.animate){ row.classList.add('leaving'); await new Promise(r=>setTimeout(r,220)); }
+  if(row && opts.animate && S.view==='opps'){ row.classList.add('leaving'); await new Promise(r=>setTimeout(r,200)); }
   render(); if(S.sel===id) renderPanel();
   try{ await api('/api/opportunities/'+id,{method:'PUT',body:JSON.stringify({status})}); }
   catch(e){ o.status=prev; render(); if(S.sel===id) renderPanel(); toast('Could not save: '+e.message); return; }
-  const words={pursuing:'Moved to Pursuing',passed:'Passed',new:'Moved back to review'};
+  const words={pursuing:'Moved to Pursuing',passed:'Passed',new:'Moved back to review',submitted:'Marked submitted',won:'Marked won',lost:'Marked lost'};
   if(!opts.silent) toast(words[status]||'Updated', status!=='new'? ()=>setStatus(id, prev, {silent:true}) : null);
 }
 function save(id){ const on=togglePin(id); render(); if(S.sel===id) renderPanel(); toast(on?'Saved for later':'Removed from saved'); }
-function go(view){ S.view=view; location.hash='#/'+view; closePanel(); render(); window.scrollTo(0,0); }
-function openOpp(id){ S.sel=id; markSeen(id); renderPanel(); $('#panel').classList.add('open'); $('#panel').setAttribute('aria-hidden','false'); $('#scrim').classList.add('open'); render(); setTimeout(()=>$('#panel .closeP')?.focus(),50); }
-function closePanel(){ if(!S.sel) return; const id=S.sel; S.sel=null; $('#panel').classList.remove('open'); $('#panel').setAttribute('aria-hidden','true'); $('#scrim').classList.remove('open'); render(); document.querySelector(`[data-row="${id}"] .t`)?.focus(); }
+function go(view, params){ S.view=view; if(params) Object.assign(S, params); location.hash='#/'+view; closePanel(true); render(); window.scrollTo(0,0); }
+function openOpp(id){
+  S.sel=id; markSeen(id); renderPanel(); $('#panel').classList.add('open'); $('#panel').setAttribute('aria-hidden','false'); $('#scrim').classList.add('open');
+  document.body.classList.add('panel-open'); render();
+  setTimeout(()=>{ document.querySelector(`[data-row="${id}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'}); $('#panel .closeP')?.focus(); },60);
+  loadIntel(id); loadChecklist(id);
+}
+function closePanel(silent){ if(!S.sel) return; const id=S.sel; S.sel=null; $('#panel').classList.remove('open'); $('#panel').setAttribute('aria-hidden','true'); $('#scrim').classList.remove('open'); document.body.classList.remove('panel-open'); if(!silent){ render(); document.querySelector(`[data-row="${id}"] .t`)?.focus(); } }
+async function loadIntel(id, run){
+  const cur = S.intel[id];
+  if (!run && cur && (cur.public || cur.loading)) return;
+  S.intel[id] = {...(cur||{}), loading:true, error:null}; if(S.sel===id) renderPanel();
+  try{
+    let d = run ? null : await api(`/api/opportunities/${id}/intel`);
+    if (!d || !d.public || !d.company) d = await api(`/api/opportunities/${id}/analyze`, {method:'POST'});   // proactive: analyze on first open
+    S.intel[id] = {...d, loading:false};
+    const o=S.opps.find(x=>x.id===id);
+    if (o && d.public && d.public.display_title){ o.ai = {...(o.ai||{}), display_title:d.public.display_title, status:d.public.status}; }
+    if (o && d.company){ o.ai = {...(o.ai||{}), verdict:d.company.verdict, headline:d.company.headline}; }
+  }catch(e){ S.intel[id] = {...(S.intel[id]||{}), loading:false, error:e.message, errorStatus:e.status}; }
+  if(S.sel===id) renderPanel(); render();
+}
+async function loadChecklist(id){
+  const o=S.opps.find(x=>x.id===id); if(!o || !['pursuing','submitted'].includes(o.status)) return;
+  try{ S.checklist[id]=(await api(`/api/opportunities/${id}/checklist`)).items; if(S.sel===id) renderPanel(); }catch{}
+}
+async function toggleCheck(id, i){
+  const items=(S.checklist[id]||[]).map((x,j)=>j===i?{...x,done:!x.done}:x); S.checklist[id]=items; renderPanel();
+  try{ await api(`/api/opportunities/${id}/checklist`,{method:'PUT',body:JSON.stringify({items})}); S.checklists[id]={done:items.filter(x=>x.done).length,total:items.length}; render(); }catch(e){ toast('Could not save checklist'); }
+}
 async function askAI(id, question){
   if(!question) return;
   S.ai[id] = {loading:true, q:question}; renderPanel();
@@ -432,7 +548,9 @@ async function askAI(id, question){
 }
 async function refreshSAM(){
   if(S.busy.refresh) return; S.busy.refresh=true; render();
-  try{ const d=await api('/api/sam-refresh',{method:'POST',body:JSON.stringify({days_back:30,min_score:40})}); toast(d.added? `Found ${plural(d.added,'new opportunity','new opportunities')}` : (d.message || 'Checked SAM.gov. No new matches.')); S.opps=await api('/api/opportunities'); }
+  try{ const d=await api('/api/sam-refresh',{method:'POST',body:JSON.stringify({days_back:30,min_score:40})});
+    toast(d.message || (d.added||d.updated ? `Found ${plural(d.added,'new opportunity','new opportunities')}, updated ${d.updated}` : 'Checked SAM.gov. Nothing new.'));
+    S.opps=await api('/api/opportunities'); S.today=await api('/api/today'); }
   catch(e){ toast(e.message); }
   S.busy.refresh=false; render();
 }
@@ -443,32 +561,36 @@ function logout(){ localStorage.removeItem('cb_token'); S.token=null; S.loaded=f
 function fitBlock(x){
   const s=x.score||0, w=Math.max(4,Math.min(100,s));
   const col = x.fit.cls==='f-strong'?'var(--good)':x.fit.cls==='f-mod'?'var(--warn)':x.fit.cls==='f-no'?'var(--urgent)':'var(--muted)';
-  return `<div class="fit" title="Fit Score measures how well this matches your company profile. It is not a chance of winning."><div class="lbl ${x.fit.cls}">${esc(x.fit.label)} <span class="mono" style="font-weight:500">${s}</span></div><div class="bar"><i style="width:${w}%;background:${col}"></i></div></div>`;
+  const sub = x.fit.unknown.length && !x.closed ? `<div class="vf">${plural(x.fit.unknown.length,'item')} to verify</div>` : '';
+  return `<div class="fit" title="Fit Score measures how well this matches your company profile. It is not a chance of winning."><div class="lbl ${x.fit.cls}">${esc(x.fit.label)} <span class="mono" style="font-weight:500">${s}</span></div><div class="bar"><i style="width:${w}%;background:${col}"></i></div>${sub}</div>`;
 }
 function dueKV(x){
-  if(x.days===null) return `<div class="kv"><div class="k">Due</div><div class="v muted" style="font-weight:500">Not listed</div></div>`;
+  if(x.days===null) return `<div class="kv"><div class="k">Due</div><div class="v muted" style="font-weight:500">${x.stage.accepting?'Not listed':'No deadline yet'}</div><div class="s">${x.stage.accepting?'Check the notice':x.stage.key==='presolicitation'?'Solicitation not out':''}</div></div>`;
   const u = x.days<=7 && x.days>=0;
   const left = x.days<0? 'Closed' : x.days===0? 'Due today' : x.days===1? '1 day left' : `${x.days} days left`;
-  return `<div class="kv"><div class="k">Due</div><div class="v" style="${u?'color:var(--urgent)':''}">${esc(fmtDate(x.due_date))}</div><div class="s" style="${u?'color:var(--urgent)':''}">${left}</div></div>`;
+  const tm = fmtTime(x.response_deadline_raw);
+  return `<div class="kv"><div class="k">Due</div><div class="v" style="${u?'color:var(--urgent)':''}">${esc(fmtDate(x.due_date))}</div><div class="s" style="${u?'color:var(--urgent)':''}">${tm?tm+' · ':''}${left}</div></div>`;
 }
 function valueKV(x){
-  return `<div class="kv"><div class="k">Value</div><div class="v">${x.value? esc(money(x.value)) : '<span class="muted" style="font-weight:500">Not listed</span>'}</div><div class="s">${esc(x.set_aside && x.set_aside!=='Full & Open'? x.set_aside+' set-aside' : 'No set-aside')}</div></div>`;
+  const mag = x.ai && x.ai.magnitude;
+  return `<div class="kv"><div class="k">Value</div><div class="v">${x.value? esc(money(x.value)) : mag ? `<span title="Stated in the notice">${esc(mag.slice(0,40))}</span>` : '<span class="muted" style="font-weight:500">Not listed</span>'}</div><div class="s">${esc(x.set_aside && x.set_aside!=='Full & Open'? x.set_aside+' set-aside' : 'No set-aside')}</div></div>`;
 }
 function concernTags(x, max=3){
-  return x.fit.concerns.filter(c=>c.k!=='muted' || /value not listed/i.test(c.a)).slice(0,max)
-    .map(c=>`<span class="tag ${c.k==='urgent'?'urgent':c.k==='warn'?'warn':''}">${c.k!=='muted'?ic('alert'):''}${esc(c.a)}</span>`).join('');
+  return x.fit.concerns.filter(c=>c.k!=='muted').slice(0,max)
+    .map(c=>`<span class="tag ${c.k==='urgent'?'urgent':'warn'}">${ic('alert')}${esc(c.a)}</span>`).join('');
 }
 function oppRow(x){
-  return `<div class="row ${S.sel===x.id?'sel':''}" data-row="${x.id}">
+  const why = x.ai && x.ai.headline ? x.ai.headline : x.fit.why;
+  return `<div class="row ${S.sel===x.id?'sel':''} ${x.closed?'is-closed':''}" data-row="${x.id}">
     <div class="g">
       <div style="min-width:0">
+        <div class="tl">${stageTag(x)}${x.versions&&x.versions.length>1?`<span class="tag" title="This procurement has ${x.versions.length} notices on SAM.gov">${ic('hist')}${x.versions.length} notices</span>`:''}</div>
         <button class="t" data-open="${x.id}">${x.isNew&&!x.decided?'<span class="newdot" title="Not opened yet"></span>':''}${esc(x.titleClean)}</button>
         <div class="meta"><span class="loc">${ic('pin')}${esc(x.place||'Location not listed')}</span><span>${ic('bldg')}${esc(x.agencyShort)}</span></div>
       </div>
       ${dueKV(x)}${valueKV(x)}${fitBlock(x)}
     </div>
-    <div class="why">${ic('spark')}<span>${esc(x.fit.why)}</span></div>
-    <div class="foot"><div class="tags">${concernTags(x)}</div>
+    <div class="foot"><div class="why">${ic('spark')}<span>${esc(why)}</span>${concernTags(x,2)}</div>
       <div class="acts">
         <button class="btn sm ${x.saved?'on':''}" data-save="${x.id}" aria-pressed="${x.saved}">${ic(x.saved?'saved':'save')}${x.saved?'Saved':'Save'}</button>
         <button class="btn sm" data-open="${x.id}">${ic('arrow')}Review</button>
@@ -477,95 +599,119 @@ function oppRow(x){
 }
 function skeletonRows(n=3){ return Array.from({length:n},()=>`<div class="row"><div class="skel" style="height:18px;width:55%"></div><div class="skel" style="height:12px;width:35%;margin-top:10px"></div><div class="skel" style="height:12px;width:80%;margin-top:16px"></div></div>`).join(''); }
 const classicLink = (label) => `<a class="btn sm" href="/dashboard">${ic('classic')}${esc(label)}</a>`;
+function ingestLine(){
+  const ig = S.today && S.today.ingest; if(!ig) return 'Loading SAM.gov status…';
+  if (ig.last_error) return `SAM.gov check failed: ${ig.last_error}.`;
+  const last = ig.last_success_at ? `Last successful SAM.gov check ${ago(ig.last_success_at+'Z')}.` : 'No successful SAM.gov check on record yet.';
+  return ig.background_enabled ? `${last} ConstructBid checks every 6 hours.` : `${last} Automatic checks are turned off in this preview.`;
+}
 
 /* ---------- Views ---------- */
+function openReview(all){ return all.filter(x=>!x.decided && !x.closed); }
 function viewToday(){
   const all = OPPS(); const co = S.me?.company||{};
-  const open = all.filter(x=>!x.fit.flags.expired && (x.days===null || x.days>=0));
-  const review = open.filter(x=>!x.decided);
-  const unopened = review.filter(x=>x.isNew);
-  const strong = review.filter(x=>x.fit.practical);
+  const review = openReview(all);
   const pursuing = all.filter(x=>x.status==='pursuing');
-  const soon = open.filter(x=>x.days!==null && x.days<=7 && (x.status==='pursuing' || (!x.decided && x.fit.practical)));
+  const ev = (S.today && S.today.events) || [];
+  const evIds = k => [...new Set(ev.filter(e=>e.kind===k).map(e=>e.opportunity_id))].filter(id=>S.opps.some(o=>o.id===id));
+  const discovered = evIds('discovered'), changed=[...new Set([...evIds('updated'),...evIds('stage_changed'),...evIds('deadline_changed')])];
+  const strongNew = discovered.filter(id=>{ const x=all.find(o=>o.id===id); return x && x.fit.practical && !x.decided; });
+  const soon = all.filter(x=>!x.closed && x.days!==null && x.days<=7 && (x.status==='pursuing' || (!x.decided && x.fit.practical)));
+  const watchedUnknown = all.filter(x=>!x.closed && x.days===null && x.stage.accepting && (x.status==='pursuing' || x.saved || (!x.decided && x.fit.practical)));
   const hr = new Date().getHours(); const greet = hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
-  const last = lastRun();
-  const lastTxt = last && !isNaN(last) ? `ConstructBid last checked SAM.gov ${last.toLocaleString('en-US',{weekday:'long',hour:'numeric',minute:'2-digit'})}.` : 'ConstructBid checks SAM.gov every 6 hours.';
+  const since = S.today && S.today.since ? new Date(S.today.since+'Z') : null;
+  const sinceTxt = !S.today ? 'Loading your briefing…' : S.today.first_visit ? 'Your first visit to the new dashboard. From now on this shows what changed since you were last here.' : `Since your last visit, ${since.toLocaleString('en-US',{weekday:'long',hour:'numeric',minute:'2-digit'})}.`;
   const facts = [
-    [unopened.length, unopened.length===1?'match you haven’t opened yet':'matches you haven’t opened yet', 'review'],
-    [strong.length, strong.length===1?'strong, practical fit waiting for a decision':'strong, practical fits waiting for a decision', 'review'],
-    [pursuing.length, pursuing.length===1?'contract you are pursuing':'contracts you are pursuing', 'pursuing'],
-    [soon.length, soon.length===1?'deadline in the next 7 days':'deadlines in the next 7 days', 'review'],
+    [discovered.length, discovered.length===1?'new opportunity found':'new opportunities found', {tab:'review',onlyIds:discovered}],
+    [strongNew.length, strongNew.length===1?'is a strong, practical fit':'are strong, practical fits', {tab:'review',onlyIds:strongNew}],
+    [changed.length, changed.length===1?'tracked notice changed or was amended':'tracked notices changed or were amended', {tab:'all',onlyIds:changed}],
+    [soon.length, soon.length===1?'confirmed deadline in the next 7 days':'confirmed deadlines in the next 7 days', {tab:'all',onlyIds:soon.map(x=>x.id)}],
   ];
-  // Needs attention: real, actionable items only. At most three.
   const att=[];
+  const ig = S.today && S.today.ingest;
+  if (ig && ig.last_error) att.push({k:'urgent',i:'alert',a:'New contracts are not coming in',b:ig.last_error+'. Update your SAM.gov key so ConstructBid can keep searching.',btn:'Fix in settings',href:'/dashboard'});
   soon.filter(x=>x.status==='pursuing').slice(0,2).forEach(x=>att.push({k:'urgent',i:'clock',a:`${x.titleClean} is due ${fmtDate(x.due_date,{weekday:'long',month:'short',day:'numeric'})}`,b:`You are pursuing this. ${x.days===0?'Due today.':plural(x.days,'day')+' left.'}`,btn:'Open',open:x.id}));
   soon.filter(x=>!x.decided).slice(0,2).forEach(x=>att.push({k:'urgent',i:'clock',a:`${x.titleClean} is due ${fmtDate(x.due_date,{weekday:'long',month:'short',day:'numeric'})}`,b:`Strong fit you haven’t decided on. ${x.days===0?'Due today.':plural(x.days,'day')+' left.'}`,btn:'Review now',open:x.id}));
-  if (co.trial_days_left!==undefined && co.plan_status==='trial' && co.trial_days_left<=3) att.push({k:'warn',i:'alert',a:`Your free trial ends in ${plural(Math.max(0,co.trial_days_left),'day')}`,b:'Upgrade to keep finding and scoring contracts.',btn:'View plans',href:'/dashboard'});
+  changed.slice(0,2).forEach(id=>{ const x=all.find(o=>o.id===id); const e=ev.find(e=>e.opportunity_id===id); if(!x||!e) return;
+    const what = e.kind==='stage_changed'?`moved from ${e.detail.from} to ${e.detail.to}`:e.kind==='deadline_changed'?`deadline changed to ${fmtDate(e.detail.to)||'not listed'}`:'has a new notice on SAM.gov';
+    att.push({k:'warn',i:'hist',a:`${x.titleClean} ${what}`,b:x.status==='pursuing'?'You are pursuing this.':'Check what changed before deciding.',btn:'See changes',open:id}); });
+  if (watchedUnknown.length) att.push({k:'warn',i:'q',a:`${plural(watchedUnknown.length,'open opportunity','open opportunities')} you care about ${watchedUnknown.length===1?'has':'have'} no deadline listed`,b:'They may still be due soon. Check the notice to confirm.',btn:'Show them',tabIds:watchedUnknown.map(x=>x.id)});
+  if (co.plan_status==='trial' && co.trial_days_left!==undefined && co.trial_days_left<=3) att.push({k:'warn',i:'alert',a:`Your free trial ends in ${plural(Math.max(0,co.trial_days_left),'day')}`,b:'Upgrade to keep finding and scoring contracts.',btn:'View plans',href:'/dashboard'});
+  const attention = att.slice(0,4);
   const ob = S.onboarding; const obLeft = ob && ob.total ? ob.steps.filter(s=>!s.done) : [];
-  const attention = att.slice(0,3);
-  const topMatches = review.filter(x=>!x.fit.flags.disq).sort((a,b)=>(b.fit.practical-a.fit.practical)||(b.score-a.score)).slice(0,4);
-  const dls = open.filter(x=>x.days!==null && (x.status==='pursuing' || pinned().includes(x.id) || (!x.decided && x.fit.practical))).sort((a,b)=>a.days-b.days).slice(0,5);
+  const topMatches = review.filter(x=>!x.fit.flags.disq).sort((a,b)=>(b.stage.accepting-a.stage.accepting)||(b.fit.practical-a.fit.practical)||(b.score-a.score)).slice(0,4);
+  const dls = all.filter(x=>!x.closed && x.days!==null && (x.status==='pursuing' || x.saved || (!x.decided && x.fit.practical))).sort((a,b)=>a.days-b.days).slice(0,5);
+  const unknownDeadlines = review.filter(x=>x.days===null && x.stage.accepting).length;
   const counts = {review:review.length, pursuing:pursuing.length, submitted:all.filter(x=>x.status==='submitted').length, won:all.filter(x=>x.status==='won').length};
   const pipelineValue = pursuing.reduce((s,x)=>s+(x.value||0),0);
-  return `<div class="top"><div><h1>${greet}, ${esc(co.name||'there')}</h1><div class="sub">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div></div>
+  return `<div class="top"><div><h1>${greet}, ${esc((co.name||'there').trim())}</h1><div class="sub">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div></div>
       <div class="acts"><button class="btn" data-go="opps">${ic('opps')}Find contracts</button></div></div>
-    ${!S.loaded? `<div class="hero"><div class="hd">Loading your briefing…</div><div class="facts">${'<div class="fact"><div class="skel" style="height:30px;width:40px;opacity:.3"></div></div>'.repeat(4)}</div></div>` :
-    `<section class="hero" aria-label="Briefing"><div class="hd"><span style="display:flex;gap:8px;align-items:center">${ic('spark')}${esc(lastTxt)}</span><button class="linkbtn" style="color:var(--hero-text)" data-go="opps">Review matches</button></div>
-      <div class="facts">${facts.map(([n,l,t])=>`<button class="fact" data-tab="${t}"><div class="n">${n}</div><div class="l">${esc(l)}</div></button>`).join('')}</div></section>`}
+    ${!S.loaded||!S.today? `<div class="hero"><div class="hd">Loading your briefing…</div><div class="facts">${'<div class="fact"><div class="skel" style="height:30px;width:40px;opacity:.3"></div></div>'.repeat(4)}</div></div>` :
+    `<section class="hero" aria-label="Briefing"><div class="hd"><span style="display:flex;gap:8px;align-items:center">${ic('spark')}${esc(sinceTxt)}</span><span class="ingest">${esc(ingestLine())}</span></div>
+      <div class="facts">${facts.map(([n,l,p],i)=>`<button class="fact" data-fact="${i}" ${n?'':'disabled'}><div class="n">${n}</div><div class="l">${esc(l)}</div></button>`).join('')}</div></section>`}
     <div class="grid2"><div style="min-width:0">
       ${attention.length? `<section class="card att"><div class="hdr"><h2 style="font-size:16px">Needs attention</h2><span class="muted" style="font-size:13px">${plural(attention.length,'item')}</span></div>
-        ${attention.map(a=>`<div class="it"><div class="ico" style="background:var(--${a.k}-soft);color:var(--${a.k})">${ic(a.i)}</div><div class="tx"><b>${esc(a.a)}</b><div>${esc(a.b)}</div></div>${a.href?`<a class="btn sm" href="${a.href}">${esc(a.btn)}</a>`:`<button class="btn sm" data-open="${a.open}">${esc(a.btn)}</button>`}</div>`).join('')}</section>`
-      : (S.loaded? `<section class="card att"><div class="hdr"><h2 style="font-size:16px">Needs attention</h2></div><div class="it"><div class="ico" style="background:var(--good-soft);color:var(--good)">${ic('check')}</div><div class="tx"><b>Nothing urgent right now</b><div>No pursued bids or strong fits are due in the next 7 days.</div></div></div></section>`:'')}
+        ${attention.map((a,i)=>`<div class="it"><div class="ico" style="background:var(--${a.k}-soft);color:var(--${a.k})">${ic(a.i)}</div><div class="tx"><b>${esc(a.a)}</b><div>${esc(a.b)}</div></div>${a.href?`<a class="btn sm" href="${a.href}">${esc(a.btn)}</a>`:a.tabIds?`<button class="btn sm" data-att="${i}">${esc(a.btn)}</button>`:`<button class="btn sm" data-open="${a.open}">${esc(a.btn)}</button>`}</div>`).join('')}</section>`
+      : (S.loaded? `<section class="card att"><div class="hdr"><h2 style="font-size:16px">Needs attention</h2></div><div class="it"><div class="ico" style="background:var(--good-soft);color:var(--good)">${ic('check')}</div><div class="tx"><b>No confirmed deadlines in the next 7 days</b><div>${unknownDeadlines? `${plural(unknownDeadlines,'open opportunity','open opportunities')} in your review list ${unknownDeadlines===1?'has':'have'} no deadline listed, so check those notices.` : 'Pursued and strong-fit contracts all have later deadlines.'}</div></div></div></section>`:'')}
       <div class="sect"><h2>Best matches to review</h2><button class="linkbtn" data-go="opps">See all ${review.length}</button></div>
       <div class="rows">${!S.loaded? skeletonRows(2) : topMatches.length? topMatches.map(oppRow).join('') : emptyMatches()}</div>
     </div>
     <div class="stack">
-      <section class="card" style="padding:18px 20px 8px"><div class="sect"><h2>Deadlines</h2></div>
+      <section class="card" style="padding:18px 20px 8px"><div class="sect"><h2>Deadlines</h2><button class="linkbtn" data-go="cal">Calendar</button></div>
         ${dls.length? dls.map(x=>{const u=x.days<=7; const d=parseDate(x.due_date); return `<button class="dl ${u?'u':''}" data-open="${x.id}"><div class="d"><div class="w">${d.toLocaleDateString('en-US',{weekday:'short'})}</div><div class="n">${d.getDate()}</div></div><div style="min-width:0;flex:1"><div class="nm">${esc(x.titleClean)}</div><div class="sub">${esc(fmtDate(x.due_date,{month:'short',day:'numeric'}))} · ${x.days===0?'today':plural(x.days,'day')}${x.status==='pursuing'?' · pursuing':''}</div></div></button>`}).join('')
-          : `<p class="muted" style="font-size:13px;margin:0 0 12px">No upcoming deadlines on pursued, saved or strong-fit contracts.</p>`}
+          : `<p class="muted" style="font-size:13px;margin:0 0 12px">No confirmed upcoming deadlines on pursued, saved or strong-fit contracts.</p>`}
+        ${watchedUnknown.length?`<p class="muted" style="font-size:12.5px;margin:4px 0 12px">${plural(watchedUnknown.length,'more has','more have')} no deadline listed.</p>`:''}
       </section>
-      <section class="card" style="padding:18px 20px 14px"><div class="sect"><h2>Pipeline</h2><button class="linkbtn" data-tab="pursuing" >Open</button></div>
-        ${[['To review',counts.review],['Pursuing',counts.pursuing],['Submitted',counts.submitted],['Won',counts.won]].map(([a,b])=>`<div class="pl"><span class="muted">${a}</span><b>${b}</b></div>`).join('')}
-        <div class="muted" style="font-size:12px;margin-top:8px">${pipelineValue? `Pursuing value: ${money(pipelineValue)} (from listed values only)` : 'Dollar totals appear when contracts list a value. Most SAM.gov solicitations don’t.'}</div></section>
+      <section class="card" style="padding:18px 20px 14px"><div class="sect"><h2>Pipeline</h2><button class="linkbtn" data-go="pipe">Open</button></div>
+        ${[['To review',counts.review,'review'],['Pursuing',counts.pursuing,'pursuing'],['Submitted',counts.submitted,'pursuing'],['Won',counts.won,'all']].map(([a,b,t])=>`<button class="pl" data-tab="${t}"><span class="muted">${a}</span><b>${b}</b></button>`).join('')}
+        <div class="muted" style="font-size:12px;margin-top:8px">${pipelineValue? `Pursuing value: ${money(pipelineValue)} (listed values only)` : 'Dollar totals appear when contracts list a value. Most SAM.gov solicitations don’t.'}</div></section>
       ${obLeft.length? `<section class="card" style="padding:16px 20px"><div class="muted" style="font-size:13px">Setup</div><div style="font-weight:600;margin:2px 0 8px">${obLeft.length===1? '1 step left: '+esc(obLeft[0].label.toLowerCase()) : plural(obLeft.length,'step')+' left'}</div><div class="prog"><i style="width:${Math.round(ob.complete/ob.total*100)}%"></i></div><a href="/dashboard" style="display:inline-block;margin-top:10px;font-size:13px;font-weight:600">Finish setup</a></section>`:''}
     </div></div>`;
 }
 function emptyMatches(){
-  const co=S.me?.company||{};
-  return `<div class="empty"><h3>No matches to review</h3><p style="margin:0 0 14px">${S.opps.length? 'You’ve decided on everything. New matches arrive after the next SAM.gov check.' : 'We haven’t found opportunities for your company yet. Make sure your NAICS codes and SAM.gov key are set, then check now.'}</p>
+  return `<div class="empty"><h3>No open matches to review</h3><p style="margin:0 0 14px">${S.opps.length? 'You’ve decided on everything that’s still open. New matches arrive after the next SAM.gov check.' : 'We haven’t found opportunities for your company yet. Make sure your NAICS codes and SAM.gov key are set, then check now.'}</p>
     <button class="btn primary" data-refresh ${S.busy.refresh?'disabled':''}>${ic('refresh')}${S.busy.refresh?'Checking SAM.gov…':'Check SAM.gov now'}</button></div>`;
 }
 
-const TABS = [['review','To review'],['saved','Saved'],['pursuing','Pursuing'],['passed','Passed'],['all','All']];
+const TABS = [['review','To review'],['saved','Saved'],['pursuing','Pursuing'],['passed','Passed'],['closed','Closed'],['all','All']];
+const STAGE_FILTERS = [['any','Stage: any'],['open','Open for bids'],['soon','Presolicitation (coming)'],['research','Sources sought and RFIs'],['unknown_deadline','Deadline not listed']];
 function filterList(all){
-  const q=S.q.trim().toLowerCase();
+  const q=S.q.trim().toLowerCase(); const only = S.onlyIds ? new Set(S.onlyIds) : null;
   return all.filter(x=>{
-    if (S.tab==='review' && (x.decided || x.fit.flags.expired || (x.days!==null&&x.days<0))) return false;
+    if (only) return only.has(x.id);
+    if (S.tab==='review' && (x.decided || x.closed)) return false;
     if (S.tab==='saved' && !x.saved) return false;
     if (S.tab==='pursuing' && !['pursuing','submitted'].includes(x.status)) return false;
     if (S.tab==='passed' && x.status!=='passed') return false;
+    if (S.tab==='closed' && !x.closed) return false;
     if (q && !(x.titleClean+' '+x.title+' '+x.agency+' '+x.place+' '+x.naics+' '+x.sam_sol_number).toLowerCase().includes(q)) return false;
     if (S.due!=='any' && (x.days===null || x.days<0 || x.days>+S.due)) return false;
     if (S.sa!=='any' && (x.set_aside||'Full & Open')!==S.sa) return false;
     if (S.st!=='any' && (x.location||'')!==S.st) return false;
+    if (S.stage==='open' && !(x.stage.accepting && !x.closed)) return false;
+    if (S.stage==='soon' && x.stage.key!=='presolicitation') return false;
+    if (S.stage==='research' && !['sources_sought','rfi','special'].includes(x.stage.key)) return false;
+    if (S.stage==='unknown_deadline' && !(x.days===null && x.stage.accepting)) return false;
     if (S.fit==='strong' && !x.fit.practical) return false;
     if (S.fit==='mod' && x.score<55 && S.tab==='review') return false;
     return true;
-  }).sort((a,b)=> S.sort==='due' ? ((a.days??9999)-(b.days??9999)) : ((b.fit.practical-a.fit.practical)||(b.score-a.score)));
+  }).sort((a,b)=> S.sort==='due' ? ((a.days??9999)-(b.days??9999)) : ((b.stage.accepting-a.stage.accepting)||(b.fit.practical-a.fit.practical)||(b.score-a.score)));
 }
+function filterCount(all, tab){ const keep=[S.tab,S.onlyIds]; S.tab=tab; S.onlyIds=null; const n=filterList(all).length; [S.tab,S.onlyIds]=keep; return n; }
 function viewOpps(){
   const all=OPPS(); const list=filterList(all);
-  const cnt = t => filterCount(all,t);
   const setAsides=[...new Set(all.map(x=>x.set_aside||'Full & Open'))].sort();
   const states=[...new Set(all.map(x=>x.location).filter(Boolean))].sort((a,b)=>stateName(a).localeCompare(stateName(b)));
-  const active = (S.due!=='any')+(S.sa!=='any')+(S.st!=='any')+(S.fit!=='mod')+(!!S.q);
-  const hiddenByFilters = active && !list.length && cnt(S.tab)>0;
-  const last = lastRun();
-  return `<div class="top"><div><h1>Opportunities</h1><div class="sub">${all.length} contracts from SAM.gov and your own entries${last&&!isNaN(last)?`. Last automatic check ${last.toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'})}`:''}.</div></div>
+  const active = (S.due!=='any')+(S.sa!=='any')+(S.st!=='any')+(S.fit!=='mod')+(S.stage!=='any')+(!!S.q);
+  const hiddenByFilters = active && !list.length && filterCount(all,S.tab)>0;
+  const shown = list.slice(0, S.limit||60);
+  return `<div class="top"><div><h1>Opportunities</h1><div class="sub">${S.loaded?`${all.length} procurements from SAM.gov and your own entries. ${esc(ingestLine())}`:''}</div></div>
       <div class="acts"><button class="btn" data-refresh ${S.busy.refresh?'disabled':''}>${ic('refresh')}${S.busy.refresh?'Checking…':'Check SAM.gov'}</button>${classicLink('Add or import')}</div></div>
-    <div class="tabs" role="tablist">${TABS.map(([k,l])=>`<button class="tab ${S.tab===k?'on':''}" role="tab" aria-selected="${S.tab===k}" data-settab="${k}">${l}<span class="c">${S.loaded?cnt(k):''}</span></button>`).join('')}</div>
+    ${S.onlyIds?`<div class="banner info">${ic('spark')}Showing ${plural(S.onlyIds.length,'opportunity','opportunities')} from your briefing. <button class="linkbtn" data-clearonly>Show all</button></div>`:''}
+    <div class="tabs" role="tablist">${TABS.map(([k,l])=>`<button class="tab ${S.tab===k&&!S.onlyIds?'on':''}" role="tab" aria-selected="${S.tab===k}" data-settab="${k}">${l}<span class="c">${S.loaded?filterCount(all,k):''}</span></button>`).join('')}</div>
     <div class="tools">
-      <label class="search">${ic('opps')}<span class="sr">Search</span><input id="q" type="search" placeholder="Search title, agency, state" value="${esc(S.q)}"></label>
+      <label class="search">${ic('opps')}<span class="sr">Search</span><input id="q" type="search" placeholder="Search title, agency, place" value="${esc(S.q)}"></label>
+      <select class="sel ${S.stage!=='any'?'active':''}" data-f="stage" aria-label="Stage">${STAGE_FILTERS.map(([v,l])=>`<option value="${v}" ${S.stage===v?'selected':''}>${l}</option>`).join('')}</select>
       <select class="sel ${S.due!=='any'?'active':''}" data-f="due" aria-label="Due within"><option value="any">Due: any time</option><option value="7" ${S.due==='7'?'selected':''}>Due within 7 days</option><option value="14" ${S.due==='14'?'selected':''}>Due within 14 days</option><option value="30" ${S.due==='30'?'selected':''}>Due within 30 days</option></select>
       <select class="sel ${S.sa!=='any'?'active':''}" data-f="sa" aria-label="Set-aside"><option value="any">Set-aside: any</option>${setAsides.map(s=>`<option ${S.sa===s?'selected':''}>${esc(s)}</option>`).join('')}</select>
       <select class="sel ${S.st!=='any'?'active':''}" data-f="st" aria-label="State"><option value="any">Location: all states</option>${states.map(s=>`<option value="${esc(s)}" ${S.st===s?'selected':''}>${esc(stateName(s))}</option>`).join('')}</select>
@@ -574,84 +720,167 @@ function viewOpps(){
       ${active?`<button class="btn sm quiet" data-clear>Clear filters</button>`:''}
       <span class="count">${S.loaded? `${list.length} shown`:''}</span>
     </div>
-    <div class="rows">${!S.loaded? skeletonRows(4) : list.length? list.map(oppRow).join('') :
-      hiddenByFilters? `<div class="empty"><h3>No contracts match these filters</h3><p style="margin:0 0 14px">${cnt(S.tab)} in this tab are hidden by your filters.</p><button class="btn" data-clear>Clear filters</button></div>` :
+    <div class="rows">${!S.loaded? skeletonRows(4) : list.length? shown.map(oppRow).join('') + (list.length>shown.length?`<button class="btn" data-more style="align-self:center">Show more (${list.length-shown.length} left)</button>`:'') :
+      hiddenByFilters? `<div class="empty"><h3>No contracts match these filters</h3><p style="margin:0 0 14px">${filterCount(all,S.tab)} in this tab are hidden by your filters.</p><button class="btn" data-clear>Clear filters</button></div>` :
       S.tab==='review'? emptyMatches() :
-      `<div class="empty"><h3>${{saved:'Nothing saved yet',pursuing:'Nothing in your pipeline yet',passed:'Nothing passed',all:'No opportunities yet'}[S.tab]}</h3><p style="margin:0">${{saved:'Save an opportunity to come back to it later.',pursuing:'When you decide to pursue a contract it shows up here.',passed:'Contracts you pass on stay here in case you change your mind.',all:'Check SAM.gov to find matches.'}[S.tab]}</p></div>`}</div>`;
+      `<div class="empty"><h3>${{saved:'Nothing saved yet',pursuing:'Nothing in your pipeline yet',passed:'Nothing passed',closed:'Nothing closed',all:'No opportunities yet'}[S.tab]}</h3><p style="margin:0">${{saved:'Save an opportunity to come back to it later.',pursuing:'When you decide to pursue a contract it shows up here.',passed:'Contracts you pass on stay here in case you change your mind.',closed:'Notices past their deadline or cancelled show here.',all:'Check SAM.gov to find matches.'}[S.tab]}</p></div>`}</div>`;
 }
-function filterCount(all, tab){ const keep={...S}; S.tab=tab; const n=filterList(all).length; Object.assign(S,{tab:keep.tab}); return n; }
 
-function viewClassic(name, what){
+/* ---------- Pipeline ---------- */
+function viewPipeline(){
+  const all=OPPS();
+  const cols=[['pursuing','Pursuing','When you decide to pursue a contract it lands here with its bid checklist.'],['submitted','Submitted','Bids you submit move here. Record the result when you hear back.'],['won','Won','Record wins with the award amount to track federal revenue.'],['lost','Lost','Record losses with debrief notes so the next bid is stronger.']];
+  const card = x => { const c=S.checklists[x.id]; const pct=c&&c.total?Math.round(c.done/c.total*100):0; const u=x.days!==null&&x.days<=7&&x.days>=0;
+    return `<button class="pcard" data-open="${x.id}"><div class="t2">${esc(x.titleClean)}</div><div class="m2">${ic('pin')}${esc(x.place||'Location not listed')}</div>
+      <div class="m3"><span style="${u?'color:var(--urgent);font-weight:600':''}">${x.days===null?'Deadline not listed':x.days<0?'Deadline passed '+fmtDate(x.due_date):'Due '+fmtDate(x.due_date)+' · '+plural(x.days,'day')}</span><span>${c?`${c.done} of ${c.total} steps`:'Checklist not started'}</span></div>
+      <div class="prog"><i style="width:${pct}%;background:var(--brand)"></i></div></button>`; };
+  return `<div class="top"><div><h1>Pipeline</h1><div class="sub">Contracts you decided to pursue, from first look to result.</div></div><div class="acts"><button class="btn" data-go="opps">${ic('opps')}Find more</button></div></div>
+    <div class="board">${cols.map(([k,l,empty])=>{ const items=all.filter(x=>x.status===k).sort((a,b)=>(a.days??9999)-(b.days??9999));
+      return `<section class="col"><div class="ch"><h2>${l}</h2><span class="cnt2">${items.length}</span></div>${items.length?items.map(card).join(''):`<div class="empty sm">${esc(empty)}</div>`}</section>`; }).join('')}</div>`;
+}
+
+/* ---------- Calendar ---------- */
+function calEvents(){
+  const all=OPPS(); const ev=[];
+  for (const x of all){
+    if (x.closed && x.status!=='submitted') continue;
+    const care = x.status==='pursuing'||x.status==='submitted'||x.saved||(!x.decided&&x.fit.practical);
+    if (!care) continue;
+    if (x.due_date) ev.push({date:x.due_date,time:fmtTime(x.response_deadline_raw),title:'Bid due: '+x.titleClean,id:x.id,k:x.status==='pursuing'?'brand':(x.days!==null&&x.days<=7?'urgent':'muted'),src:'SAM.gov'});
+    const intel=S.intel[x.id]; const kd = intel && intel.public && intel.public.key_dates || [];
+    for (const d of kd){ const m=/(\d{4})-(\d{2})-(\d{2})/.exec(d.date)||null; let iso=null;
+      if (m) iso=m[0]; else { const t=Date.parse(d.date); if(!isNaN(t)) { const dd=new Date(t); iso=`${dd.getFullYear()}-${String(dd.getMonth()+1).padStart(2,'0')}-${String(dd.getDate()).padStart(2,'0')}`; } }
+      if (iso) ev.push({date:iso,time:'',title:`${d.label}: ${x.titleClean}`,id:x.id,k:'muted',src:d.source}); }
+  }
+  return ev.sort((a,b)=>a.date.localeCompare(b.date));
+}
+function viewCalendar(){
+  const ev=calEvents(); const today=new Date(); today.setHours(0,0,0,0);
+  const base=S.calMonth? new Date(S.calMonth) : new Date(today.getFullYear(),today.getMonth(),1);
+  const start=new Date(base); start.setDate(1-start.getDay());
+  const by={}; ev.forEach(e=>(by[e.date]=by[e.date]||[]).push(e));
+  const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  let cells=''; for(let i=0;i<42;i++){ const d=new Date(start); d.setDate(start.getDate()+i); const k=iso(d); const inm=d.getMonth()===base.getMonth(); const isT=d.getTime()===today.getTime();
+    cells+=`<div class="cell ${inm?'':'out'}"><div class="dn ${isT?'today':''}">${d.getDate()}</div>${(by[k]||[]).slice(0,3).map(e=>`<button class="cev ${e.k}" data-open="${e.id}" title="${esc(e.title)}">${esc(e.title)}</button>`).join('')}${(by[k]||[]).length>3?`<div class="muted" style="font-size:11px">+${by[k].length-3} more</div>`:''}</div>`; }
+  const upcoming=ev.filter(e=>parseDate(e.date)>=today).slice(0,14);
+  const weekLabel=d=>{ const n=Math.floor((parseDate(d)-today)/dayMs); return n<7?'This week':n<14?'Next week':'Later'; };
+  let agenda='', lastG='';
+  for (const e of upcoming){ const g=weekLabel(e.date); if(g!==lastG){ agenda+=`<div class="ag">${g}</div>`; lastG=g; }
+    agenda+=`<button class="arow" data-open="${e.id}"><span class="bar2 ${e.k}"></span><span style="flex:1;min-width:0"><span class="muted" style="font-size:12.5px">${esc(fmtDate(e.date))}${e.time?' · '+e.time:''}</span><br><b>${esc(e.title)}</b><br><span class="muted" style="font-size:12px">Source: ${esc(e.src)}</span></span></button>`; }
+  const unknown = OPPS().filter(x=>!x.closed && x.days===null && x.stage.accepting && (x.status==='pursuing'||x.saved)).length;
+  return `<div class="top"><div><h1>Calendar</h1><div class="sub">Deadlines and key dates for contracts you pursue, save, or that strongly fit. Dates come from SAM.gov or from documents the AI reviewed.</div></div></div>
+    <div class="grid2"><div><div class="calh"><button class="btn sm icon" data-calnav="-1" aria-label="Previous month">‹</button><h2>${base.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><button class="btn sm icon" data-calnav="1" aria-label="Next month">›</button><button class="btn sm" data-calnav="0">Today</button></div>
+      <div class="calg">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="ch2">${d}</div>`).join('')}${cells}</div></div>
+      <section class="card" style="padding:18px 20px"><div class="sect"><h2>Agenda</h2></div>${agenda||'<p class="muted" style="font-size:13px">No upcoming dates.</p>'}
+      ${unknown?`<p class="muted" style="font-size:12.5px;margin-top:12px">${plural(unknown,'pursued or saved opportunity has','pursued or saved opportunities have')} no deadline listed and can’t be placed on the calendar.</p>`:''}</section></div>`;
+}
+
+function viewClassic(name){
   return `<div class="top"><div><h1>${esc(name)}</h1><div class="sub">Being rebuilt in the new design.</div></div></div>
-    <div class="empty" style="text-align:left;max-width:640px"><h3>${esc(name)} still lives in the classic dashboard</h3><p style="margin:0 0 14px">${esc(what)} Everything works there today, using the same account and data.</p>${classicLink('Open '+name+' in the classic dashboard')}</div>`;
+    <div class="empty" style="text-align:left;max-width:640px"><h3>${esc(name)} still lives in the classic dashboard</h3><p style="margin:0 0 14px">Everything works there today, using the same account and data.</p>${classicLink('Open '+name+' in the classic dashboard')}</div>`;
 }
 
 /* ---------- Detail panel ---------- */
+const REQ_LABEL = {magnitude:'Estimated size',bonding:'Bonding',site_visit:'Site visit',registration_deadline:'Registration deadline',questions_deadline:'Questions deadline',submission_instructions:'How to submit',certifications:'Certifications',past_performance:'Past performance',duration:'Contract length',wage_determination:'Wage determination',insurance:'Insurance',evaluation_criteria:'How bids are judged',other:'Other'};
+function intelBlock(x){
+  const it=S.intel[x.id]||{};
+  if (it.loading && !it.public) return `<div class="blk ai"><h3 style="color:var(--brand)"><span style="display:flex;gap:7px;align-items:center">${ic('spark')}Reading the notice and documents…</span></h3><div class="skel" style="height:12px;width:92%;margin-top:10px"></div><div class="skel" style="height:12px;width:80%;margin-top:8px"></div><div class="skel" style="height:12px;width:60%;margin-top:8px"></div><p class="muted" style="font-size:12px;margin:10px 0 0">This takes up to a minute the first time. The result is saved.</p></div>`;
+  if (it.error && !it.public) return `<div class="blk note">${ic('alert')} ${esc(it.errorStatus===429?it.error:'Couldn’t analyze this notice: '+it.error)} ${it.errorStatus===429?'':`<button class="linkbtn" data-reanalyze="${x.id}">Try again</button>`}</div>`;
+  const p=it.public, c=it.company; if(!p) return '';
+  const docs=p.documents||[]; const reviewed=docs.filter(d=>d.status==='reviewed').length; const partial=docs.filter(d=>d.status==='partially_reviewed').length; const notRev=docs.filter(d=>!['reviewed','partially_reviewed'].includes(d.status));
+  const descTxt = {fetched:'Description reviewed',no_key:'Description not retrieved (no SAM.gov key)',key_rejected:'Description not retrieved (SAM.gov key rejected)',unavailable:'No description on SAM.gov',empty:'Description is empty'}[p.description_status]||('Description: '+(p.description_status||'unknown'));
+  const coverage = `<div class="cov">${ic('doc')}<span>${esc(descTxt)} · ${reviewed} of ${docs.length} attachment${docs.length===1?'':'s'} fully reviewed${partial?`, ${partial} partly`:''}.${p.status==='partial'?' <b>Review incomplete.</b>':''}</span></div>`;
+  if (!p.summary) return `<div class="blk note">${coverage}<p style="margin:8px 0 0">${esc(p.reason||'No summary could be generated from the available sources.')}</p></div>`;
+  const reqs=(p.requirements||[]);
+  const company = c ? `<div class="blk rec"><div class="verdict v-${c.verdict==='Worth a closer look'?'good':c.verdict==='Probably not a fit'?'bad':'mid'}">${esc(c.verdict)}</div><div style="font-weight:600;margin:6px 0 8px">${esc(c.headline||'')}</div>
+      ${[['Why it matches',c.why_it_matches],['Strengths',c.strengths],['Eligibility concerns',c.eligibility_concerns],['Missing qualifications',c.missing_qualifications],['Risks',c.risks],['Still to verify',c.to_verify]].filter(([,v])=>v&&v.length).map(([h,v])=>`<div class="rl"><div class="rh">${h}</div><ul>${v.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}
+      ${c.geography?`<div class="rl"><div class="rh">Location</div><p>${esc(c.geography)}</p></div>`:''}${c.bonding?`<div class="rl"><div class="rh">Bonding</div><p>${esc(c.bonding)}</p></div>`:''}
+      <div class="src" style="margin-top:8px">AI assessment for your company · not a chance of winning</div></div>` : '';
+  return `<div class="blk ai"><h3 style="color:var(--brand)"><span style="display:flex;gap:7px;align-items:center">${ic('spark')}What this job is</span><span class="src">AI summary of the sources</span></h3>
+      <p style="margin:6px 0">${esc(p.summary.what||'')}</p>${p.summary.scope?`<p class="muted" style="margin:6px 0;font-size:13.5px">${esc(p.summary.scope)}</p>`:''}${p.summary.where?`<p style="margin:6px 0;font-size:13.5px"><b>Where:</b> ${esc(p.summary.where)}</p>`:''}
+      ${coverage}</div>
+    ${company}
+    ${(p.key_dates||[]).length?`<div class="blk"><h3>Key dates <span class="src">From the sources</span></h3>${p.key_dates.map(d=>`<div class="chk"><span style="color:var(--brand)">${ic('cal')}</span><div class="x"><div class="a">${esc(d.label)}: ${esc(d.date)}</div><div class="b">${esc(d.source)}${d.page?', page '+esc(d.page):''}</div></div></div>`).join('')}</div>`:''}
+    <div class="blk"><h3>Requirements found <span class="src">AI, with sources</span></h3>
+      ${reqs.length? reqs.map(r=>`<div class="chk"><span style="color:var(--text)">${ic('doc')}</span><div class="x"><div class="a">${esc(REQ_LABEL[r.category]||r.category)}: ${esc(r.text)}</div><div class="b">“${esc(r.quote||'')}” · ${esc(r.source)}${r.page?', page '+esc(r.page):''}</div></div></div>`).join('') : '<p class="muted" style="font-size:13px">No requirements were found in the reviewed sources.</p>'}
+      ${(p.not_found||[]).length?`<p class="muted" style="font-size:12.5px;margin:8px 0 0">Not stated in the reviewed sources: ${esc(p.not_found.map(k=>(REQ_LABEL[k]||k).toLowerCase()).join(', '))}.</p>`:''}
+      ${notRev.length?`<details style="margin-top:8px"><summary class="muted" style="font-size:12.5px;cursor:pointer">${plural(notRev.length,'document')} not reviewed</summary><ul style="font-size:12.5px;margin:6px 0 0;padding-left:18px">${notRev.map(d=>`<li>${esc(d.name)}: ${esc(d.note||d.status)}</li>`).join('')}</ul></details>`:''}
+      <div style="margin-top:8px"><button class="linkbtn" data-reanalyze="${x.id}">Re-run analysis</button></div></div>`;
+}
 function renderPanel(){
   const p=$('#panel'); const raw=S.opps.find(x=>x.id===S.sel); if(!raw){ p.innerHTML=''; return; }
   const x=enrich(raw); const ai=S.ai[x.id]||{};
   const ap=agencyParts(x.agency);
-  const dueBox = x.days===null? `<div class="v muted">Not listed</div><div class="s">Check the notice</div>` :
-    `<div class="v" style="${x.days<=7&&x.days>=0?'color:var(--urgent)':''}">${esc(fmtDate(x.due_date))}</div><div class="s" style="${x.days<=7&&x.days>=0?'color:var(--urgent)':''}">${x.days<0?'Closed':x.days===0?'Due today':plural(x.days,'day')+' left'}</div>`;
-  const next = x.status==='pursuing'? {t:'You are pursuing this. Bid checklist, competition and proposal drafts are in the classic dashboard for now.', b:`<a class="btn primary" href="/dashboard">${ic('classic')}Open bid workspace</a><button class="btn" data-status="new" data-id="${x.id}">${ic('undo')}Move back to review</button>`}
+  const tm=fmtTime(x.response_deadline_raw);
+  const dueBox = x.days===null? `<div class="v muted">${x.stage.accepting?'Not listed':'No deadline yet'}</div><div class="s">${x.stage.accepting?'Check the notice':'Not taking bids yet'}</div>` :
+    `<div class="v" style="${x.days<=7&&x.days>=0?'color:var(--urgent)':''}">${esc(fmtDate(x.due_date))}</div><div class="s" style="${x.days<=7&&x.days>=0?'color:var(--urgent)':''}">${tm?tm+' · ':''}${x.days<0?'Closed':x.days===0?'Due today':plural(x.days,'day')+' left'}</div>`;
+  const cl=S.checklist[x.id];
+  const next = x.status==='pursuing'? {t:'You are pursuing this. Work through the checklist below.', b:`<button class="btn primary" data-status="submitted" data-id="${x.id}">${ic('send')}Mark submitted</button><button class="btn" data-status="new" data-id="${x.id}">${ic('undo')}Back to review</button>`}
+    : x.status==='submitted'? {t:'Submitted. Record the result when you hear back.', b:`<button class="btn" data-status="won" data-id="${x.id}">Won</button><button class="btn" data-status="lost" data-id="${x.id}">Lost</button>`}
     : x.status==='passed'? {t:'You passed on this contract.', b:`<button class="btn primary" data-status="new" data-id="${x.id}">${ic('undo')}Move back to review</button>`}
-    : ['submitted','won','lost'].includes(x.status)? {t:`Status: ${x.status}.`, b:`<a class="btn" href="/dashboard">${ic('classic')}Open in classic dashboard</a>`}
-    : {t: x.fit.flags.disq? 'Your profile doesn’t meet this set-aside. Pass unless your certifications have changed.' : x.days!==null&&x.days<=7&&x.days>=0? `Due in ${x.days===0?'less than a day':plural(x.days,'day')}. Decide quickly so there’s time to prepare.` : 'Read the notice on SAM.gov, check the concerns above, then decide.',
-       b:`<button class="btn primary" data-status="pursuing" data-id="${x.id}">${ic('check')}Pursue this contract</button><button class="btn" data-status="passed" data-id="${x.id}">Pass</button>`};
+    : ['won','lost'].includes(x.status)? {t:`Result recorded: ${x.status}.`, b:`<button class="btn" data-status="submitted" data-id="${x.id}">${ic('undo')}Change result</button>`}
+    : x.closed ? {t:'This notice is closed. Keep it for reference or pass on it.', b:`<button class="btn" data-status="passed" data-id="${x.id}">Pass</button>`}
+    : {t: x.fit.flags.disq? 'Your profile doesn’t meet this set-aside. Pass unless your certifications have changed.' : x.stage.accepting ? (x.days!==null&&x.days<=7&&x.days>=0? `Due in ${x.days===0?'less than a day':plural(x.days,'day')}. Decide quickly so there’s time to prepare.` : x.stage.action) : x.stage.action,
+       b: x.stage.accepting ? `<button class="btn primary" data-status="pursuing" data-id="${x.id}">${ic('check')}Pursue this contract</button><button class="btn" data-status="passed" data-id="${x.id}">Pass</button>` :
+          `<button class="btn primary ${x.saved?'on':''}" data-save="${x.id}">${ic(x.saved?'saved':'save')}${x.saved?'Watching':'Watch for the solicitation'}</button><button class="btn" data-status="pursuing" data-id="${x.id}">Plan to pursue</button><button class="btn quiet" data-status="passed" data-id="${x.id}">Pass</button>`};
+  const versions=(x.versions||[]).slice().reverse();
   p.innerHTML = `<div class="scroll">
-    <div class="ph"><div style="display:flex;gap:6px;flex-wrap:wrap">${x.set_aside&&x.set_aside!=='Full & Open'?`<span class="tag">${esc(x.set_aside)} set-aside</span>`:''}${x.naics?`<span class="tag">NAICS ${esc(x.naics)}</span>`:''}${x.status!=='new'?`<span class="tag brand">${esc(x.status[0].toUpperCase()+x.status.slice(1))}</span>`:''}</div>
+    <div class="ph"><div style="display:flex;gap:6px;flex-wrap:wrap">${stageTag(x)}${x.set_aside&&x.set_aside!=='Full & Open'?`<span class="tag">${esc(x.set_aside)}</span>`:''}${x.status!=='new'?`<span class="tag brand">${esc(x.status[0].toUpperCase()+x.status.slice(1))}</span>`:''}</div>
       <div style="display:flex;gap:4px"><button class="btn sm quiet ${x.saved?'on':''}" data-save="${x.id}" aria-pressed="${x.saved}">${ic(x.saved?'saved':'save')}${x.saved?'Saved':'Save'}</button><button class="btn sm quiet icon closeP" aria-label="Close">${ic('x')}</button></div></div>
     <h2 id="ptitle">${esc(x.titleClean)}</h2>
-    <div class="meta" style="display:flex;gap:14px;margin:8px 0 4px;font-size:13.5px;color:var(--muted);flex-wrap:wrap"><span style="display:inline-flex;gap:5px;align-items:center;color:var(--text);font-weight:500">${ic('pin')}${esc(x.place||'Location not listed')}</span><span>${esc(ap.join(' › ')||'Agency not listed')}</span></div>
-    <div class="raw">${esc(x.title)}${x.sam_sol_number?' · '+esc(x.sam_sol_number):''}${x.sam_type?' · '+esc(x.sam_type):''}</div>
+    <div class="meta" style="display:flex;gap:14px;margin:8px 0 2px;font-size:13.5px;color:var(--muted);flex-wrap:wrap"><span style="display:inline-flex;gap:5px;align-items:center;color:var(--text);font-weight:500">${ic('pin')}${esc(x.place||'Location not listed')}${x.pop_zip?' '+esc(x.pop_zip):''}</span><span>${esc(x.agencyShort)}</span></div>
+    <div class="stagebox"><b>${esc(x.stage.label)}.</b> ${esc(x.stage.means)}</div>
     <div class="facts3"><div><div class="src">Due · ${x.source==='sam.gov'?'SAM.gov':'Entered'}</div>${dueBox}</div>
-      <div><div class="src">Value</div>${x.value?`<div class="v">${esc(money(x.value))}</div><div class="s">${x.source==='sam.gov'?'From SAM.gov':'Entered by you'}</div>`:'<div class="v muted">Not listed</div><div class="s">Not in the notice</div>'}</div>
-      <div><div class="src">Fit · Calculated</div><div class="v ${x.fit.cls}">${esc(x.fit.label.split(',')[0])} ${x.score}</div><div class="s">Not a chance of winning</div></div></div>
-    <div class="blk"><h3>Why it matches <span class="src">Calculated from your profile</span></h3>
-      ${x.fit.good.length? x.fit.good.map(g=>`<div class="chk"><span style="color:var(--good)">${ic('check')}</span><div class="x"><div class="a">${esc(g.a)}</div><div class="b">${esc(g.b)}</div></div></div>`).join('') : '<p class="muted" style="font-size:13px">Nothing in this notice lines up strongly with your profile.</p>'}</div>
-    <div class="blk"><h3>Concerns and things to check <span class="src">Calculated</span></h3>
-      ${x.fit.concerns.length? x.fit.concerns.map(c=>`<div class="chk"><span style="color:var(--${c.k==='muted'?'muted':c.k})">${ic(c.k==='muted'?'q':'alert')}</span><div class="x"><div class="a">${esc(c.a)}</div>${c.b?`<div class="b">${esc(c.b)}</div>`:''}</div></div>`).join('') : '<p class="muted" style="font-size:13px">No concerns found in the data we have.</p>'}</div>
-    <div class="blk"><h3>Description <span class="src">${x.source==='sam.gov'?'SAM.gov':'Entered'}</span></h3>
-      ${x.descIsLink||!x.scope? `<div class="note">The full description and attachments are on SAM.gov. ${x.sam_link?`<a href="${esc(x.sam_link)}" target="_blank" rel="noopener">Open the notice ${ic('ext')}</a>`:''}<br>Plain-English summaries and requirements pulled from the notice are coming in the next phase.</div>`
-        : `<div style="font-size:13.5px;white-space:pre-wrap;max-height:220px;overflow:auto">${esc(x.scope)}</div>`}</div>
-    <div class="blk ai"><h3 style="color:var(--brand)"><span style="display:flex;gap:7px;align-items:center">${ic('spark')}Ask AI about this contract</span><span class="src">AI · reviews strengths and gaps</span></h3>
-      <div class="q">${['Should we bid on this?','What should we verify before bidding?','What would make us more competitive?'].map(q=>`<button class="btn sm" data-ask="${esc(q)}" ${ai.loading?'disabled':''}>${esc(q)}</button>`).join('')}</div>
-      <form data-askform style="display:flex;gap:8px;margin-top:10px"><input name="q" placeholder="Ask your own question" aria-label="Ask your own question"><button class="btn sm primary" ${ai.loading?'disabled':''}>${ic('send')}</button></form>
-      ${ai.loading? `<div class="ans"><div class="skel" style="height:12px;width:90%"></div><div class="skel" style="height:12px;width:70%;margin-top:8px"></div></div>` : ai.answer? `<div class="ans"><b>${esc(ai.q)}</b>\n${esc(ai.answer)}</div><div class="muted" style="font-size:11.5px;margin-top:8px">AI-generated from the notice data and your profile. Check important details against the notice.</div>` : ai.error? `<div class="ans" style="color:var(--urgent)">${esc(ai.error)}</div>`:''}</div>
-    ${x.poc_name||x.poc_email?`<div class="blk"><h3>Contracting contact <span class="src">SAM.gov</span></h3><div style="font-size:13.5px">${esc(x.poc_name)}${x.poc_email?` · <a href="mailto:${esc(x.poc_email)}">${esc(x.poc_email)}</a>`:''}${x.poc_phone?` · ${esc(x.poc_phone)}`:''}</div></div>`:''}
-    <div class="blk" style="display:flex;gap:8px;flex-wrap:wrap">${x.sam_link?`<a class="btn sm" href="${esc(x.sam_link)}" target="_blank" rel="noopener">${ic('ext')}Open on SAM.gov</a>`:''}<a class="btn sm" href="/dashboard">${ic('classic')}Competition and award history</a></div>
+      <div><div class="src">Value</div>${x.value?`<div class="v">${esc(money(x.value))}</div><div class="s">${x.source==='sam.gov'?'Award amount, SAM.gov':'Entered by you'}</div>`:(x.ai&&x.ai.magnitude)?`<div class="v" style="font-size:13.5px">${esc(x.ai.magnitude)}</div><div class="s">Stated in the notice</div>`:'<div class="v muted">Not listed</div><div class="s">Bonding can’t be checked</div>'}</div>
+      <div><div class="src">Fit · Calculated</div><div class="v ${x.fit.cls}">${esc(x.fit.label)} ${x.score}</div><div class="s">${x.fit.unknown.length?plural(x.fit.unknown.length,'item')+' to verify':'Not a chance of winning'}</div></div></div>
+    ${intelBlock(x)}
+    ${['pursuing','submitted'].includes(x.status)?`<div class="blk"><h3>Bid checklist <span class="src">${cl?cl.filter(i=>i.done).length+' of '+cl.length+' done':''}</span></h3>${cl?cl.map((it,i)=>`<label class="cli"><input type="checkbox" data-check="${i}" ${it.done?'checked':''}><span>${esc(it.text)}</span></label>`).join(''):'<div class="skel" style="height:12px;width:70%"></div>'}</div>`:''}
+    <div class="blk"><h3>Why it scored ${x.score} <span class="src">Calculated from your profile</span></h3>
+      ${x.fit.good.map(g=>`<div class="chk"><span style="color:var(--good)">${ic('check')}</span><div class="x"><div class="a">${esc(g.a)}</div><div class="b">${esc(g.b)}</div></div></div>`).join('')}
+      ${x.fit.concerns.map(c=>`<div class="chk"><span style="color:var(--${c.k==='muted'?'muted':c.k})">${ic(c.k==='muted'?'q':'alert')}</span><div class="x"><div class="a">${esc(c.a)}</div>${c.b?`<div class="b">${esc(c.b)}</div>`:''}</div></div>`).join('')}
+      ${x.fit.unknown.map(u=>`<div class="chk"><span style="color:var(--muted)">${ic('q')}</span><div class="x"><div class="a">${esc(u)}</div><div class="b">Not in the SAM.gov data. Verify before bidding.</div></div></div>`).join('')}</div>
+    <div class="blk ai2"><h3><span style="display:flex;gap:7px;align-items:center">${ic('spark')}Ask about this contract</span><span class="src">AI</span></h3>
+      <div class="q">${['Should we bid on this?','What should we verify before bidding?'].map(q=>`<button class="btn sm" data-ask="${esc(q)}" ${ai.loading?'disabled':''}>${esc(q)}</button>`).join('')}</div>
+      <form data-askform style="display:flex;gap:8px;margin-top:10px"><input name="q" placeholder="Ask your own question" aria-label="Ask your own question"><button class="btn sm primary" aria-label="Ask" ${ai.loading?'disabled':''}>${ic('send')}</button></form>
+      ${ai.loading? `<div class="ans"><div class="skel" style="height:12px;width:90%"></div><div class="skel" style="height:12px;width:70%;margin-top:8px"></div></div>` : ai.answer? `<div class="ans"><b>${esc(ai.q)}</b>\n${esc(ai.answer)}</div>` : ai.error? `<div class="ans" style="color:var(--urgent)">${esc(ai.error)}</div>`:''}</div>
+    ${versions.length>1?`<div class="blk"><h3>Notice history <span class="src">SAM.gov</span></h3>${versions.map((v,i)=>`<div class="chk"><span style="color:var(--muted)">${ic('hist')}</span><div class="x"><div class="a">${esc(v.sam_type||'Notice')}${i===0?' (current)':''}</div><div class="b">Posted ${esc((v.sam_posted_date||'').slice(0,10))}${v.due_date?' · due '+esc(v.due_date):''} ${v.sam_link?`· <a href="${esc(v.sam_link)}" target="_blank" rel="noopener">view</a>`:''}</div></div></div>`).join('')}</div>`:''}
+    <div class="blk"><h3>Source details <span class="src">SAM.gov</span></h3>
+      <div class="raw">${esc(x.title)}</div>
+      <div class="kvs">${[['Solicitation',x.sam_sol_number],['Notice type',x.sam_type],['Posted',(x.sam_posted_date||'').slice(0,10)],['Deadline',x.response_deadline_raw||x.due_date],['NAICS',x.naics],['PSC',x.psc_code],['Agency',ap.join(' › ')]].filter(([,v])=>v).map(([k,v])=>`<div><span>${k}</span><span>${esc(v)}</span></div>`).join('')}</div>
+      ${(x.contacts||[]).length?`<div style="margin-top:8px;font-size:13px">${x.contacts.map(c=>`${esc(c.fullName||'')}${c.title?', '+esc(c.title):''}${c.email?` · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:''}${c.phone?' · '+esc(c.phone):''}`).join('<br>')}</div>`:x.poc_email?`<div style="margin-top:8px;font-size:13px">${esc(x.poc_name)} · <a href="mailto:${esc(x.poc_email)}">${esc(x.poc_email)}</a></div>`:''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${x.sam_link?`<a class="btn sm" href="${esc(x.sam_link)}" target="_blank" rel="noopener">${ic('ext')}Open on SAM.gov</a>`:''}<a class="btn sm" href="/dashboard">${ic('classic')}Competition and award history</a></div></div>
   </div>
   <div class="pf"><div class="ns">Next step</div><div class="nt">${esc(next.t)}</div><div class="acts">${next.b}</div></div>`;
 }
 
 /* ---------- Shell ---------- */
 function shell(content){
-  const all=S.loaded?OPPS():[]; const reviewN=all.filter(x=>!x.decided && !x.fit.flags.expired && (x.days===null||x.days>=0)).length; const pursN=all.filter(x=>x.status==='pursuing').length;
-  const co=S.me?.company||{}; const init=(co.name||'?').split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+  const all=S.loaded?OPPS():[]; const reviewN=openReview(all).length; const pursN=all.filter(x=>x.status==='pursuing').length;
+  const co=S.me?.company||{}; const init=(co.name||'?').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
   const theme=document.documentElement.dataset.theme;
-  const nav=(k,l,c,href)=> href? `<a class="nav" href="${href}">${ic(k)}<span>${l}</span><span class="ext">Classic</span></a>` : `<button class="nav ${S.view===k||(k==='opps'&&S.view==='opps')?'on':''}" data-go="${k}" ${S.view===k?'aria-current="page"':''}>${ic(k)}<span>${l}</span>${c?`<span class="cnt">${c}</span>`:''}</button>`;
+  const nav=(k,l,c,href)=> href? `<a class="nav" href="${href}">${ic(k)}<span>${l}</span><span class="ext">Classic</span></a>` : `<button class="nav ${S.view===k?'on':''}" data-go="${k}" ${S.view===k?'aria-current="page"':''}>${ic(k)}<span>${l}</span>${c?`<span class="cnt">${c}</span>`:''}</button>`;
   const trial = co.plan_status==='trial' && co.trial_days_left!==undefined ? `Trial, ${plural(Math.max(0,co.trial_days_left),'day')} left` : co.plan_status==='active'?'Pro plan':'';
   return `<div class="shell"><nav class="side" aria-label="Main">
-      <div class="brandrow"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div>ConstructBid</div>
-      <div class="navgrp">${nav('today','Today')}${nav('opps','Opportunities',reviewN||'')}${nav('pipe','Pipeline',pursN||'','/dashboard')}${nav('cal','Calendar',0,'/dashboard')}</div>
+      <div class="brandrow"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div><span>ConstructBid <span class="ai-mark">AI</span></span></div>
+      <div class="navgrp">${nav('today','Today')}${nav('opps','Opportunities',reviewN||'')}${nav('pipe','Pipeline',pursN||'')}${nav('cal','Calendar')}</div>
       <div class="navgrp"><div class="navlbl">Research</div>${nav('recomp','Recompetes',0,'/dashboard')}${nav('field','Field Reports',0,'/dashboard')}${nav('insights','Insights',0,'/dashboard')}</div>
       <div class="navgrp"><div class="navlbl">Setup</div>${nav('library','Library',0,'/dashboard')}${nav('company','Company',0,'/dashboard')}</div>
       <div class="acct"><div class="acctmenu" id="acctmenu" role="menu">
           <button data-theme-set="${theme==='dark'?'light':'dark'}" role="menuitem">${ic(theme==='dark'?'sun':'moon')}${theme==='dark'?'Light mode':'Dark mode'}</button>
           <a href="/dashboard" role="menuitem">${ic('classic')}Classic dashboard</a>
           <button data-logout role="menuitem">${ic('out')}Log out</button></div>
-        <button class="acctbtn" id="acctbtn" aria-haspopup="true" aria-expanded="false"><div class="avatar">${esc(init)}</div><div style="flex:1;min-width:0;font-size:13px;font-weight:600">${esc(co.name||'')}<div style="font-size:12px;color:var(--side-text);font-weight:400">${esc(trial)}</div></div>${ic('more')}</button></div>
+        <button class="acctbtn" id="acctbtn" aria-haspopup="true" aria-expanded="false"><div class="avatar">${esc(init)}</div><div style="flex:1;min-width:0;font-size:13px;font-weight:600">${esc((co.name||'').trim())}<div style="font-size:12px;color:var(--side-text);font-weight:400">${esc(trial)}</div></div>${ic('more')}</button></div>
     </nav>
     <main><div class="wrap">${co.plan_status==='expired'?`<div class="banner">${ic('alert')}Your free trial has ended. Some features are locked until you upgrade. <a href="/dashboard" style="font-weight:600">View plans</a></div>`:''}${S.err?`<div class="banner">${ic('alert')}${esc(S.err)} <button class="linkbtn" data-reload>Try again</button></div>`:''}${content}</div></main>
-    <nav class="tabbar" aria-label="Main"><button class="${S.view==='today'?'on':''}" data-go="today">${ic('today')}Today</button><button class="${S.view==='opps'&&S.tab!=='pursuing'?'on':''}" data-tab="review">${ic('opps')}Matches</button><button class="${S.view==='opps'&&S.tab==='pursuing'?'on':''}" data-tab="pursuing">${ic('pipe')}Pursuing</button><button class="${S.view==='more'?'on':''}" data-go="more">${ic('more')}More</button></nav></div>`;
+    <nav class="tabbar" aria-label="Main"><button class="${S.view==='today'?'on':''}" data-go="today">${ic('today')}Today</button><button class="${S.view==='opps'?'on':''}" data-go="opps">${ic('opps')}Matches</button><button class="${S.view==='pipe'?'on':''}" data-go="pipe">${ic('pipe')}Pipeline</button><button class="${S.view==='more'?'on':''}" data-go="more">${ic('more')}More</button></nav></div>`;
 }
 function viewMore(){
-  const items=[['Pipeline','pipe'],['Calendar','cal'],['Recompetes','recomp'],['Field Reports','field'],['Insights','insights'],['Library','library'],['Company','company']];
   const theme=document.documentElement.dataset.theme;
-  return `<div class="top"><div><h1>More</h1><div class="sub">These sections open in the classic dashboard until they're rebuilt.</div></div></div>
-   <div class="card" style="overflow:hidden">${items.map(([l,k])=>`<a href="/dashboard" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-top:1px solid var(--line);color:var(--text)">${ic(k)}<span style="flex:1">${l}</span><span class="muted" style="font-size:12px">Classic</span></a>`).join('')}
-   <button data-theme-set="${theme==='dark'?'light':'dark'}" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left">${ic(theme==='dark'?'sun':'moon')}${theme==='dark'?'Light mode':'Dark mode'}</button>
-   <button data-logout style="display:flex;align-items:center;gap:12px;padding:14px 16px;border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left;color:var(--urgent)">${ic('out')}Log out</button></div>`;
+  return `<div class="top"><div><h1>More</h1></div></div>
+   <div class="card" style="overflow:hidden"><button data-go="cal" class="mrow">${ic('cal')}<span style="flex:1">Calendar</span></button>
+   ${[['Recompetes','recomp'],['Field Reports','field'],['Insights','insights'],['Library','library'],['Company','company']].map(([l,k])=>`<a href="/dashboard" class="mrow">${ic(k)}<span style="flex:1">${l}</span><span class="muted" style="font-size:12px">Classic</span></a>`).join('')}
+   <button data-theme-set="${theme==='dark'?'light':'dark'}" class="mrow">${ic(theme==='dark'?'sun':'moon')}${theme==='dark'?'Light mode':'Dark mode'}</button>
+   <button data-logout class="mrow" style="color:var(--urgent)">${ic('out')}Log out</button></div>`;
 }
 function viewLogin(){
   return `<div class="login"><form id="loginForm">
@@ -667,8 +896,8 @@ function render(){
   const root=$('#root');
   if(!S.token){ root.innerHTML=viewLogin(); return; }
   if(!S.loaded && !S._loading){ S._loading=true; load(); }
-  const v = S.view==='opps'? viewOpps() : S.view==='more'? viewMore() : S.view==='today'? viewToday()
-    : viewClassic({pipe:'Pipeline',cal:'Calendar',recomp:'Recompetes',field:'Field Reports',insights:'Insights',library:'Library',company:'Company'}[S.view]||'This page','');
+  const views={opps:viewOpps,more:viewMore,today:viewToday,pipe:viewPipeline,cal:viewCalendar};
+  const v = views[S.view] ? views[S.view]() : viewClassic({recomp:'Recompetes',field:'Field Reports',insights:'Insights',library:'Library',company:'Company'}[S.view]||'This page');
   const focusQ = document.activeElement?.id==='q'; const pos = focusQ? document.activeElement.selectionStart : 0;
   root.innerHTML = shell(v);
   if(focusQ){ const q=$('#q'); q.focus(); q.setSelectionRange(pos,pos); }
@@ -679,34 +908,50 @@ document.addEventListener('click', e=>{
   const t=e.target.closest('button,a'); if(!t) { if(!e.target.closest('#acctmenu,#acctbtn')) $('#acctmenu')?.classList.remove('open'); return; }
   const d=t.dataset;
   if(t.id==='acctbtn'){ const m=$('#acctmenu'); m.classList.toggle('open'); t.setAttribute('aria-expanded', m.classList.contains('open')); return; }
-  if(d.go){ go(d.go); return; }
-  if(d.tab){ S.tab=d.tab; go('opps'); return; }
-  if(d.settab){ S.tab=d.settab; render(); return; }
+  if(d.go){ go(d.go, d.go==='opps'?{onlyIds:null}:null); return; }
+  if(d.fact!==undefined){ const i=+d.fact; go('opps',{tab:i<2?'review':'all',onlyIds:factIds(i)}); return; }
+  if(d.att!==undefined){ const ids=OPPS().filter(x=>!x.closed && x.days===null && x.stage.accepting && (x.status==='pursuing'||x.saved||(!x.decided&&x.fit.practical))).map(x=>x.id); go('opps',{tab:'all',onlyIds:ids}); return; }
+  if('clearonly' in d){ S.onlyIds=null; render(); return; }
+  if(d.tab){ go('opps',{tab:d.tab,onlyIds:null}); return; }
+  if(d.settab){ S.tab=d.settab; S.onlyIds=null; S.limit=60; render(); return; }
   if(d.open){ openOpp(d.open); return; }
   if(d.save){ save(d.save); return; }
-  if(d.status){ setStatus(d.id, d.status, {animate:true}); return; }
+  if(d.status){ setStatus(d.id, d.status, {animate:true}); if(d.status==='pursuing') setTimeout(()=>loadChecklist(d.id),300); return; }
   if(d.ask){ askAI(S.sel, d.ask); return; }
+  if(d.reanalyze){ loadIntel(d.reanalyze, true); return; }
+  if(d.calnav!==undefined){ const n=+d.calnav; const b=S.calMonth?new Date(S.calMonth):new Date(new Date().getFullYear(),new Date().getMonth(),1); S.calMonth = n===0? null : new Date(b.getFullYear(),b.getMonth()+n,1).toISOString(); render(); return; }
+  if('more' in d && t.classList.contains('btn')){ S.limit=(S.limit||60)+60; render(); return; }
   if(t.classList.contains('closeP')){ closePanel(); return; }
   if('refresh' in d){ refreshSAM(); return; }
-  if('clear' in d){ Object.assign(S,{q:'',due:'any',sa:'any',st:'any',fit:'mod'}); render(); return; }
+  if('clear' in d){ Object.assign(S,{q:'',due:'any',sa:'any',st:'any',fit:'mod',stage:'any',onlyIds:null}); render(); return; }
   if(d.themeSet){ setTheme(d.themeSet); return; }
   if('logout' in d){ logout(); return; }
   if('reload' in d){ S.loaded=false; S._loading=false; S.err=null; render(); return; }
 });
-document.addEventListener('change', e=>{ const f=e.target.dataset?.f; if(f){ S[f]=e.target.value; render(); } });
-document.addEventListener('input', e=>{ if(e.target.id==='q'){ S.q=e.target.value; render(); } });
+function factIds(i){
+  const all=OPPS(); const ev=(S.today&&S.today.events)||[];
+  const evIds = k => [...new Set(ev.filter(e=>e.kind===k).map(e=>e.opportunity_id))].filter(id=>S.opps.some(o=>o.id===id));
+  const discovered=evIds('discovered');
+  if(i===0) return discovered;
+  if(i===1) return discovered.filter(id=>{ const x=all.find(o=>o.id===id); return x && x.fit.practical && !x.decided; });
+  if(i===2) return [...new Set([...evIds('updated'),...evIds('stage_changed'),...evIds('deadline_changed')])];
+  return all.filter(x=>!x.closed && x.days!==null && x.days<=7 && (x.status==='pursuing'||(!x.decided&&x.fit.practical))).map(x=>x.id);
+}
+document.addEventListener('change', e=>{ const f=e.target.dataset?.f; if(f){ S[f]=e.target.value; S.onlyIds=null; render(); } if(e.target.dataset?.check!==undefined){ toggleCheck(S.sel, +e.target.dataset.check); } });
+document.addEventListener('input', e=>{ if(e.target.id==='q'){ S.q=e.target.value; S.onlyIds=null; render(); } });
 document.addEventListener('submit', async e=>{
   if(e.target.id==='loginForm'){ e.preventDefault(); const f=new FormData(e.target); $('#loginErr').textContent='';
-    try{ const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:f.get('email'),password:f.get('password')})}); const d=await r.json(); if(!r.ok) throw new Error(d.detail||'Sign in failed');
+    try{ const r=await fetch('/api/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:f.get('email'),password:f.get('password')})}); const d=await r.json(); if(!r.ok) throw new Error(d.detail||'Sign in failed');
       localStorage.setItem('cb_token',d.token); S.token=d.token; S.loaded=false; S._loading=false; render(); }catch(err){ $('#loginErr').textContent=err.message; } }
   if(e.target.matches('[data-askform]')){ e.preventDefault(); const q=new FormData(e.target).get('q'); askAI(S.sel, String(q||'').trim()); }
 });
-$('#scrim').addEventListener('click', closePanel);
+$('#scrim').addEventListener('click', ()=>closePanel());
 document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closePanel(); $('#acctmenu')?.classList.remove('open'); } if(e.key==='/' && document.activeElement.tagName!=='INPUT' && S.view==='opps'){ e.preventDefault(); $('#q')?.focus(); } });
-window.addEventListener('hashchange', ()=>{ const v=location.hash.replace('#/','')||'today'; if(v!==S.view){ S.view=v; closePanel(); render(); } });
+window.addEventListener('hashchange', ()=>{ const v=location.hash.replace('#/','')||'today'; if(v!==S.view){ S.view=v; closePanel(true); render(); } });
 
 document.documentElement.dataset.theme = localStorage.getItem('cb_app_theme') || 'light';
 render();
+
 </script>
 </body>
 </html>
