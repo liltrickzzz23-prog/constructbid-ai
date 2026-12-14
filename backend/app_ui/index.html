@@ -348,6 +348,7 @@ function interpret(o){
     else if (/^NAICS relevant/.test(t)) {}
     else if (/^No keywords match/.test(t)) concerns.push({k:'muted',a:'None of your service keywords appear', b:'Read the description to confirm the scope'});
     else if ((m=/^In (\w+)/.exec(t))) good.push({a:`In your service area`, b:stateName(m[1])});
+    else if ((m=/^Nationwide service area \((\w+)\)/.exec(t))) good.push({a:'You serve nationwide', b:stateName(m[1])});
     else if ((m=/^(\w+) adjacent/.exec(t))) concerns.push({k:'warn',a:`${stateName(m[1])}, next to your service area`, b:'Make sure you can staff and mobilize there'});
     else if ((m=/^(\w+) outside/.exec(t))){ flags.outside=true; concerns.push({k:'warn',a:`${stateName(m[1])} is outside your service area`, b:'Only practical if you are willing to travel'}); }
     else if ((m=/^\$(.+) exceeds bonding/.exec(t))){ flags.bonding=true; concerns.push({k:'urgent',a:`Estimated $${m[1]} is above your bonding capacity`, b:'You may not be able to bond this job'}); }

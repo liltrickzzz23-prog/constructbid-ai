@@ -151,6 +151,7 @@ STATE_ADJ={"AL":["FL","GA","MS","TN"],"AK":[],"AZ":["CA","CO","NV","NM","UT"],"A
 "SC":["GA","NC"],"SD":["IA","MN","MT","NE","ND","WY"],"TN":["AL","AR","GA","KY","MS","MO","NC","VA"],
 "TX":["AR","LA","NM","OK"],"UT":["AZ","CO","ID","NV","NM","WY"],"VT":["MA","NH","NY"],"VA":["KY","MD","NC","TN","WV","DC"],
 "WA":["ID","OR"],"WV":["KY","MD","OH","PA","VA"],"WI":["IL","IA","MI","MN"],"WY":["CO","ID","MT","NE","SD","UT"]}
+NATIONWIDE_REGIONS={"USA","US","UNITED STATES","NATIONWIDE","ALL","ALL STATES","CONUS"}
 def score(o,c):
     s=0;re=[];fl=[]
     cn=c.get("naics",[]);cc=[x.upper() for x in c.get("certifications",[])];cr=c.get("regions",[])
@@ -190,8 +191,10 @@ def score(o,c):
     else:kw=0;re.append("✗ No keywords match")
     s+=kw
     ol=ol.strip().upper();cr=[str(r).strip().upper() for r in cr]
+    nationwide=any(r in NATIONWIDE_REGIONS for r in cr)
     if not ol:s+=6
     elif ol in cr:s+=10;re.append(f"✓ In {ol}")
+    elif nationwide:s+=10;re.append(f"✓ Nationwide service area ({ol})")
     elif any(ol in STATE_ADJ.get(r,[]) for r in cr):s+=5;re.append(f"◐ {ol} adjacent")
     else:s+=1;re.append(f"△ {ol} outside")
     if ov<=0:s+=4
