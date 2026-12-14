@@ -11,7 +11,7 @@ Design rules
 import re, uuid, hashlib
 from datetime import datetime, date, timedelta
 
-SA_MAP = {"SBA": "Small Business", "SBP": "Small Business", "8A": "8(a)", "8AN": "8(a)", "HZC": "HUBZone", "HZS": "HUBZone",
+SA_MAP = {"NONE": "Full & Open", "SBA": "Small Business", "SBP": "Small Business", "8A": "8(a)", "8AN": "8(a)", "HZC": "HUBZone", "HZS": "HUBZone",
           "SDVOSBC": "SDVOSB", "SDVOSBS": "SDVOSB", "VOSBC": "VOSB", "VOSBS": "VOSB", "WOSB": "WOSB", "WOSBSS": "WOSB",
           "EDWOSB": "EDWOSB", "EDWOSBSS": "EDWOSB", "IEE": "Indian Economic Enterprise", "ISBEE": "Indian Small Business", "": "Full & Open", None: "Full & Open"}
 
