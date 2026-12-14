@@ -247,7 +247,10 @@ async def ensure_public_analysis(se, opp, api_key, force=False):
     txt, tin, tout = await call_claude(prompt, PUBLIC_MODEL, 3000)
     data = validate_public(parse_json(txt), docs, bool(opp.description_text))
     data["documents"] = doc_report; data["description_status"] = opp.description_status
-    complete = all(d["status"] == "reviewed" for d in doc_report) and opp.description_status == "fetched"
+    attachments_known = opp.resource_links is not None   # None: the notice came from the daily file, which has no attachment list
+    if not attachments_known:
+        data["attachments_note"] = "Attachments on SAM.gov were not reviewed. This summary is based on the notice description only. Open the notice on SAM.gov to check its attachments."
+    complete = attachments_known and all(d["status"] == "reviewed" for d in doc_report) and opp.description_status == "fetched"
     c = log_usage(se, None, "notice_analysis", PUBLIC_MODEL, tin, tout)
     na = cached or NoticeAnalysis(id=aid, notice_id=opp.sam_notice_id, content_hash=h)
     na.status = "done" if complete else "partial"; na.data = data; na.model = PUBLIC_MODEL

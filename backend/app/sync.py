@@ -60,7 +60,7 @@ async def alert(se, kind, message, dedupe_hours=12):
         try:
             async with httpx.AsyncClient(timeout=20) as c:
                 r = await c.post("https://api.resend.com/emails", headers={"Authorization": f"Bearer {rk}"},
-                    json={"from": os.environ.get("ALERT_FROM", "ConstructBid Alerts <alerts@constructbidai.com>"), "to": [to],
+                    json={"from": os.environ.get("ALERT_FROM", "ConstructBid Alerts <onboarding@resend.dev>"), "to": [to],
                           "subject": f"ConstructBid data alert: {kind.replace('_', ' ')}", "text": a.message})
             a.delivered = "email" if r.status_code < 300 else f"failed ({r.status_code})"
         except Exception as e:

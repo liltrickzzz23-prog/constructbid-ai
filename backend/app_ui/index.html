@@ -804,7 +804,7 @@ function intelBlock(x){
   const p=it.public, c=it.company; if(!p) return '';
   const docs=p.documents||[]; const reviewed=docs.filter(d=>d.status==='reviewed').length; const partial=docs.filter(d=>d.status==='partially_reviewed').length; const notRev=docs.filter(d=>!['reviewed','partially_reviewed'].includes(d.status));
   const descTxt = {fetched:'Description reviewed',no_key:'Description not retrieved (no SAM.gov key)',key_rejected:'Description not retrieved (SAM.gov key rejected)',unavailable:'No description on SAM.gov',empty:'Description is empty'}[p.description_status]||('Description: '+(p.description_status||'unknown'));
-  const coverage = `<div class="cov">${ic('doc')}<span>${esc(descTxt)} · ${reviewed} of ${docs.length} attachment${docs.length===1?'':'s'} fully reviewed${partial?`, ${partial} partly`:''}.${p.status==='partial'?' <b>Review incomplete.</b>':''}</span></div>`;
+  const coverage = p.attachments_note ? `<div class="cov">${ic('doc')}<span>${esc(descTxt)}. <b>${esc(p.attachments_note)}</b></span></div>` : `<div class="cov">${ic('doc')}<span>${esc(descTxt)} · ${reviewed} of ${docs.length} attachment${docs.length===1?'':'s'} fully reviewed${partial?`, ${partial} partly`:''}.${p.status==='partial'?' <b>Review incomplete.</b>':''}</span></div>`;
   if (!p.summary) return `<div class="blk note">${coverage}<p style="margin:8px 0 0">${esc(p.reason||'No summary could be generated from the available sources.')}</p></div>`;
   const reqs=(p.requirements||[]);
   const company = c ? `<div class="blk rec"><div class="verdict v-${c.verdict==='Worth a closer look'?'good':c.verdict==='Probably not a fit'?'bad':'mid'}">${esc(c.verdict)}</div><div style="font-weight:600;margin:6px 0 8px">${esc(c.headline||'')}</div>
