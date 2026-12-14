@@ -563,13 +563,16 @@ async def recompetes(request:Request,size:Optional[str]="fit",max_value:Optional
         if not co:raise HTTPException(404,"Company not found")
         raw=co.naics if isinstance(co.naics,list) else [x.strip() for x in str(co.naics or "").replace(";",",").split(",")];naics_list=[str(n).strip() for n in (raw or []) if str(n).strip()]
         if not naics_list:return{"recompetes":[],"note":"Add NAICS codes to your company profile to see expiring contracts in your space.","filters":{"naics":[]}}
-        naics_used=naics_list[:6];naics_left_out=naics_list[6:]
+        invalid=[n for n in naics_list if not re.fullmatch(r"\d{6}",n)]
+        valid=[n for n in naics_list if re.fullmatch(r"\d{6}",n)]
+        if not valid:return{"recompetes":[],"filters":{"naics":[],"invalid_naics":invalid},"note":"Your NAICS codes need to be 6 digits to search expiring contracts. Check them in your company profile."}
+        naics_used=valid[:6];naics_left_out=valid[6:]
         size=(size or "fit").lower()
         lo=float(min_value or 0)
         if size=="any":hi=None
         elif size=="custom":hi=float(max_value) if max_value and max_value>0 else None
         else:size="fit";hi=recompete_cap(co.bonding_capacity or 0)
-        filters={"size":size,"min_value":lo,"max_value":hi,"naics":naics_used,"naics_left_out":naics_left_out,"window_months":12}
+        filters={"size":size,"min_value":lo,"max_value":hi,"naics":naics_used,"naics_left_out":naics_left_out,"invalid_naics":invalid,"window_months":12}
         ck="recompete2|"+"|".join(sorted(naics_used))+f"|{int(lo)}-{'inf' if hi is None else int(hi)}"
         cached=se.query(EntityCache).filter(EntityCache.cache_key==ck).first()
         if cached and not refresh and cached.fetched_at and (datetime.utcnow()-cached.fetched_at).days<7 and isinstance(cached.payload,dict):
