@@ -10,3 +10,5 @@ PyJWT
 stripe
 reportlab
 resend
+pypdf
+python-docx

@@ -7,9 +7,11 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from typing import Optional
 import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe
+import re as _re
 from datetime import datetime,date,timedelta
 from contextlib import asynccontextmanager
-from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache
+from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,OppEvent,IngestStatus
+from app import ingest as ING
 
 JWT_SECRET=os.environ.get("JWT_SECRET","constructbid-secret")
 STRIPE_SECRET=os.environ.get("STRIPE_SECRET_KEY","")
@@ -32,7 +34,19 @@ def o2d(o):
     "set_aside":o.set_aside or"","scope":o.scope or"","status":o.status or"new","source":o.source or"manual",
     "notes":o.notes or"","outcome":o.outcome or"","outcome_value":o.outcome_value or 0,
     "sam_notice_id":o.sam_notice_id,"sam_sol_number":o.sam_sol_number or"",
-    "sam_posted_date":o.sam_posted_date or"","sam_type":o.sam_type or"","sam_link":o.sam_link or"","poc_name":getattr(o,"poc_name","")or"","poc_email":getattr(o,"poc_email","")or"","poc_phone":getattr(o,"poc_phone","")or""}
+    "sam_posted_date":o.sam_posted_date or"","sam_type":o.sam_type or"","sam_link":o.sam_link or"","poc_name":getattr(o,"poc_name","")or"","poc_email":getattr(o,"poc_email","")or"","poc_phone":getattr(o,"poc_phone","")or"",
+    "sam_base_type":getattr(o,"sam_base_type",None),"sam_active":getattr(o,"sam_active",None),"sam_archive_date":getattr(o,"sam_archive_date",None),
+    "response_deadline_raw":getattr(o,"response_deadline_raw",None),"pop_city":getattr(o,"pop_city",None),"pop_state":getattr(o,"pop_state",None),
+    "pop_zip":getattr(o,"pop_zip",None),"psc_code":getattr(o,"psc_code",None),"resource_links":getattr(o,"resource_links",None) or [],
+    "contacts":getattr(o,"contacts",None) or [],"description_status":getattr(o,"description_status",None),
+    "has_description_text":bool(getattr(o,"description_text",None)),"versions":getattr(o,"versions",None) or [],
+    "superseded_by":getattr(o,"superseded_by",None),"last_changed_at":(o.last_changed_at.isoformat() if getattr(o,"last_changed_at",None) else None),
+    "created_at":(o.created_at.isoformat() if o.created_at else None)}
+def stage_info(o):
+    k=ING.stage_key(o.get("sam_type"),o.get("title"));st=ING.STAGES[k]
+    op=ING.is_open(o)
+    return{"key":k,"label":st["label"],"means":st["means"],"action":st["action"],"accepting":st["accepting"],
+        "open":op,"cancelled":bool(re.search(r"\bcancel+ed\b|\bcancellation\b",o.get("title") or "",re.I))}
 def p2d(p):
     return{"id":p.id,"company_id":p.company_id,"name":p.name or"","client":p.client or"",
     "value":p.value or 0,"year":p.year or 0,"scope":p.scope or""}
@@ -135,6 +149,7 @@ async def send_opportunity_digest(company,opps_list,period_label):
 
 # Scoring
 # Cemetery work keywords only count for companies whose services mention cemetery work.
+GENERIC_KW={"construction","renovation","renovate","remodel","repair","repairs","replace","replacement","install","installation","upgrade","upgrades","improve","improvements","maintenance","facilities","facility","expansion","services","service","general","building","buildings","project","work","support","operations","design-build","design build","contractor","construct","site"}
 CEMETERY_KW=["cemetery","columbarium","gravesite","burial","headstone","memorial","interment"]
 SK=["construction","renovation","remodel","expansion","demolition","design-build","design build","facilities","maintenance","grounds","landscaping","mowing","irrigation","hvac","plumbing","mechanical","electrical","roofing","painting","concrete","masonry","site prep","excavation","grading","paving","drainage","fencing","restoration","historic","rehabilitation","lease","leasing","repair","replace","install","upgrade","improve"]
 # Bordering states (50 states + DC). Used to give partial location credit.
@@ -179,14 +194,18 @@ def score(o,c):
         if hsd:s+=25
         else:fl.append("disq")
     else:s+=10
-    dk={w.lower() for sv in cs for w in sv.split() if len(w)>3}
+    dk={w.lower().strip(",.;:()") for sv in cs for w in _re.split(r"[\s/]+",sv) if len(w)>3}
     does_cem=any(k in " ".join(cs) for k in CEMETERY_KW)
-    ak=set(SK)|dk|(set(CEMETERY_KW) if does_cem else set());mk=[k for k in ak if k in ot]
+    ak=set(SK)|dk|(set(CEMETERY_KW) if does_cem else set())
+    # Whole-word matches only; generic words alone don't show a specialized fit.
+    hit=[k for k in ak if _re.search(r"(?<![a-z])"+_re.escape(k)+r"(?![a-z])",ot)]
+    mk=[k for k in hit if k not in GENERIC_KW];generic_hits=[k for k in hit if k in GENERIC_KW]
     hs=[k for k in["cemetery","columbarium","gravesite","burial","memorial"] if k in ot] if does_cem else []
     if hs:kw=min(20,12+len(mk)*2);re.append(f"✓ Strong: {', '.join(hs[:3])}")
     elif len(mk)>=4:kw=min(20,len(mk)*3);re.append(f"✓ Good: {', '.join(list(mk)[:5])}")
     elif len(mk)>=2:kw=min(14,len(mk)*4);re.append(f"◐ Partial: {', '.join(list(mk)[:4])}")
     elif len(mk)==1:kw=5;re.append(f"○ Weak: {mk[0]}")
+    elif generic_hits:kw=2;re.append(f"○ Only general terms: {', '.join(sorted(generic_hits)[:4])}")
     elif on in cn:kw=8;re.append("○ NAICS relevant")
     else:kw=0;re.append("✗ No keywords match")
     s+=kw
@@ -220,52 +239,103 @@ def score(o,c):
 # SAM
 SAM_URL="https://api.sam.gov/prod/opportunities/v2/search"
 SA_MAP={"SBA":"Small Business","SBP":"Small Business","8A":"8(a)","8AN":"8(a)","HZC":"HUBZone","HZS":"HUBZone","SDVOSBC":"SDVOSB","SDVOSBS":"SDVOSB","VOSBC":"VOSB","VOSBS":"VOSB","":"Full & Open",None:"Full & Open"}
-async def fetch_sam(company,days=30):
+SAM_PTYPES="p,o,k,r,s,a"   # presolicitation, solicitation, combined, sources sought, special notice, award
+class SamKeyError(Exception):pass
+
+async def fetch_sam(company,days=30,status=None):
+    """Search SAM.gov for the company's NAICS codes. Returns parsed notices (see app/ingest.py).
+    Raises SamKeyError when SAM.gov rejects the key, so callers can tell the user instead of failing silently."""
+    status=status if status is not None else {}
     ak=company.get("sam_api_key","")
-    if not ak:return[]
+    if not ak:status["error"]="No SAM.gov API key saved";return[]
     pf=(date.today()-timedelta(days=days)).strftime("%m/%d/%Y");pt=date.today().strftime("%m/%d/%Y")
-    nc=company.get("naics",[]);pp=["8122","2362","5617","2382","5612","2379","2389"]
+    nc=[n for n in company.get("naics",[]) if re.fullmatch(r"\d{2,6}",str(n).strip())];pp=["8122","2362","5617","2382","5612","2379","2389"]
     pri=[n for n in nc if any(n.startswith(p) for p in pp)];oth=[n for n in nc if n not in pri]
-    codes=(pri+oth)[:8];opps=[]
-    se=SessionLocal()
-    try:eids={o.sam_notice_id for o in se.query(Opportunity.sam_notice_id).filter(Opportunity.sam_notice_id.isnot(None),Opportunity.company_id==company["id"]).all()}
-    finally:se.close()
-    calls=0
+    codes=(pri+oth)[:8];opps=[];seen=set();calls=0;errors=[]
     async with httpx.AsyncClient(timeout=30) as cl:
         for naics in codes:
-            try:
+            offset=0
+            while True:
                 if calls>0:await asyncio.sleep(1.5)
-                r=await cl.get(SAM_URL,params={"api_key":ak,"limit":100,"offset":0,"postedFrom":pf,"postedTo":pt,"ncode":naics,"ptype":"p,o,k"})
+                try:r=await cl.get(SAM_URL,params={"api_key":ak,"limit":1000,"offset":offset,"postedFrom":pf,"postedTo":pt,"ncode":naics,"ptype":SAM_PTYPES})
+                except Exception as e:errors.append(f"{naics}: {str(e)[:80]}");break
                 calls+=1
-                if r.status_code==429:break
-                if r.status_code!=200:continue
-                for s in r.json().get("opportunitiesData",[]):
-                    nid=s.get("noticeId","")
-                    if nid in eids:continue
-                    eids.add(nid)
-                    sa=SA_MAP.get(s.get("typeOfSetAside")or"",s.get("typeOfSetAside")or"Full & Open")
-                    pop=s.get("placeOfPerformance",{})or{};ps=""
-                    if pop:so=pop.get("state",{})or{};ps=so.get("code","") if isinstance(so,dict) else ""
-                    dl=s.get("responseDeadLine")or"";dd=""
-                    if dl:
-                        for f in["%Y-%m-%d","%m/%d/%Y"]:
-                            try:dd=datetime.strptime(dl[:10],f).strftime("%Y-%m-%d");break
-                            except:pass
-                    if dd:
-                        try:
-                            if datetime.strptime(dd,"%Y-%m-%d").date()<date.today():continue
-                        except:pass
-                    aw=s.get("award",{})or{}
-                    try:v=float(aw.get("amount",0)or 0)
-                    except:v=0
-                    pocs=s.get("pointOfContact",[])or[]
-                    poc=pocs[0] if pocs else {}
-                    poc_name=(poc.get("fullName") or "") if isinstance(poc,dict) else ""
-                    poc_email=(poc.get("email") or "") if isinstance(poc,dict) else ""
-                    poc_phone=(poc.get("phone") or "") if isinstance(poc,dict) else ""
-                    opps.append({"id":f"sam-{uuid.uuid4().hex[:8]}","company_id":company["id"],"title":(s.get("title")or"Untitled").strip(),"agency":s.get("fullParentPathName","")or"","naics":s.get("naicsCode")or naics,"location":ps or"","due_date":dd,"value":v,"set_aside":sa,"scope":(s.get("description","")or s.get("title","")or"")[:2000],"status":"new","source":"sam.gov","sam_notice_id":nid,"sam_sol_number":s.get("solicitationNumber",""),"sam_posted_date":s.get("postedDate",""),"sam_type":s.get("type",""),"sam_link":f"https://sam.gov/opp/{nid}/view" if nid else "","poc_name":poc_name,"poc_email":poc_email,"poc_phone":poc_phone})
-            except Exception as e:print(f"SAM error: {e}")
+                if r.status_code in(401,403):
+                    status["error"]="SAM.gov rejected the API key (it may have expired; keys expire every 90 days)";raise SamKeyError(status["error"])
+                if r.status_code==429:status["error"]="SAM.gov daily request limit reached";status["partial"]=True;return opps
+                if r.status_code!=200:errors.append(f"{naics}: HTTP {r.status_code}");break
+                d=r.json();batch=d.get("opportunitiesData",[]) or []
+                for x in batch:
+                    nid=x.get("noticeId","")
+                    if not nid or nid in seen:continue
+                    seen.add(nid);opps.append(ING.parse_notice(x,company["id"],naics))
+                total=d.get("totalRecords") or 0;offset+=len(batch)
+                if not batch or offset>=total or offset>=3000:break
+    status["calls"]=calls;status["errors"]=errors;status["fetched"]=len(opps)
     return opps
+
+def _event(se,cid,oid,kind,detail=None):
+    se.add(OppEvent(id=uuid.uuid4().hex[:16],company_id=cid,opportunity_id=oid,kind=kind,detail=detail or {}))
+
+def upsert_notices(se,cd,notices,min_score=40):
+    """Insert new procurements and fold new notice versions into existing rows. Returns (added, updated, to_notify)."""
+    rows=se.query(Opportunity).filter(Opportunity.company_id==cd["id"]).all()
+    known_nids=set();groups={}
+    for r in rows:
+        if r.sam_notice_id:known_nids.add(r.sam_notice_id)
+        for v in (r.versions or []):
+            if v.get("sam_notice_id"):known_nids.add(v["sam_notice_id"])
+        if not r.superseded_by:groups.setdefault(ING.group_key(o2d(r)|{"sam_sol_number":r.sam_sol_number}),r)
+    added=0;updated=0;nfy=[]
+    # oldest first, so a presolicitation is applied before the solicitation that follows it
+    for n in sorted(notices,key=lambda x:x.get("sam_posted_date") or ""):
+        if n["sam_notice_id"] in known_nids:continue
+        known_nids.add(n["sam_notice_id"])
+        g=ING.group_key(n);row=groups.get(g)
+        if row is not None:
+            ch=ING.apply_new_version(row,n);updated+=1
+            if "stage" in ch:_event(se,cd["id"],row.id,"stage_changed",{"from":ch["stage"][0],"to":ch["stage"][1],"notice_id":n["sam_notice_id"]})
+            if "deadline" in ch:_event(se,cd["id"],row.id,"deadline_changed",{"from":ch["deadline"][0],"to":ch["deadline"][1],"notice_id":n["sam_notice_id"]})
+            if ch.get("updated"):_event(se,cd["id"],row.id,"updated",{"type":n.get("sam_type"),"notice_id":n["sam_notice_id"],"title":n.get("title")})
+            continue
+        if ING.stage_key(n.get("sam_type"))=="award":continue   # awards only update procurements we already track
+        sc=score(n,cd)
+        if sc["score"]<min_score:continue
+        n["description_status"]="pending" if str(n.get("scope","")).startswith("http") else "fetched"
+        if n["description_status"]=="fetched":n["description_text"]=n["scope"]
+        row=Opportunity(**n);se.add(row);groups[g]=row;added+=1
+        _event(se,cd["id"],row.id,"discovered",{"score":sc["score"],"type":n.get("sam_type")})
+        nfy.append({**n,**sc})
+    return added,updated,nfy
+
+async def pregenerate_intel(se,cd,limit=5,min_score=75):
+    """Analyze the best unanalyzed open matches ahead of time so the detail panel opens with intelligence ready."""
+    from app import intel as _I
+    from app.database import CompanyAnalysis as _CA
+    done={c.opportunity_id for c in se.query(_CA).filter(_CA.company_id==cd["id"]).all()}
+    cands=[]
+    for o in se.query(Opportunity).filter(Opportunity.company_id==cd["id"],Opportunity.superseded_by.is_(None),Opportunity.status=="new").all():
+        if o.id in done:continue
+        d=o2d(o);sc=score(d,cd)
+        if sc["score"]<min_score or ING.is_open(d) is False and ING.stage_key(d.get("sam_type"))!="presolicitation":continue
+        cands.append((sc["score"],o,sc))
+    n=0
+    for _,o,sc in sorted(cands,key=lambda x:-x[0])[:limit]:
+        try:
+            pub=await _I.ensure_public_analysis(se,o,cd.get("sam_api_key") or os.environ.get("SAM_PLATFORM_API_KEY",""))
+            if pub.status in("done","partial"):await _I.ensure_company_analysis(se,cd,o,pub,sc)
+            se.commit();n+=1
+        except _I.BudgetExceeded as e:se.rollback();print(f"[AI] {e}");break
+        except Exception as e:se.rollback();print(f"[AI] {o.id}: {str(e)[:120]}")
+    return n
+
+def record_ingest(se,cid,ok,status):
+    st=se.query(IngestStatus).filter(IngestStatus.company_id==cid).first()
+    if not st:st=IngestStatus(company_id=cid);se.add(st)
+    st.last_attempt_at=datetime.utcnow()
+    if ok:st.last_success_at=datetime.utcnow();st.last_error=None
+    else:st.last_error=(status.get("error") or "Unknown error")[:300]
+    st.last_counts={k:status.get(k) for k in("fetched","added","updated","calls","partial")}
 
 # Auto-refresh + weekly digest
 ARH=6;ars={"last_run":None,"next_run":None,"last_result":None,"running":False}
@@ -280,16 +350,19 @@ async def ar_loop():
                 cd=c2d(comp)
                 if not cd.get("sam_api_key")or not check_sub(comp):continue
                 ars["running"]=True;ars["last_run"]=datetime.now().isoformat()
+                st={}
                 try:
-                    new=await fetch_sam(cd,30);added=0;nfy=[];nm=cd.get("notify_min_score",75)
-                    for o in new:
-                        sc=score(o,cd)
-                        if sc["score"]>=40:se.add(Opportunity(**o));added+=1
-                        if sc["score"]>=nm:nfy.append({**o,**sc})
-                    se.commit()
+                    new=await fetch_sam(cd,30,st);nm=cd.get("notify_min_score",75)
+                    added,updated,nfy=upsert_notices(se,cd,new)
+                    nfy=[x for x in nfy if x["score"]>=nm]
+                    st.update(added=added,updated=updated);record_ingest(se,comp.id,not st.get("error"),st);se.commit()
                     if nfy:await send_notif(cd,nfy)
-                    ars["last_result"]=f"Added {added} for {cd['name']}"
-                except Exception as e:se.rollback();ars["last_result"]=str(e)[:100]
+                    ars["last_result"]=f"Added {added}, updated {updated} for {cd['name']}"
+                    await pregenerate_intel(se,cd,limit=int(os.environ.get("AI_PREGEN_PER_RUN","5")))
+                except SamKeyError as e:
+                    se.rollback();record_ingest(se,comp.id,False,st);se.commit();ars["last_result"]=str(e)[:100];print(f"[SAM] {cd['name']}: {e}")
+                except Exception as e:
+                    se.rollback();st["error"]=str(e)[:200];record_ingest(se,comp.id,False,st);se.commit();ars["last_result"]=str(e)[:100];print(f"[SAM] {cd['name']}: {e}")
                 ars["running"]=False
 
                 # Opportunity digest check (frequency-aware: off / daily / weekly)
@@ -338,6 +411,29 @@ async def lifespan(app):
 
 app=FastAPI(title="ConstructBid AI",version="8.0.0",lifespan=lifespan)
 app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_methods=["*"],allow_headers=["*"])
+
+# Staging access restriction: when PREVIEW_PASSWORD is set, every request needs HTTP Basic auth.
+import base64 as _b64,secrets as _secrets
+from starlette.responses import Response as _Resp
+@app.middleware("http")
+async def preview_gate(request,call_next):
+    pw=os.environ.get("PREVIEW_PASSWORD","")
+    if pw:
+        h=request.headers.get("authorization","") if request.headers.get("authorization","").lower().startswith("basic ") else request.headers.get("x-preview-auth","")
+        ok=False
+        try:
+            raw=_b64.b64decode(h.split(" ",1)[1] if " " in h else h).decode()
+            ok=_secrets.compare_digest(raw.split(":",1)[1] if ":" in raw else "",pw)
+        except Exception:ok=False
+        if not ok and not _secrets.compare_digest(request.cookies.get("cb_preview",""),_hash_pw(pw)):
+            return _Resp("Preview access only",status_code=401,headers={"WWW-Authenticate":'Basic realm="ConstructBid preview"'})
+        resp=await call_next(request)
+        resp.set_cookie("cb_preview",_hash_pw(pw),httponly=True,secure=(request.headers.get("x-forwarded-proto",request.url.scheme)=="https"),samesite="lax",max_age=7*86400)
+        return resp
+    return await call_next(request)
+def _hash_pw(pw):
+    import hashlib
+    return hashlib.sha256(("cb-preview:"+pw+os.environ.get("JWT_SECRET","")).encode()).hexdigest()
 
 # Models
 class SignupReq(BaseModel):
@@ -631,6 +727,9 @@ async def ask_ai(req:AIChatReq,request:Request):
         if not o:raise HTTPException(404)
         co=se.query(Company).filter(Company.id==u["company_id"]).first()
         cd=c2d(co) if co else{};od=o2d(o);sc=score(od,cd)
+        desc=(o.description_text or "")[:12000]
+        pa=se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id==o.sam_notice_id).order_by(NoticeAnalysis.created_at.desc()).first() if o.sam_notice_id else None
+        pa_txt=json.dumps({k:(pa.data or {}).get(k) for k in("summary","requirements","key_dates","not_found","documents")})[:12000] if pa else "Not available"
     finally:se.close()
 
     ak=env("ANTHROPIC_API_KEY")
@@ -652,9 +751,16 @@ Opportunity:
 - NAICS: {od.get('naics','')}
 - Set-Aside: {od.get('set_aside','')}
 - Location: {od.get('location','')}
-- Value: ${od.get('value',0)/1e6:.1f}M
-- Due Date: {od.get('due_date','')}
-- Scope: {od.get('scope','')}
+- Value: {('$%.1fM' % (od.get('value',0)/1e6)) if od.get('value') else 'Not listed in the notice'}
+- Due Date: {od.get('response_deadline_raw') or od.get('due_date') or 'Not listed'}
+- Notice type: {od.get('sam_type','')}
+- Scope field: {od.get('scope','') if not str(od.get('scope','')).startswith('http') else 'Description stored separately below'}
+
+Notice description from SAM.gov (may be empty if it could not be retrieved):
+{desc or 'Not retrieved'}
+
+Document analysis with sources (may be partial):
+{pa_txt}
 
 Fit Score (rule-based profile match, not a win probability): {sc['score']}/100 ({sc['recommendation']})
 Reasons: {'; '.join(sc['reasons'])}
@@ -670,7 +776,7 @@ User question: {req.question}"""
         async with httpx.AsyncClient(timeout=30) as c:
             r=await c.post("https://api.anthropic.com/v1/messages",
                 headers={"x-api-key":ak,"anthropic-version":"2023-06-01","content-type":"application/json"},
-                json={"model":"claude-sonnet-4-6","max_tokens":800,"messages":[{"role":"user","content":prompt}]})
+                json={"model":INTEL.PRIVATE_MODEL,"max_tokens":800,"messages":[{"role":"user","content":prompt}]})
             if r.status_code==200:
                 txt="".join(b["text"] for b in r.json().get("content",[]) if b.get("type")=="text")
                 return{"answer":txt,"score":sc["score"],"recommendation":sc["recommendation"]}
@@ -708,7 +814,27 @@ def list_opps(request:Request):
     try:
         c=se.query(Company).filter(Company.id==u["company_id"]).first();cd=c2d(c) if c else{}
         opps=se.query(Opportunity).filter(Opportunity.company_id==u["company_id"]).all()
-        return sorted([{**o2d(o),**score(o2d(o),cd)} for o in opps],key=lambda x:x["score"],reverse=True)
+        merged={}
+        for o in opps:
+            if o.superseded_by:merged.setdefault(o.superseded_by,[]).append(o.id)
+        nids=[o.sam_notice_id for o in opps if o.sam_notice_id and not o.superseded_by]
+        pubs={}
+        for a in se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id.in_(nids)).order_by(NoticeAnalysis.created_at).all() if nids else []:
+            pubs[a.notice_id]=a
+        comps={c.opportunity_id:c for c in se.query(CompanyAnalysis).filter(CompanyAnalysis.company_id==u["company_id"]).all()}
+        out=[]
+        for o in opps:
+            if o.superseded_by:continue
+            d=o2d(o);d.update(score(d,cd));d["stage"]=stage_info(d);d["merged_ids"]=merged.get(o.id,[])
+            pa=pubs.get(o.sam_notice_id)
+            if pa and pa.data:
+                mags=[r for r in pa.data.get("requirements",[]) if r.get("category")=="magnitude"]
+                d["ai"]={"display_title":pa.data.get("display_title"),"what":(pa.data.get("summary") or {}).get("what"),
+                    "magnitude":mags[0]["text"] if mags else None,"status":pa.status}
+            ca=comps.get(o.id)
+            if ca and ca.data:d.setdefault("ai",{}).update(verdict=ca.data.get("verdict"),headline=ca.data.get("headline"))
+            out.append(d)
+        return sorted(out,key=lambda x:x["score"],reverse=True)
     finally:se.close()
 
 @app.post("/api/opportunities")
@@ -777,35 +903,22 @@ async def sam_refresh(req:SAMReq,request:Request):
         cd=c2d(c)
         if not cd.get("sam_api_key"):raise HTTPException(400,"SAM.gov API key not set.")
     finally:se.close()
-    # Fetch FIRST, before deleting anything
-    new=await fetch_sam(cd,req.days_back)
-    # SAFEGUARD: if the fetch returned nothing (throttled key, API error, etc.),
-    # do NOT wipe existing opportunities. Keep what the user already has.
-    if not new:
-        return{"cleared":0,"fetched":0,"added":0,"message":"No new results from SAM.gov right now (this can happen if the daily API limit was reached). Your existing opportunities were kept. Auto-refresh runs every 6 hours."}
-    scored=[];added=0
+    st={}
+    try:new=await fetch_sam(cd,req.days_back,st)
+    except SamKeyError as e:
+        se=SessionLocal()
+        try:record_ingest(se,cd["id"],False,st);se.commit()
+        finally:se.close()
+        raise HTTPException(400,"SAM.gov rejected your API key. Keys expire every 90 days. Create a new one at sam.gov (Profile, Public API Key) and save it in your company settings.")
     se=SessionLocal()
     try:
-        old=se.query(Opportunity).filter(Opportunity.source=="sam.gov",Opportunity.company_id==u["company_id"]).count()
-        # NON-DESTRUCTIVE: never delete existing opportunities. Dedupe on sam_notice_id
-        # (fallback: title+agency) so user statuses, notes and pins always survive a refresh.
-        existing=se.query(Opportunity).filter(Opportunity.company_id==u["company_id"]).all()
-        seen_ids={e.sam_notice_id for e in existing if e.sam_notice_id}
-        seen_keys={((e.title or "").strip().lower()+"|"+(e.agency or "").strip().lower()) for e in existing}
-        skipped=0
-        for o in new:
-            nid=o.get("sam_notice_id")
-            key=(str(o.get("title","")).strip().lower()+"|"+str(o.get("agency","")).strip().lower())
-            if (nid and nid in seen_ids) or key in seen_keys:
-                skipped+=1;continue
-            s=score(o,cd)
-            if s["score"]>=req.min_score:
-                scored.append({**o,**s});se.add(Opportunity(**o));added+=1
-                if nid:seen_ids.add(nid)
-                seen_keys.add(key)
-        se.commit()
+        added,updated,_=upsert_notices(se,cd,new,req.min_score)
+        st.update(added=added,updated=updated);record_ingest(se,cd["id"],not st.get("error"),st);se.commit()
     finally:se.close()
-    return{"cleared":0,"kept":old,"fetched":len(new),"added":added,"skipped":skipped}
+    msg=None
+    if st.get("error"):msg=st["error"]+". Your existing opportunities were kept."
+    elif not new:msg="SAM.gov returned no notices for your NAICS codes in this period."
+    return{"cleared":0,"fetched":len(new),"added":added,"updated":updated,"message":msg,"errors":st.get("errors",[])}
 
 @app.post("/api/clear-expired")
 def clear_exp(request:Request):
@@ -874,7 +987,7 @@ OPPORTUNITY:
 - Agency: {od.get('agency','')}
 - NAICS: {od.get('naics','')}
 - Set-Aside: {od.get('set_aside','')}
-- Value: ${od.get('value',0)/1e6:.1f}M
+- Value: {('$%.1fM' % (od.get('value',0)/1e6)) if od.get('value') else 'Not listed in the notice'}
 - Scope: {od.get('scope','')[:1500]}
 
 PAST PERFORMANCE ON FILE:
@@ -886,7 +999,7 @@ Write only the proposal section content. No preamble, no meta-commentary."""
         async with httpx.AsyncClient(timeout=45) as client:
             r=await client.post("https://api.anthropic.com/v1/messages",
                 headers={"x-api-key":ak,"anthropic-version":"2023-06-01","content-type":"application/json"},
-                json={"model":"claude-sonnet-4-6","max_tokens":1500,"messages":[{"role":"user","content":prompt}]})
+                json={"model":INTEL.PRIVATE_MODEL,"max_tokens":1500,"messages":[{"role":"user","content":prompt}]})
             if r.status_code==200:
                 txt="".join(b["text"] for b in r.json().get("content",[]) if b.get("type")=="text")
                 return{"section":req.section,"content":txt}
@@ -894,6 +1007,115 @@ Write only the proposal section content. No preamble, no meta-commentary."""
                 return{"section":req.section,"content":gen_prop(req.section,od,cd,ps)}
     except Exception:
         return{"section":req.section,"content":gen_prop(req.section,od,cd,ps)}
+
+# ---------------- Contract intelligence (Phase 2) ----------------
+from app import intel as INTEL
+from app.database import NoticeAnalysis,CompanyAnalysis,AIUsage,UserVisit,BidChecklist
+
+def _sam_key_for(cd):
+    return cd.get("sam_api_key") or os.environ.get("SAM_PLATFORM_API_KEY","") or os.environ.get("AUDIT_SAM_KEY","")
+
+def _intel_payload(opp,pub,comp):
+    return{"opportunity_id":opp.id,"description_status":opp.description_status,
+        "public":({"status":pub.status,"model":pub.model,"created_at":pub.created_at.isoformat() if pub.created_at else None,**(pub.data or {})} if pub else None),
+        "company":({"model":comp.model,"created_at":comp.created_at.isoformat() if comp.created_at else None,**(comp.data or {})} if comp else None)}
+
+@app.get("/api/opportunities/{oid}/intel")
+def get_intel(oid:str,request:Request):
+    """Cached intelligence only. Never calls the AI, so it is safe to call on every panel open."""
+    u=gu(request);se=SessionLocal()
+    try:
+        o=se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first()
+        if not o:raise HTTPException(404)
+        pub=se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id==o.sam_notice_id).order_by(NoticeAnalysis.created_at.desc()).first() if o.sam_notice_id else None
+        comp=se.query(CompanyAnalysis).filter(CompanyAnalysis.company_id==u["company_id"],CompanyAnalysis.opportunity_id==o.id).first()
+        return _intel_payload(o,pub,comp)
+    finally:se.close()
+
+@app.post("/api/opportunities/{oid}/analyze")
+async def analyze_opp(oid:str,request:Request,force:Optional[bool]=False):
+    u=gu(request);se=SessionLocal()
+    try:
+        o=se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first()
+        if not o:raise HTTPException(404)
+        co=se.query(Company).filter(Company.id==u["company_id"]).first();cd=c2d(co)
+        try:
+            pub=await INTEL.ensure_public_analysis(se,o,_sam_key_for(cd),force=bool(force))
+            se.commit()
+            sc=score(o2d(o),cd)
+            comp=await INTEL.ensure_company_analysis(se,cd,o,pub,sc,force=bool(force)) if pub.status in("done","partial") else None
+            se.commit()
+        except INTEL.BudgetExceeded as e:
+            se.rollback();raise HTTPException(429,str(e))
+        except RuntimeError as e:
+            se.rollback();raise HTTPException(502,str(e)[:200])
+        return _intel_payload(o,pub,comp)
+    finally:se.close()
+
+@app.get("/api/today")
+def today_feed(request:Request):
+    """What changed since the user's previous visit, from tracked events only."""
+    u=gu(request);se=SessionLocal()
+    try:
+        v=se.query(UserVisit).filter(UserVisit.user_id==u["user_id"]).first();now=datetime.utcnow()
+        if not v:v=UserVisit(user_id=u["user_id"],previous_seen_at=None,last_seen_at=now);se.add(v)
+        elif not v.last_seen_at or now-v.last_seen_at>timedelta(minutes=30):v.previous_seen_at=v.last_seen_at;v.last_seen_at=now
+        else:v.last_seen_at=now
+        since=v.previous_seen_at
+        q=se.query(OppEvent).filter(OppEvent.company_id==u["company_id"])
+        if since:q=q.filter(OppEvent.created_at>since)
+        evs=q.order_by(OppEvent.created_at.desc()).limit(300).all()
+        st=se.query(IngestStatus).filter(IngestStatus.company_id==u["company_id"]).first()
+        se.commit()
+        return{"since":since.isoformat() if since else None,"first_visit":since is None,
+            "events":[{"opportunity_id":e.opportunity_id,"kind":e.kind,"detail":e.detail,"at":e.created_at.isoformat()} for e in evs],
+            "ingest":{"background_enabled":background_jobs_enabled(),"last_success_at":st.last_success_at.isoformat() if st and st.last_success_at else None,
+                "last_attempt_at":st.last_attempt_at.isoformat() if st and st.last_attempt_at else None,"last_error":st.last_error if st else None}}
+    finally:se.close()
+
+DEFAULT_CHECKLIST=["Read the full solicitation and all attachments","Confirm set-aside eligibility and size standard","Confirm SAM.gov registration is active",
+    "Attend the site visit, if one is held","Submit questions before the questions deadline","Get bonding and insurance confirmed",
+    "Collect subcontractor and supplier quotes","Prepare past performance references","Write the technical proposal","Build and review pricing",
+    "Check every required form and signature","Submit before the deadline and keep the confirmation"]
+
+@app.get("/api/opportunities/{oid}/checklist")
+def get_checklist(oid:str,request:Request):
+    u=gu(request);se=SessionLocal()
+    try:
+        if not se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first():raise HTTPException(404)
+        c=se.query(BidChecklist).filter(BidChecklist.id==f"{u['company_id']}:{oid}").first()
+        return{"items":c.items if c else [{"text":t,"done":False} for t in DEFAULT_CHECKLIST]}
+    finally:se.close()
+
+class ChecklistReq(BaseModel):
+    items:list[dict]
+@app.put("/api/opportunities/{oid}/checklist")
+def put_checklist(oid:str,data:ChecklistReq,request:Request):
+    u=gu(request);se=SessionLocal()
+    try:
+        if not se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first():raise HTTPException(404)
+        items=[{"text":str(i.get("text",""))[:200],"done":bool(i.get("done"))} for i in data.items[:40] if str(i.get("text","")).strip()]
+        cid=f"{u['company_id']}:{oid}";c=se.query(BidChecklist).filter(BidChecklist.id==cid).first()
+        if not c:c=BidChecklist(id=cid,company_id=u["company_id"],opportunity_id=oid);se.add(c)
+        c.items=items;c.updated_at=datetime.utcnow();se.commit();return{"items":items}
+    finally:se.close()
+
+@app.get("/api/checklists")
+def all_checklists(request:Request):
+    u=gu(request);se=SessionLocal()
+    try:return{c.opportunity_id:{"done":sum(1 for i in (c.items or []) if i.get("done")),"total":len(c.items or [])} for c in se.query(BidChecklist).filter(BidChecklist.company_id==u["company_id"])}
+    finally:se.close()
+
+@app.get("/api/ai-usage")
+def ai_usage(request:Request):
+    u=gu(request);se=SessionLocal()
+    try:
+        start=datetime.utcnow().replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+        rows=se.query(AIUsage).filter(AIUsage.created_at>=start).all()
+        mine=[r for r in rows if r.company_id==u["company_id"]]
+        return{"month_total_usd":round(sum(r.cost_usd for r in rows),4),"budget_usd":INTEL.MONTHLY_BUDGET,
+            "your_company_usd":round(sum(r.cost_usd for r in mine),4),"your_company_calls":len(mine),"shared_notice_analyses":sum(1 for r in rows if r.company_id is None)}
+    finally:se.close()
 
 # ---------------- Field reports ----------------
 # A report only states what the user said. Anything not mentioned is "Not reported". Safety is never
@@ -932,7 +1154,7 @@ Notes:
     async with httpx.AsyncClient(timeout=30) as c:
         r=await c.post("https://api.anthropic.com/v1/messages",
             headers={"x-api-key":ak,"anthropic-version":"2023-06-01","content-type":"application/json"},
-            json={"model":"claude-sonnet-4-6","max_tokens":700,"messages":[{"role":"user","content":prompt}]})
+            json={"model":INTEL.PRIVATE_MODEL,"max_tokens":700,"messages":[{"role":"user","content":prompt}]})
     if r.status_code!=200:return None
     txt="".join(b.get("text","") for b in r.json().get("content",[]) if b.get("type")=="text")
     m=re.search(r"\{.*\}",txt,re.S)
@@ -1058,7 +1280,7 @@ async def voice(data:VoiceIn,request:Request):
     if ak:
         try:
             async with httpx.AsyncClient(timeout=30) as c:
-                r=await c.post("https://api.anthropic.com/v1/messages",headers={"x-api-key":ak,"anthropic-version":"2023-06-01","content-type":"application/json"},json={"model":"claude-sonnet-4-6","max_tokens":1000,"messages":[{"role":"user","content":VP+"\n\nTranscript:\n"+data.transcript}]})
+                r=await c.post("https://api.anthropic.com/v1/messages",headers={"x-api-key":ak,"anthropic-version":"2023-06-01","content-type":"application/json"},json={"model":INTEL.PRIVATE_MODEL,"max_tokens":1000,"messages":[{"role":"user","content":VP+"\n\nTranscript:\n"+data.transcript}]})
                 if r.status_code==200:
                     txt="".join(b["text"] for b in r.json().get("content",[]) if b.get("type")=="text")
                     txt=re.sub(r'^```(?:json)?\s*','',txt.strip());txt=re.sub(r'\s*```$','',txt)

@@ -126,6 +126,93 @@ class Opportunity(Base):
     poc_email = Column(String, default="")
     poc_phone = Column(String, default="")
     created_at = Column(DateTime, default=datetime.utcnow)
+    # --- Added in redesign Phase 2 (all nullable, additive) ---
+    sam_base_type = Column(String, nullable=True)        # notice type of the original notice
+    sam_active = Column(String, nullable=True)           # "Yes"/"No" from SAM.gov
+    sam_archive_date = Column(String, nullable=True)
+    response_deadline_raw = Column(String, nullable=True)  # full SAM.gov value incl. time and zone
+    pop_city = Column(String, nullable=True)
+    pop_state = Column(String, nullable=True)
+    pop_zip = Column(String, nullable=True)
+    psc_code = Column(String, nullable=True)
+    resource_links = Column(JSON, nullable=True)         # attachment URLs listed on the notice
+    contacts = Column(JSON, nullable=True)               # every point of contact on the notice
+    description_text = Column(Text, nullable=True)       # fetched description, not the link
+    description_status = Column(String, nullable=True)   # fetched / unavailable / error / pending
+    versions = Column(JSON, nullable=True)               # history of notices merged into this row
+    superseded_by = Column(String, nullable=True)        # id of the row that replaced this one
+    last_changed_at = Column(DateTime, nullable=True)
+
+class NoticeAnalysis(Base):
+    """Public, reusable analysis of one SAM.gov notice version. Never holds company data."""
+    __tablename__ = "notice_analysis"
+    id = Column(String, primary_key=True)                # notice id + content hash
+    notice_id = Column(String, index=True)
+    content_hash = Column(String)
+    status = Column(String, default="pending")           # done / partial / failed
+    data = Column(JSON, default=dict)                     # summary, requirements, documents reviewed
+    model = Column(String, default="")
+    input_tokens = Column(Integer, default=0)
+    output_tokens = Column(Integer, default=0)
+    cost_usd = Column(Float, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+class CompanyAnalysis(Base):
+    """Private bid recommendation for one company and one opportunity."""
+    __tablename__ = "company_analysis"
+    id = Column(String, primary_key=True)
+    company_id = Column(String, index=True, nullable=False)
+    opportunity_id = Column(String, index=True, nullable=False)
+    input_hash = Column(String)
+    data = Column(JSON, default=dict)
+    model = Column(String, default="")
+    input_tokens = Column(Integer, default=0)
+    output_tokens = Column(Integer, default=0)
+    cost_usd = Column(Float, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+class AIUsage(Base):
+    __tablename__ = "ai_usage"
+    id = Column(String, primary_key=True)
+    company_id = Column(String, index=True, nullable=True)   # null for shared public analysis
+    kind = Column(String)
+    model = Column(String)
+    input_tokens = Column(Integer, default=0)
+    output_tokens = Column(Integer, default=0)
+    cost_usd = Column(Float, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+class OppEvent(Base):
+    """Things that happened to an opportunity: discovered, amended, deadline changed, stage changed."""
+    __tablename__ = "opp_events"
+    id = Column(String, primary_key=True)
+    company_id = Column(String, index=True)
+    opportunity_id = Column(String, index=True)
+    kind = Column(String)
+    detail = Column(JSON, default=dict)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+class UserVisit(Base):
+    __tablename__ = "user_visits"
+    user_id = Column(String, primary_key=True)
+    previous_seen_at = Column(DateTime, nullable=True)
+    last_seen_at = Column(DateTime, nullable=True)
+
+class BidChecklist(Base):
+    __tablename__ = "bid_checklists"
+    id = Column(String, primary_key=True)                # company_id:opportunity_id
+    company_id = Column(String, index=True)
+    opportunity_id = Column(String, index=True)
+    items = Column(JSON, default=list)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+class IngestStatus(Base):
+    __tablename__ = "ingest_status"
+    company_id = Column(String, primary_key=True)
+    last_attempt_at = Column(DateTime, nullable=True)
+    last_success_at = Column(DateTime, nullable=True)
+    last_error = Column(String, nullable=True)
+    last_counts = Column(JSON, default=dict)
 
 class Project(Base):
     __tablename__ = "projects"
@@ -137,7 +224,26 @@ class Project(Base):
     year = Column(Integer, default=2024)
     scope = Column(Text, default="")
 
+ADDED_COLUMNS = {"opportunities": ["sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
+    "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
+    "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP"]}
+
+def migrate():
+    """Additive only: adds new nullable columns to existing tables. Never drops or rewrites data."""
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    with engine.begin() as c:
+        for table, cols in ADDED_COLUMNS.items():
+            if not insp.has_table(table): continue
+            have = {x["name"] for x in insp.get_columns(table)}
+            for col in cols:
+                name = col.split()[0]
+                if name not in have:
+                    c.execute(text(f"ALTER TABLE {table} ADD COLUMN {col}"))
+                    print(f"[DB] Added column {table}.{name}")
+
 def init_db():
     if not engine: print("[DB] No DATABASE_URL"); return
     Base.metadata.create_all(engine)
+    migrate()
     print("[DB] Tables created/verified")
