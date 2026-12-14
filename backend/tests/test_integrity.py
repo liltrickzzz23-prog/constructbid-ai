@@ -289,3 +289,14 @@ def test_background_jobs_only_in_production(monkeypatch, env, expected):
     for k, v in env.items():
         monkeypatch.setenv(k, v)
     assert m.background_jobs_enabled() is expected
+
+
+def test_recompetes_skips_invalid_naics(auth, fake_http):
+    client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC"], "certifications": ["SDVOSB"],
+        "naics": ["23790", "238220"], "bonding_capacity": 2_000_000, "regions": ["VA"]})
+    fake_http.responder = staticmethod(lambda url, json: FakeResp({"results": [], "page_metadata": {"hasNext": False}}))
+    d = client.get("/api/recompetes?refresh=true", headers=auth).json()
+    assert all(c["json"]["filters"]["naics_codes"] == ["238220"] for c in fake_http.calls)
+    assert d["filters"]["invalid_naics"] == ["23790"]
+    client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC"], "certifications": ["SDVOSB"],
+        "naics": ["238220"], "bonding_capacity": 2_000_000, "regions": ["VA"]})
