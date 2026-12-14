@@ -600,10 +600,15 @@ function oppRow(x){
 function skeletonRows(n=3){ return Array.from({length:n},()=>`<div class="row"><div class="skel" style="height:18px;width:55%"></div><div class="skel" style="height:12px;width:35%;margin-top:10px"></div><div class="skel" style="height:12px;width:80%;margin-top:16px"></div></div>`).join(''); }
 const classicLink = (label) => `<a class="btn sm" href="/dashboard">${ic('classic')}${esc(label)}</a>`;
 function ingestLine(){
-  const ig = S.today && S.today.ingest; if(!ig) return 'Loading SAM.gov status…';
-  if (ig.last_error) return `SAM.gov check failed: ${ig.last_error}.`;
-  const last = ig.last_success_at ? `Last successful SAM.gov check ${ago(ig.last_success_at+'Z')}.` : 'No successful SAM.gov check on record yet.';
-  return ig.background_enabled ? `${last} ConstructBid checks every 6 hours.` : `${last} Automatic checks are turned off in this preview.`;
+  const d = S.today && S.today.data; if(!d) return 'Loading SAM.gov status…';
+  if (!d.last_success_at) return 'SAM.gov data has not been loaded yet.';
+  return `SAM.gov data updated ${ago(d.last_success_at+'Z')}. ConstructBid refreshes it daily.`;
+}
+/* Shown to customers when the shared SAM.gov data is out of date. Says only what is true; never shows error details or keys. */
+function staleBanner(){
+  const d = S.today && S.today.data; if(!d || !d.stale_for_customers) return '';
+  const when = d.last_success_at ? `was last updated ${ago(d.last_success_at+'Z')}` : 'has not been updated yet';
+  return `<div class="banner" role="status">${ic('alert')}<span><b>Contract data may be out of date.</b> SAM.gov data in ConstructBid ${esc(when)}. New notices and amendments posted since then may be missing. We’re working on it, and your saved work isn’t affected. Check SAM.gov directly for anything urgent.</span></div>`;
 }
 
 /* ---------- Views ---------- */
@@ -628,8 +633,6 @@ function viewToday(){
     [soon.length, soon.length===1?'confirmed deadline in the next 7 days':'confirmed deadlines in the next 7 days', {tab:'all',onlyIds:soon.map(x=>x.id)}],
   ];
   const att=[];
-  const ig = S.today && S.today.ingest;
-  if (ig && ig.last_error) att.push({k:'urgent',i:'alert',a:'New contracts are not coming in',b:ig.last_error+'. Update your SAM.gov key so ConstructBid can keep searching.',btn:'Fix in settings',href:'/dashboard'});
   soon.filter(x=>x.status==='pursuing').slice(0,2).forEach(x=>att.push({k:'urgent',i:'clock',a:`${x.titleClean} is due ${fmtDate(x.due_date,{weekday:'long',month:'short',day:'numeric'})}`,b:`You are pursuing this. ${x.days===0?'Due today.':plural(x.days,'day')+' left.'}`,btn:'Open',open:x.id}));
   soon.filter(x=>!x.decided).slice(0,2).forEach(x=>att.push({k:'urgent',i:'clock',a:`${x.titleClean} is due ${fmtDate(x.due_date,{weekday:'long',month:'short',day:'numeric'})}`,b:`Strong fit you haven’t decided on. ${x.days===0?'Due today.':plural(x.days,'day')+' left.'}`,btn:'Review now',open:x.id}));
   changed.slice(0,2).forEach(id=>{ const x=all.find(o=>o.id===id); const e=ev.find(e=>e.opportunity_id===id); if(!x||!e) return;
@@ -646,6 +649,7 @@ function viewToday(){
   const pipelineValue = pursuing.reduce((s,x)=>s+(x.value||0),0);
   return `<div class="top"><div><h1>${greet}, ${esc((co.name||'there').trim())}</h1><div class="sub">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div></div>
       <div class="acts"><button class="btn" data-go="opps">${ic('opps')}Find contracts</button></div></div>
+    ${staleBanner()}
     ${!S.loaded||!S.today? `<div class="hero"><div class="hd">Loading your briefing…</div><div class="facts">${'<div class="fact"><div class="skel" style="height:30px;width:40px;opacity:.3"></div></div>'.repeat(4)}</div></div>` :
     `<section class="hero" aria-label="Briefing"><div class="hd"><span style="display:flex;gap:8px;align-items:center">${ic('spark')}${esc(sinceTxt)}</span><span class="ingest">${esc(ingestLine())}</span></div>
       <div class="facts">${facts.map(([n,l,p],i)=>`<button class="fact" data-fact="${i}" ${n?'':'disabled'}><div class="n">${n}</div><div class="l">${esc(l)}</div></button>`).join('')}</div></section>`}
@@ -707,6 +711,7 @@ function viewOpps(){
   const shown = list.slice(0, S.limit||60);
   return `<div class="top"><div><h1>Opportunities</h1><div class="sub">${S.loaded?`${all.length} procurements from SAM.gov and your own entries. ${esc(ingestLine())}`:''}</div></div>
       <div class="acts"><button class="btn" data-refresh ${S.busy.refresh?'disabled':''}>${ic('refresh')}${S.busy.refresh?'Checking…':'Check SAM.gov'}</button>${classicLink('Add or import')}</div></div>
+    ${staleBanner()}
     ${S.onlyIds?`<div class="banner info">${ic('spark')}Showing ${plural(S.onlyIds.length,'opportunity','opportunities')} from your briefing. <button class="linkbtn" data-clearonly>Show all</button></div>`:''}
     <div class="tabs" role="tablist">${TABS.map(([k,l])=>`<button class="tab ${S.tab===k&&!S.onlyIds?'on':''}" role="tab" aria-selected="${S.tab===k}" data-settab="${k}">${l}<span class="c">${S.loaded?filterCount(all,k):''}</span></button>`).join('')}</div>
     <div class="tools">
