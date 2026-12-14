@@ -5,7 +5,7 @@
 Safety:
 - The source is opened in a READ ONLY transaction, so nothing can be written to it.
 - Refuses to run if source and target are the same database.
-- Refuses to run in an environment named "production".
+- Only runs when COPY_TARGET_IS_PREVIEW=1 is set on the service, so it can never run on the live app.
 - Only copies into an empty target (no users yet), unless COPY_FORCE=1. Runs as a pre-deploy
   step, so later deploys of the preview skip the copy instead of overwriting test changes.
 """
@@ -26,8 +26,8 @@ def main():
     src = os.environ.get("SOURCE_DATABASE_URL", "")
     if not src:
         print("[COPY] No SOURCE_DATABASE_URL set, skipping."); return
-    if os.environ.get("RAILWAY_ENVIRONMENT_NAME") == "production":
-        sys.exit("[COPY] Refusing to run in the production environment.")
+    if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1":
+        sys.exit("[COPY] COPY_TARGET_IS_PREVIEW=1 is not set. Refusing.")
     if target_engine is None:
         sys.exit("[COPY] DATABASE_URL is not set.")
     src = norm(src)
