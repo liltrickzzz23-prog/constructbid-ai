@@ -264,3 +264,21 @@ def test_recompetes_api_down_is_reported_not_empty(auth, fake_http):
     fake_http.responder = staticmethod(lambda url, json: FakeResp({}, 503))
     d = client.get("/api/recompetes?size=custom&max_value=2000000&refresh=true", headers=auth).json()
     assert d.get("error") is True and "unavailable" in d["note"]
+
+
+# ---------- preview safety ----------
+
+@pytest.mark.parametrize("env,expected", [
+    ({}, True),
+    ({"RAILWAY_ENVIRONMENT_NAME": "production"}, True),
+    ({"RAILWAY_ENVIRONMENT_NAME": "redesign-preview"}, False),
+    ({"RAILWAY_ENVIRONMENT_NAME": "production-fork-ab12"}, False),
+    ({"RAILWAY_ENVIRONMENT_NAME": "redesign-preview", "ENABLE_BACKGROUND_JOBS": "1"}, True),
+    ({"RAILWAY_ENVIRONMENT_NAME": "production", "DISABLE_BACKGROUND_JOBS": "1"}, False),
+])
+def test_background_jobs_only_in_production(monkeypatch, env, expected):
+    for k in ["RAILWAY_ENVIRONMENT_NAME", "ENABLE_BACKGROUND_JOBS", "DISABLE_BACKGROUND_JOBS"]:
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    assert m.background_jobs_enabled() is expected

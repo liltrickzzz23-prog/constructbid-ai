@@ -315,9 +315,23 @@ async def ar_loop():
         ars["next_run"]=(datetime.now()+timedelta(hours=ARH)).isoformat()
         await asyncio.sleep(ARH*3600)
 
+def background_jobs_enabled():
+    """Notifications, digests and SAM refreshes only run in the production environment.
+    On Railway, any other environment (forks, previews, staging) has them off unless
+    ENABLE_BACKGROUND_JOBS=1 is set. DISABLE_BACKGROUND_JOBS=1 turns them off anywhere."""
+    if os.environ.get("DISABLE_BACKGROUND_JOBS","").lower() in("1","true","yes"):return False
+    if os.environ.get("ENABLE_BACKGROUND_JOBS","").lower() in("1","true","yes"):return True
+    rn=os.environ.get("RAILWAY_ENVIRONMENT_NAME")
+    return rn is None or rn=="production"
+
 @asynccontextmanager
 async def lifespan(app):
-    init_db();task=asyncio.create_task(ar_loop());yield;task.cancel()
+    init_db()
+    # Preview and staging copies set DISABLE_BACKGROUND_JOBS=1 so they never send customer
+    # notifications or digests, or run their own SAM.gov refreshes against shared data.
+    if not background_jobs_enabled():
+        print("[BG] Background jobs disabled for this environment");yield;return
+    task=asyncio.create_task(ar_loop());yield;task.cancel()
 
 app=FastAPI(title="ConstructBid AI",version="8.0.0",lifespan=lifespan)
 app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_methods=["*"],allow_headers=["*"])
