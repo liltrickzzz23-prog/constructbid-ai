@@ -57,6 +57,16 @@ def db_report(se):
         if "635-21-139" in (o.title or "") or "parking garage 1" in (o.title or "").lower():
             P(f"Example: company={o.company_id} id={o.id} notice={o.sam_notice_id} sol={o.sam_sol_number} type={o.sam_type} "
               f"posted={o.sam_posted_date} due={o.due_date!r} status={o.status} created={o.created_at}")
+    # Freshness: when did each company last receive a SAM.gov opportunity?
+    last = {}
+    for o in sam:
+        if o.created_at and (o.company_id not in last or o.created_at > last[o.company_id]): last[o.company_id] = o.created_at
+    names = {c.id: c.name for c in se.query(Company).all()}
+    keys = {c.id: bool(c.sam_api_key) for c in se.query(Company).all()}
+    for cid, dt in sorted(last.items(), key=lambda x: x[1], reverse=True):
+        P(f"Freshness: {names.get(cid, cid)!r} last new SAM.gov opportunity {dt:%Y-%m-%d}  key saved: {keys.get(cid)}")
+    stale = sum(1 for o in sam if not (o.due_date or "").strip() and (o.sam_posted_date or "")[:10] < "2026-10-01")
+    P(f"Opportunities with no deadline posted before Oct 1 that still show as open: {stale}")
     return sam, d_sol
 
 def live_sample(sam):
