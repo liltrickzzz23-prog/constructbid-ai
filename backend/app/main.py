@@ -317,7 +317,12 @@ async def ar_loop():
 
 @asynccontextmanager
 async def lifespan(app):
-    init_db();task=asyncio.create_task(ar_loop());yield;task.cancel()
+    init_db()
+    # Preview and staging copies set DISABLE_BACKGROUND_JOBS=1 so they never send customer
+    # notifications or digests, or run their own SAM.gov refreshes against shared data.
+    if os.environ.get("DISABLE_BACKGROUND_JOBS","").lower() in("1","true","yes"):
+        print("[BG] Background jobs disabled for this environment");yield;return
+    task=asyncio.create_task(ar_loop());yield;task.cancel()
 
 app=FastAPI(title="ConstructBid AI",version="8.0.0",lifespan=lifespan)
 app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_methods=["*"],allow_headers=["*"])
@@ -374,6 +379,14 @@ def dashboard():
     return HTMLResponse("<h1>Dashboard not found</h1>",status_code=404)
 
 # Auth
+# Redesigned interface (Phase 1). Runs alongside the classic dashboard at /dashboard and uses the same API.
+@app.get("/app",response_class=HTMLResponse)
+def app_ui():
+    p=os.path.join(os.path.dirname(__file__),"..","app_ui","index.html")
+    if os.path.exists(p):
+        with open(p) as f:return HTMLResponse(f.read(),headers={"Cache-Control":"no-cache"})
+    return HTMLResponse("<h1>App not found</h1>",status_code=404)
+
 @app.post("/api/signup")
 def signup(d:SignupReq):
     if len(d.password)<6:raise HTTPException(400,"Password 6+ chars")

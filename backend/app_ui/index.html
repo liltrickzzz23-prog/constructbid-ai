@@ -1,0 +1,711 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ConstructBid AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* ============ Design tokens: Direction A, Graphite and Hi-Vis ============ */
+:root{
+  --font-display:'Archivo','Inter',system-ui,sans-serif; --font-body:'Inter',system-ui,-apple-system,sans-serif; --font-mono:'JetBrains Mono',ui-monospace,monospace;
+  --side:#16191E; --side-text:#AEB4BD; --side-active:#272B33; --side-hi:#FFFFFF; --side-rule:#2A2E36; --mark:#EA580C;
+  --bg:#F4F3EF; --surf:#FFFFFF; --surf2:#FAF9F6; --line:#E2E0DA; --line-strong:#CFCCC4; --text:#15171B; --muted:#5E636B;
+  --brand:#C2410C; --brand-hover:#A8380A; --brand-soft:#FBEBE2; --brand-text:#FFFFFF;
+  --urgent:#B42318; --urgent-soft:#FDECEA; --good:#17784A; --good-soft:#E7F3EC; --warn:#8A5A00; --warn-soft:#FBF1DC;
+  --chip:#F0EEE8; --link:#1D4ED8; --hero:#16191E; --hero-text:#FFFFFF; --hero-muted:#B9BEC6;
+  --shadow-panel:-12px 0 32px rgba(0,0,0,.08); --shadow-pop:0 8px 28px rgba(0,0,0,.12);
+  --r-sm:6px; --r:10px; --r-lg:14px; --ease:cubic-bezier(.2,.7,.2,1);
+}
+[data-theme="dark"]{
+  --side:#0B0D10; --side-text:#9BA1AA; --side-active:#1D2128; --side-rule:#1F2329; --mark:#F06A26;
+  --bg:#111317; --surf:#181B20; --surf2:#1C2026; --line:#2A2E35; --line-strong:#3A3F47; --text:#ECEDEF; --muted:#A2A8B1;
+  --brand:#F06A26; --brand-hover:#FF7D3B; --brand-soft:#3A2116; --brand-text:#111317;
+  --urgent:#F87171; --urgent-soft:#3B1B1B; --good:#4ADE80; --good-soft:#16301F; --warn:#FBBF24; --warn-soft:#352A12;
+  --chip:#22262D; --link:#93C5FD; --hero:#1C2026; --hero-text:#ECEDEF; --hero-muted:#A2A8B1;
+  --shadow-panel:-12px 0 32px rgba(0,0,0,.4); --shadow-pop:0 8px 28px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.5 var(--font-body);-webkit-font-smoothing:antialiased}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px;border-radius:4px}
+h1,h2,h3{font-family:var(--font-display);letter-spacing:-.01em;margin:0}
+.mono{font-family:var(--font-mono)}
+.muted{color:var(--muted)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+svg.i{width:16px;height:16px;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* ============ Layout ============ */
+.shell{display:flex;min-height:100vh}
+.side{width:232px;flex:0 0 232px;background:var(--side);padding:20px 12px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+.brandrow{display:flex;align-items:center;gap:10px;padding:2px 12px 18px;color:var(--side-hi);font:700 17px var(--font-display);letter-spacing:-.01em}
+.logo{width:30px;height:30px;border-radius:7px;background:var(--mark);display:flex;align-items:center;justify-content:center}
+.logo svg{width:18px;height:18px;stroke:#fff;stroke-width:2.2}
+.navgrp{display:flex;flex-direction:column;gap:2px}
+.navlbl{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--side-text);opacity:.7;padding:14px 12px 6px}
+.nav{position:relative;display:flex;align-items:center;gap:11px;height:38px;padding:0 12px;border-radius:7px;color:var(--side-text);font-weight:500;background:none;border:0;width:100%;text-align:left;text-decoration:none!important;transition:background .15s var(--ease),color .15s}
+.nav:hover{background:var(--side-active);color:var(--side-hi)}
+.nav.on{background:var(--side-active);color:var(--side-hi);font-weight:600}
+.nav.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--mark)}
+.nav svg.i{width:17px;height:17px}
+.nav .cnt{margin-left:auto;font-size:12px;font-weight:600;background:var(--side-rule);color:var(--side-hi);padding:1px 7px;border-radius:10px}
+.nav .ext{margin-left:auto;font-size:10.5px;opacity:.7}
+.acct{margin-top:auto;border-top:1px solid var(--side-rule);padding:14px 4px 0;position:relative}
+.acctbtn{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:6px 8px;border-radius:7px;color:var(--side-hi);text-align:left}
+.acctbtn:hover{background:var(--side-active)}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--side-active);color:var(--side-hi);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex:0 0 32px}
+.acctmenu{position:absolute;bottom:58px;left:4px;right:4px;background:var(--surf);color:var(--text);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-pop);padding:6px;display:none;z-index:30}
+.acctmenu.open{display:block}
+.acctmenu button,.acctmenu a{display:flex;align-items:center;gap:9px;width:100%;padding:9px 10px;border:0;background:none;border-radius:6px;color:var(--text);font-size:13.5px;text-align:left;text-decoration:none}
+.acctmenu button:hover,.acctmenu a:hover{background:var(--chip);text-decoration:none}
+main{flex:1;min-width:0;padding:32px 40px 64px}
+.wrap{max-width:1180px;margin:0 auto}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:24px;flex-wrap:wrap}
+.top h1{font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em}
+.top .sub{color:var(--muted);margin-top:4px}
+.top .acts{display:flex;gap:10px;align-items:center}
+.tabbar{display:none}
+
+/* ============ Components ============ */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 14px;border-radius:7px;font-size:14px;font-weight:600;white-space:nowrap;border:1px solid var(--line);background:var(--surf);color:var(--text);transition:background .15s var(--ease),border-color .15s,transform .1s}
+.btn:hover{border-color:var(--line-strong);background:var(--surf2)}
+.btn:active{transform:translateY(1px)}
+.btn.sm{height:34px;padding:0 12px;font-size:13.5px}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:var(--brand-text)}
+.btn.primary:hover{background:var(--brand-hover);border-color:var(--brand-hover)}
+.btn.quiet{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.quiet:hover{background:var(--chip);color:var(--text)}
+.btn.icon{width:38px;padding:0}
+.btn[disabled]{opacity:.55;cursor:default}
+.btn.on{border-color:var(--brand);color:var(--brand);background:var(--brand-soft)}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:12px}
+.tag{display:inline-flex;align-items:center;gap:5px;min-height:22px;padding:1px 8px;border-radius:5px;background:var(--chip);color:var(--muted);font-size:12px;font-weight:500;line-height:1.3}
+.tag svg.i{width:12px;height:12px}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}.tag.urgent{background:var(--urgent-soft);color:var(--urgent)}.tag.good{background:var(--good-soft);color:var(--good)}.tag.brand{background:var(--brand-soft);color:var(--brand)}
+.src{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.sect{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 12px}
+.sect h2{font-size:16px;font-weight:700}
+.linkbtn{background:none;border:0;padding:2px;color:var(--link);font-weight:600;font-size:13px}
+.linkbtn:hover{text-decoration:underline}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px}
+.stack{display:flex;flex-direction:column;gap:16px}
+.fit{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.fit .lbl{font-size:13px;font-weight:600;white-space:nowrap}
+.fit .bar{width:100px;height:4px;border-radius:2px;background:var(--chip)}
+.fit .bar i{display:block;height:4px;border-radius:2px}
+.f-strong{color:var(--good)}.f-mod{color:var(--warn)}.f-weak{color:var(--muted)}.f-no{color:var(--urgent)}
+
+/* Opportunity row */
+.rows{display:flex;flex-direction:column;gap:10px}
+.row{background:var(--surf);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;transition:border-color .15s var(--ease),box-shadow .15s,opacity .25s,transform .25s}
+.row:hover{border-color:var(--line-strong)}
+.row.sel{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+.row.leaving{opacity:0;transform:translateX(16px)}
+.row .g{display:grid;grid-template-columns:minmax(0,1fr) 140px 150px 130px;gap:20px;align-items:start}
+.row .t{font:600 16px/1.3 var(--font-display);color:var(--text);background:none;border:0;padding:0;text-align:left}
+.row .t:hover{text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+.row .meta{display:flex;gap:14px;margin-top:5px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.row .meta span{display:inline-flex;gap:5px;align-items:center}
+.row .meta .loc{color:var(--text);font-weight:500}
+.kv .k{font-size:11.5px;color:var(--muted)}
+.kv .v{font-weight:600}
+.kv .s{font-size:12.5px;color:var(--muted)}
+.row .why{font-size:13.5px;margin-top:10px;display:flex;gap:7px;align-items:flex-start}
+.row .why svg.i{color:var(--brand);margin-top:2px;width:14px;height:14px}
+.row .foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;flex-wrap:wrap}
+.row .tags{display:flex;gap:6px;flex-wrap:wrap}
+.row .acts{display:flex;gap:8px}
+.newdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mark);margin-right:7px;vertical-align:2px}
+
+/* Today */
+.hero{background:var(--hero);border-radius:var(--r-lg);padding:22px 8px 22px 4px;margin-bottom:28px;color:var(--hero-text)}
+.hero .hd{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:0 20px 16px;font-size:13px;color:var(--hero-muted);flex-wrap:wrap}
+.hero .hd svg.i{color:var(--mark)}
+.facts{display:flex}
+.fact{flex:1;min-width:0;padding:0 20px;border-left:1px solid rgba(255,255,255,.12);background:none;border-top:0;border-right:0;border-bottom:0;text-align:left;color:inherit}
+.fact:first-child{border-left:0}
+.fact .n{font:700 30px/1.1 var(--font-display)}
+.fact .l{font-size:13px;color:var(--hero-muted);margin-top:4px}
+button.fact:hover .l{color:var(--hero-text);text-decoration:underline}
+.att{overflow:hidden;margin-bottom:28px}
+.att .hdr{padding:14px 18px;display:flex;justify-content:space-between}
+.att .it{display:flex;gap:14px;align-items:center;padding:14px 18px;border-top:1px solid var(--line)}
+.att .ico{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex:0 0 34px}
+.att .ico svg.i{width:17px;height:17px}
+.att .tx{flex:1;min-width:0}.att .tx b{font-weight:600}.att .tx div{font-size:13px;color:var(--muted)}
+.dl{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);background:none;border-left:0;border-right:0;border-bottom:0;width:100%;text-align:left;color:inherit}
+.dl:hover .nm{text-decoration:underline}
+.dl .d{width:44px;text-align:center;border-radius:7px;background:var(--chip);padding:4px 0;flex:0 0 44px}
+.dl .d .w{font-size:10.5px;font-weight:600;color:var(--muted);text-transform:uppercase}
+.dl .d .n{font:700 15px var(--font-display)}
+.dl.u .d{background:var(--urgent-soft)}.dl.u .d .w,.dl.u .d .n,.dl.u .sub{color:var(--urgent)}
+.dl .nm{font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dl .sub{font-size:12px;color:var(--muted)}
+.pl{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line)}
+.pl b{font:700 15px var(--font-display)}
+.prog{height:5px;border-radius:3px;background:var(--chip)}.prog i{display:block;height:5px;border-radius:3px;background:var(--good)}
+
+/* Opportunities toolbar */
+.tabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto;scrollbar-width:none}
+.tab{padding:10px 2px;margin-right:22px;font-weight:500;color:var(--muted);border:0;background:none;border-bottom:2px solid transparent;white-space:nowrap}
+.tab.on{color:var(--text);font-weight:600;border-bottom-color:var(--brand)}
+.tab .c{font-size:12px;color:var(--muted);margin-left:3px}
+.tools{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.search{display:flex;align-items:center;gap:8px;height:36px;width:300px;max-width:100%;padding:0 12px;border:1px solid var(--line);border-radius:7px;background:var(--surf);color:var(--muted)}
+.search input{border:0;outline:0;background:transparent;color:var(--text);font:inherit;width:100%}
+.sel{height:36px;padding:0 30px 0 12px;border:1px solid var(--line);border-radius:7px;background:var(--surf) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235E636B' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center;color:var(--text);font:500 13px var(--font-body);appearance:none;cursor:pointer}
+.sel.active{border-color:var(--brand);background-color:var(--brand-soft);color:var(--brand)}
+.count{margin-left:auto;font-size:13px;color:var(--muted)}
+
+/* Detail panel */
+.scrim{position:fixed;inset:0;background:rgba(10,12,15,.28);opacity:0;pointer-events:none;transition:opacity .2s var(--ease);z-index:40}
+.scrim.open{opacity:1;pointer-events:auto}
+.panel{position:fixed;top:0;right:0;bottom:0;width:540px;max-width:100vw;background:var(--surf);border-left:1px solid var(--line);box-shadow:none;transform:translateX(100%);transition:transform .25s var(--ease);z-index:50;display:flex;flex-direction:column}
+.panel.open{transform:none;box-shadow:var(--shadow-panel)}
+.panel .scroll{flex:1;overflow:auto;padding:24px 28px 28px}
+.panel .ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
+.panel h2{font-size:23px;line-height:1.25;font-weight:700}
+.facts3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin:16px 0 18px}
+.facts3>div{background:var(--surf);padding:10px 12px}
+.facts3 .v{font-weight:700}.facts3 .s{font-size:12px;color:var(--muted)}
+.blk{margin-top:18px}
+.blk h3{font-size:15px;font-weight:700;margin-bottom:4px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.chk{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.chk .x{flex:1}.chk .a{font-size:13.5px;font-weight:600}.chk .b{font-size:12.5px;color:var(--muted)}
+.note{border:1px dashed var(--line-strong);border-radius:var(--r);padding:12px 14px;font-size:13px;color:var(--muted)}
+.ai{border-radius:var(--r);background:var(--brand-soft);padding:14px 16px}
+.ai .q{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.ai .ans{white-space:pre-wrap;font-size:13.5px;line-height:1.55;margin-top:10px;color:var(--text)}
+.ai input{flex:1;min-width:0;height:36px;border:1px solid var(--line);border-radius:7px;padding:0 10px;background:var(--surf);color:var(--text);font:inherit}
+.panel .pf{border-top:1px solid var(--line);padding:16px 28px calc(16px + env(safe-area-inset-bottom));background:var(--surf2)}
+.panel .pf .ns{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.panel .pf .nt{font-weight:600;margin:3px 0 12px}
+.panel .pf .acts{display:flex;gap:8px;flex-wrap:wrap}
+.raw{font-family:var(--font-mono);font-size:11.5px;color:var(--muted);word-break:break-word}
+
+/* States */
+.skel{background:linear-gradient(90deg,var(--chip) 0%,var(--surf2) 50%,var(--chip) 100%);background-size:200% 100%;animation:sh 1.2s linear infinite;border-radius:6px}
+@keyframes sh{to{background-position:-200% 0}}
+.empty{border:1px dashed var(--line-strong);border-radius:12px;padding:36px 24px;text-align:center;color:var(--muted)}
+.empty h3{color:var(--text);font-size:17px;margin-bottom:6px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:500;opacity:0;transition:all .2s var(--ease);z-index:80;display:flex;gap:12px;align-items:center;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
+.toast button{background:none;border:0;color:var(--mark);font-weight:700}
+.banner{display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:var(--r);background:var(--warn-soft);color:var(--warn);font-size:13.5px;margin-bottom:20px}
+
+/* Login */
+.login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--side)}
+.login form{width:100%;max-width:380px;background:var(--surf);border-radius:var(--r-lg);padding:28px;display:flex;flex-direction:column;gap:14px}
+.login label{font-size:13px;font-weight:600}
+.login input{width:100%;height:42px;border:1px solid var(--line);border-radius:7px;padding:0 12px;font:inherit;background:var(--surf);color:var(--text);margin-top:4px}
+.err{color:var(--urgent);font-size:13px}
+
+/* ============ Responsive ============ */
+@media (max-width:1100px){.grid2{grid-template-columns:1fr}.row .g{grid-template-columns:minmax(0,1fr) 130px 130px}.row .g .fit{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px}}
+@media (max-width:860px){
+  .side{display:none}
+  main{padding:20px 16px calc(88px + env(safe-area-inset-bottom))}
+  .top h1{font-size:24px}
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--surf);border-top:1px solid var(--line);padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:35}
+  .tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:500;color:var(--muted);background:none;border:0;padding:4px 0}
+  .tabbar button.on{color:var(--brand);font-weight:600}
+  .tabbar svg.i{width:22px;height:22px}
+  .hero{padding:16px 4px}
+  .facts{flex-wrap:wrap}
+  .fact{flex:1 1 50%;padding:8px 16px;border-left:0}
+  .fact .n{font-size:24px}
+  .row{padding:14px}
+  .row .g{grid-template-columns:1fr 1fr;gap:10px 14px}
+  .row .g>div:first-child{grid-column:1/-1}
+  .row .foot{flex-direction:column;align-items:stretch}
+  .row .acts .btn{flex:1}
+  .panel{width:100vw}
+  .panel .scroll{padding:18px 18px 24px}
+  .panel .pf{padding:14px 18px calc(14px + env(safe-area-inset-bottom))}
+  .search{width:100%}
+  .att .it{flex-wrap:wrap}.att .it .btn{margin-left:48px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="scrim" id="scrim"></div>
+<aside class="panel" id="panel" aria-label="Opportunity detail" aria-hidden="true"></aside>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ======================================================================
+   ConstructBid AI, redesigned interface (Phase 1).
+   Uses only the existing API. Shares the login token, viewed list (cb_seen)
+   and saved list (cb_pinned) with the classic dashboard at /dashboard.
+   ====================================================================== */
+const S = { token: localStorage.getItem('cb_token'), me: null, company: null, opps: [], loaded: false, err: null,
+  view: (location.hash.replace('#/','') || 'today'), sel: null, tab: 'review', q: '', due: 'any', sa: 'any', st: 'any', fit: 'mod', sort: 'fit',
+  onboarding: null, refresh: null, ai: {}, busy: {} };
+
+/* ---------- utilities ---------- */
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ICONS = {
+  today:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  opps:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  pipe:'<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="7" rx="1"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  recomp:'<path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/>',
+  field:'<path d="M9 3h6l1 3h3v15H5V6h3z"/><path d="M9 12h6M9 16h4"/>',
+  insights:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  library:'<path d="M4 4h5v16H4zM10 4h5v16h-5z"/><path d="m16 5 4-1 3 15-4 1z"/>',
+  company:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/>',
+  pin:'<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  bldg:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  save:'<path d="M6 3h12v18l-6-4-6 4z"/>', saved:'<path d="M6 3h12v18l-6-4-6 4z" fill="currentColor"/>',
+  check:'<path d="m5 12 5 5 9-10"/>', alert:'<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/>',
+  q:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.5"/>',
+  spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
+  x:'<path d="M6 6l12 12M18 6 6 18"/>', arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>', ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>', moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>', sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/>',
+  out:'<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/>', classic:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
+  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>', send:'<path d="m4 12 16-8-6 16-3-7z"/>', mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'
+};
+const ic = (n, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||''}</svg>`;
+const STATES = {AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'Washington, DC',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming',PR:'Puerto Rico',GU:'Guam',VI:'U.S. Virgin Islands'};
+const stateName = c => c ? (STATES[String(c).toUpperCase()] || c) : '';
+const STATE_WORDS = new Set(['IN','OR','ME','OK','HI','OH','LA','CO','ID','AL','PA','MA','DE','GA','MO']);
+const SMALL = new Set(['of','the','and','for','in','on','at','to','a','an','or','by']);
+const ACRONYMS = /^(HVAC|VA|VAMC|DOD|USACE|NPS|GSA|USPFO|JFHQ|EHRM|SDVOSB|VOSB|HUBZONE|8\(A\)|NAICS|IDIQ|MATOC|SATOC|BPA|RTU|AHU|HQ|AFB|NG|US|USA|II|III|IV|LED|ADA|FY\d*|[A-Z]?\d+[A-Z]*)$/;
+function smartCase(s){
+  const letters = s.replace(/[^A-Za-z]/g,'');
+  if (!letters || letters !== letters.toUpperCase()) return s;          // only fix ALL-CAPS text
+  return s.toLowerCase().split(/(\s+|-|\/)/).map((w,i)=>{
+    const up = w.toUpperCase(); const core = up.replace(/[^A-Z0-9()]/g,'').replace(/[()]/g,'');
+    if (ACRONYMS.test(core) || /\d/.test(core) && /[A-Z]/.test(core)) return up;
+    if (core.length>=2 && core.length<=5 && !/[AEIOU]/.test(core)) return up;            // codes like VGLZ, NAVFAC parts
+    if (core.length===2 && STATES[core] && !STATE_WORDS.has(core)) return up;              // MI, VA, MD
+
+    if (i>0 && SMALL.has(w)) return w; return w.charAt(0).toUpperCase()+w.slice(1);
+  }).join('');
+}
+function cleanTitle(t){
+  let s = String(t||'').trim().replace(/^[A-Z0-9]{1,6}--+\s*/,'').replace(/\s{2,}/g,' ');
+  s = smartCase(s); return s || 'Untitled notice';
+}
+function agencyParts(raw){
+  const parts = String(raw||'').split(/\s*[.›>]\s*/).map(x=>x.trim()).filter(Boolean);
+  const out=[]; for (const p of parts){ if(!out.some(o=>o.toLowerCase()===p.toLowerCase())) out.push(p); }
+  return out.map(p=>smartCase(p).replace(/,\s*Department of( the)?$/i,'').replace(/^Dept Of /,'Dept of '));
+}
+function agencyShort(raw){
+  const p = agencyParts(raw); if (!p.length) return 'Agency not listed';
+  let i = 0; if (p.length>=3 && /defense/i.test(p[0])) i = 1;
+  return p.slice(i, i+2).join(', ');
+}
+const money = v => !v ? '' : v>=1e6 ? '$'+(v/1e6).toFixed(v>=1e7?0:1)+'M' : v>=1e3 ? '$'+Math.round(v/1e3)+'K' : '$'+Math.round(v);
+const dayMs = 864e5;
+function parseDate(s){ if(!s) return null; const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s); if(!m) return null; return new Date(+m[1],+m[2]-1,+m[3]); }
+function daysLeft(s){ const d=parseDate(s); if(!d) return null; const t=new Date(); t.setHours(0,0,0,0); return Math.round((d-t)/dayMs); }
+const fmtDate = (s,opt={weekday:'short',month:'short',day:'numeric'}) => { const d=parseDate(s); return d? d.toLocaleDateString('en-US',opt):''; };
+const plural = (n,w,p) => n===1? `${n} ${w}` : `${n} ${p||w+'s'}`;
+function seen(){ try{return JSON.parse(localStorage.getItem('cb_seen')||'[]')}catch{return[]} }
+function markSeen(id){ const s=seen(); if(!s.includes(id)){ s.push(id); localStorage.setItem('cb_seen',JSON.stringify(s.slice(-500))); } }
+function pinned(){ try{return JSON.parse(localStorage.getItem('cb_pinned')||'[]')}catch{return[]} }
+function togglePin(id){ const p=pinned(); const i=p.indexOf(id); if(i>=0)p.splice(i,1); else p.push(id); localStorage.setItem('cb_pinned',JSON.stringify(p)); return i<0; }
+
+/* ---------- API ---------- */
+async function api(path, opts={}){
+  const r = await fetch(path, {...opts, headers:{'Content-Type':'application/json', ...(S.token?{Authorization:'Bearer '+S.token}:{}) , ...(opts.headers||{})}});
+  if (r.status===401){ localStorage.removeItem('cb_token'); S.token=null; render(); throw new Error('Please sign in again'); }
+  let d=null; try{ d=await r.json(); }catch{}
+  if (!r.ok) throw new Error((d&&d.detail)||('Request failed ('+r.status+')'));
+  return d;
+}
+
+/* ---------- Interpreting the Fit Score engine's reasons ----------
+   The engine returns short reason strings. We translate them into plain English and sort them
+   into "why it matches" and "concerns". Nothing here adds facts the engine didn't report. */
+function interpret(o){
+  const good=[], concerns=[], flags={outside:false,bonding:false,disq:false,expired:false,naicsOff:false};
+  for (const r of (o.reasons||[])){
+    const t = r.replace(/^[✓◐○△✗⚠]\s*/,'');
+    if (/DISQUALIFIED/.test(r)){ flags.disq=true; continue; }
+    if (/EXPIRED/.test(r)){ flags.expired=true; continue; }
+    let m;
+    if ((m=/^NAICS (\S+) — exact match/.exec(t))) good.push({a:`Your NAICS code ${m[1]}`, b:'The notice is classified under a code in your profile'});
+    else if ((m=/^NAICS (\S+) — related/.exec(t))) good.push({a:`Related NAICS code ${m[1]}`, b:'Shares an industry group with a code in your profile'});
+    else if ((m=/^NAICS (\S+) — same group/.exec(t))) concerns.push({k:'warn',a:`NAICS ${m[1]} is only loosely related`, b:'Same sector as your codes, different industry'});
+    else if ((m=/^NAICS (\S*) — outside/.exec(t))){ flags.naicsOff=true; concerns.push({k:'warn',a:`NAICS ${m[1]||'not listed'} is outside your codes`, b:'Check that this is work you do'}); }
+    else if (/SDVOSB matches/.test(t)) good.push({a:'SDVOSB set-aside', b:'Your profile lists SDVOSB certification'});
+    else if (/SDVOSB required/.test(t)) concerns.push({k:'urgent',a:'Requires SDVOSB certification', b:'Your profile does not list it'});
+    else if (/^Small business/.test(t)) good.push({a:'Small business set-aside', b:'Confirm you meet the size standard for this NAICS code'});
+    else if (/^Full & open/.test(t)) good.push({a:'Open to all businesses', b:'No set-aside, so expect more competition'});
+    else if ((m=/^(Strong|Good|Partial|Weak): (.+)/.exec(t))) (m[1]==='Weak'?concerns:good).push(m[1]==='Weak'? {k:'muted',a:'Few of your service keywords appear', b:'Matched: '+m[2]} : {a:'Matches your services', b:'Notice mentions: '+m[2]});
+    else if (/^NAICS relevant/.test(t)) {}
+    else if (/^No keywords match/.test(t)) concerns.push({k:'muted',a:'None of your service keywords appear', b:'Read the description to confirm the scope'});
+    else if ((m=/^In (\w+)/.exec(t))) good.push({a:`In your service area`, b:stateName(m[1])});
+    else if ((m=/^(\w+) adjacent/.exec(t))) concerns.push({k:'warn',a:`${stateName(m[1])}, next to your service area`, b:'Make sure you can staff and mobilize there'});
+    else if ((m=/^(\w+) outside/.exec(t))){ flags.outside=true; concerns.push({k:'warn',a:`${stateName(m[1])} is outside your service area`, b:'Only practical if you are willing to travel'}); }
+    else if ((m=/^\$(.+) exceeds bonding/.exec(t))){ flags.bonding=true; concerns.push({k:'urgent',a:`Estimated $${m[1]} is above your bonding capacity`, b:'You may not be able to bond this job'}); }
+    else concerns.push({k:'muted',a:t,b:''});
+  }
+  if (!o.value) concerns.push({k:'muted',a:'Contract value not listed',b:'Bonding needs can’t be checked from the notice'});
+  if (!o.location) concerns.push({k:'muted',a:'Place of performance not listed',b:'Check the notice for the job site'});
+  // Label: technical match strength, demoted when the job is not practical.
+  let label, cls;
+  if (flags.expired){ label='Closed'; cls='f-weak'; }
+  else if (flags.disq){ label='Not eligible'; cls='f-no'; }
+  else if (o.score>=75 && !flags.outside && !flags.bonding){ label='Strong fit'; cls='f-strong'; }
+  else if (o.score>=75){ label = flags.bonding? 'Good match, bonding risk' : 'Good match, outside your area'; cls='f-mod'; }
+  else if (o.score>=55){ label='Moderate fit'; cls='f-mod'; }
+  else { label='Weak fit'; cls='f-weak'; }
+  const practical = cls==='f-strong';
+  // One-line "why"
+  let why='';
+  const g = good.map(x=>x.a);
+  if (flags.disq) why = concerns.find(c=>c.k==='urgent')?.a || 'A set-aside requirement your profile does not meet.';
+  else if (g.length) why = g.slice(0,3).join(' · ');
+  else why = 'Few signals match your profile.';
+  return {good, concerns, flags, label, cls, practical, why};
+}
+
+function enrich(o){
+  const x = {...o};
+  x.titleClean = cleanTitle(o.title);
+  x.agencyShort = agencyShort(o.agency);
+  x.place = o.location ? stateName(o.location) : '';
+  x.days = daysLeft(o.due_date);
+  x.fit = interpret(o);
+  x.isNew = !seen().includes(o.id);
+  x.saved = pinned().includes(o.id);
+  x.decided = ['pursuing','submitted','won','lost','passed'].includes(o.status);
+  x.descIsLink = /^https?:\/\//i.test((o.scope||'').trim());
+  return x;
+}
+const OPPS = () => S.opps.map(enrich);
+function lastRun(){ const r=S.refresh?.last_run; if(!r) return null; const d=new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(r)? r : r+'Z'); return isNaN(d)? null : d; }
+
+/* ---------- Data loading ---------- */
+async function load(){
+  try{
+    const [me, opps] = await Promise.all([api('/api/me'), api('/api/opportunities')]);
+    S.me=me; S.opps=opps||[]; S.loaded=true; S.err=null;
+    render();
+    api('/api/onboarding').then(d=>{S.onboarding=d; if(S.view==='today')render();}).catch(()=>{});
+    api('/api/auto-refresh-status').then(d=>{S.refresh=d; if(S.view==='today'||S.view==='opps')render();}).catch(()=>{});
+  }catch(e){ S.err=e.message; S.loaded=true; render(); }
+}
+
+/* ---------- Actions ---------- */
+let toastT;
+function toast(msg, undo){
+  const t=$('#toast'); t.innerHTML=esc(msg)+(undo?' <button id="undoBtn">Undo</button>':''); t.classList.add('show');
+  if(undo) $('#undoBtn').onclick=()=>{ t.classList.remove('show'); undo(); };
+  clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'), undo?6000:3000);
+}
+async function setStatus(id, status, opts={}){
+  const o = S.opps.find(x=>x.id===id); if(!o) return;
+  const prev=o.status; o.status=status; markSeen(id);
+  const row=document.querySelector(`[data-row="${id}"]`);
+  if(row && opts.animate){ row.classList.add('leaving'); await new Promise(r=>setTimeout(r,220)); }
+  render(); if(S.sel===id) renderPanel();
+  try{ await api('/api/opportunities/'+id,{method:'PUT',body:JSON.stringify({status})}); }
+  catch(e){ o.status=prev; render(); if(S.sel===id) renderPanel(); toast('Could not save: '+e.message); return; }
+  const words={pursuing:'Moved to Pursuing',passed:'Passed',new:'Moved back to review'};
+  if(!opts.silent) toast(words[status]||'Updated', status!=='new'? ()=>setStatus(id, prev, {silent:true}) : null);
+}
+function save(id){ const on=togglePin(id); render(); if(S.sel===id) renderPanel(); toast(on?'Saved for later':'Removed from saved'); }
+function go(view){ S.view=view; location.hash='#/'+view; closePanel(); render(); window.scrollTo(0,0); }
+function openOpp(id){ S.sel=id; markSeen(id); renderPanel(); $('#panel').classList.add('open'); $('#panel').setAttribute('aria-hidden','false'); $('#scrim').classList.add('open'); render(); setTimeout(()=>$('#panel .closeP')?.focus(),50); }
+function closePanel(){ if(!S.sel) return; const id=S.sel; S.sel=null; $('#panel').classList.remove('open'); $('#panel').setAttribute('aria-hidden','true'); $('#scrim').classList.remove('open'); render(); document.querySelector(`[data-row="${id}"] .t`)?.focus(); }
+async function askAI(id, question){
+  if(!question) return;
+  S.ai[id] = {loading:true, q:question}; renderPanel();
+  try{ const d=await api('/api/ask-ai',{method:'POST',body:JSON.stringify({opportunity_id:id,question})}); S.ai[id]={q:question,answer:d.answer}; }
+  catch(e){ S.ai[id]={q:question,error:e.message}; }
+  if(S.sel===id) renderPanel();
+}
+async function refreshSAM(){
+  if(S.busy.refresh) return; S.busy.refresh=true; render();
+  try{ const d=await api('/api/sam-refresh',{method:'POST',body:JSON.stringify({days_back:30,min_score:40})}); toast(d.added? `Found ${plural(d.added,'new opportunity','new opportunities')}` : (d.message || 'Checked SAM.gov. No new matches.')); S.opps=await api('/api/opportunities'); }
+  catch(e){ toast(e.message); }
+  S.busy.refresh=false; render();
+}
+function setTheme(t){ document.documentElement.dataset.theme=t; localStorage.setItem('cb_app_theme',t); render(); }
+function logout(){ localStorage.removeItem('cb_token'); S.token=null; S.loaded=false; S.opps=[]; render(); }
+
+/* ---------- Shared pieces ---------- */
+function fitBlock(x){
+  const s=x.score||0, w=Math.max(4,Math.min(100,s));
+  const col = x.fit.cls==='f-strong'?'var(--good)':x.fit.cls==='f-mod'?'var(--warn)':x.fit.cls==='f-no'?'var(--urgent)':'var(--muted)';
+  return `<div class="fit" title="Fit Score measures how well this matches your company profile. It is not a chance of winning."><div class="lbl ${x.fit.cls}">${esc(x.fit.label)} <span class="mono" style="font-weight:500">${s}</span></div><div class="bar"><i style="width:${w}%;background:${col}"></i></div></div>`;
+}
+function dueKV(x){
+  if(x.days===null) return `<div class="kv"><div class="k">Due</div><div class="v muted" style="font-weight:500">Not listed</div></div>`;
+  const u = x.days<=7 && x.days>=0;
+  const left = x.days<0? 'Closed' : x.days===0? 'Due today' : x.days===1? '1 day left' : `${x.days} days left`;
+  return `<div class="kv"><div class="k">Due</div><div class="v" style="${u?'color:var(--urgent)':''}">${esc(fmtDate(x.due_date))}</div><div class="s" style="${u?'color:var(--urgent)':''}">${left}</div></div>`;
+}
+function valueKV(x){
+  return `<div class="kv"><div class="k">Value</div><div class="v">${x.value? esc(money(x.value)) : '<span class="muted" style="font-weight:500">Not listed</span>'}</div><div class="s">${esc(x.set_aside && x.set_aside!=='Full & Open'? x.set_aside+' set-aside' : 'No set-aside')}</div></div>`;
+}
+function concernTags(x, max=3){
+  return x.fit.concerns.filter(c=>c.k!=='muted' || /value not listed/i.test(c.a)).slice(0,max)
+    .map(c=>`<span class="tag ${c.k==='urgent'?'urgent':c.k==='warn'?'warn':''}">${c.k!=='muted'?ic('alert'):''}${esc(c.a)}</span>`).join('');
+}
+function oppRow(x){
+  return `<div class="row ${S.sel===x.id?'sel':''}" data-row="${x.id}">
+    <div class="g">
+      <div style="min-width:0">
+        <button class="t" data-open="${x.id}">${x.isNew&&!x.decided?'<span class="newdot" title="Not opened yet"></span>':''}${esc(x.titleClean)}</button>
+        <div class="meta"><span class="loc">${ic('pin')}${esc(x.place||'Location not listed')}</span><span>${ic('bldg')}${esc(x.agencyShort)}</span></div>
+      </div>
+      ${dueKV(x)}${valueKV(x)}${fitBlock(x)}
+    </div>
+    <div class="why">${ic('spark')}<span>${esc(x.fit.why)}</span></div>
+    <div class="foot"><div class="tags">${concernTags(x)}</div>
+      <div class="acts">
+        <button class="btn sm ${x.saved?'on':''}" data-save="${x.id}" aria-pressed="${x.saved}">${ic(x.saved?'saved':'save')}${x.saved?'Saved':'Save'}</button>
+        <button class="btn sm" data-open="${x.id}">${ic('arrow')}Review</button>
+      </div></div>
+  </div>`;
+}
+function skeletonRows(n=3){ return Array.from({length:n},()=>`<div class="row"><div class="skel" style="height:18px;width:55%"></div><div class="skel" style="height:12px;width:35%;margin-top:10px"></div><div class="skel" style="height:12px;width:80%;margin-top:16px"></div></div>`).join(''); }
+const classicLink = (label) => `<a class="btn sm" href="/dashboard">${ic('classic')}${esc(label)}</a>`;
+
+/* ---------- Views ---------- */
+function viewToday(){
+  const all = OPPS(); const co = S.me?.company||{};
+  const open = all.filter(x=>!x.fit.flags.expired && (x.days===null || x.days>=0));
+  const review = open.filter(x=>!x.decided);
+  const unopened = review.filter(x=>x.isNew);
+  const strong = review.filter(x=>x.fit.practical);
+  const pursuing = all.filter(x=>x.status==='pursuing');
+  const soon = open.filter(x=>x.days!==null && x.days<=7 && (x.status==='pursuing' || (!x.decided && x.fit.practical)));
+  const hr = new Date().getHours(); const greet = hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
+  const last = lastRun();
+  const lastTxt = last && !isNaN(last) ? `ConstructBid last checked SAM.gov ${last.toLocaleString('en-US',{weekday:'long',hour:'numeric',minute:'2-digit'})}.` : 'ConstructBid checks SAM.gov every 6 hours.';
+  const facts = [
+    [unopened.length, unopened.length===1?'match you haven’t opened yet':'matches you haven’t opened yet', 'review'],
+    [strong.length, strong.length===1?'strong, practical fit waiting for a decision':'strong, practical fits waiting for a decision', 'review'],
+    [pursuing.length, pursuing.length===1?'contract you are pursuing':'contracts you are pursuing', 'pursuing'],
+    [soon.length, soon.length===1?'deadline in the next 7 days':'deadlines in the next 7 days', 'review'],
+  ];
+  // Needs attention: real, actionable items only. At most three.
+  const att=[];
+  soon.filter(x=>x.status==='pursuing').slice(0,2).forEach(x=>att.push({k:'urgent',i:'clock',a:`${x.titleClean} is due ${fmtDate(x.due_date,{weekday:'long',month:'short',day:'numeric'})}`,b:`You are pursuing this. ${x.days===0?'Due today.':plural(x.days,'day')+' left.'}`,btn:'Open',open:x.id}));
+  soon.filter(x=>!x.decided).slice(0,2).forEach(x=>att.push({k:'urgent',i:'clock',a:`${x.titleClean} is due ${fmtDate(x.due_date,{weekday:'long',month:'short',day:'numeric'})}`,b:`Strong fit you haven’t decided on. ${x.days===0?'Due today.':plural(x.days,'day')+' left.'}`,btn:'Review now',open:x.id}));
+  if (co.trial_days_left!==undefined && co.plan_status==='trial' && co.trial_days_left<=3) att.push({k:'warn',i:'alert',a:`Your free trial ends in ${plural(Math.max(0,co.trial_days_left),'day')}`,b:'Upgrade to keep finding and scoring contracts.',btn:'View plans',href:'/dashboard'});
+  const ob = S.onboarding; const obLeft = ob && ob.total ? ob.steps.filter(s=>!s.done) : [];
+  const attention = att.slice(0,3);
+  const topMatches = review.filter(x=>!x.fit.flags.disq).sort((a,b)=>(b.fit.practical-a.fit.practical)||(b.score-a.score)).slice(0,4);
+  const dls = open.filter(x=>x.days!==null && (x.status==='pursuing' || pinned().includes(x.id) || (!x.decided && x.fit.practical))).sort((a,b)=>a.days-b.days).slice(0,5);
+  const counts = {review:review.length, pursuing:pursuing.length, submitted:all.filter(x=>x.status==='submitted').length, won:all.filter(x=>x.status==='won').length};
+  const pipelineValue = pursuing.reduce((s,x)=>s+(x.value||0),0);
+  return `<div class="top"><div><h1>${greet}, ${esc(co.name||'there')}</h1><div class="sub">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div></div>
+      <div class="acts"><button class="btn" data-go="opps">${ic('opps')}Find contracts</button></div></div>
+    ${!S.loaded? `<div class="hero"><div class="hd">Loading your briefing…</div><div class="facts">${'<div class="fact"><div class="skel" style="height:30px;width:40px;opacity:.3"></div></div>'.repeat(4)}</div></div>` :
+    `<section class="hero" aria-label="Briefing"><div class="hd"><span style="display:flex;gap:8px;align-items:center">${ic('spark')}${esc(lastTxt)}</span><button class="linkbtn" style="color:var(--hero-text)" data-go="opps">Review matches</button></div>
+      <div class="facts">${facts.map(([n,l,t])=>`<button class="fact" data-tab="${t}"><div class="n">${n}</div><div class="l">${esc(l)}</div></button>`).join('')}</div></section>`}
+    <div class="grid2"><div style="min-width:0">
+      ${attention.length? `<section class="card att"><div class="hdr"><h2 style="font-size:16px">Needs attention</h2><span class="muted" style="font-size:13px">${plural(attention.length,'item')}</span></div>
+        ${attention.map(a=>`<div class="it"><div class="ico" style="background:var(--${a.k}-soft);color:var(--${a.k})">${ic(a.i)}</div><div class="tx"><b>${esc(a.a)}</b><div>${esc(a.b)}</div></div>${a.href?`<a class="btn sm" href="${a.href}">${esc(a.btn)}</a>`:`<button class="btn sm" data-open="${a.open}">${esc(a.btn)}</button>`}</div>`).join('')}</section>`
+      : (S.loaded? `<section class="card att"><div class="hdr"><h2 style="font-size:16px">Needs attention</h2></div><div class="it"><div class="ico" style="background:var(--good-soft);color:var(--good)">${ic('check')}</div><div class="tx"><b>Nothing urgent right now</b><div>No pursued bids or strong fits are due in the next 7 days.</div></div></div></section>`:'')}
+      <div class="sect"><h2>Best matches to review</h2><button class="linkbtn" data-go="opps">See all ${review.length}</button></div>
+      <div class="rows">${!S.loaded? skeletonRows(2) : topMatches.length? topMatches.map(oppRow).join('') : emptyMatches()}</div>
+    </div>
+    <div class="stack">
+      <section class="card" style="padding:18px 20px 8px"><div class="sect"><h2>Deadlines</h2></div>
+        ${dls.length? dls.map(x=>{const u=x.days<=7; const d=parseDate(x.due_date); return `<button class="dl ${u?'u':''}" data-open="${x.id}"><div class="d"><div class="w">${d.toLocaleDateString('en-US',{weekday:'short'})}</div><div class="n">${d.getDate()}</div></div><div style="min-width:0;flex:1"><div class="nm">${esc(x.titleClean)}</div><div class="sub">${esc(fmtDate(x.due_date,{month:'short',day:'numeric'}))} · ${x.days===0?'today':plural(x.days,'day')}${x.status==='pursuing'?' · pursuing':''}</div></div></button>`}).join('')
+          : `<p class="muted" style="font-size:13px;margin:0 0 12px">No upcoming deadlines on pursued, saved or strong-fit contracts.</p>`}
+      </section>
+      <section class="card" style="padding:18px 20px 14px"><div class="sect"><h2>Pipeline</h2><button class="linkbtn" data-tab="pursuing" >Open</button></div>
+        ${[['To review',counts.review],['Pursuing',counts.pursuing],['Submitted',counts.submitted],['Won',counts.won]].map(([a,b])=>`<div class="pl"><span class="muted">${a}</span><b>${b}</b></div>`).join('')}
+        <div class="muted" style="font-size:12px;margin-top:8px">${pipelineValue? `Pursuing value: ${money(pipelineValue)} (from listed values only)` : 'Dollar totals appear when contracts list a value. Most SAM.gov solicitations don’t.'}</div></section>
+      ${obLeft.length? `<section class="card" style="padding:16px 20px"><div class="muted" style="font-size:13px">Setup</div><div style="font-weight:600;margin:2px 0 8px">${obLeft.length===1? '1 step left: '+esc(obLeft[0].label.toLowerCase()) : plural(obLeft.length,'step')+' left'}</div><div class="prog"><i style="width:${Math.round(ob.complete/ob.total*100)}%"></i></div><a href="/dashboard" style="display:inline-block;margin-top:10px;font-size:13px;font-weight:600">Finish setup</a></section>`:''}
+    </div></div>`;
+}
+function emptyMatches(){
+  const co=S.me?.company||{};
+  return `<div class="empty"><h3>No matches to review</h3><p style="margin:0 0 14px">${S.opps.length? 'You’ve decided on everything. New matches arrive after the next SAM.gov check.' : 'We haven’t found opportunities for your company yet. Make sure your NAICS codes and SAM.gov key are set, then check now.'}</p>
+    <button class="btn primary" data-refresh ${S.busy.refresh?'disabled':''}>${ic('refresh')}${S.busy.refresh?'Checking SAM.gov…':'Check SAM.gov now'}</button></div>`;
+}
+
+const TABS = [['review','To review'],['saved','Saved'],['pursuing','Pursuing'],['passed','Passed'],['all','All']];
+function filterList(all){
+  const q=S.q.trim().toLowerCase();
+  return all.filter(x=>{
+    if (S.tab==='review' && (x.decided || x.fit.flags.expired || (x.days!==null&&x.days<0))) return false;
+    if (S.tab==='saved' && !x.saved) return false;
+    if (S.tab==='pursuing' && !['pursuing','submitted'].includes(x.status)) return false;
+    if (S.tab==='passed' && x.status!=='passed') return false;
+    if (q && !(x.titleClean+' '+x.title+' '+x.agency+' '+x.place+' '+x.naics+' '+x.sam_sol_number).toLowerCase().includes(q)) return false;
+    if (S.due!=='any' && (x.days===null || x.days<0 || x.days>+S.due)) return false;
+    if (S.sa!=='any' && (x.set_aside||'Full & Open')!==S.sa) return false;
+    if (S.st!=='any' && (x.location||'')!==S.st) return false;
+    if (S.fit==='strong' && !x.fit.practical) return false;
+    if (S.fit==='mod' && x.score<55 && S.tab==='review') return false;
+    return true;
+  }).sort((a,b)=> S.sort==='due' ? ((a.days??9999)-(b.days??9999)) : ((b.fit.practical-a.fit.practical)||(b.score-a.score)));
+}
+function viewOpps(){
+  const all=OPPS(); const list=filterList(all);
+  const cnt = t => filterCount(all,t);
+  const setAsides=[...new Set(all.map(x=>x.set_aside||'Full & Open'))].sort();
+  const states=[...new Set(all.map(x=>x.location).filter(Boolean))].sort((a,b)=>stateName(a).localeCompare(stateName(b)));
+  const active = (S.due!=='any')+(S.sa!=='any')+(S.st!=='any')+(S.fit!=='mod')+(!!S.q);
+  const hiddenByFilters = active && !list.length && cnt(S.tab)>0;
+  const last = lastRun();
+  return `<div class="top"><div><h1>Opportunities</h1><div class="sub">${all.length} contracts from SAM.gov and your own entries${last&&!isNaN(last)?`. Last automatic check ${last.toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'})}`:''}.</div></div>
+      <div class="acts"><button class="btn" data-refresh ${S.busy.refresh?'disabled':''}>${ic('refresh')}${S.busy.refresh?'Checking…':'Check SAM.gov'}</button>${classicLink('Add or import')}</div></div>
+    <div class="tabs" role="tablist">${TABS.map(([k,l])=>`<button class="tab ${S.tab===k?'on':''}" role="tab" aria-selected="${S.tab===k}" data-settab="${k}">${l}<span class="c">${S.loaded?cnt(k):''}</span></button>`).join('')}</div>
+    <div class="tools">
+      <label class="search">${ic('opps')}<span class="sr">Search</span><input id="q" type="search" placeholder="Search title, agency, state" value="${esc(S.q)}"></label>
+      <select class="sel ${S.due!=='any'?'active':''}" data-f="due" aria-label="Due within"><option value="any">Due: any time</option><option value="7" ${S.due==='7'?'selected':''}>Due within 7 days</option><option value="14" ${S.due==='14'?'selected':''}>Due within 14 days</option><option value="30" ${S.due==='30'?'selected':''}>Due within 30 days</option></select>
+      <select class="sel ${S.sa!=='any'?'active':''}" data-f="sa" aria-label="Set-aside"><option value="any">Set-aside: any</option>${setAsides.map(s=>`<option ${S.sa===s?'selected':''}>${esc(s)}</option>`).join('')}</select>
+      <select class="sel ${S.st!=='any'?'active':''}" data-f="st" aria-label="State"><option value="any">Location: all states</option>${states.map(s=>`<option value="${esc(s)}" ${S.st===s?'selected':''}>${esc(stateName(s))}</option>`).join('')}</select>
+      <select class="sel ${S.fit!=='mod'?'active':''}" data-f="fit" aria-label="Fit"><option value="mod" ${S.fit==='mod'?'selected':''}>Fit: moderate and up</option><option value="strong" ${S.fit==='strong'?'selected':''}>Strong, practical fits</option><option value="all" ${S.fit==='all'?'selected':''}>Fit: all</option></select>
+      <select class="sel" data-f="sort" aria-label="Sort"><option value="fit" ${S.sort==='fit'?'selected':''}>Sort: best fit</option><option value="due" ${S.sort==='due'?'selected':''}>Sort: due soonest</option></select>
+      ${active?`<button class="btn sm quiet" data-clear>Clear filters</button>`:''}
+      <span class="count">${S.loaded? `${list.length} shown`:''}</span>
+    </div>
+    <div class="rows">${!S.loaded? skeletonRows(4) : list.length? list.map(oppRow).join('') :
+      hiddenByFilters? `<div class="empty"><h3>No contracts match these filters</h3><p style="margin:0 0 14px">${cnt(S.tab)} in this tab are hidden by your filters.</p><button class="btn" data-clear>Clear filters</button></div>` :
+      S.tab==='review'? emptyMatches() :
+      `<div class="empty"><h3>${{saved:'Nothing saved yet',pursuing:'Nothing in your pipeline yet',passed:'Nothing passed',all:'No opportunities yet'}[S.tab]}</h3><p style="margin:0">${{saved:'Save an opportunity to come back to it later.',pursuing:'When you decide to pursue a contract it shows up here.',passed:'Contracts you pass on stay here in case you change your mind.',all:'Check SAM.gov to find matches.'}[S.tab]}</p></div>`}</div>`;
+}
+function filterCount(all, tab){ const keep={...S}; S.tab=tab; const n=filterList(all).length; Object.assign(S,{tab:keep.tab}); return n; }
+
+function viewClassic(name, what){
+  return `<div class="top"><div><h1>${esc(name)}</h1><div class="sub">Being rebuilt in the new design.</div></div></div>
+    <div class="empty" style="text-align:left;max-width:640px"><h3>${esc(name)} still lives in the classic dashboard</h3><p style="margin:0 0 14px">${esc(what)} Everything works there today, using the same account and data.</p>${classicLink('Open '+name+' in the classic dashboard')}</div>`;
+}
+
+/* ---------- Detail panel ---------- */
+function renderPanel(){
+  const p=$('#panel'); const raw=S.opps.find(x=>x.id===S.sel); if(!raw){ p.innerHTML=''; return; }
+  const x=enrich(raw); const ai=S.ai[x.id]||{};
+  const ap=agencyParts(x.agency);
+  const dueBox = x.days===null? `<div class="v muted">Not listed</div><div class="s">Check the notice</div>` :
+    `<div class="v" style="${x.days<=7&&x.days>=0?'color:var(--urgent)':''}">${esc(fmtDate(x.due_date))}</div><div class="s" style="${x.days<=7&&x.days>=0?'color:var(--urgent)':''}">${x.days<0?'Closed':x.days===0?'Due today':plural(x.days,'day')+' left'}</div>`;
+  const next = x.status==='pursuing'? {t:'You are pursuing this. Bid checklist, competition and proposal drafts are in the classic dashboard for now.', b:`<a class="btn primary" href="/dashboard">${ic('classic')}Open bid workspace</a><button class="btn" data-status="new" data-id="${x.id}">${ic('undo')}Move back to review</button>`}
+    : x.status==='passed'? {t:'You passed on this contract.', b:`<button class="btn primary" data-status="new" data-id="${x.id}">${ic('undo')}Move back to review</button>`}
+    : ['submitted','won','lost'].includes(x.status)? {t:`Status: ${x.status}.`, b:`<a class="btn" href="/dashboard">${ic('classic')}Open in classic dashboard</a>`}
+    : {t: x.fit.flags.disq? 'Your profile doesn’t meet this set-aside. Pass unless your certifications have changed.' : x.days!==null&&x.days<=7&&x.days>=0? `Due in ${x.days===0?'less than a day':plural(x.days,'day')}. Decide quickly so there’s time to prepare.` : 'Read the notice on SAM.gov, check the concerns above, then decide.',
+       b:`<button class="btn primary" data-status="pursuing" data-id="${x.id}">${ic('check')}Pursue this contract</button><button class="btn" data-status="passed" data-id="${x.id}">Pass</button>`};
+  p.innerHTML = `<div class="scroll">
+    <div class="ph"><div style="display:flex;gap:6px;flex-wrap:wrap">${x.set_aside&&x.set_aside!=='Full & Open'?`<span class="tag">${esc(x.set_aside)} set-aside</span>`:''}${x.naics?`<span class="tag">NAICS ${esc(x.naics)}</span>`:''}${x.status!=='new'?`<span class="tag brand">${esc(x.status[0].toUpperCase()+x.status.slice(1))}</span>`:''}</div>
+      <div style="display:flex;gap:4px"><button class="btn sm quiet ${x.saved?'on':''}" data-save="${x.id}" aria-pressed="${x.saved}">${ic(x.saved?'saved':'save')}${x.saved?'Saved':'Save'}</button><button class="btn sm quiet icon closeP" aria-label="Close">${ic('x')}</button></div></div>
+    <h2 id="ptitle">${esc(x.titleClean)}</h2>
+    <div class="meta" style="display:flex;gap:14px;margin:8px 0 4px;font-size:13.5px;color:var(--muted);flex-wrap:wrap"><span style="display:inline-flex;gap:5px;align-items:center;color:var(--text);font-weight:500">${ic('pin')}${esc(x.place||'Location not listed')}</span><span>${esc(ap.join(' › ')||'Agency not listed')}</span></div>
+    <div class="raw">${esc(x.title)}${x.sam_sol_number?' · '+esc(x.sam_sol_number):''}${x.sam_type?' · '+esc(x.sam_type):''}</div>
+    <div class="facts3"><div><div class="src">Due · ${x.source==='sam.gov'?'SAM.gov':'Entered'}</div>${dueBox}</div>
+      <div><div class="src">Value</div>${x.value?`<div class="v">${esc(money(x.value))}</div><div class="s">${x.source==='sam.gov'?'From SAM.gov':'Entered by you'}</div>`:'<div class="v muted">Not listed</div><div class="s">Not in the notice</div>'}</div>
+      <div><div class="src">Fit · Calculated</div><div class="v ${x.fit.cls}">${esc(x.fit.label.split(',')[0])} ${x.score}</div><div class="s">Not a chance of winning</div></div></div>
+    <div class="blk"><h3>Why it matches <span class="src">Calculated from your profile</span></h3>
+      ${x.fit.good.length? x.fit.good.map(g=>`<div class="chk"><span style="color:var(--good)">${ic('check')}</span><div class="x"><div class="a">${esc(g.a)}</div><div class="b">${esc(g.b)}</div></div></div>`).join('') : '<p class="muted" style="font-size:13px">Nothing in this notice lines up strongly with your profile.</p>'}</div>
+    <div class="blk"><h3>Concerns and things to check <span class="src">Calculated</span></h3>
+      ${x.fit.concerns.length? x.fit.concerns.map(c=>`<div class="chk"><span style="color:var(--${c.k==='muted'?'muted':c.k})">${ic(c.k==='muted'?'q':'alert')}</span><div class="x"><div class="a">${esc(c.a)}</div>${c.b?`<div class="b">${esc(c.b)}</div>`:''}</div></div>`).join('') : '<p class="muted" style="font-size:13px">No concerns found in the data we have.</p>'}</div>
+    <div class="blk"><h3>Description <span class="src">${x.source==='sam.gov'?'SAM.gov':'Entered'}</span></h3>
+      ${x.descIsLink||!x.scope? `<div class="note">The full description and attachments are on SAM.gov. ${x.sam_link?`<a href="${esc(x.sam_link)}" target="_blank" rel="noopener">Open the notice ${ic('ext')}</a>`:''}<br>Plain-English summaries and requirements pulled from the notice are coming in the next phase.</div>`
+        : `<div style="font-size:13.5px;white-space:pre-wrap;max-height:220px;overflow:auto">${esc(x.scope)}</div>`}</div>
+    <div class="blk ai"><h3 style="color:var(--brand)"><span style="display:flex;gap:7px;align-items:center">${ic('spark')}Ask AI about this contract</span><span class="src">AI · reviews strengths and gaps</span></h3>
+      <div class="q">${['Should we bid on this?','What should we verify before bidding?','What would make us more competitive?'].map(q=>`<button class="btn sm" data-ask="${esc(q)}" ${ai.loading?'disabled':''}>${esc(q)}</button>`).join('')}</div>
+      <form data-askform style="display:flex;gap:8px;margin-top:10px"><input name="q" placeholder="Ask your own question" aria-label="Ask your own question"><button class="btn sm primary" ${ai.loading?'disabled':''}>${ic('send')}</button></form>
+      ${ai.loading? `<div class="ans"><div class="skel" style="height:12px;width:90%"></div><div class="skel" style="height:12px;width:70%;margin-top:8px"></div></div>` : ai.answer? `<div class="ans"><b>${esc(ai.q)}</b>\n${esc(ai.answer)}</div><div class="muted" style="font-size:11.5px;margin-top:8px">AI-generated from the notice data and your profile. Check important details against the notice.</div>` : ai.error? `<div class="ans" style="color:var(--urgent)">${esc(ai.error)}</div>`:''}</div>
+    ${x.poc_name||x.poc_email?`<div class="blk"><h3>Contracting contact <span class="src">SAM.gov</span></h3><div style="font-size:13.5px">${esc(x.poc_name)}${x.poc_email?` · <a href="mailto:${esc(x.poc_email)}">${esc(x.poc_email)}</a>`:''}${x.poc_phone?` · ${esc(x.poc_phone)}`:''}</div></div>`:''}
+    <div class="blk" style="display:flex;gap:8px;flex-wrap:wrap">${x.sam_link?`<a class="btn sm" href="${esc(x.sam_link)}" target="_blank" rel="noopener">${ic('ext')}Open on SAM.gov</a>`:''}<a class="btn sm" href="/dashboard">${ic('classic')}Competition and award history</a></div>
+  </div>
+  <div class="pf"><div class="ns">Next step</div><div class="nt">${esc(next.t)}</div><div class="acts">${next.b}</div></div>`;
+}
+
+/* ---------- Shell ---------- */
+function shell(content){
+  const all=S.loaded?OPPS():[]; const reviewN=all.filter(x=>!x.decided && !x.fit.flags.expired && (x.days===null||x.days>=0)).length; const pursN=all.filter(x=>x.status==='pursuing').length;
+  const co=S.me?.company||{}; const init=(co.name||'?').split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+  const theme=document.documentElement.dataset.theme;
+  const nav=(k,l,c,href)=> href? `<a class="nav" href="${href}">${ic(k)}<span>${l}</span><span class="ext">Classic</span></a>` : `<button class="nav ${S.view===k||(k==='opps'&&S.view==='opps')?'on':''}" data-go="${k}" ${S.view===k?'aria-current="page"':''}>${ic(k)}<span>${l}</span>${c?`<span class="cnt">${c}</span>`:''}</button>`;
+  const trial = co.plan_status==='trial' && co.trial_days_left!==undefined ? `Trial, ${plural(Math.max(0,co.trial_days_left),'day')} left` : co.plan_status==='active'?'Pro plan':'';
+  return `<div class="shell"><nav class="side" aria-label="Main">
+      <div class="brandrow"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div>ConstructBid</div>
+      <div class="navgrp">${nav('today','Today')}${nav('opps','Opportunities',reviewN||'')}${nav('pipe','Pipeline',pursN||'','/dashboard')}${nav('cal','Calendar',0,'/dashboard')}</div>
+      <div class="navgrp"><div class="navlbl">Research</div>${nav('recomp','Recompetes',0,'/dashboard')}${nav('field','Field Reports',0,'/dashboard')}${nav('insights','Insights',0,'/dashboard')}</div>
+      <div class="navgrp"><div class="navlbl">Setup</div>${nav('library','Library',0,'/dashboard')}${nav('company','Company',0,'/dashboard')}</div>
+      <div class="acct"><div class="acctmenu" id="acctmenu" role="menu">
+          <button data-theme-set="${theme==='dark'?'light':'dark'}" role="menuitem">${ic(theme==='dark'?'sun':'moon')}${theme==='dark'?'Light mode':'Dark mode'}</button>
+          <a href="/dashboard" role="menuitem">${ic('classic')}Classic dashboard</a>
+          <button data-logout role="menuitem">${ic('out')}Log out</button></div>
+        <button class="acctbtn" id="acctbtn" aria-haspopup="true" aria-expanded="false"><div class="avatar">${esc(init)}</div><div style="flex:1;min-width:0;font-size:13px;font-weight:600">${esc(co.name||'')}<div style="font-size:12px;color:var(--side-text);font-weight:400">${esc(trial)}</div></div>${ic('more')}</button></div>
+    </nav>
+    <main><div class="wrap">${co.plan_status==='expired'?`<div class="banner">${ic('alert')}Your free trial has ended. Some features are locked until you upgrade. <a href="/dashboard" style="font-weight:600">View plans</a></div>`:''}${S.err?`<div class="banner">${ic('alert')}${esc(S.err)} <button class="linkbtn" data-reload>Try again</button></div>`:''}${content}</div></main>
+    <nav class="tabbar" aria-label="Main"><button class="${S.view==='today'?'on':''}" data-go="today">${ic('today')}Today</button><button class="${S.view==='opps'&&S.tab!=='pursuing'?'on':''}" data-tab="review">${ic('opps')}Matches</button><button class="${S.view==='opps'&&S.tab==='pursuing'?'on':''}" data-tab="pursuing">${ic('pipe')}Pursuing</button><button class="${S.view==='more'?'on':''}" data-go="more">${ic('more')}More</button></nav></div>`;
+}
+function viewMore(){
+  const items=[['Pipeline','pipe'],['Calendar','cal'],['Recompetes','recomp'],['Field Reports','field'],['Insights','insights'],['Library','library'],['Company','company']];
+  const theme=document.documentElement.dataset.theme;
+  return `<div class="top"><div><h1>More</h1><div class="sub">These sections open in the classic dashboard until they're rebuilt.</div></div></div>
+   <div class="card" style="overflow:hidden">${items.map(([l,k])=>`<a href="/dashboard" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-top:1px solid var(--line);color:var(--text)">${ic(k)}<span style="flex:1">${l}</span><span class="muted" style="font-size:12px">Classic</span></a>`).join('')}
+   <button data-theme-set="${theme==='dark'?'light':'dark'}" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left">${ic(theme==='dark'?'sun':'moon')}${theme==='dark'?'Light mode':'Dark mode'}</button>
+   <button data-logout style="display:flex;align-items:center;gap:12px;padding:14px 16px;border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left;color:var(--urgent)">${ic('out')}Log out</button></div>`;
+}
+function viewLogin(){
+  return `<div class="login"><form id="loginForm">
+    <div style="display:flex;gap:10px;align-items:center;font:700 20px var(--font-display)"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div>ConstructBid AI</div>
+    <p class="muted" style="margin:0">Sign in with your ConstructBid account.</p>
+    <label>Email<input name="email" type="email" autocomplete="email" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <div class="err" id="loginErr" role="alert"></div>
+    <button class="btn primary" style="height:42px">Sign in</button>
+    <p class="muted" style="font-size:13px;margin:0">New to ConstructBid? <a href="/dashboard">Start a free trial</a></p></form></div>`;
+}
+function render(){
+  const root=$('#root');
+  if(!S.token){ root.innerHTML=viewLogin(); return; }
+  if(!S.loaded && !S._loading){ S._loading=true; load(); }
+  const v = S.view==='opps'? viewOpps() : S.view==='more'? viewMore() : S.view==='today'? viewToday()
+    : viewClassic({pipe:'Pipeline',cal:'Calendar',recomp:'Recompetes',field:'Field Reports',insights:'Insights',library:'Library',company:'Company'}[S.view]||'This page','');
+  const focusQ = document.activeElement?.id==='q'; const pos = focusQ? document.activeElement.selectionStart : 0;
+  root.innerHTML = shell(v);
+  if(focusQ){ const q=$('#q'); q.focus(); q.setSelectionRange(pos,pos); }
+}
+
+/* ---------- Events (delegated) ---------- */
+document.addEventListener('click', e=>{
+  const t=e.target.closest('button,a'); if(!t) { if(!e.target.closest('#acctmenu,#acctbtn')) $('#acctmenu')?.classList.remove('open'); return; }
+  const d=t.dataset;
+  if(t.id==='acctbtn'){ const m=$('#acctmenu'); m.classList.toggle('open'); t.setAttribute('aria-expanded', m.classList.contains('open')); return; }
+  if(d.go){ go(d.go); return; }
+  if(d.tab){ S.tab=d.tab; go('opps'); return; }
+  if(d.settab){ S.tab=d.settab; render(); return; }
+  if(d.open){ openOpp(d.open); return; }
+  if(d.save){ save(d.save); return; }
+  if(d.status){ setStatus(d.id, d.status, {animate:true}); return; }
+  if(d.ask){ askAI(S.sel, d.ask); return; }
+  if(t.classList.contains('closeP')){ closePanel(); return; }
+  if('refresh' in d){ refreshSAM(); return; }
+  if('clear' in d){ Object.assign(S,{q:'',due:'any',sa:'any',st:'any',fit:'mod'}); render(); return; }
+  if(d.themeSet){ setTheme(d.themeSet); return; }
+  if('logout' in d){ logout(); return; }
+  if('reload' in d){ S.loaded=false; S._loading=false; S.err=null; render(); return; }
+});
+document.addEventListener('change', e=>{ const f=e.target.dataset?.f; if(f){ S[f]=e.target.value; render(); } });
+document.addEventListener('input', e=>{ if(e.target.id==='q'){ S.q=e.target.value; render(); } });
+document.addEventListener('submit', async e=>{
+  if(e.target.id==='loginForm'){ e.preventDefault(); const f=new FormData(e.target); $('#loginErr').textContent='';
+    try{ const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:f.get('email'),password:f.get('password')})}); const d=await r.json(); if(!r.ok) throw new Error(d.detail||'Sign in failed');
+      localStorage.setItem('cb_token',d.token); S.token=d.token; S.loaded=false; S._loading=false; render(); }catch(err){ $('#loginErr').textContent=err.message; } }
+  if(e.target.matches('[data-askform]')){ e.preventDefault(); const q=new FormData(e.target).get('q'); askAI(S.sel, String(q||'').trim()); }
+});
+$('#scrim').addEventListener('click', closePanel);
+document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closePanel(); $('#acctmenu')?.classList.remove('open'); } if(e.key==='/' && document.activeElement.tagName!=='INPUT' && S.view==='opps'){ e.preventDefault(); $('#q')?.focus(); } });
+window.addEventListener('hashchange', ()=>{ const v=location.hash.replace('#/','')||'today'; if(v!==S.view){ S.view=v; closePanel(); render(); } });
+
+document.documentElement.dataset.theme = localStorage.getItem('cb_app_theme') || 'light';
+render();
+</script>
+</body>
+</html>
