@@ -277,7 +277,7 @@ async def fetch_sam(company,days=30,status=None):
 def _event(se,cid,oid,kind,detail=None):
     se.add(OppEvent(id=uuid.uuid4().hex[:16],company_id=cid,opportunity_id=oid,kind=kind,detail=detail or {}))
 
-def upsert_notices(se,cd,notices,min_score=40):
+def upsert_notices(se,cd,notices,min_score=40,event_kind="discovered"):
     """Insert new procurements and fold new notice versions into existing rows. Returns (added, updated, to_notify)."""
     rows=se.query(Opportunity).filter(Opportunity.company_id==cd["id"]).all()
     known_nids=set();groups={}
@@ -294,6 +294,7 @@ def upsert_notices(se,cd,notices,min_score=40):
         g=ING.group_key(n);row=groups.get(g)
         if row is not None:
             ch=ING.apply_new_version(row,n);updated+=1
+            if n.get("description_text"):row.description_text=n["description_text"];row.description_status="fetched"   # full text already came with the notice
             if "stage" in ch:_event(se,cd["id"],row.id,"stage_changed",{"from":ch["stage"][0],"to":ch["stage"][1],"notice_id":n["sam_notice_id"]})
             if "deadline" in ch:_event(se,cd["id"],row.id,"deadline_changed",{"from":ch["deadline"][0],"to":ch["deadline"][1],"notice_id":n["sam_notice_id"]})
             if ch.get("updated"):_event(se,cd["id"],row.id,"updated",{"type":n.get("sam_type"),"notice_id":n["sam_notice_id"],"title":n.get("title")})
@@ -301,10 +302,12 @@ def upsert_notices(se,cd,notices,min_score=40):
         if ING.stage_key(n.get("sam_type"))=="award":continue   # awards only update procurements we already track
         sc=score(n,cd)
         if sc["score"]<min_score:continue
-        n["description_status"]="pending" if str(n.get("scope","")).startswith("http") else "fetched"
-        if n["description_status"]=="fetched":n["description_text"]=n["scope"]
-        row=Opportunity(**n);se.add(row);groups[g]=row;added+=1
-        _event(se,cd["id"],row.id,"discovered",{"score":sc["score"],"type":n.get("sam_type")})
+        if n.get("description_text"):n["description_status"]="fetched"
+        elif str(n.get("scope","")).startswith("http"):n["description_status"]="pending"
+        elif n.get("scope"):n["description_status"]="fetched";n["description_text"]=n["scope"]
+        else:n["description_status"]="unavailable"
+        row=Opportunity(**{k:v for k,v in n.items() if not k.startswith("_")});se.add(row);groups[g]=row;added+=1
+        _event(se,cd["id"],row.id,event_kind,{"score":sc["score"],"type":n.get("sam_type")})
         nfy.append({**n,**sc})
     return added,updated,nfy
 
@@ -342,57 +345,75 @@ ARH=6;ars={"last_run":None,"next_run":None,"last_result":None,"running":False}
 digest_tracker={}
 
 async def ar_loop():
+    """Every ARH hours: refresh the central copy of SAM.gov's daily extract (once a day), match it to every
+    company, pre-generate public summaries, and run the watchdog. Companies never need their own SAM.gov key."""
+    from app import sync as SYNC
+    await asyncio.sleep(10)
     while True:
-        await asyncio.sleep(10)
         se=SessionLocal()
         try:
+            ars["running"]=True;ars["last_run"]=datetime.utcnow().isoformat()
+            h=SYNC.health(se)
+            if h["hours_since_success"] is None or h["hours_since_success"]>=20:
+                se.close();await SYNC.run_extract_sync("scheduled");se=SessionLocal()
+            await run_matching(se,trigger="scheduled")
             for comp in se.query(Company).all():
                 cd=c2d(comp)
-                if not cd.get("sam_api_key")or not check_sub(comp):continue
-                ars["running"]=True;ars["last_run"]=datetime.now().isoformat()
-                st={}
-                try:
-                    new=await fetch_sam(cd,30,st);nm=cd.get("notify_min_score",75)
-                    added,updated,nfy=upsert_notices(se,cd,new)
-                    nfy=[x for x in nfy if x["score"]>=nm]
-                    st.update(added=added,updated=updated);record_ingest(se,comp.id,not st.get("error"),st);se.commit()
-                    if nfy:await send_notif(cd,nfy)
-                    ars["last_result"]=f"Added {added}, updated {updated} for {cd['name']}"
+                if cd.get("naics") and check_sub(comp):
                     await pregenerate_intel(se,cd,limit=int(os.environ.get("AI_PREGEN_PER_RUN","5")))
-                except SamKeyError as e:
-                    se.rollback();record_ingest(se,comp.id,False,st);se.commit();ars["last_result"]=str(e)[:100];print(f"[SAM] {cd['name']}: {e}")
-                except Exception as e:
-                    se.rollback();st["error"]=str(e)[:200];record_ingest(se,comp.id,False,st);se.commit();ars["last_result"]=str(e)[:100];print(f"[SAM] {cd['name']}: {e}")
-                ars["running"]=False
-
-                # Opportunity digest check (frequency-aware: off / daily / weekly)
-                cid=comp.id;today=date.today()
-                freq=cd.get("digest_frequency","weekly")
-                if freq and freq!="off" and cd.get("notify_email"):
-                    should_send=False
-                    if freq=="daily":should_send=(digest_tracker.get(cid)!=str(today))
-                    elif freq=="weekly":should_send=(today.weekday()==0 and digest_tracker.get(cid)!=str(today))
-                    if should_send:
-                        allopps=se.query(Opportunity).filter(Opportunity.company_id==cid).all()
-                        nm=cd.get("notify_min_score",75)
-                        lookback=(datetime.utcnow()-timedelta(days=1 if freq=="daily" else 7)).isoformat()
-                        fresh=[]
-                        for o in allopps:
-                            if o.created_at and o.created_at.isoformat()>lookback:
-                                sc=score(o2d(o),cd)
-                                if sc["score"]>=nm:
-                                    od=o2d(o);od["score"]=sc["score"];fresh.append(od)
-                        fresh.sort(key=lambda x:x["score"],reverse=True)
-                        if fresh:
-                            label="Daily Digest" if freq=="daily" else "Weekly Digest"
-                            await send_opportunity_digest(cd,fresh,label)
-                        digest_tracker[cid]=str(today)
-        finally:se.close()
-        ars["next_run"]=(datetime.now()+timedelta(hours=ARH)).isoformat()
+                await maybe_send_digest(se,comp,cd)
+            await SYNC.watchdog(se)
+            ars["last_result"]="ok"
+        except Exception as e:
+            se.rollback();ars["last_result"]=SYNC.redact(str(e))[:100];print(f"[SYNC] loop error: {SYNC.redact(e)}")
+            try:await SYNC.alert(se,"loop_error",f"Scheduled sync loop error: {e}")
+            except Exception:pass
+        finally:
+            ars["running"]=False;se.close()
+        ars["next_run"]=(datetime.utcnow()+timedelta(hours=ARH)).isoformat()
         await asyncio.sleep(ARH*3600)
 
+async def run_matching(se,trigger="scheduled",company_ids=None,recovery_ids=()):
+    """Match central public notices to each company. A company's first central match is a recovery (no notifications)."""
+    from app import sync as SYNC
+    run=SYNC.start_run(se,"match",trigger);totals={"companies":0,"added":0,"updated":0}
+    try:
+        for comp in se.query(Company).all():
+            if company_ids and comp.id not in company_ids:continue
+            cd=c2d(comp)
+            if not cd.get("naics") or not check_sub(comp):continue
+            st=se.query(IngestStatus).filter(IngestStatus.company_id==comp.id).first()
+            central_before=bool(st and (st.last_counts or {}).get("central"))
+            recovery=comp.id in recovery_ids or not central_before
+            since=None if recovery else (st.last_success_at-timedelta(hours=2) if st and st.last_success_at else None)
+            c,nfy=SYNC.match_company(se,cd,upsert_notices,since=since,recovery=recovery)
+            c.update(central=True,recovery=recovery);record_ingest(se,comp.id,True,c);st2=se.query(IngestStatus).filter(IngestStatus.company_id==comp.id).first();st2.last_counts=c
+            se.commit()
+            nm=cd.get("notify_min_score",75);nfy=[x for x in nfy if x.get("score",0)>=nm]
+            if nfy and background_jobs_enabled():await send_notif(cd,nfy)
+            totals["companies"]+=1;totals["added"]+=c["added"];totals["updated"]+=c["updated"]
+        SYNC.finish_run(se,run,True,totals,new_count_key="added")
+    except Exception as e:
+        se.rollback();SYNC.finish_run(se,run,False,totals,SYNC.classify(e) or "other",str(e))
+        await SYNC.alert(se,"match_failed",f"Matching failed: {e}")
+    return totals
+
+async def maybe_send_digest(se,comp,cd):
+    cid=comp.id;today=date.today()
+    freq=cd.get("digest_frequency","weekly")
+    if not(freq and freq!="off" and cd.get("notify_email")) or not background_jobs_enabled():return
+    should=(digest_tracker.get(cid)!=str(today)) if freq=="daily" else (today.weekday()==0 and digest_tracker.get(cid)!=str(today))
+    if not should:return
+    nm=cd.get("notify_min_score",75);lookback=datetime.utcnow()-timedelta(days=1 if freq=="daily" else 7);fresh=[]
+    for o in se.query(Opportunity).filter(Opportunity.company_id==cid,Opportunity.superseded_by.is_(None),Opportunity.created_at>=lookback).all():
+        sc=score(o2d(o),cd)
+        if sc["score"]>=nm:od=o2d(o);od["score"]=sc["score"];fresh.append(od)
+    fresh.sort(key=lambda x:x["score"],reverse=True)
+    if fresh:await send_opportunity_digest(cd,fresh,"Daily Digest" if freq=="daily" else "Weekly Digest")
+    digest_tracker[cid]=str(today)
+
 def background_jobs_enabled():
-    """Notifications, digests and SAM refreshes only run in the production environment.
+    """Notifications, digests and SAM.gov syncs only run in the production environment.
     On Railway, any other environment (forks, previews, staging) has them off unless
     ENABLE_BACKGROUND_JOBS=1 is set. DISABLE_BACKGROUND_JOBS=1 turns them off anywhere."""
     if os.environ.get("DISABLE_BACKGROUND_JOBS","").lower() in("1","true","yes"):return False
@@ -405,8 +426,10 @@ async def lifespan(app):
     init_db()
     # Preview and staging copies set DISABLE_BACKGROUND_JOBS=1 so they never send customer
     # notifications or digests, or run their own SAM.gov refreshes against shared data.
-    if not background_jobs_enabled():
+    sched=background_jobs_enabled() or os.environ.get("SYNC_SCHEDULER","")=="1"
+    if not sched:
         print("[BG] Background jobs disabled for this environment");yield;return
+    print(f"[BG] Scheduler on. Customer notifications {'on' if background_jobs_enabled() else 'off'}.")
     task=asyncio.create_task(ar_loop());yield;task.cancel()
 
 app=FastAPI(title="ConstructBid AI",version="8.0.0",lifespan=lifespan)
@@ -896,29 +919,89 @@ def analytics(request:Request):
 # SAM
 @app.post("/api/sam-refresh")
 async def sam_refresh(req:SAMReq,request:Request):
+    """Manual 'Check SAM.gov': match the latest central copy of SAM.gov data to this company now.
+    Customers don't need their own SAM.gov key. If the central copy is more than a day old and no download
+    ran in the last hour, a fresh download is started first."""
+    from app import sync as SYNC
     u=gu(request);se=SessionLocal()
     try:
-        c=se.query(Company).filter(Company.id==u["company_id"]).first()
-        if not c:raise HTTPException(404)
-        cd=c2d(c)
-        if not cd.get("sam_api_key"):raise HTTPException(400,"SAM.gov API key not set.")
+        h=SYNC.health(se)
+        recent=se.query(SYNC.SyncRun).filter(SYNC.SyncRun.kind=="extract",SYNC.SyncRun.started_at>=datetime.utcnow()-timedelta(hours=1)).first()
+        if (h["hours_since_success"] is None or h["hours_since_success"]>24) and not recent:
+            se.close();await SYNC.run_extract_sync("manual");se=SessionLocal();h=SYNC.health(se)
+        totals=await run_matching(se,trigger="manual",company_ids={u["company_id"]})
+        st=se.query(IngestStatus).filter(IngestStatus.company_id==u["company_id"]).first()
+        c=(st.last_counts if st else {}) or {}
+        msg=None
+        if h["last_success_at"] is None:msg="ConstructBid couldn't download SAM.gov data yet. The team has been alerted."
+        elif h["stale_for_customers"]:msg=f"SAM.gov data was last updated {int(h['hours_since_success'])} hours ago. The team has been alerted."
+        return{"fetched":c.get("candidates",0),"added":c.get("added",0),"updated":c.get("updated",0),"message":msg,"data_as_of":h["last_success_at"]}
     finally:se.close()
-    st={}
-    try:new=await fetch_sam(cd,req.days_back,st)
-    except SamKeyError as e:
-        se=SessionLocal()
-        try:record_ingest(se,cd["id"],False,st);se.commit()
-        finally:se.close()
-        raise HTTPException(400,"SAM.gov rejected your API key. Keys expire every 90 days. Create a new one at sam.gov (Profile, Public API Key) and save it in your company settings.")
+
+@app.get("/api/health/sync")
+def sync_health_public():
+    """For an external uptime monitor: 200 when SAM.gov data is fresh, 503 when stale. No details or credentials."""
+    from app import sync as SYNC
     se=SessionLocal()
     try:
-        added,updated,_=upsert_notices(se,cd,new,req.min_score)
-        st.update(added=added,updated=updated);record_ingest(se,cd["id"],not st.get("error"),st);se.commit()
+        h=SYNC.health(se)
+        body={"ok":not h["stale_for_admin"],"hours_since_success":h["hours_since_success"]}
+        from starlette.responses import JSONResponse
+        return JSONResponse(body,status_code=200 if body["ok"] else 503)
     finally:se.close()
-    msg=None
-    if st.get("error"):msg=st["error"]+". Your existing opportunities were kept."
-    elif not new:msg="SAM.gov returned no notices for your NAICS codes in this period."
-    return{"cleared":0,"fetched":len(new),"added":added,"updated":updated,"message":msg,"errors":st.get("errors",[])}
+
+def _is_admin(request):
+    u=gu(request);se=SessionLocal()
+    try:
+        us=se.query(User).filter(User.id==u["user_id"]).first()
+        admins={e.strip().lower() for e in os.environ.get("ADMIN_EMAILS","").split(",") if e.strip()}
+        if not us or us.email.lower() not in admins:raise HTTPException(403,"Admins only")
+        return us
+    finally:se.close()
+
+@app.get("/api/admin/health")
+async def admin_health(request:Request):
+    _is_admin(request)
+    from app import sync as SYNC
+    from app.database import AdminAlert,PublicNotice
+    se=SessionLocal()
+    try:
+        h=await SYNC.watchdog(se)
+        runs=se.query(SYNC.SyncRun).order_by(SYNC.SyncRun.started_at.desc()).limit(30).all()
+        alerts=se.query(AdminAlert).order_by(AdminAlert.created_at.desc()).limit(20).all()
+        comps=[]
+        for c in se.query(Company).all():
+            st=se.query(IngestStatus).filter(IngestStatus.company_id==c.id).first()
+            n=se.query(Opportunity).filter(Opportunity.company_id==c.id,Opportunity.superseded_by.is_(None)).count()
+            newest=se.query(Opportunity.created_at).filter(Opportunity.company_id==c.id).order_by(Opportunity.created_at.desc()).first()
+            lsa=st.last_success_at if st else None
+            comps.append({"id":c.id,"name":(c.name or "").strip(),"plan":c.plan_status,"naics":c.naics or [],"opportunities":n,
+                "newest_opportunity_at":newest[0].isoformat() if newest and newest[0] else None,
+                "last_match_at":lsa.isoformat() if lsa else None,"last_error":st.last_error if st else None,"last_counts":st.last_counts if st else None,
+                "affected":(not lsa) or (datetime.utcnow()-lsa).total_seconds()>36*3600 or not c.naics})
+        start=datetime.utcnow().replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+        usage=se.query(AIUsage).filter(AIUsage.created_at>=start).all()
+        return{"health":h,"public_notices":{"total":se.query(PublicNotice).count(),"active":se.query(PublicNotice).filter(PublicNotice.active!="No").count()},
+            "runs":[{"kind":r.kind,"trigger":r.trigger,"status":r.status,"started_at":r.started_at.isoformat(),"finished_at":r.finished_at.isoformat() if r.finished_at else None,
+                "counts":r.counts,"error":(r.error_kind+": "+(r.error_detail or "")) if r.error_kind else None,"attempts":r.attempts} for r in runs],
+            "alerts":[{"kind":a.kind,"message":a.message,"at":a.created_at.isoformat(),"delivered":a.delivered} for a in alerts],
+            "companies":comps,
+            "ai":{"month_cost_usd":round(sum(x.cost_usd for x in usage),4),"budget_usd":INTEL.MONTHLY_BUDGET,
+                "by_kind":{k:{"calls":sum(1 for x in usage if x.kind==k),"cost_usd":round(sum(x.cost_usd for x in usage if x.kind==k),4),
+                    "avg_in":int(sum(x.input_tokens for x in usage if x.kind==k)/max(1,sum(1 for x in usage if x.kind==k))),
+                    "avg_out":int(sum(x.output_tokens for x in usage if x.kind==k)/max(1,sum(1 for x in usage if x.kind==k)))} for k in {x.kind for x in usage}}},
+            "alerting":{"email_configured":bool(os.environ.get("RESEND_API_KEY") and os.environ.get("ADMIN_ALERT_EMAIL")),"scheduler_on":background_jobs_enabled() or os.environ.get("SYNC_SCHEDULER","")=="1"}}
+    finally:se.close()
+
+@app.post("/api/admin/sync-now")
+async def admin_sync_now(request:Request):
+    _is_admin(request)
+    from app import sync as SYNC
+    run=await SYNC.run_extract_sync("manual")
+    se=SessionLocal()
+    try:totals=await run_matching(se,trigger="manual")
+    finally:se.close()
+    return{"extract_status":run["status"],"match":totals}
 
 @app.post("/api/clear-expired")
 def clear_exp(request:Request):
@@ -1069,7 +1152,8 @@ def today_feed(request:Request):
         se.commit()
         return{"since":since.isoformat() if since else None,"first_visit":since is None,
             "events":[{"opportunity_id":e.opportunity_id,"kind":e.kind,"detail":e.detail,"at":e.created_at.isoformat()} for e in evs],
-            "ingest":{"background_enabled":background_jobs_enabled(),"last_success_at":st.last_success_at.isoformat() if st and st.last_success_at else None,
+            "data":__import__("app.sync",fromlist=["health"]).health(se),
+            "ingest":{"background_enabled":background_jobs_enabled() or os.environ.get("SYNC_SCHEDULER","")=="1","last_success_at":st.last_success_at.isoformat() if st and st.last_success_at else None,
                 "last_attempt_at":st.last_attempt_at.isoformat() if st and st.last_attempt_at else None,"last_error":st.last_error if st else None}}
     finally:se.close()
 

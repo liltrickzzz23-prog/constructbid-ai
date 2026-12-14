@@ -214,6 +214,45 @@ class IngestStatus(Base):
     last_error = Column(String, nullable=True)
     last_counts = Column(JSON, default=dict)
 
+class PublicNotice(Base):
+    """Central copy of one public SAM.gov notice, shared by every account. Holds no company data."""
+    __tablename__ = "public_notices"
+    notice_id = Column(String, primary_key=True)
+    group_key = Column(String, index=True)
+    naics = Column(String, index=True)
+    posted_date = Column(String, index=True)
+    response_deadline = Column(String)
+    active = Column(String)
+    data = Column(JSON, default=dict)            # parsed fields, same shape the app uses for opportunities
+    description_text = Column(Text, nullable=True)
+    content_hash = Column(String)
+    source = Column(String, default="extract")   # extract / api
+    first_seen_at = Column(DateTime, default=datetime.utcnow, index=True)
+    last_seen_at = Column(DateTime, default=datetime.utcnow)
+    last_changed_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+class SyncRun(Base):
+    """One run of a data integration. success_zero = it worked and found nothing new, which is not a failure."""
+    __tablename__ = "sync_runs"
+    id = Column(String, primary_key=True)
+    kind = Column(String, index=True)             # extract / api / match / recovery
+    trigger = Column(String, default="scheduled") # scheduled / manual / recovery
+    status = Column(String, default="running")    # running / success / success_zero / failed
+    started_at = Column(DateTime, default=datetime.utcnow, index=True)
+    finished_at = Column(DateTime, nullable=True)
+    counts = Column(JSON, default=dict)
+    error_kind = Column(String, nullable=True)    # auth / rate_limit / network / http / parse / other
+    error_detail = Column(String, nullable=True)  # never contains credentials
+    attempts = Column(Integer, default=1)
+
+class AdminAlert(Base):
+    __tablename__ = "admin_alerts"
+    id = Column(String, primary_key=True)
+    kind = Column(String, index=True)
+    message = Column(Text)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    delivered = Column(String, default="log")     # log / email / failed
+
 class Project(Base):
     __tablename__ = "projects"
     id = Column(String, primary_key=True)

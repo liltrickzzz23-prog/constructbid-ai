@@ -11,6 +11,7 @@ os.environ["ANTHROPIC_API_KEY"] = "test-key"
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import pytest
+from datetime import datetime
 from fastapi.testclient import TestClient
 import app.main as m
 from app.database import init_db
@@ -388,14 +389,180 @@ def test_expired_key_raises(monkeypatch):
     with pytest.raises(m.SamKeyError):
         asyncio.run(m.fetch_sam({"id": "x", "sam_api_key": "k", "naics": ["238220"]}, 1))
 
-def test_refresh_reports_expired_key(auth, monkeypatch):
-    class C(FakeClient):
-        async def get(self, url, params=None): return FakeResp({}, 401)
-    monkeypatch.setattr(m.httpx, "AsyncClient", C)
-    client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC"], "certifications": ["SDVOSB"],
-        "naics": ["238220"], "bonding_capacity": 2_000_000, "regions": ["VA"], "sam_api_key": "expired"})
+# ---------- central SAM.gov sync (public extract), recovery and monitoring ----------
+
+from app import sync as SYNC
+from app.database import SessionLocal, PublicNotice, SyncRun, AdminAlert, Opportunity, OppEvent, Company
+import asyncio, csv as _csv
+from datetime import date as _date, timedelta as _td
+
+EXTRACT_HEADER = ["NoticeId","Title","Sol#","Department/Ind.Agency","CGAC","Sub-Tier","FPDS Code","Office","AAC Code","PostedDate","Type","BaseType",
+    "ArchiveType","ArchiveDate","SetASideCode","SetASide","ResponseDeadLine","NaicsCode","ClassificationCode","PopStreetAddress","PopCity","PopState",
+    "PopZip","PopCountry","Active","AwardNumber","AwardDate","Award$","Awardee","PrimaryContactTitle","PrimaryContactFullname","PrimaryContactEmail",
+    "PrimaryContactPhone","PrimaryContactFax","SecondaryContactTitle","SecondaryContactFullname","SecondaryContactEmail","SecondaryContactPhone",
+    "SecondaryContactFax","OrganizationType","State","City","ZipCode","CountryCode","AdditionalInfoLink","Link","Description"]
+
+def _row(nid, sol, title, typ="Solicitation", naics="238220", due=None, active="Yes", desc="Replace HVAC units in Building 4.", state="VA"):
+    due = due or (_date.today() + _td(days=20)).isoformat() + "T14:00:00-05:00"
+    r = dict.fromkeys(EXTRACT_HEADER, "")
+    r.update({"NoticeId": nid, "Title": title, "Sol#": sol, "Department/Ind.Agency": "VETERANS AFFAIRS, DEPARTMENT OF", "Sub-Tier": "VETERANS AFFAIRS, DEPARTMENT OF",
+        "Office": "NETWORK CONTRACT OFFICE 6", "PostedDate": "2026-12-10", "Type": typ, "BaseType": typ, "ResponseDeadLine": due, "NaicsCode": naics,
+        "PopCity": "Salem", "PopState": state, "PopZip": "24153", "Active": active, "SetASideCode": "SDVOSBC",
+        "PrimaryContactFullname": "Pat Officer", "PrimaryContactEmail": "pat@va.gov", "Link": f"https://sam.gov/opp/{nid}/view", "Description": desc})
+    return r
+
+def _write_extract(tmp_path, rows, encoding="cp1252"):
+    p = tmp_path / "extract.csv"
+    with open(p, "w", newline="", encoding=encoding) as f:
+        w = _csv.DictWriter(f, fieldnames=EXTRACT_HEADER); w.writeheader(); [w.writerow(r) for r in rows]
+    return str(p)
+
+def test_extract_row_parsing_keeps_fields_and_full_description(tmp_path):
+    path = _write_extract(tmp_path, [_row("n1", "36C24626Q0001", "HVAC Replacement Bldg 4", desc="Contractor shall replace – four rooftop units.")])
+    se = SessionLocal()
+    try:
+        c = SYNC.import_extract_file(se, path, naics_filter={"238220"})
+        pn = se.get(PublicNotice, "n1")
+        assert c["new"] == 1 and c["with_description"] == 1
+        assert pn.description_text.startswith("Contractor shall replace") and "–" in pn.description_text   # cp1252 decoded
+        d = pn.data
+        assert d["pop_state"] == "VA" and d["pop_city"] == "Salem" and d["poc_email"] == "pat@va.gov"
+        assert d["response_deadline_raw"].endswith("-05:00") and d["set_aside"] != "SDVOSBC"
+        assert d["sam_sol_number"] == "36C24626Q0001" and d["scope"] == ""   # description stored once, not twice
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_extract_import_filters_naics_detects_changes_and_inactivates(tmp_path):
+    se = SessionLocal()
+    try:
+        rows = [_row("a1", "S-1", "HVAC A"), _row("a2", "S-2", "Paving", naics="237310"), _row("a3", "S-3", "HVAC C")]
+        c1 = SYNC.import_extract_file(se, _write_extract(tmp_path, rows), naics_filter={"2382"})
+        assert c1["rows"] == 3 and c1["kept"] == 2 and c1["new"] == 2
+        rows2 = [_row("a1", "S-1", "HVAC A (amended title)")]          # a3 dropped from today's file
+        c2 = SYNC.import_extract_file(se, _write_extract(tmp_path, rows2), naics_filter={"2382"})
+        assert c2["updated"] == 1 and c2["deactivated"] == 1
+        assert se.get(PublicNotice, "a3").active == "No"
+        c3 = SYNC.import_extract_file(se, _write_extract(tmp_path, rows2), naics_filter={"2382"})
+        assert c3["unchanged"] == 1 and c3["updated"] == 0 and c3["deactivated"] == 0
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_extract_rejects_unexpected_file(tmp_path):
+    p = tmp_path / "bad.csv"; p.write_text("foo,bar\n1,2\n")
+    se = SessionLocal()
+    try:
+        with pytest.raises(ValueError): SYNC.import_extract_file(se, str(p))
+    finally: se.close()
+
+def _company(se, auth):
+    me = client.get("/api/me", headers=auth).json()
+    cid = me.get("company_id") or me.get("company", {}).get("id")
+    return se.query(Company).filter(Company.id == cid).first()
+
+def test_matching_recovery_merges_versions_and_sends_no_notifications(tmp_path, auth, monkeypatch):
+    sent = []
+    async def fake_notif(cd, nfy): sent.append(len(nfy))
+    monkeypatch.setattr(m, "send_notif", fake_notif)
+    monkeypatch.setattr(m, "background_jobs_enabled", lambda: True)
+    past = (_date.today() - _td(days=3)).isoformat()
+    rows = [_row("r1", "36C246-26-Q-0099", "HVAC Upgrade", typ="Presolicitation"),
+            _row("r2", "36C24626Q0099", "HVAC Upgrade", typ="Solicitation"),       # same procurement, later stage
+            _row("r3", "S-OLD", "Closed HVAC job", due=past),                      # deadline passed: not recovered
+            _row("r4", "S-NO", "Roof work", naics="238160")]                       # outside the company's codes
+    se = SessionLocal()
+    try:
+        SYNC.import_extract_file(se, _write_extract(tmp_path, rows), naics_filter={"238220", "238160"})
+        comp = _company(se, auth)
+        before = {o.id for o in se.query(Opportunity).filter(Opportunity.company_id == comp.id).all()}
+        totals = asyncio.run(m.run_matching(se, trigger="test", company_ids={comp.id}))
+        new = [o for o in se.query(Opportunity).filter(Opportunity.company_id == comp.id).all() if o.id not in before]
+        visible = [o for o in new if o.superseded_by is None]
+        assert len(visible) == 1 and visible[0].sam_type == "Solicitation"
+        assert visible[0].description_text.startswith("Replace HVAC") and visible[0].description_status == "fetched"
+        assert not any(o.sam_notice_id == "r3" or o.sam_notice_id == "r4" for o in new)
+        kinds = {e.kind for e in se.query(OppEvent).filter(OppEvent.company_id == comp.id).all()}
+        assert "recovered" in kinds and sent == []                                  # recovery never notifies
+        run = se.query(SyncRun).filter(SyncRun.kind == "match").order_by(SyncRun.started_at.desc()).first()
+        assert run.status == "success"
+        # Second run: nothing changed -> success with zero, not failure; still no notifications.
+        asyncio.run(m.run_matching(se, trigger="test", company_ids={comp.id}))
+        run2 = se.query(SyncRun).filter(SyncRun.kind == "match").order_by(SyncRun.started_at.desc()).first()
+        assert run2.status in ("success_zero", "success") and sent == []
+        # A genuinely new notice after recovery is a normal discovery.
+        SYNC.import_extract_file(se, _write_extract(tmp_path, rows + [_row("r5", "S-NEW", "New HVAC Service Contract")]), naics_filter={"238220", "238160"})
+        asyncio.run(m.run_matching(se, trigger="test", company_ids={comp.id}))
+        ev = se.query(OppEvent).filter(OppEvent.company_id == comp.id, OppEvent.kind == "discovered").all()
+        assert ev
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_user_status_and_notes_survive_new_versions(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        SYNC.import_extract_file(se, _write_extract(tmp_path, [_row("keep-n1", "KEEP-1", "HVAC Keep")]), naics_filter={"238220"})
+        comp = _company(se, auth)
+        t = asyncio.run(m.run_matching(se, trigger="test", company_ids={comp.id}))
+        o = se.query(Opportunity).filter(Opportunity.company_id == comp.id, Opportunity.sam_notice_id == "keep-n1").first()
+        assert o is not None
+        o.status = "bidding"; o.notes = "Called the CO."; se.commit()
+        later = (_date.today() + _td(days=40)).isoformat()
+        SYNC.import_extract_file(se, _write_extract(tmp_path, [_row("keep-n1", "KEEP-1", "HVAC Keep"), _row("keep-n2", "KEEP-1", "HVAC Keep", due=later)]), naics_filter={"238220"})
+        asyncio.run(m.run_matching(se, trigger="test", company_ids={comp.id}))
+        se.expire_all()
+        o = se.query(Opportunity).filter(Opportunity.company_id == comp.id, Opportunity.sam_notice_id.in_(["keep-n1", "keep-n2"]), Opportunity.superseded_by.is_(None)).first()
+        assert o.status == "bidding" and o.notes == "Called the CO." and o.due_date == later
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_redaction_never_leaks_keys():
+    s = SYNC.redact("GET https://api.sam.gov/opportunities/v2/search?api_key=SAM-1234abcd-5678-90ef-aaaa-bbbbccccdddd&limit=1000 failed")
+    assert "1234abcd" not in s and "[redacted]" in s
+    assert "abc" not in SYNC.redact("token=abcdef password=hunter2").replace("[redacted]", "")
+
+def test_failed_download_is_failed_not_zero_and_alerts(monkeypatch):
+    async def no_dl(path, retries=3): return False, 3, ("network", "connection reset", None)
+    monkeypatch.setattr(SYNC, "download_extract", no_dl)
+    run = asyncio.run(SYNC.run_extract_sync("test"))
+    se = SessionLocal()
+    try:
+        r = se.get(SyncRun, run["id"])
+        assert r.status == "failed" and r.error_kind == "network" and r.attempts == 3
+        assert se.query(AdminAlert).filter(AdminAlert.kind == "extract_failed").count() == 1
+        asyncio.run(SYNC.run_extract_sync("test"))           # second failure inside 12h: no duplicate alert
+        assert se.query(AdminAlert).filter(AdminAlert.kind == "extract_failed").count() == 1
+    finally: se.close()
+
+def test_health_staleness_and_customer_refresh_without_customer_key(auth, monkeypatch):
+    se = SessionLocal()
+    try:
+        se.query(SyncRun).delete(); se.commit()
+        assert SYNC.health(se)["stale_for_customers"] is True
+        old = SyncRun(id="old1", kind="extract", trigger="t", status="success", started_at=datetime.utcnow() - _td(hours=50), finished_at=datetime.utcnow() - _td(hours=50), counts={})
+        se.add(old); se.commit()
+        h = SYNC.health(se)
+        assert h["stale_for_admin"] and h["stale_for_customers"] and 49 < h["hours_since_success"] < 51
+        asyncio.run(SYNC.watchdog(se))
+        assert se.query(AdminAlert).filter(AdminAlert.kind == "sync_stale").count() == 1
+    finally: se.close()
+    calls = []
+    async def fake_sync(trigger="scheduled"): calls.append(trigger)
+    monkeypatch.setattr(SYNC, "run_extract_sync", fake_sync)
     r = client.post("/api/sam-refresh", headers=auth, json={"days_back": 5, "min_score": 40})
-    assert r.status_code == 400 and "expire" in r.json()["detail"]
+    assert r.status_code == 200 and calls == ["manual"]
+    body = r.json()
+    assert "hours ago" in (body["message"] or "") and "key" not in r.text.lower()
+    t = client.get("/api/today", headers=auth).json()
+    assert t["data"]["stale_for_customers"] is True
+    assert client.get("/api/health/sync").status_code == 503
+
+def test_admin_health_is_admin_only(auth, monkeypatch):
+    assert client.get("/api/admin/health", headers=auth).status_code == 403
+    monkeypatch.setenv("ADMIN_EMAILS", "t@example.com")
+    r = client.get("/api/admin/health", headers=auth)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert "companies" in j and "runs" in j and j["companies"][0]["name"]
+    assert "SAM-" not in r.text and "api_key=" not in r.text
 
 
 # ---------- intelligence: sourcing, caching, isolation, probabilities, budget ----------
