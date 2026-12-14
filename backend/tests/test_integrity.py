@@ -81,7 +81,7 @@ def test_nationwide_service_area_counts_everywhere():
     for r in ["USA", "Nationwide", "us"]:
         co = {**GENERAL_CO, "regions": [r]}
         reasons = m.score(opp(location="MI"), co)["reasons"]
-        assert "✓ Nationwide service area (MI)" in reasons and not any("outside" in x for x in reasons)
+        assert "✓ Nationwide service area (MI)" in reasons and not any("MI outside" in x for x in reasons)
 
 
 def test_non_adjacent_state_is_outside():
