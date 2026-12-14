@@ -417,9 +417,16 @@ async def run_matching(se,trigger="scheduled",company_ids=None):
     return totals
 
 async def match_one_company(cid,trigger):
-    """Background job: match one company now (after upgrading, reactivation, or a NAICS change)."""
+    """Background job: match one company now (after upgrading, reactivation, or a NAICS change).
+    If the company uses NAICS codes no stored notices cover yet, import those codes from SAM.gov's file first."""
+    from app import sync as SYNC
     se=SessionLocal()
-    try:await run_matching(se,trigger=trigger,company_ids={cid})
+    try:
+        c=se.get(Company,cid)
+        new=SYNC.uncovered_naics(se,(c.naics or []) if c else [])
+        if new:
+            se.close();await SYNC.run_extract_sync("naics_added",add_naics=new);se=SessionLocal()
+        await run_matching(se,trigger=trigger,company_ids={cid})
     except Exception as e:print(f"[SYNC] {trigger} for {cid} failed: {e}")
     finally:se.close()
 

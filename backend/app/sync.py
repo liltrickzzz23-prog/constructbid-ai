@@ -20,6 +20,9 @@ CUSTOMER_STALE_HOURS = float(os.environ.get("CUSTOMER_STALE_HOURS", "36"))
 SOURCE_STALE_HOURS = float(os.environ.get("SOURCE_STALE_HOURS", "40"))          # SAM.gov's file itself not updated
 CUSTOMER_SOURCE_STALE_HOURS = float(os.environ.get("CUSTOMER_SOURCE_STALE_HOURS", "50"))
 KEY_ROTATE_DAYS = 90
+# Store every notice (about 220 MB today) or only notices in NAICS codes some customer uses (default; about a fifth of that).
+STORE_ALL = os.environ.get("STORE_ALL_NOTICES", "") == "1"
+_extract_lock = asyncio.Lock()
 
 def redact(s):
     s = str(s or "")
@@ -261,8 +264,33 @@ def prune_inactive(se, days=int(os.environ.get("PRUNE_INACTIVE_DAYS", "120"))):
     n = se.query(PublicNotice).filter(PublicNotice.active == "No", PublicNotice.last_changed_at < cutoff).delete(synchronize_session=False)
     se.commit(); return n
 
-async def run_extract_sync(trigger="scheduled"):
-    """Download, validate, then apply. A file that fails validation changes nothing and keeps the last good data."""
+def covered_naics(se):
+    """NAICS codes the stored notices cover: from full imports and targeted imports in the last 48 hours."""
+    if STORE_ALL: return None
+    cov = set()
+    for r in se.query(SyncRun).filter(SyncRun.kind == "extract", SyncRun.status.in_(["success", "success_zero"]),
+                                      SyncRun.started_at >= datetime.utcnow() - timedelta(hours=48)).all():
+        cov |= set((r.counts or {}).get("naics_filter") or [])
+    return cov
+
+def uncovered_naics(se, codes):
+    cov = covered_naics(se)
+    if cov is None: return []
+    return [c for c in codes if re.fullmatch(r"\d{2,6}", str(c).strip()) and not _naics_match(str(c).strip(), cov) and str(c).strip() not in cov]
+
+async def run_extract_sync(trigger="scheduled", add_naics=None):
+    """Download, validate, then apply. A file that fails validation changes nothing and keeps the last good data.
+    add_naics: a targeted import for newly added NAICS codes (nothing is marked inactive). Only one import runs at a time."""
+    if _extract_lock.locked(): return {"id": None, "status": "skipped_running"}
+    async with _extract_lock:
+        se = SessionLocal()
+        try:
+            busy = se.query(SyncRun).filter(SyncRun.kind == "extract", SyncRun.status == "running", SyncRun.started_at >= datetime.utcnow() - timedelta(minutes=30)).first()
+        finally: se.close()
+        if busy: return {"id": None, "status": "skipped_running"}
+        return await _run_extract_sync(trigger, add_naics)
+
+async def _run_extract_sync(trigger, add_naics):
     se = SessionLocal()
     run = start_run(se, "extract", trigger)
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".csv"); tmp.close()
@@ -276,7 +304,9 @@ async def run_extract_sync(trigger="scheduled"):
             return {"id": run.id, "status": run.status}
         t0 = time.time()
         v = validate_extract(se, tmp.name, info.get("last_modified"))
-        counts = import_extract_file(se, tmp.name, deactivate=v["deactivate"])
+        nf = None if STORE_ALL else (set(add_naics) if add_naics else all_company_naics(se))
+        counts = import_extract_file(se, tmp.name, naics_filter=nf, deactivate=v["deactivate"] and not add_naics)
+        if nf is not None: counts["naics_filter"] = sorted(nf)
         counts.update(file_bytes=info.get("bytes"), file_last_modified=info.get("last_modified"), seconds=round(time.time() - t0, 1),
                       parse_errors=v["parse_errors"], previous_rows=v["previous_rows"], same_file_as_last=v["same_file"])
         try: counts["pruned"] = prune_inactive(se)

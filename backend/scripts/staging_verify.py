@@ -45,14 +45,15 @@ async def main():
     # 1. Full import: all notices
     se.query(PublicNotice).delete(); se.query(SyncRun).filter(SyncRun.kind == "extract").delete(); se.commit()
     t0 = time.time(); r = await SYNC.run_extract_sync("staging-verify")
-    out("import", json.dumps(r, default=str)[:600], f"wall={time.time()-t0:.0f}s peak_rss_mb={rss_mb()}")
+    out("store_all", SYNC.STORE_ALL)
+    out("import", json.dumps({k: v for k, v in (r.get("counts") or {}).items() if k != "naics_filter"} | {"status": r.get("status")}, default=str)[:600], f"wall={time.time()-t0:.0f}s peak_rss_mb={rss_mb()}")
     if engine.dialect.name == "postgresql":
         with engine.connect() as c:
-            for t in ("public_notices", "opportunities", "notice_analyses", "company_analyses"):
+            for t in ("public_notices", "opportunities", "notice_analysis", "company_analysis", "sync_runs"):
                 try:
-                    v = c.execute(text(f"select pg_total_relation_size('{t}')")).scalar()
+                    v = c.execute(text(f"select pg_total_relation_size(to_regclass('{t}'))")).scalar()
                     out(f"table_size {t} = {round((v or 0)/1e6,1)} MB")
-                except Exception as e: out("size err", t, str(e)[:80])
+                except Exception as e: c.rollback(); out("size err", t, str(e)[:80])
             out("db_size_mb", round(c.execute(text("select pg_database_size(current_database())")).scalar() / 1e6, 1))
     pn_total = se.query(PublicNotice).count()
     out("public_notices", pn_total, "with_description", se.query(PublicNotice).filter(PublicNotice.description_text.isnot(None)).count())
