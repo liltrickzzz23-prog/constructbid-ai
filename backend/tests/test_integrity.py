@@ -125,13 +125,51 @@ def fake_http(monkeypatch):
 
 # ---------- field report ----------
 
-def test_field_report_does_not_claim_no_incidents(auth):
-    r = client.post("/api/field-report", headers=auth,
-                    json={"project_name": "Bldg 304", "notes": "Replaced two RTUs."})
-    rep = r.json()["report"]
-    assert "Incidents: None" not in rep
-    assert "Not reported" in rep
-    assert "Replaced two RTUs." in rep
+def _fr(auth, notes):
+    r = client.post("/api/field-report", headers=auth, json={"project_name": "Bldg 304", "notes": notes})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _safety_block(rep):
+    return rep.split("─── SAFETY ───")[1].split("───")[0].strip()
+
+
+def test_field_report_missing_safety_is_not_reported(auth, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    d = _fr(auth, "Replaced two RTUs. Crane was late.")
+    assert "Incidents: None" not in d["report"]
+    assert _safety_block(d["report"]).startswith("Not reported")
+    assert "Replaced two RTUs." in d["report"]
+    assert "[" not in d["report"]  # no [Name] / [#] placeholders left
+
+
+def test_field_report_keeps_reported_incident(auth, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    d = _fr(auth, "Set RTU-2. Laborer cut his hand on duct, first aid on site. Back to work after lunch.")
+    assert "cut his hand" in _safety_block(d["report"])
+
+
+def test_field_report_keeps_explicit_no_incidents(auth, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    d = _fr(auth, "Poured footings. No incidents today.")
+    assert "No incidents today." in _safety_block(d["report"])
+
+
+def test_field_report_ai_path_cannot_drop_incident(auth, fake_http):
+    # AI "forgets" the incident; the server must still carry it into Safety.
+    fake_http.responder = staticmethod(lambda url, json: FakeResp({"content": [{"type": "text", "text":
+        '{"work":"Set RTU-2","crew":null,"issues":null,"safety":null,"weather":null,"tomorrow":null}'}]}))
+    d = _fr(auth, "Set RTU-2. Near miss when a ladder slipped.")
+    assert "Near miss when a ladder slipped." in _safety_block(d["report"])
+    assert d["source"] == "AI"
+
+
+def test_field_report_ai_path_cannot_invent_no_incidents(auth, fake_http):
+    fake_http.responder = staticmethod(lambda url, json: FakeResp({"content": [{"type": "text", "text":
+        '{"work":"Set RTU-2","crew":null,"issues":null,"safety":"No incidents reported","weather":"Sunny","tomorrow":null}'}]}))
+    d = _fr(auth, "Set RTU-2.")
+    assert _safety_block(d["report"]).startswith("Not reported")
 
 
 # ---------- Ask AI ----------
@@ -147,6 +185,7 @@ def test_ask_ai_prompt_forbids_odds(auth, fake_http):
     assert r.status_code == 200, r.text
     prompt = fake_http.calls[-1]["json"]["messages"][0]["content"]
     assert "give honest odds" not in prompt
+    assert "AI Score" not in prompt and "Fit Score" in prompt
     assert "NOT a probability of winning" in prompt
     assert "Never give odds" in prompt
 
@@ -154,27 +193,74 @@ def test_ask_ai_prompt_forbids_odds(auth, fake_http):
 # ---------- recompetes ----------
 
 def _award(aid, amount, end):
-    return {"Award ID": aid, "Recipient Name": "X", "Award Amount": amount,
+    return {"Award ID": aid, "Recipient Name": "X", "Award Amount": amount, "generated_internal_id": "CONT_AWD_" + aid,
             "Awarding Agency": "DoD", "End Date": end, "NAICS": {"code": "238220"}}
 
 
-def test_recompetes_caps_contract_size(auth, fake_http):
-    from datetime import date, timedelta
-    soon = (date.today() + timedelta(days=60)).isoformat()
-    fake_http.responder = staticmethod(lambda url, json: FakeResp({"results": [
-        _award("BIG", 216_800_000, soon), _award("SMALL", 3_400_000, soon)]}))
-    r = client.get("/api/recompetes", headers=auth)
-    d = r.json()
-    req = fake_http.calls[0]["json"]
-    # bonding 2M -> cap = max(2M*3, 5M) = 6M, sent to USAspending as a filter
-    assert req["filters"]["award_amounts"] == [{"lower_bound": 0, "upper_bound": 6_000_000.0}]
-    assert d["max_value"] == 6_000_000.0
-    ids = [x["award_id"] for x in d["recompetes"]]
-    assert ids == ["SMALL"]  # the $216.8M award is dropped even if the API returns it
+def _band_responder(by_band):
+    """by_band: function(lower, upper, page) -> (results, hasNext)"""
+    def respond(url, json):
+        amt = json["filters"]["award_amounts"][0]
+        res, nxt = by_band(amt["lower_bound"], amt.get("upper_bound"), json["page"])
+        return FakeResp({"results": res, "page_metadata": {"hasNext": nxt}})
+    return staticmethod(respond)
+
+
+def test_recompete_bands():
+    assert m.recompete_bands(0, 6_000_000) == [(0.0, 1_000_000.0), (1_000_000.0, 5_000_000.0), (5_000_000.0, 6_000_000.0)]
+    assert m.recompete_bands(0, None)[-1] == (100_000_000.0, None)
+    assert m.recompete_bands(2_000_000, 3_000_000) == [(2_000_000.0, 3_000_000.0)]
 
 
 def test_recompete_cap_rules():
     assert m.recompete_cap(0) == 25_000_000
     assert m.recompete_cap(1_000_000) == 5_000_000
     assert m.recompete_cap(10_000_000) == 30_000_000
-    assert m.recompete_cap(10_000_000, 50_000_000) == 50_000_000
+
+
+def test_recompetes_small_contracts_not_crowded_out(auth, fake_http):
+    from datetime import date, timedelta
+    soon = (date.today() + timedelta(days=60)).isoformat()
+    later = (date.today() + timedelta(days=900)).isoformat()
+    def by_band(lo, hi, page):
+        if lo == 0:  # small band: the relevant small contract
+            return [_award("SMALL", 400_000, soon)], False
+        # bigger bands: full pages of contracts that end too late
+        return [_award(f"L{lo}-{page}-{i}", lo + 1, later) for i in range(100)], True
+    fake_http.responder = _band_responder(by_band)
+    d = client.get("/api/recompetes?refresh=true", headers=auth).json()
+    ids = [x["award_id"] for x in d["recompetes"]]
+    assert "SMALL" in ids
+    assert d["filters"]["size"] == "fit" and d["filters"]["max_value"] == 6_000_000.0
+    assert d["retrieval"]["complete"] is False  # bigger bands hit the page limit; UI must say so
+    sent = {(c["json"]["filters"]["award_amounts"][0]["lower_bound"], c["json"]["filters"]["award_amounts"][0].get("upper_bound")) for c in fake_http.calls}
+    assert sent == {(0.0, 1_000_000.0), (1_000_000.0, 5_000_000.0), (5_000_000.0, 6_000_000.0)}
+
+
+def test_recompetes_drops_oversized_and_sorts_by_end_date(auth, fake_http):
+    from datetime import date, timedelta
+    d1 = (date.today() + timedelta(days=30)).isoformat(); d2 = (date.today() + timedelta(days=200)).isoformat()
+    def by_band(lo, hi, page):
+        return ([_award("BIG", 216_800_000, d1), _award("B", 3_400_000, d2), _award("A", 800_000, d1)], False) if lo == 0 else ([], False)
+    fake_http.responder = _band_responder(by_band)
+    d = client.get("/api/recompetes?refresh=true", headers=auth).json()
+    assert [x["award_id"] for x in d["recompetes"]] == ["A", "B"]
+    assert d["retrieval"]["complete"] is True
+
+
+def test_recompetes_any_size_for_teaming(auth, fake_http):
+    from datetime import date, timedelta
+    soon = (date.today() + timedelta(days=60)).isoformat()
+    def by_band(lo, hi, page):
+        return ([_award("BIG", 216_800_000, soon)], False) if lo == 100_000_000 else ([], False)
+    fake_http.responder = _band_responder(by_band)
+    d = client.get("/api/recompetes?size=any&refresh=true", headers=auth).json()
+    assert [x["award_id"] for x in d["recompetes"]] == ["BIG"]
+    assert d["filters"]["max_value"] is None
+    assert any(c["json"]["filters"]["award_amounts"][0].get("upper_bound") is None for c in fake_http.calls)
+
+
+def test_recompetes_api_down_is_reported_not_empty(auth, fake_http):
+    fake_http.responder = staticmethod(lambda url, json: FakeResp({}, 503))
+    d = client.get("/api/recompetes?size=custom&max_value=2000000&refresh=true", headers=auth).json()
+    assert d.get("error") is True and "unavailable" in d["note"]

@@ -490,70 +490,108 @@ async def competition(oid:str,request:Request):
             return{"competitors":[],"cached":False,"note":"Competitor lookup failed. Please try again later."}
     finally:se.close()
 
-# Largest contract size shown in Recompetes. Without a cap, USAspending results sorted by
-# award size are dominated by $100M+ contracts held by large primes that small firms won't win.
+# ---------------- Recompetes ----------------
+# USAspending has no filter on period-of-performance end date (time_period.date_type only covers
+# action_date, date_signed, last_modified_date and new_awards_only), so we cannot ask it directly for
+# "contracts ending in the next 12 months". Instead we search recent contracts in the company's NAICS
+# codes, split into contract-size bands so small contracts are not crowded out by large ones, read up
+# to RECOMPETE_PAGES pages per band, and filter end dates ourselves. The response reports what was
+# filtered and whether any band hit the page limit, so the UI never implies "nothing exists".
+USASPENDING_AWARDS="https://api.usaspending.gov/api/v2/search/spending_by_award/"
 RECOMPETE_DEFAULT_CAP=25_000_000
+RECOMPETE_PAGES=4
+RECOMPETE_PAGE_SIZE=100
+RECOMPETE_BAND_EDGES=[0,1_000_000,5_000_000,25_000_000,100_000_000,None]
 def recompete_cap(bonding,override=None):
     if override and override>0:return float(override)
     if bonding and bonding>0:return float(max(bonding*3,5_000_000))
     return float(RECOMPETE_DEFAULT_CAP)
+def recompete_bands(lo,hi):
+    """Split [lo, hi] (hi None = no limit) into the standard size bands."""
+    out=[]
+    for a,b in zip(RECOMPETE_BAND_EDGES[:-1],RECOMPETE_BAND_EDGES[1:]):
+        a2=max(a,lo);b2=b if hi is None else (hi if b is None else min(b,hi))
+        if b2 is not None and b2<=a2:continue
+        out.append((float(a2),None if b2 is None else float(b2)))
+    return out
+
+async def _fetch_band(client,naics_list,today,lo,hi):
+    amt={"lower_bound":lo}
+    if hi is not None:amt["upper_bound"]=hi
+    rows=[];complete=True;error=None
+    for page in range(1,RECOMPETE_PAGES+1):
+        try:
+            r=await client.post(USASPENDING_AWARDS,json={
+                "filters":{"award_type_codes":["A","B","C","D"],"naics_codes":naics_list,"award_amounts":[amt],
+                    "time_period":[{"start_date":(today-timedelta(days=1825)).isoformat(),"end_date":today.isoformat(),"date_type":"action_date"}]},
+                "fields":["Award ID","Recipient Name","Award Amount","Awarding Agency","Awarding Sub Agency","Start Date","End Date","NAICS","generated_internal_id"],
+                "sort":"Award Amount","order":"desc","limit":RECOMPETE_PAGE_SIZE,"page":page})
+        except Exception as ex:
+            error=str(ex)[:120];complete=False;break
+        if r.status_code!=200:error=f"HTTP {r.status_code}";complete=False;break
+        d=r.json();batch=d.get("results",[]) or []
+        rows.extend(batch)
+        more=(d.get("page_metadata") or {}).get("hasNext")
+        if more is None:more=len(batch)>=RECOMPETE_PAGE_SIZE
+        if not more:break
+        if page==RECOMPETE_PAGES:complete=False
+    return{"lo":lo,"hi":hi,"rows":rows,"scanned":len(rows),"complete":complete,"error":error}
 
 @app.get("/api/recompetes")
-async def recompetes(request:Request,max_value:Optional[float]=None):
+async def recompetes(request:Request,size:Optional[str]="fit",max_value:Optional[float]=None,min_value:Optional[float]=None,refresh:Optional[bool]=False):
+    """size: 'fit' (default, up to 3x bonding), 'custom' (min_value/max_value) or 'any' (no limit, for teaming or subcontracting)."""
     u=gu(request);se=SessionLocal()
     try:
         co=se.query(Company).filter(Company.id==u["company_id"]).first()
         if not co:raise HTTPException(404,"Company not found")
         raw=co.naics if isinstance(co.naics,list) else [x.strip() for x in str(co.naics or "").replace(";",",").split(",")];naics_list=[str(n).strip() for n in (raw or []) if str(n).strip()]
-        if not naics_list:return{"recompetes":[],"note":"Add NAICS codes to your company profile to see expiring contracts in your space."}
-        naics_list=naics_list[:4]
-        cap=recompete_cap(co.bonding_capacity or 0,max_value)
-        ck="recompete|"+"|".join(sorted(naics_list))+f"|cap{int(cap)}"
+        if not naics_list:return{"recompetes":[],"note":"Add NAICS codes to your company profile to see expiring contracts in your space.","filters":{"naics":[]}}
+        naics_used=naics_list[:6];naics_left_out=naics_list[6:]
+        size=(size or "fit").lower()
+        lo=float(min_value or 0)
+        if size=="any":hi=None
+        elif size=="custom":hi=float(max_value) if max_value and max_value>0 else None
+        else:size="fit";hi=recompete_cap(co.bonding_capacity or 0)
+        filters={"size":size,"min_value":lo,"max_value":hi,"naics":naics_used,"naics_left_out":naics_left_out,"window_months":12}
+        ck="recompete2|"+"|".join(sorted(naics_used))+f"|{int(lo)}-{'inf' if hi is None else int(hi)}"
         cached=se.query(EntityCache).filter(EntityCache.cache_key==ck).first()
-        if cached and cached.fetched_at and (datetime.utcnow()-cached.fetched_at).days<7:
-            return{"recompetes":cached.payload or [],"cached":True,"max_value":cap}
-        today=datetime.utcnow().date()
-        horizon=today+timedelta(days=365)
-        results=[]
-        try:
-            async with httpx.AsyncClient(timeout=25) as c:
-                for page in range(1,4):
-                    r=await c.post("https://api.usaspending.gov/api/v2/search/spending_by_award/",json={
-                        "filters":{"award_type_codes":["A","B","C","D"],"naics_codes":naics_list,
-                            "award_amounts":[{"lower_bound":0,"upper_bound":cap}],
-                            "time_period":[{"start_date":(today-timedelta(days=1825)).isoformat(),"end_date":today.isoformat()}]},
-                        "fields":["Award ID","Recipient Name","Award Amount","Awarding Agency","Start Date","End Date","NAICS"],
-                        "sort":"Award Amount","order":"desc","limit":100,"page":page})
-                    if r.status_code!=200:break
-                    batch=r.json().get("results",[])
-                    if not batch:break
-                    results.extend(batch)
-                    if len(batch)<100:break
-        except Exception as ex:
-            print(f"[RECOMPETES] API error: {ex}")
-            return{"recompetes":[],"note":"Recompete data temporarily unavailable. Try again shortly."}
-        recs=[]
-        for a in results:
-            ed=a.get("End Date")
-            if not ed:continue
-            try:edd=datetime.strptime(ed,"%Y-%m-%d").date()
-            except:continue
-            try:val=float(a.get("Award Amount") or 0)
-            except:val=0
-            if val>cap:continue
-            if today<=edd<=horizon:
-                months=round((edd-today).days/30.4,1)
-                n=a.get("NAICS") or {}
-                recs.append({"award_id":a.get("Award ID",""),"incumbent":a.get("Recipient Name",""),
-                    "agency":a.get("Awarding Agency",""),"value":a.get("Award Amount",0),
-                    "end_date":ed,"months_out":months,"naics":n.get("code","") if isinstance(n,dict) else str(n)})
+        if cached and not refresh and cached.fetched_at and (datetime.utcnow()-cached.fetched_at).days<7 and isinstance(cached.payload,dict):
+            return{**cached.payload,"cached":True,"fetched_at":cached.fetched_at.isoformat()}
+        today=datetime.utcnow().date();horizon=today+timedelta(days=365)
+        async with httpx.AsyncClient(timeout=25) as c:
+            bands=await asyncio.gather(*[_fetch_band(c,naics_used,today,a,b) for a,b in recompete_bands(lo,hi)])
+        if all(b["error"] and not b["rows"] for b in bands):
+            return{"recompetes":[],"filters":filters,"note":"Recompete data is temporarily unavailable from USAspending. Try again shortly.","error":True}
+        seen=set();recs=[];bad_dates=0
+        for b in bands:
+            for a in b["rows"]:
+                aid=a.get("generated_internal_id") or a.get("Award ID")
+                if aid in seen:continue
+                seen.add(aid)
+                ed=a.get("End Date")
+                if not ed:continue
+                try:edd=datetime.strptime(ed[:10],"%Y-%m-%d").date()
+                except:bad_dates+=1;continue
+                try:val=float(a.get("Award Amount") or 0)
+                except:val=0
+                if val<lo or (hi is not None and val>hi):continue
+                if today<=edd<=horizon:
+                    n=a.get("NAICS") or {}
+                    recs.append({"award_id":a.get("Award ID",""),"incumbent":a.get("Recipient Name",""),
+                        "agency":a.get("Awarding Agency",""),"sub_agency":a.get("Awarding Sub Agency",""),"value":val,
+                        "start_date":a.get("Start Date",""),"end_date":ed[:10],"days_out":(edd-today).days,
+                        "months_out":round((edd-today).days/30.4,1),"naics":n.get("code","") if isinstance(n,dict) else str(n),
+                        "usaspending_url":f"https://www.usaspending.gov/award/{a['generated_internal_id']}" if a.get("generated_internal_id") else ""})
         recs.sort(key=lambda x:x["end_date"])
-        recs=recs[:50]
+        retrieval={"scanned":sum(b["scanned"] for b in bands),"complete":all(b["complete"] for b in bands),
+            "bands":[{"min":b["lo"],"max":b["hi"],"scanned":b["scanned"],"complete":b["complete"],"error":b["error"]} for b in bands],
+            "pages_per_band":RECOMPETE_PAGES,"bad_end_dates":bad_dates}
+        payload={"recompetes":recs[:100],"total_found":len(recs),"filters":filters,"retrieval":retrieval}
         import uuid as uu
-        if cached:cached.payload=recs;cached.fetched_at=datetime.utcnow()
-        else:se.add(EntityCache(id=uu.uuid4().hex[:12],cache_key=ck,payload=recs,fetched_at=datetime.utcnow()))
+        if cached:cached.payload=payload;cached.fetched_at=datetime.utcnow()
+        else:se.add(EntityCache(id=uu.uuid4().hex[:12],cache_key=ck,payload=payload,fetched_at=datetime.utcnow()))
         se.commit()
-        return{"recompetes":recs,"cached":False,"max_value":cap}
+        return{**payload,"cached":False}
     finally:se.close()
 
 # AI Chat
@@ -590,7 +628,7 @@ Opportunity:
 - Due Date: {od.get('due_date','')}
 - Scope: {od.get('scope','')}
 
-AI Score: {sc['score']}/100 ({sc['recommendation']})
+Fit Score (rule-based profile match, not a win probability): {sc['score']}/100 ({sc['recommendation']})
 Reasons: {'; '.join(sc['reasons'])}
 
 Answer the user's question concisely and specifically about this opportunity. Be direct and actionable.
@@ -829,10 +867,77 @@ Write only the proposal section content. No preamble, no meta-commentary."""
     except Exception:
         return{"section":req.section,"content":gen_prop(req.section,od,cd,ps)}
 
+# ---------------- Field reports ----------------
+# A report only states what the user said. Anything not mentioned is "Not reported". Safety is never
+# assumed: an incident in the notes is carried into the Safety section, an explicit "no incidents"
+# is kept as said, and silence stays "Not reported".
+FR_NOT_REPORTED="Not reported"
+SAFETY_WORDS=["incident","injur","hurt","accident","near miss","near-miss","first aid","osha","unsafe","safety","cut his","cut her","ambulance","stitches","no incidents","zero incidents"]
+FR_SECTIONS=[("work","WORK PERFORMED"),("crew","CREW AND SUBS"),("issues","DELAYS AND ISSUES"),("safety","SAFETY"),("weather","WEATHER"),("tomorrow","TOMORROW")]
+def _sentences(t):
+    return [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n+",t or "") if x.strip()]
+def fr_safety_from_notes(notes):
+    hits=[x for x in _sentences(notes) if any(w in x.lower() for w in SAFETY_WORDS)]
+    return " ".join(hits) if hits else None
+def fr_render(project,date_str,prepared_by,fields,source):
+    lines=["DAILY FIELD REPORT","━"*40,f"Date: {date_str}",f"Project: {project}"]
+    if prepared_by:lines.append(f"Prepared by: {prepared_by}")
+    for k,label in FR_SECTIONS:
+        v=(fields.get(k) or "").strip() or FR_NOT_REPORTED
+        lines+=["",f"─── {label} ───",v]
+    lines+=["","━"*40,f"Generated from your notes ({source}). Review before sending. Items marked {FR_NOT_REPORTED} were not in your notes."]
+    return "\n".join(lines)
+def fr_fallback_fields(notes):
+    return{"work":notes.strip(),"safety":fr_safety_from_notes(notes)}
+
+async def fr_ai_fields(notes,ak):
+    prompt=f"""Sort a construction superintendent's daily notes into report sections. Return only JSON with these keys:
+work, crew, issues, safety, weather, tomorrow. Each value is a short plain-English string using only facts in the notes, or null.
+
+Rules:
+- Never invent or assume anything. If the notes do not mention a section, its value is null.
+- safety: if an incident, injury, near miss or hazard is mentioned, describe it exactly as stated. If the notes explicitly say there were no incidents, write "No incidents reported". If safety is not mentioned at all, null.
+- Do not add numbers, names, times or weather that are not in the notes.
+
+Notes:
+{notes}"""
+    async with httpx.AsyncClient(timeout=30) as c:
+        r=await c.post("https://api.anthropic.com/v1/messages",
+            headers={"x-api-key":ak,"anthropic-version":"2023-06-01","content-type":"application/json"},
+            json={"model":"claude-sonnet-4-6","max_tokens":700,"messages":[{"role":"user","content":prompt}]})
+    if r.status_code!=200:return None
+    txt="".join(b.get("text","") for b in r.json().get("content",[]) if b.get("type")=="text")
+    m=re.search(r"\{.*\}",txt,re.S)
+    if not m:return None
+    try:data=json.loads(m.group(0))
+    except Exception:return None
+    out={k:(str(data.get(k)).strip() if data.get(k) not in (None,"","null") else None) for k,_ in FR_SECTIONS}
+    # Safety guard: if the notes mention safety words, never let the AI drop them.
+    kw=fr_safety_from_notes(notes)
+    if kw and not out.get("safety"):out["safety"]=kw
+    if not kw and out.get("safety") and "no incident" in out["safety"].lower():out["safety"]=None
+    if not out.get("work"):out["work"]=notes.strip()
+    return out
+
 @app.post("/api/field-report")
-def field_report(req:FRReq,request:Request):
-    gu(request);today=datetime.now().strftime("%A, %B %d, %Y")
-    return{"report":f"DAILY FIELD REPORT\n{'━'*40}\nDate: {today}\nProject: {req.project_name}\nPrepared by: [Name]\n\n─── WORK PERFORMED ───\n{req.notes}\n\n─── LABOR ───\n• Crew: [#]\n• Subs: [List]\n\n─── ISSUES ───\n• [Describe]\n\n─── SAFETY ───\n• Not reported. Record any incidents or near misses here.\n\n─── TOMORROW ───\n• [Plan]\n{'━'*40}"}
+async def field_report(req:FRReq,request:Request):
+    u=gu(request);today=datetime.now().strftime("%A, %B %d, %Y")
+    prepared_by=""
+    if SessionLocal:
+        se=SessionLocal()
+        try:
+            usr=se.query(User).filter(User.id==u["user_id"]).first()
+            prepared_by=(usr.name or "").strip() if usr else ""
+        finally:se.close()
+    fields=None;source="basic formatting"
+    ak=env("ANTHROPIC_API_KEY")
+    if ak:
+        try:
+            fields=await fr_ai_fields(req.notes,ak)
+            if fields:source="AI"
+        except Exception as e:print(f"[FIELD REPORT] AI error: {str(e)[:100]}")
+    if not fields:fields=fr_fallback_fields(req.notes)
+    return{"report":fr_render(req.project_name,today,prepared_by,fields,source),"sections":{k:(fields.get(k) or None) for k,_ in FR_SECTIONS},"source":source}
 
 @app.get("/api/projects")
 def projects(request:Request):
