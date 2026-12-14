@@ -567,6 +567,18 @@ def test_admin_health_is_admin_only(auth, monkeypatch):
     assert "SAM-" not in r.text and "api_key=" not in r.text
 
 
+def test_malformed_model_json_is_repaired_once(monkeypatch):
+    from app import intel as I
+    calls = []
+    async def fake(prompt, model, max_tokens=2000, system=None):
+        calls.append(prompt)
+        if len(calls) == 1: return '{"what": "Repair the "B" wing roof", "where": "VA"}', 100, 50
+        return '{"what": "Repair the \\"B\\" wing roof", "where": "VA"}', 80, 40
+    monkeypatch.setattr(I, "call_claude", fake)
+    data, tin, tout = asyncio.run(I.call_claude_json("p", "m"))
+    assert data["what"] == 'Repair the "B" wing roof' and len(calls) == 2 and (tin, tout) == (180, 90)
+    assert "Do not add" in calls[1]
+
 # ---------- access rules, backfill, import validation ----------
 
 from app import access as ACCESS

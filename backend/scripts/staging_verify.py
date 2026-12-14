@@ -34,16 +34,15 @@ async def judge(se, cd, o):
     prof = {k: cd.get(k) for k in ("services", "certifications", "naics", "regions", "bonding_capacity")}
     p = JUDGE.format(profile=json.dumps(prof), title=o.title, naics=o.naics, sa=o.set_aside, place=f"{o.pop_city or ''} {o.pop_state or o.location or ''}",
                      typ=o.sam_type, desc=(o.description_text or "")[:1500].replace("\n", " "))
-    txt, tin, tout = await INTEL.call_claude(p, INTEL.PUBLIC_MODEL, 200)
-    INTEL.log_usage(se, cd["id"], "verify_relevance", INTEL.PUBLIC_MODEL, tin, tout)
-    try: return INTEL.parse_json(txt)
-    except Exception: return {"relevance": "unparsed", "reason": txt[:80]}
+    try:
+        d, tin, tout = await INTEL.call_claude_json(p, INTEL.PUBLIC_MODEL, 600)
+        INTEL.log_usage(se, cd["id"], "verify_relevance", INTEL.PUBLIC_MODEL, tin, tout); return d
+    except Exception as e: return {"relevance": "unparsed", "reason": str(e)[:80]}
 
 async def main():
     init_db()
     se = SessionLocal()
     # 1. Full import: all notices
-    se.query(PublicNotice).delete(); se.query(SyncRun).filter(SyncRun.kind == "extract").delete(); se.commit()
     t0 = time.time(); r = await SYNC.run_extract_sync("staging-verify")
     out("store_all", SYNC.STORE_ALL)
     out("import", json.dumps({k: v for k, v in (r.get("counts") or {}).items() if k != "naics_filter"} | {"status": r.get("status")}, default=str)[:600], f"wall={time.time()-t0:.0f}s peak_rss_mb={rss_mb()}")
@@ -78,7 +77,7 @@ async def main():
         se.merge(ca); se.commit(); out("complimentary", kmc.name, ACCESS.access_state(kmc, se))
     tot = await m.run_matching(se, trigger="staging-verify"); out("matching", tot)
     trin = se.query(Company).filter(Company.name.ilike("TRINITY%")).first()
-    if trin:
+    if trin and trin.plan_status != "active":
         before = se.query(Opportunity).filter(Opportunity.company_id == trin.id).count()
         trin.plan_status = "active"; se.commit()
         t = await m.run_matching(se, trigger="staging-reactivation", company_ids={trin.id})
@@ -116,13 +115,17 @@ async def main():
         # 6. relevance beyond NAICS: stratified sample judged by a model, per score band
         if comp.id not in ("default", "co-cb13a") and comp.id != (trin.id if trin else None): continue
         random.seed(7); res = defaultdict(Counter); exs = defaultdict(list)
-        for band in ("75+", "55-74", "40-54"):
-            pool = [o for s, o in scores if ("75+" if s >= 75 else "55-74" if s >= 55 else "40-54") == band]
-            for o in random.sample(pool, min(12, len(pool))):
-                j = await judge(se, cd, o); res[band][j.get("relevance")] += 1
-                if len(exs[band]) < 3: exs[band].append((j.get("relevance"), o.title[:60], (o.pop_state or o.location or "?"), j.get("reason", "")[:110]))
+        nation = bool(regions & {"USA", "US", "NATIONWIDE"})
+        def area(o): return "in_area" if nation or (o.pop_state or o.location or "") in regions else "out_of_area"
+        for band in ("75+", "55-74"):
+            for ar in ("in_area", "out_of_area"):
+                pool = [o for s, o in scores if ("75+" if s >= 75 else "55-74" if s >= 55 else "40-54") == band and area(o) == ar]
+                key = f"{band} {ar} (pool {len(pool)})"
+                for o in random.sample(pool, min(10, len(pool))):
+                    j = await judge(se, cd, o); res[key][j.get("relevance")] += 1
+                    if len(exs[key]) < 3: exs[key].append((j.get("relevance"), o.title[:60], (o.pop_state or o.location or "?"), j.get("reason", "")[:120]))
         se.commit()
-        for band in ("75+", "55-74", "40-54"):
+        for band in list(res.keys()):
             out(f"   relevance {comp.name.strip()} score {band}: {dict(res[band])}")
             for e in exs[band]: out("      ", e)
 

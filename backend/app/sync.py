@@ -258,7 +258,7 @@ def import_extract_file(se, path, batch=2000, naics_filter=None, deactivate=True
         se.rollback(); raise
     return counts
 
-def prune_inactive(se, days=int(os.environ.get("PRUNE_INACTIVE_DAYS", "120"))):
+def prune_inactive(se, days=int(os.environ.get("PRUNE_INACTIVE_DAYS", "14"))):
     """Delete central copies of notices inactive for a long time. Company opportunities are separate rows and are never touched."""
     cutoff = datetime.utcnow() - timedelta(days=days)
     n = se.query(PublicNotice).filter(PublicNotice.active == "No", PublicNotice.last_changed_at < cutoff).delete(synchronize_session=False)
@@ -346,7 +346,10 @@ def candidate_notices(se, cd, since=None, only_open=True, today=None):
     today = today or date.today()
     codes = [str(c).strip() for c in cd.get("naics", []) if re.fullmatch(r"\d{2,6}", str(c).strip())]
     if not codes: return []
-    q = se.query(PublicNotice).filter(PublicNotice.active != "No")
+    from sqlalchemy import or_
+    six = [c for c in codes if len(c) == 6]; pre = [c for c in codes if len(c) < 6]
+    conds = ([PublicNotice.naics.in_(six)] if six else []) + [PublicNotice.naics.like(c + "%") for c in pre]
+    q = se.query(PublicNotice).filter(PublicNotice.active != "No", or_(*conds))   # NAICS filtered in the database (indexed)
     if since: q = q.filter(PublicNotice.last_changed_at >= since)
     out = []
     for pn in q.yield_per(2000):

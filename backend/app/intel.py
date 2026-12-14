@@ -72,6 +72,22 @@ def parse_json(txt):
     if not m: raise ValueError("No JSON in model output")
     return json.loads(m.group(0))
 
+REPAIR_PROMPT = """The text below was meant to be one JSON object but it is not valid JSON (for example, an unescaped quote
+inside a string, a missing comma, or a cut-off ending). Return the same content as one valid JSON object. Do not add,
+remove or change any facts. Escape double quotes inside strings. Return only the JSON.
+
+{broken}"""
+
+async def call_claude_json(prompt, model, max_tokens=2000):
+    """Call the model and parse JSON. Real notice text sometimes produces malformed JSON (quotes inside quoted
+    contract language); one repair pass fixes the format without changing content. Returns (data, tokens_in, tokens_out)."""
+    txt, tin, tout = await call_claude(prompt, model, max_tokens)
+    try:
+        return parse_json(txt), tin, tout
+    except (ValueError, json.JSONDecodeError):
+        fixed, tin2, tout2 = await call_claude(REPAIR_PROMPT.format(broken=(txt or "")[:30000]), model, max_tokens)
+        return parse_json(fixed), tin + tin2, tout + tout2
+
 # ---------------- Retrieval ----------------
 
 def html_to_text(s):
@@ -244,8 +260,8 @@ async def ensure_public_analysis(se, opp, api_key, force=False):
         if not cached: se.add(na)
         return na
     prompt = PUBLIC_PROMPT.format(fields=notice_fields(opp), sources=sources, cats=json.dumps(REQ_CATEGORIES))
-    txt, tin, tout = await call_claude(prompt, PUBLIC_MODEL, 3000)
-    data = validate_public(parse_json(txt), docs, bool(opp.description_text))
+    raw, tin, tout = await call_claude_json(prompt, PUBLIC_MODEL, 4000)
+    data = validate_public(raw, docs, bool(opp.description_text))
     data["documents"] = doc_report; data["description_status"] = opp.description_status
     attachments_known = opp.resource_links is not None   # None: the notice came from the daily file, which has no attachment list
     if not attachments_known:
@@ -309,8 +325,8 @@ async def ensure_company_analysis(se, company, opp, public, score, force=False):
     check_budget(se, cid)
     prompt = PRIVATE_PROMPT.format(profile=json.dumps(profile), score=score.get("score"), reasons="; ".join(score.get("reasons", [])),
                                    public=json.dumps(pub)[:40000] if pub else "No document analysis available. Only the notice fields are known: " + notice_fields(opp))
-    txt, tin, tout = await call_claude(prompt, PRIVATE_MODEL, 1500)
-    data = scrub_probabilities(parse_json(txt))
+    raw, tin, tout = await call_claude_json(prompt, PRIVATE_MODEL, 2000)
+    data = scrub_probabilities(raw)
     if data.get("verdict") not in VERDICTS: data["verdict"] = "Possible, with gaps to check"
     c = log_usage(se, cid, "company_analysis", PRIVATE_MODEL, tin, tout)
     ca = cached or CompanyAnalysis(id=uuid.uuid4().hex[:16], company_id=cid, opportunity_id=opp.id)
