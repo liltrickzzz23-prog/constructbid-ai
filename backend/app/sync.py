@@ -575,6 +575,16 @@ async def watchdog(se):
         if h["sam_file_age_hours"] is not None and h["sam_file_age_hours"] > SOURCE_STALE_HOURS: why.append(f"SAM.gov's own file hasn't been updated for {h['sam_file_age_hours']} hours")
         if h["hours_since_match"] is not None and h["hours_since_match"] > STALE_HOURS: why.append(f"matching to customers hasn't run for {h['hours_since_match']} hours")
         await alert(se, "sync_stale", "SAM.gov data is out of date: " + "; ".join(why or ["unknown"]))
+    try:
+        from app.database import CompanyAccess, Company as _Co
+        soon = datetime.utcnow() + timedelta(days=7)
+        ending = [ca for ca in se.query(CompanyAccess).filter(CompanyAccess.complimentary == True, CompanyAccess.expires_at.isnot(None),
+                                                               CompanyAccess.expires_at > datetime.utcnow(), CompanyAccess.expires_at <= soon).all()]
+        if ending:
+            names = [f"{((se.get(_Co, ca.company_id) or _Co()).name or ca.company_id).strip()} ({ca.expires_at:%b %d})" for ca in ending]
+            await alert(se, "complimentary_ending", "Complimentary access ends within 7 days for: " + ", ".join(names) + ". Customers keep their data; matching pauses unless they subscribe.", dedupe_hours=72)
+    except Exception as e:
+        print(f"[WATCHDOG] complimentary check skipped: {redact(e)}")
     k = h["system_key"]
     if k["configured"] and k["rotate_by_days_left"] is not None and k["rotate_by_days_left"] <= 15:
         await alert(se, "key_rotation", f"SAM.gov system API key must be renewed in {k['rotate_by_days_left']} days.", dedupe_hours=72)

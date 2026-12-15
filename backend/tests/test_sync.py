@@ -773,3 +773,18 @@ def test_recurring_procurements_with_new_numbers_stay_separate(tmp_path, auth):
         assert len(_mine(se, cid)) == 4                     # FY26 vs FY27; and a 1-digit tail is not a recognised amendment pattern: kept
     finally:
         _fresh(se, cid); se.close()
+
+def test_admin_is_reminded_before_complimentary_access_ends():
+    se = SessionLocal()
+    try:
+        se.query(AdminAlert).filter(AdminAlert.kind == "complimentary_ending").delete()
+        c = se.query(Company).first()
+        ca = se.get(CompanyAccess, c.id) or CompanyAccess(company_id=c.id)
+        ca.complimentary = True; ca.expires_at = datetime.utcnow() + _td(days=5); se.merge(ca); se.commit()
+        asyncio.run(SYNC.watchdog(se))
+        a = se.query(AdminAlert).filter(AdminAlert.kind == "complimentary_ending").one()
+        assert "within 7 days" in a.message
+    finally:
+        ca = se.get(CompanyAccess, c.id)
+        if ca: se.delete(ca)
+        se.commit(); se.close()
