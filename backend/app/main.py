@@ -706,10 +706,17 @@ def list_opps(request:Request):
         c=se.query(Company).filter(Company.id==u["company_id"]).first();cd=c2d(c) if c else{}
         opps=se.query(Opportunity).filter(Opportunity.company_id==u["company_id"]).all()
         info=notice_info(se,[o.sam_notice_id for o in opps if o.source=="sam.gov"])
+        from app import sync as SYNC
+        cov=SYNC.covered_naics(se)   # NAICS codes today's file was imported for (None = every notice stored)
         rows=[]
         for o in opps:
             d=o2d(o);ni=info.get(o.sam_notice_id) or {}
-            d["sam_active"]=ni.get("active",True) if o.source=="sam.gov" else True   # False: no longer in SAM.gov's active notices
+            if o.source!="sam.gov":d["sam_active"]=True
+            elif ni:d["sam_active"]=ni["active"]
+            else:
+                # Not in the central copy. If today's file was imported for this NAICS code, the notice isn't in
+                # SAM.gov's active file any more (archived, cancelled or replaced). Without a recent import, say nothing.
+                d["sam_active"]=not (o.sam_notice_id and (cov is None or (cov and SYNC._naics_match(o.naics or "",cov))))
             d["geo"]=GEO.geo_class(ni.get("state") or o.location,cd,ni.get("country",""))
             d["deadline_raw"]=ni.get("raw") if ni.get("raw") and ni.get("due")==(o.due_date or "") else ""   # time and UTC offset as SAM.gov lists them
             rows.append({**d,**score(o2d(o),cd)})

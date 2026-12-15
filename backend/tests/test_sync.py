@@ -536,3 +536,25 @@ def test_stage_never_regresses_and_deadlines_stay_with_their_notice(tmp_path, au
         assert api["oc1"]["deadline_raw"] == d1 + "T17:00:00-05:00"
     finally:
         se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_old_rows_missing_from_todays_file_are_flagged(tmp_path, auth, monkeypatch):
+    monkeypatch.setattr(SYNC, "STORE_ALL", False); monkeypatch.setattr(SYNC, "MIN_ROWS", 1)
+    se = SessionLocal()
+    try:
+        cid = _cid(auth)
+        se.add(m.Opportunity(id="old-api-1", company_id=cid, title="Pre-outage HVAC notice", naics="238220", source="sam.gov", sam_notice_id="gone-123", status="new"))
+        se.add(m.Opportunity(id="old-api-2", company_id=cid, title="Pre-outage roofing notice", naics="238160", source="sam.gov", sam_notice_id="gone-456", status="new"))
+        se.query(SyncRun).delete(); se.commit()
+        rows = {o["id"]: o for o in client.get("/api/opportunities", headers=auth).json()}
+        assert rows["old-api-1"]["sam_active"] is True            # no recent import: nothing claimed
+        path = _write_extract(tmp_path, [_row("today1", "T-1", "HVAC Today")])
+        async def dl(p, retries=3):
+            import shutil; shutil.copy(path, p); return True, 1, {"bytes": 1, "last_modified": "Mon, 14 Dec 2026 04:30:16 GMT"}
+        monkeypatch.setattr(SYNC, "download_extract", dl)
+        asyncio.run(SYNC.run_extract_sync("t"))
+        rows = {o["id"]: o for o in client.get("/api/opportunities", headers=auth).json()}
+        assert rows["old-api-1"]["sam_active"] is False           # its NAICS was imported today and it isn't there
+        assert rows["old-api-2"]["sam_active"] is True            # 238160 isn't a code the file was imported for: unknown, not claimed
+    finally:
+        se.query(m.Opportunity).filter(m.Opportunity.id.in_(["old-api-1", "old-api-2"])).delete(synchronize_session=False)
+        se.query(PublicNotice).delete(); se.query(SyncRun).delete(); se.commit(); se.close()

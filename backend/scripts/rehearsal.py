@@ -1,0 +1,133 @@
+"""Staging only: release rehearsal of the exact prod-sync-recovery code on a fresh copy of production data.
+
+Prints [REH] lines. Changes only the preview database. Customer notifications and digests are captured, never sent.
+Two admin alert emails are sent on purpose (subject starts with [STAGING]): one failure, one recovery.
+"""
+import os, sys, asyncio, json, re, resource, time
+from collections import Counter, defaultdict
+from datetime import datetime, date, timedelta
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1":
+    print("[REH] refusing: not the preview environment"); sys.exit(0)
+if os.environ.get("REHEARSAL", "1") != "1":
+    print("[REH] skipped"); sys.exit(0)
+
+from sqlalchemy import text
+from app.database import init_db, SessionLocal, engine, Company, Opportunity, PublicNotice, SyncRun, AdminAlert, CompanySync, CompanyAccess
+from app import sync as SYNC, geo as GEO, access as ACCESS
+import app.main as m
+
+def out(*a): print("[REH]", *a, flush=True)
+def rss(): return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+CANDIDATES = {"co-47174cf3": "SandsEnterprise LLC", "co-5ee82118": "TRINITY EQUIPMENT INC", "co-f462e76e": "KMC SOLUTIONS, LLC", "co-e2654562": "AMS Networks (proposed, not yet approved)"}
+
+def snapshot(se):
+    rows = {o.id: (o.status, o.notes, o.outcome, o.outcome_value, o.value, o.due_date, o.source, o.company_id) for o in se.query(Opportunity).all()}
+    comps = {c.id: (c.plan_status, str(c.trial_ends_at), c.stripe_customer_id, c.stripe_subscription_id) for c in se.query(Company).all()}
+    return rows, comps
+
+def flagged_inactive(se, opps):
+    info = m.notice_info(se, [o.sam_notice_id for o in opps if o.source == "sam.gov"]); cov = SYNC.covered_naics(se); n = 0; live_looking = 0
+    for o in opps:
+        if o.source != "sam.gov": continue
+        ni = info.get(o.sam_notice_id)
+        inactive = (not ni["active"]) if ni else bool(o.sam_notice_id and (cov is None or (cov and SYNC._naics_match(o.naics or "", cov))))
+        if inactive:
+            n += 1
+            if o.due_date and o.due_date >= date.today().isoformat(): live_looking += 1
+    return n, live_looking
+
+async def main():
+    init_db(); se = SessionLocal()
+    sent, digests = [], []
+    async def cap_notif(cd, nfy): sent.append((cd.get("id"), len(nfy)))
+    async def cap_digest(cd, items, label): digests.append((cd.get("id"), len(items), label))
+    m.send_notif = cap_notif; m.send_opportunity_digest = cap_digest
+    m.background_jobs_enabled = lambda: True          # exercise the code paths that would email; they are captured above
+
+    rows0, comps0 = snapshot(se)
+    out(f"baseline companies={len(comps0)} opportunities={len(rows0)} with_notes={sum(1 for r in rows0.values() if r[1])} not_new={sum(1 for r in rows0.values() if r[0] not in (None, '', 'new'))} manual={sum(1 for r in rows0.values() if r[6] != 'sam.gov')}")
+    for c in se.query(Company).all(): out(f"   access {c.id[:11]} {(c.name or '').strip()[:28]!r}: {ACCESS.access_state(c, se)['reason']}")
+
+    # 1. A real failure first (bad file name): [STAGING] alert email expected
+    good = SYNC.EXTRACT_URL
+    SYNC.EXTRACT_URL = good.replace("ContractOpportunitiesFullCSV.csv", "DOES_NOT_EXIST.csv")
+    r = await SYNC.run_extract_sync("rehearsal-failure"); se.expire_all()
+    run = se.get(SyncRun, r["id"]) if r.get("id") else None
+    out(f"failure_test status={r['status']} cause={run.error_kind if run else None} detail={run.error_detail if run else None!r}")
+    SYNC.EXTRACT_URL = good
+
+    # 2. Real import of today's file: recovery alert email expected
+    t0 = time.time(); r = await SYNC.run_extract_sync("rehearsal")
+    c = {k: v for k, v in (r.get("counts") or {}).items() if k != "naics_filter"}
+    out(f"import status={r['status']} wall={time.time()-t0:.0f}s peak_rss_mb={rss()} counts={json.dumps(c)}")
+    se.expire_all()
+    for a in se.query(AdminAlert).order_by(AdminAlert.created_at).all(): out(f"   alert {a.kind} delivered={a.delivered} message={a.message[:120]!r}")
+    if engine.dialect.name == "postgresql":
+        with engine.connect() as cn:
+            for t in ("public_notices", "opportunities", "sync_runs", "company_sync"):
+                v = cn.execute(text(f"select pg_total_relation_size(to_regclass('{t}'))")).scalar(); out(f"   table {t} {round((v or 0)/1e6,1)} MB")
+            out(f"   database {round(cn.execute(text('select pg_database_size(current_database())')).scalar()/1e6,1)} MB")
+
+    # 3. Matching as production would run it: first match for every active account is a silent backfill
+    t0 = time.time(); tot = await m.run_matching(se, trigger="rehearsal"); out(f"matching {tot} in {time.time()-t0:.0f}s notifications_captured={len(sent)}")
+    # 4. Complimentary access (staging only) for the outage-credit candidates, 30 days, then their silent backfill
+    for cid, label in CANDIDATES.items():
+        co = se.get(Company, cid)
+        if not co: out(f"   comp {cid} not found"); continue
+        before = se.query(Opportunity).filter(Opportunity.company_id == cid).count()
+        ca = se.get(CompanyAccess, cid) or CompanyAccess(company_id=cid)
+        ca.complimentary = True; ca.note = "Outage credit (staging rehearsal)"; ca.granted_by = "rehearsal"; ca.granted_at = datetime.utcnow()
+        ca.expires_at = datetime.utcnow() + timedelta(days=30); se.merge(ca); se.commit()
+        await m.match_one_company(cid, "complimentary_granted"); se.expire_all()
+        after = se.query(Opportunity).filter(Opportunity.company_id == cid).count()
+        out(f"   comp {label}: access={ACCESS.access_state(se.get(Company, cid), se)} rows {before}->{after}")
+    for co in se.query(Company).all():
+        try: await m.maybe_send_digest(se, co, m.c2d(co))
+        except Exception as e: out("   digest error", co.id, str(e)[:80])
+    out(f"notifications_captured={sent} digests_captured={digests}")
+
+    # 5. Customer data preserved
+    rows1, comps1 = snapshot(se)
+    missing = [i for i in rows0 if i not in rows1]
+    changed_user = [i for i in rows0 if i in rows1 and rows0[i][:5] != rows1[i][:5]]
+    due_changed = [i for i in rows0 if i in rows1 and rows0[i][5] != rows1[i][5]]
+    comp_changed = [i for i in comps0 if comps0[i] != comps1.get(i)]
+    out(f"preservation deleted={len(missing)} user_fields_changed={len(changed_user)} deadlines_updated_by_amendments={len(due_changed)} company_plan_or_stripe_changed={len(comp_changed)} new_rows={len(rows1)-len(rows0)}")
+    for i in due_changed[:5]: out(f"   deadline update {i}: {rows0[i][5]!r} -> {rows1[i][5]!r}")
+
+    # 6. Per company: duplicates, deadlines vs source, archived flags, geography
+    today = date.today().isoformat()
+    for co in se.query(Company).all():
+        opps = se.query(Opportunity).filter(Opportunity.company_id == co.id).all()
+        if not opps: continue
+        cd = m.c2d(co); new = [o for o in opps if o.id not in rows0]
+        sols = Counter(SYNC._sol(o.sam_sol_number) for o in new if o.sam_sol_number)
+        dup_sol = sum(1 for k, v in sols.items() if v > 1)
+        ta = defaultdict(set)
+        for o in opps:
+            if o.source == "sam.gov": ta[((o.title or "").strip().lower(), (o.agency or "").strip().lower())].add(SYNC._sol(o.sam_sol_number))
+        separate = [(k[0][:50], sorted(v)) for k, v in ta.items() if len(v) > 1]
+        info = m.notice_info(se, [o.sam_notice_id for o in opps])
+        checked = mism = 0; ex = []
+        for o in opps:
+            ni = info.get(o.sam_notice_id)
+            if o.source != "sam.gov" or not ni or not o.due_date or o.due_date < today: continue
+            checked += 1
+            if ni["due"] != o.due_date:
+                mism += 1
+                if len(ex) < 3: ex.append((o.id, o.due_date, ni["due"], o.sam_type))
+        inact, live = flagged_inactive(se, opps)
+        scope = m.geo_scope(se, cd); open_new = [o for o in opps if o.status in (None, "", "new") and (not o.due_date or o.due_date >= today)]
+        cls = Counter(GEO.geo_class((info.get(o.sam_notice_id) or {}).get("state") or o.location, cd, (info.get(o.sam_notice_id) or {}).get("country", "")) for o in open_new)
+        shown = sum(1 for o in open_new if GEO.visible(scope, GEO.geo_class((info.get(o.sam_notice_id) or {}).get("state") or o.location, cd, (info.get(o.sam_notice_id) or {}).get("country", "")), o.status))
+        out(f"company {co.id[:11]} {(co.name or '').strip()[:26]!r} access={ACCESS.access_state(co, se)['reason']} rows={len(opps)} new={len(new)} dup_solicitations={dup_sol} "
+            f"same_title_separate_solicitations={len(separate)} deadlines_match={checked-mism}/{checked} flagged_no_longer_active={inact} (future deadline {live}) "
+            f"scope={scope} open_new_by_area={dict(cls)} shown_by_default={shown}/{len(open_new)}")
+        for e in ex: out("   deadline differs:", e)
+        for e in separate[:2]: out("   kept separately:", e)
+    h = SYNC.health(se); out("health", json.dumps({k: h[k] for k in ("last_success_at", "last_attempt_status", "stale_for_admin", "stale_for_customers", "sam_file_age_hours")}))
+    out(f"peak_rss_mb={rss()}")
+    se.close()
+
+asyncio.run(main())
