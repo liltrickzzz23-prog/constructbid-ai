@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from typing import Optional
 import re as _re
-import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe
+import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe,hmac,hashlib
 from datetime import datetime,date,timedelta
 from contextlib import asynccontextmanager
 from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,CompanySync,CompanyAccess,CompanySetting,PublicNotice,EmailLog,OutageCredit,SentItem
@@ -470,7 +470,25 @@ async def premium_gate(request:Request,call_next):
 # Staging access restriction: when PREVIEW_PASSWORD is set, every request needs HTTP Basic auth.
 import base64 as _b64,secrets as _secrets
 from starlette.responses import Response as _Resp
-PREVIEW_OPEN_PATHS={("POST","/api/webhooks/resend")}   # signature-checked by the handler itself
+PREVIEW_OPEN_PATHS={("POST","/api/webhooks/resend"),("GET","/preview/enter")}   # each checks its own signature
+
+def preview_entry_token(day=None):
+    """Staging only: a key for one day that lets an automated browser past the password prompt (which it can't type into)."""
+    pw=os.environ.get("PREVIEW_PASSWORD","")
+    if not pw:return ""
+    day=day or datetime.utcnow().strftime("%Y%m%d")
+    return hmac.new(pw.encode(),("enter:"+day).encode(),hashlib.sha256).hexdigest()[:32]
+@app.get("/preview/enter")
+def preview_enter(request:Request,k:str="",next:str="/dashboard"):
+    pw=os.environ.get("PREVIEW_PASSWORD","")
+    days=[(datetime.utcnow()-timedelta(days=i)).strftime("%Y%m%d") for i in (0,1)]
+    if not pw or not k or not any(_secrets.compare_digest(k,preview_entry_token(d)) for d in days):
+        return _Resp("Preview access only",status_code=401)
+    from fastapi.responses import RedirectResponse
+    r=RedirectResponse(next if next.startswith("/") and not next.startswith("//") else "/dashboard",status_code=303)
+    r.set_cookie("cb_preview",_hash_pw(pw),httponly=True,secure=(request.headers.get("x-forwarded-proto",request.url.scheme)=="https"),samesite="lax",max_age=86400)
+    return r
+
 @app.middleware("http")
 async def preview_gate(request,call_next):
     pw=os.environ.get("PREVIEW_PASSWORD","")
