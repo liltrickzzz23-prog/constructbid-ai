@@ -11,6 +11,17 @@ from app import email_out as EMAIL
 
 async def main():
     from datetime import datetime as _dt
+    import httpx as _hx
+    if "mail.constructbidai.com" in EMAIL.sender():
+        for _ in range(12):   # wait up to 6 minutes for Resend to finish verifying
+            doms = _hx.get("https://api.resend.com/domains", headers={"Authorization": f"Bearer {os.environ.get('RESEND_API_KEY','')}"}, timeout=15).json().get("data", [])
+            st = next((d.get("status") for d in doms if d.get("name") == "mail.constructbidai.com"), None)
+            print(f"[MAILTEST] Resend domain status: {st}", flush=True)
+            if st == "verified": break
+            _hx.post(f"https://api.resend.com/domains/{next(d['id'] for d in doms if d.get('name') == 'mail.constructbidai.com')}/verify", headers={"Authorization": f"Bearer {os.environ.get('RESEND_API_KEY','')}"}, timeout=15)
+            await asyncio.sleep(30)
+        else:
+            print("[MAILTEST] domain not verified yet; nothing sent", flush=True); return
     init_db(); se = SessionLocal(); started = _dt.utcnow()
     to = sorted(EMAIL.test_addresses())
     if not to: print("[MAILTEST] no CUSTOMER_EMAIL_TEST_ADDRESSES"); return
