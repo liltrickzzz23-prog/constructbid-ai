@@ -23,7 +23,7 @@ def rss(): return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 102
 CANDIDATES = {"co-47174cf3": "SandsEnterprise LLC", "co-5ee82118": "TRINITY EQUIPMENT INC", "co-f462e76e": "KMC SOLUTIONS, LLC", "co-e2654562": "AMS Networks (proposed, not yet approved)"}
 
 def snapshot(se):
-    rows = {o.id: (o.status, o.notes, o.outcome, o.outcome_value, o.value, o.due_date, o.source, o.company_id) for o in se.query(Opportunity).all()}
+    rows = {o.id: (o.status, o.notes, o.outcome, o.outcome_value, o.value, o.due_date, o.source, o.company_id, o.sam_notice_id, o.sam_sol_number, o.scope, o.title, o.agency) for o in se.query(Opportunity).all()}
     comps = {c.id: (c.plan_status, str(c.trial_ends_at), c.stripe_customer_id, c.stripe_subscription_id) for c in se.query(Company).all()}
     return rows, comps
 
@@ -72,6 +72,10 @@ async def main():
 
     # 3. Matching as production would run it: first match for every active account is a silent backfill
     t0 = time.time(); tot = await m.run_matching(se, trigger="rehearsal"); out(f"matching {tot} in {time.time()-t0:.0f}s notifications_captured={len(sent)}")
+    for cs in se.query(CompanySync).all(): out(f"   counts {cs.company_id[:11]}: {cs.last_counts}")
+    # A second pass with nothing new must change nothing and notify nobody
+    t2 = await m.run_matching(se, trigger="rehearsal-second-pass"); se.expire_all()
+    out(f"second_pass {t2} notifications_captured={len(sent)} per_company={[ (cs.company_id[:11], (cs.last_counts or {}).get('updated'), (cs.last_counts or {}).get('added')) for cs in se.query(CompanySync).all() if cs.first_matched_at]}")
     # 4. Complimentary access (staging only) for the outage-credit candidates, 30 days, then their silent backfill
     for cid, label in CANDIDATES.items():
         co = se.get(Company, cid)
@@ -94,6 +98,12 @@ async def main():
     changed_user = [i for i in rows0 if i in rows1 and rows0[i][:5] != rows1[i][:5]]
     due_changed = [i for i in rows0 if i in rows1 and rows0[i][5] != rows1[i][5]]
     comp_changed = [i for i in comps0 if comps0[i] != comps1.get(i)]
+    url_before = [i for i in rows0 if (rows0[i][10] or "").startswith("http")]
+    filled = [i for i in url_before if i in rows1 and not (rows1[i][10] or "").startswith("http")]
+    out(f"descriptions: pre-outage rows with only a link={len(url_before)}, now with full text={len(filled)}")
+    moved = [i for i in rows0 if i in rows1 and rows0[i][8] != rows1[i][8]]
+    out(f"existing rows moved to a newer notice of the same procurement={len(moved)}")
+    for i in moved[:8]: out(f"   merged: {rows0[i][12][:28]!r} {rows0[i][9]} -> {rows1[i][9]} | {rows0[i][11][:45]!r} -> {rows1[i][11][:45]!r}")
     out(f"preservation deleted={len(missing)} user_fields_changed={len(changed_user)} deadlines_updated_by_amendments={len(due_changed)} company_plan_or_stripe_changed={len(comp_changed)} new_rows={len(rows1)-len(rows0)}")
     for i in due_changed[:5]: out(f"   deadline update {i}: {rows0[i][5]!r} -> {rows1[i][5]!r}")
 
@@ -103,7 +113,7 @@ async def main():
         opps = se.query(Opportunity).filter(Opportunity.company_id == co.id).all()
         if not opps: continue
         cd = m.c2d(co); new = [o for o in opps if o.id not in rows0]
-        sols = Counter(SYNC._sol(o.sam_sol_number) for o in new if o.sam_sol_number)
+        sols = Counter((SYNC._agency_top(o.agency), SYNC._sol_base(o.sam_sol_number)) for o in new if o.sam_sol_number)
         dup_sol = sum(1 for k, v in sols.items() if v > 1)
         ta = defaultdict(set)
         for o in opps:

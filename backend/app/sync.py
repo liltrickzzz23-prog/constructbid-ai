@@ -409,21 +409,43 @@ def _rank(t):
 
 def _sol(x): return re.sub(r"[^A-Z0-9]", "", (x or "").upper())
 
-def _same_sol(a, b):
-    """Same procurement number. Agencies often append amendment or modification suffixes
-    (36C24227B0005 -> 36C24227B00050001, 19SP5026Q0012 -> 19SP5026Q0012AMENDMENT1), so a number that extends
-    another (8+ characters) is the same procurement. Different fiscal years or sequence numbers stay separate."""
-    if not a or not b: return False
-    if a == b: return True
-    s, l = (a, b) if len(a) <= len(b) else (b, a)
-    return len(s) >= 8 and l.startswith(s)
+_PIID13 = re.compile(r"^[A-Z0-9]{6}\d{2}[A-Z]\d{4}$")      # uniform federal PIID: office code(6) + FY(2) + type(1) + serial(4)
+_AMEND_TAIL = re.compile(r"^(.{8,}?)(AMENDMENT|AMEND|AMD|MODIFICATION|MOD|QUESTIONSANDANSWERS|QANDA)\d{0,4}$")
+_TITLE_STOP = {"the", "of", "and", "for", "at", "to", "in", "on", "a", "an", "amendment", "amd", "mod", "notice", "solicitation",
+               "presolicitation", "combined", "synopsis", "rfq", "rfp", "ifb", "sources", "sought"}
 
-def _find_sol(index, sol):
-    if not sol: return None
-    if sol in index: return index[sol]
-    for k, v in index.items():
-        if _same_sol(k, sol): return v
-    return None
+def _sol_base(sol):
+    """Procurement number without a recognised amendment suffix. Only two forms are recognised:
+    a word suffix (AMENDMENT1, MOD2, QUESTIONSANDANSWERS2) and a 4-digit modification number appended to a
+    standard 13-character federal number (36C24227B0005 + 0001). Anything else is left as is."""
+    s = _sol(sol)
+    m = _AMEND_TAIL.match(s)
+    if m: return m.group(1)
+    if len(s) == 17 and _PIID13.match(s[:13]) and s[13:].isdigit(): return s[:13]
+    return s
+
+def _agency_top(a):
+    return re.sub(r"[^A-Z0-9]", "", (a or "").split(".")[0].upper())
+
+def _title_tokens(t):
+    return {w for w in re.findall(r"[a-z0-9]+", (t or "").lower()) if len(w) > 1 and w not in _TITLE_STOP}
+
+def _titles_agree(a, b):
+    A, B = _title_tokens(a), _title_tokens(b)
+    if not A or not B: return False
+    inter = len(A & B)
+    return inter / len(A | B) >= 0.5 or (inter >= 2 and (A <= B or B <= A))
+
+def _same_procurement(row_agency, row_sol, row_title, n):
+    """Conservative: same top-level agency, same procurement number (or a recognised amendment of it), and either
+    the exact same number or titles that agree. When in doubt the notices stay separate."""
+    ag, nag = _agency_top(row_agency), _agency_top(n.get("agency"))
+    if not ag or ag != nag: return False
+    a, b = _sol(row_sol), _sol(n.get("sam_sol_number"))
+    if not a or not b or _sol_base(a) != _sol_base(b): return False
+    return a == b or _titles_agree(row_title, n.get("title"))
+
+SOURCE_FIELDS = ("title", "due_date", "sam_type", "sam_posted_date", "sam_link", "poc_name", "poc_email", "poc_phone", "location", "set_aside", "naics")
 
 OPP_COLS = ("title", "agency", "naics", "location", "due_date", "value", "set_aside", "scope", "status", "source", "sam_notice_id",
             "sam_sol_number", "sam_posted_date", "sam_type", "sam_link", "poc_name", "poc_email", "poc_phone")
@@ -439,19 +461,33 @@ def match_company(se, cd, score, min_score=40, since=None):
     st.last_attempt_at = datetime.utcnow()
     notices = candidate_notices(se, cd, since=None if recovery else (st.last_success_at - timedelta(hours=2) if st.last_success_at else None))
     rows = se.query(Opportunity).filter(Opportunity.company_id == cd["id"]).all()
-    seen_ids = {r.sam_notice_id for r in rows if r.sam_notice_id}
-    seen_keys = {}   # title|agency -> solicitation numbers already held under that title
+    by_nid = {r.sam_notice_id: r for r in rows if r.sam_notice_id and r.source == "sam.gov"}
+    seen_keys = {}   # title|agency -> procurement numbers already held under that title
     for r in rows: seen_keys.setdefault((r.title or "").strip().lower() + "|" + (r.agency or "").strip().lower(), set()).add(_sol(r.sam_sol_number))
-    by_sol = {}
+    by_proc = {}     # (agency, base number) -> rows, oldest first
     for r in sorted((r for r in rows if r.source == "sam.gov" and r.sam_sol_number), key=lambda r: (r.sam_posted_date or "")[:10]):
-        by_sol[_sol(r.sam_sol_number)] = r          # the newest row for each solicitation
-    added = 0; updated = 0; skipped = 0; nfy = []
+        by_proc.setdefault((_agency_top(r.agency), _sol_base(r.sam_sol_number)), []).append(r)
+    added = 0; updated = 0; unchanged = 0; skipped = 0; nfy = []
     for n in sorted(notices, key=lambda x: x.get("sam_posted_date") or ""):
         t = (n.get("sam_type") or "").lower()
         if not ("presol" in t or "solicitation" in t or "combined" in t): continue   # same notice types the API search used (p, o, k)
-        if n["sam_notice_id"] in seen_ids: skipped += 1; continue
         sol = _sol(n.get("sam_sol_number"))
-        row = _find_sol(by_sol, sol)
+        row = by_nid.get(n["sam_notice_id"])
+        if row is not None:
+            # The same SAM.gov notice, possibly edited in place. Copy SAM.gov's own fields that changed; an empty
+            # source value never erases what the row has. Status, notes, outcome and value are never touched.
+            changed = False
+            for k in SOURCE_FIELDS:
+                v = n.get(k)
+                if v not in (None, "") and getattr(row, k) != v: setattr(row, k, v); changed = True
+            desc = (n.get("description_text") or "")[:SCOPE_MAX]
+            if desc and row.scope != desc: row.scope = desc; changed = True
+            if changed: updated += 1
+            else: unchanged += 1
+            continue
+        row = None
+        for r in reversed(by_proc.get((_agency_top(n.get("agency")), _sol_base(sol)), []) if sol else []):
+            if _same_procurement(r.agency, r.sam_sol_number, r.title, n): row = r; break
         if row is not None:
             # A newer notice for a procurement this company already has (amendment, deadline change, solicitation
             # following a presolicitation). Refresh SAM.gov's facts; never touch status, notes, outcome or value.
@@ -461,24 +497,27 @@ def match_company(se, cd, score, min_score=40, since=None):
                 # Within the same stage (an amendment that doesn't restate the date) the existing deadline stands.
                 if n.get("due_date"): row.due_date = n["due_date"]
                 elif _rank(n.get("sam_type")) > _rank(row.sam_type): row.due_date = ""
-                for k in ("title", "sam_type", "sam_notice_id", "sam_posted_date", "sam_link", "poc_name", "poc_email", "poc_phone"):
+                for k in ("title", "sam_type", "sam_notice_id", "sam_sol_number", "sam_posted_date", "sam_link", "poc_name", "poc_email", "poc_phone", "location", "set_aside"):
                     if n.get(k): setattr(row, k, n[k])
                 if n.get("description_text"): row.scope = n["description_text"][:SCOPE_MAX]
+                by_nid[n["sam_notice_id"]] = row
                 updated += 1
-            seen_ids.add(n["sam_notice_id"]); continue
+            else:
+                skipped += 1
+            continue
         key = (n.get("title") or "").strip().lower() + "|" + (n.get("agency") or "").strip().lower()
         held = seen_keys.get(key)
         # Same title and agency is only a duplicate when the solicitation numbers agree or one is missing.
         # Different solicitation numbers are separate procurements (e.g. a recurring "Grounds Maintenance" contract).
-        if held is not None and (not sol or "" in held or any(_same_sol(sol, h) for h in held)): skipped += 1; continue
+        if held is not None and (not sol or "" in held or any(_sol_base(h) == _sol_base(sol) for h in held)): skipped += 1; continue
         row = {k: n.get(k) for k in OPP_COLS}
         row["scope"] = (n.get("description_text") or n.get("title") or "")[:SCOPE_MAX]
         row["location"] = row["location"] or ""
         sc = score(row, cd)
         if sc["score"] < min_score: continue
         o = Opportunity(id=f"sam-{uuid.uuid4().hex[:8]}", company_id=cd["id"], **row); se.add(o)
-        seen_ids.add(n["sam_notice_id"]); seen_keys.setdefault(key, set()).add(sol); added += 1
-        if sol: by_sol[sol] = o
+        seen_keys.setdefault(key, set()).add(sol); added += 1; by_nid[n["sam_notice_id"]] = o
+        if sol: by_proc.setdefault((_agency_top(o.agency), _sol_base(sol)), []).append(o)
         nfy.append({**row, **sc, "pop_country": n.get("pop_country") or "", "pop_state": n.get("pop_state") or ""})
     now = datetime.utcnow()
     st.last_success_at = now; st.last_error = None; st.paused_since = None
@@ -486,7 +525,7 @@ def match_company(se, cd, score, min_score=40, since=None):
         se.flush()                                   # rows get their created_at first, so they fall before the marker
         st.last_backfill_at = datetime.utcnow()
     if not st.first_matched_at: st.first_matched_at = now
-    st.last_counts = {"candidates": len(notices), "added": added, "updated": updated, "skipped_existing": skipped, "recovery": recovery}
+    st.last_counts = {"candidates": len(notices), "added": added, "updated": updated, "unchanged": unchanged, "skipped_existing": skipped, "recovery": recovery}
     se.commit()
     return st.last_counts, ([] if recovery else nfy)
 

@@ -34,10 +34,10 @@ EXTRACT_HEADER = ["NoticeId","Title","Sol#","Department/Ind.Agency","CGAC","Sub-
     "PrimaryContactPhone","PrimaryContactFax","SecondaryContactTitle","SecondaryContactFullname","SecondaryContactEmail","SecondaryContactPhone",
     "SecondaryContactFax","OrganizationType","State","City","ZipCode","CountryCode","AdditionalInfoLink","Link","Description"]
 
-def _row(nid, sol, title, typ="Solicitation", naics="238220", due=None, active="Yes", desc="Replace HVAC units in Building 4.", state="VA"):
+def _row(nid, sol, title, typ="Solicitation", naics="238220", due=None, active="Yes", desc="Replace HVAC units in Building 4.", state="VA", dept="VETERANS AFFAIRS, DEPARTMENT OF"):
     due = due or (_date.today() + _td(days=20)).isoformat() + "T14:00:00-05:00"
     r = dict.fromkeys(EXTRACT_HEADER, "")
-    r.update({"NoticeId": nid, "Title": title, "Sol#": sol, "Department/Ind.Agency": "VETERANS AFFAIRS, DEPARTMENT OF", "Sub-Tier": "VETERANS AFFAIRS, DEPARTMENT OF",
+    r.update({"NoticeId": nid, "Title": title, "Sol#": sol, "Department/Ind.Agency": dept, "Sub-Tier": dept,
         "Office": "NETWORK CONTRACT OFFICE 6", "PostedDate": "2026-12-10", "Type": typ, "BaseType": typ, "ResponseDeadLine": due, "NaicsCode": naics,
         "PopCity": "Salem", "PopState": state, "PopZip": "24153", "Active": active, "SetASideCode": "SDVOSBC",
         "PrimaryContactFullname": "Pat Officer", "PrimaryContactEmail": "pat@va.gov", "Link": f"https://sam.gov/opp/{nid}/view", "Description": desc})
@@ -588,9 +588,16 @@ def test_backfill_never_goes_out_in_a_digest_and_new_items_do(tmp_path, auth, mo
         se.query(PublicNotice).delete(); se.commit(); se.close()
 
 def test_suffixed_solicitation_numbers_are_one_procurement():
-    assert SYNC._same_sol("36C24227B0005", "36C24227B00050001") and SYNC._same_sol("19SP5026Q0012AMENDMENT1", "19SP5026Q0012")
-    assert not SYNC._same_sol("N6247026R0017", "N6247027R0017") and not SYNC._same_sol("W912P826QA072", "W912P926BA072")
-    assert not SYNC._same_sol("W911SG26QA028", "W911SG26QA040") and not SYNC._same_sol("ABC1", "ABC12")
+    B = SYNC._sol_base
+    assert B("36C24227B00050001") == B("36C24227B0005") and B("19SP5026Q0012AMENDMENT1") == B("19SP5026Q0012")
+    assert B("19SP5026Q0012QUESTIONSANDANSWERS2") == "19SP5026Q0012" and B("36C26126R00310003") == B("36C26126R00310004")
+    assert B("N6247026R0017") != B("N6247027R0017") and B("W911SG26QA028") != B("W911SG26QA040")
+    assert B("ABC123456") != B("ABC12345") and B("36C26326Q09481") != B("36C26326Q0948")
+    va = "VETERANS AFFAIRS, DEPARTMENT OF.NETWORK CONTRACT OFFICE 6"
+    assert SYNC._same_procurement(va, "36C24227B0005", "Seal and Stripe Parking Lots", {"agency": va, "sam_sol_number": "36C24227B00050001", "title": "Seal and Stripe Parking Lots"})
+    assert not SYNC._same_procurement(va, "36C24227B0005", "Seal and Stripe Parking Lots", {"agency": va, "sam_sol_number": "36C24227B00050001", "title": "Elevator Modernization"})
+    assert not SYNC._same_procurement("AGENCY A", "RFQ1", "Chiller", {"agency": "AGENCY B", "sam_sol_number": "RFQ1", "title": "Chiller"})
+    assert not SYNC._same_procurement("", "RFQ1", "Chiller", {"agency": "", "sam_sol_number": "RFQ1", "title": "Chiller"})
 
 def test_amendment_with_suffixed_number_updates_the_same_row(tmp_path, auth):
     se = SessionLocal()
@@ -622,3 +629,147 @@ def test_rejected_customer_email_raises_admin_alert(monkeypatch):
         asyncio.run(m._email_result(OK()))
         assert se.query(AdminAlert).filter(AdminAlert.kind == "email_rejected").count() == 1
     finally: se.close()
+
+
+# ---------- regression: same-notice updates and false duplicates (review of f883d61) ----------
+
+def _fresh(se, cid):
+    se.query(PublicNotice).delete()
+    se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.source == "sam.gov").delete(synchronize_session=False)
+    se.query(CompanySync).filter(CompanySync.company_id == cid).delete(); se.commit()
+
+def _run(se, tmp_path, cid, rows, name):
+    d = tmp_path / name; d.mkdir()
+    SYNC.import_extract_file(se, _write_extract(d, rows)); asyncio.run(m.run_matching(se, trigger="test", company_ids={cid})); se.expire_all()
+
+def _mine(se, cid): return se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.source == "sam.gov").all()
+
+def test_same_notice_id_updated_deadline_reaches_the_customer(tmp_path, auth, monkeypatch):
+    sent = []
+    async def cap(cd, nfy): sent.append(len(nfy))
+    monkeypatch.setattr(m, "send_notif", cap); monkeypatch.setattr(m, "background_jobs_enabled", lambda: True)
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        d10 = (_date.today() + _td(days=26)).isoformat(); d17 = (_date.today() + _td(days=33)).isoformat()
+        _run(se, tmp_path, cid, [_row("same1", "SAME-1", "HVAC Same Notice", due=d10 + "T14:00:00-05:00")], "a")
+        o = _mine(se, cid)[0]; o.status = "pursuing"; o.notes = "Bid team assigned"; o.value = 750000; o.outcome = ""; se.commit()
+        _run(se, tmp_path, cid, [_row("same1", "SAME-1", "HVAC Same Notice", due=d17 + "T16:30:00-05:00")], "b")
+        o = _mine(se, cid)[0]
+        assert o.due_date == d17 and o.status == "pursuing" and o.notes == "Bid team assigned" and o.value == 750000
+        api = [x for x in client.get("/api/opportunities", headers=auth).json() if x.get("sam_notice_id") == "same1"][0]
+        assert api["deadline_raw"] == d17 + "T16:30:00-05:00"
+        assert sent == []                                   # an update is not a new-opportunity alert
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_same_notice_id_updated_details_propagate(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        _run(se, tmp_path, cid, [_row("same2", "SAME-2", "HVAC Original Title", desc="Original scope.")], "a")
+        r = _row("same2", "SAME-2", "HVAC Revised Title", typ="Combined Synopsis/Solicitation", desc="Revised scope with new building.", state="MD")
+        r["PrimaryContactEmail"] = "new.co@va.gov"; r["PrimaryContactFullname"] = "New Officer"; r["SetASideCode"] = "SBA"
+        _run(se, tmp_path, cid, [r], "b")
+        o = _mine(se, cid)[0]
+        assert (o.title, o.scope, o.poc_email, o.poc_name, o.location, o.sam_type) == ("HVAC Revised Title", "Revised scope with new building.", "new.co@va.gov", "New Officer", "MD", "Combined Synopsis/Solicitation")
+        assert o.set_aside != "SDVOSB" and "Small" in o.set_aside
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_unchanged_notice_is_not_rewritten(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        rows = [_row("st1", "STABLE-1", "HVAC Stable Notice")]
+        _run(se, tmp_path, cid, rows, "a")
+        _run(se, tmp_path, cid, rows, "b")
+        assert se.get(CompanySync, cid).last_counts.get("updated", 0) == 0
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_existing_row_without_description_gets_it_in_recovery(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        se.add(m.Opportunity(id="api-era-1", company_id=cid, title="HVAC Pre-outage Notice", agency="VETERANS AFFAIRS, DEPARTMENT OF", naics="238220",
+                             source="sam.gov", sam_notice_id="desc1", sam_sol_number="DESC-1", scope="https://api.sam.gov/prod/opportunities/v1/noticedesc?noticeid=desc1",
+                             status="saved", notes="keep"))
+        se.commit()
+        _run(se, tmp_path, cid, [_row("desc1", "DESC-1", "HVAC Pre-outage Notice", desc="Full description text from the daily file.")], "a")
+        o = se.get(Opportunity, "api-era-1")
+        assert o.scope == "Full description text from the daily file." and o.status == "saved" and o.notes == "keep"
+    finally:
+        se.query(Opportunity).filter(Opportunity.id == "api-era-1").delete(); _fresh(se, cid); se.close()
+
+def test_prefix_sharing_numbers_from_different_agencies_stay_separate(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        _run(se, tmp_path, cid, [_row("pa1", "ABC12345", "HVAC Roofing Replacement", dept="AGENCY A")], "a")
+        _run(se, tmp_path, cid, [_row("pa1", "ABC12345", "HVAC Roofing Replacement", dept="AGENCY A"), _row("pb1", "ABC123456", "HVAC Paving Repairs", dept="AGENCY B")], "b")
+        assert sorted(o.sam_notice_id for o in _mine(se, cid)) == ["pa1", "pb1"]
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_prefix_sharing_numbers_same_agency_unrelated_work_stay_separate(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        _run(se, tmp_path, cid, [_row("pc1", "ABC12345", "HVAC Roofing Replacement")], "a")
+        _run(se, tmp_path, cid, [_row("pc1", "ABC12345", "HVAC Roofing Replacement"), _row("pc2", "ABC123456", "HVAC Paving Repairs")], "b")
+        assert sorted(o.sam_notice_id for o in _mine(se, cid)) == ["pc1", "pc2"]
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_identical_numbers_from_different_agencies_stay_separate(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        _run(se, tmp_path, cid, [_row("ia1", "RFQ-2027-001", "HVAC Chiller Service", dept="AGENCY A")], "a")
+        _run(se, tmp_path, cid, [_row("ia1", "RFQ-2027-001", "HVAC Chiller Service", dept="AGENCY A"), _row("ib1", "RFQ-2027-001", "HVAC Chiller Service", dept="AGENCY B")], "b")
+        assert sorted(o.sam_notice_id for o in _mine(se, cid)) == ["ia1", "ib1"]
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_recognised_amendment_suffixes_join_the_same_procurement(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid); later = (_date.today() + _td(days=55)).isoformat()
+        base = [_row("am-a", "36C24227B0005", "Z1DA--528A5-27-504 Seal and Stripe Parking Lots HVAC"),
+                _row("am-b", "19SP5026Q0012", "Boiler Upgrade HVAC U.S. Embassy Madrid", dept="STATE, DEPARTMENT OF"),
+                _row("am-c", "36C26126R00310003", "Z2DZ--Modernize Generator Project HVAC")]
+        _run(se, tmp_path, cid, base, "a")
+        a1 = _row("am-a2", "36C24227B00050001", "Z1DA--528A5-27-504 Seal and Stripe Parking Lots HVAC", due=later); a1["PostedDate"] = "2026-12-13"
+        b1 = _row("am-b2", "19SP5026Q0012AMENDMENT1", "Boiler Upgrade HVAC U.S. Embassy Madrid", dept="STATE, DEPARTMENT OF"); b1["PostedDate"] = "2026-12-13"
+        c1 = _row("am-c2", "36C26126R00310004", "Z2DZ--Modernize Generator Project HVAC"); c1["PostedDate"] = "2026-12-13"
+        _run(se, tmp_path, cid, base + [a1, b1, c1], "b")
+        mine = _mine(se, cid)
+        assert len(mine) == 3
+        assert {o.sam_notice_id for o in mine} == {"am-a2", "am-b2", "am-c2"} and [o.due_date for o in mine if o.sam_notice_id == "am-a2"] == [later]
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_presolicitation_then_solicitation_is_one_procurement(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        p = _row("rel1", "W912DY27R0042", "HVAC Plant Upgrade Fort Novosel", typ="Presolicitation"); p["PostedDate"] = "2026-12-01"
+        s_ = _row("rel2", "W912DY-27-R-0042", "HVAC Plant Upgrade, Fort Novosel", typ="Solicitation"); s_["PostedDate"] = "2026-12-12"
+        _run(se, tmp_path, cid, [p], "a"); _run(se, tmp_path, cid, [p, s_], "b")
+        mine = _mine(se, cid)
+        assert len(mine) == 1 and mine[0].sam_type == "Solicitation"
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_recurring_procurements_with_new_numbers_stay_separate(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        rows = [_row("rc26", "N6247026R0017", "HVAC Base Operations Support NSA Annapolis", dept="DEPT OF THE NAVY"),
+                _row("rc27", "N6247027R0017", "HVAC Base Operations Support NSA Annapolis", dept="DEPT OF THE NAVY"),
+                _row("rc-a", "36C26326Q0948", "HVAC Window Washing Services"), _row("rc-b", "36C26326Q09481", "HVAC Window Washing Services")]
+        _run(se, tmp_path, cid, rows, "a")
+        assert len(_mine(se, cid)) == 4                     # FY26 vs FY27; and a 1-digit tail is not a recognised amendment pattern: kept
+    finally:
+        _fresh(se, cid); se.close()
