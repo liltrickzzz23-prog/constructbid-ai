@@ -567,6 +567,24 @@ def test_admin_health_is_admin_only(auth, monkeypatch):
     assert "SAM-" not in r.text and "api_key=" not in r.text
 
 
+def test_redesign_same_notice_id_edits_reach_the_customer(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _company(se, auth).id
+        d10 = (_date.today() + _td(days=26)).isoformat(); d17 = (_date.today() + _td(days=33)).isoformat()
+        SYNC.import_extract_file(se, _write_extract(tmp_path, [_row("rsame1", "RSAME-1", "HVAC Redesign Same", due=d10 + "T14:00:00-05:00")]))
+        asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        o = se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.sam_notice_id == "rsame1").one()
+        o.status = "pursuing"; o.notes = "keep"; se.commit()
+        b = tmp_path / "b"; b.mkdir()
+        SYNC.import_extract_file(se, _write_extract(b, [_row("rsame1", "RSAME-1", "HVAC Redesign Same", due=d17 + "T16:30:00-05:00", desc="Revised scope.")]))
+        asyncio.run(m.run_matching(se, trigger="test", company_ids={cid})); se.expire_all()
+        o = se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.sam_notice_id == "rsame1").one()
+        assert o.due_date == d17 and o.response_deadline_raw == d17 + "T16:30:00-05:00" and o.description_text == "Revised scope."
+        assert o.status == "pursuing" and o.notes == "keep"
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+
 def test_redesign_stage_never_regresses_and_deadline_stays_with_its_notice():
     class R: pass
     def row(t, due, raw):

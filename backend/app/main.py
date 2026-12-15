@@ -280,16 +280,31 @@ def _event(se,cid,oid,kind,detail=None):
 def upsert_notices(se,cd,notices,min_score=40,event_kind="discovered"):
     """Insert new procurements and fold new notice versions into existing rows. Returns (added, updated, to_notify)."""
     rows=se.query(Opportunity).filter(Opportunity.company_id==cd["id"]).all()
-    known_nids=set();groups={}
+    known_nids=set();groups={};current={}
     for r in rows:
         if r.sam_notice_id:known_nids.add(r.sam_notice_id)
+        if r.sam_notice_id and not r.superseded_by:current[r.sam_notice_id]=r
         for v in (r.versions or []):
             if v.get("sam_notice_id"):known_nids.add(v["sam_notice_id"])
         if not r.superseded_by:groups.setdefault(ING.group_key(o2d(r)|{"sam_sol_number":r.sam_sol_number}),r)
     added=0;updated=0;nfy=[]
     # oldest first, so a presolicitation is applied before the solicitation that follows it
     for n in sorted(notices,key=lambda x:x.get("sam_posted_date") or ""):
-        if n["sam_notice_id"] in known_nids:continue
+        cur=current.get(n["sam_notice_id"])
+        if cur is not None:
+            # The row's current notice, edited in place on SAM.gov: copy SAM.gov's changed fields (never blanking data,
+            # never touching status, notes or outcome). Unchanged notices are left alone.
+            old_due=cur.due_date or "";changed=False
+            for k in ING.UPDATABLE:
+                v=n.get(k)
+                if v in (None,"",[],{}):continue
+                if getattr(cur,k,None)!=v:setattr(cur,k,v);changed=True
+            if n.get("description_text") and cur.description_text!=n["description_text"]:cur.description_text=n["description_text"];cur.description_status="fetched";changed=True
+            if changed:
+                cur.last_changed_at=datetime.utcnow();updated+=1
+                if (cur.due_date or "")!=old_due:_event(se,cd["id"],cur.id,"deadline_changed",{"from":old_due,"to":cur.due_date,"notice_id":n["sam_notice_id"]})
+            continue
+        if n["sam_notice_id"] in known_nids:continue   # an older version already folded into a procurement
         known_nids.add(n["sam_notice_id"])
         g=ING.group_key(n);row=groups.get(g)
         if row is not None:
