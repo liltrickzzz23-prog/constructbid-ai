@@ -1202,3 +1202,47 @@ def test_outage_credit_bounce_keeps_date_and_alerts(monkeypatch):
     finally:
         se.query(OutageCredit).delete(); se.query(WebhookEvent).delete(); se.query(CompanyAccess).filter(CompanyAccess.company_id == "ob1").delete()
         _clear_email(se); se.close()
+
+def test_outage_email_situations_render_honestly():
+    from app import email_templates as TPL
+    from datetime import date as D
+    assert TPL.outage_situation(D(2026, 8, 7), D(2026, 8, 21), None) == "signed_up_during"
+    assert TPL.outage_situation(D(2026, 5, 19), D(2026, 6, 2), D(2026, 5, 19)) == "ended_before"
+    assert TPL.outage_situation(D(2026, 5, 29), D(2026, 8, 6), D(2026, 7, 24)) == "during"
+    top = [{"title": "Z2DA--Replace Air Handling Units Bldg 4", "agency": "VA.250-NETWORK CONTRACT OFFICE 10", "due_date": "2027-01-27", "score": 95}]
+    base = {"open": 12, "due_14": 3, "top": top, "signed_up": D(2026, 5, 29), "trial_end": D(2026, 8, 6), "first_match": D(2026, 7, 24)}
+    for sit, needle in (("during", "nothing reached your dashboard until July 24"), ("ended_before", "Since your trial ended in August"),
+                        ("signed_up_during", "your trial ended without a single match")):
+        subj, html, text = TPL.outage_credit({"name": "Acme LLC"}, "samuel amoako", dict(base, situation=sit))
+        assert needle in text and "Hi Samuel," in text and "Replace Air Handling Units Bldg 4" in text and "Z2DA--" not in text
+        assert "30 days of complimentary access, starting today" in text and "https://constructbidai.com/dashboard" in html
+        assert "API key" not in text and "immediately" not in text.lower() and "2027-0" not in subj
+        assert not _re_date.search(text.replace("2027", "")), text      # no fixed end date promised
+        assert "—" not in text                                           # no em dashes in customer copy
+
+import re as _re_mod
+_re_date = _re_mod.compile(r"(January|February|March) \d{1,2}, \d{4}")
+
+def test_outage_send_endpoint_rules(tmp_path, auth, monkeypatch):
+    from app.database import OutageCredit
+    calls = []; monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client(calls))
+    monkeypatch.setenv("ADMIN_EMAILS", "t@example.com"); monkeypatch.setenv("CUSTOMER_EMAIL_TEST_ADDRESSES", "t@example.com")
+    monkeypatch.setenv("RESEND_API_KEY", "re_test"); monkeypatch.delenv("CUSTOMER_EMAIL_MODE", raising=False)
+    se = SessionLocal(); _clear_email(se)
+    try:
+        cid = _cid(auth); _fresh(se, cid); se.query(OutageCredit).delete(); se.commit()
+        _run(se, tmp_path, cid, [_row("os1", "OS-1", "HVAC Outage Seed")], "a")
+        assert client.post("/api/admin/outage-credit/send", headers=auth, json={"company_id": cid}).status_code == 400   # not approved
+        monkeypatch.setattr(m, "OUTAGE_CREDIT_COMPANIES", [cid])
+        r = client.post("/api/admin/outage-credit/send", headers=auth, json={"company_id": cid}).json()
+        assert r["status"] == "suppressed_off" and calls == []                                                           # switch off: nothing sent
+        assert client.post("/api/admin/outage-credit/send", headers=auth, json={"company_id": cid, "test_to": "x@y.com"}).status_code == 400
+        r = client.post("/api/admin/outage-credit/send", headers=auth, json={"company_id": cid, "test_to": "t@example.com"}).json()
+        assert r["status"] == "sent" and calls[-1]["to"] == ["t@example.com"] and "HVAC Outage Seed" in calls[-1]["html"]
+        se.expire_all(); assert se.get(OutageCredit, cid).provider_id is None                                            # a test send never arms the extension
+        monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "on")
+        assert client.post("/api/admin/outage-credit/send", headers=auth, json={"company_id": cid}).json()["status"] == "sent"
+        se.expire_all(); assert se.get(OutageCredit, cid).provider_id == "em_123"
+        assert client.post("/api/admin/outage-credit/send", headers=auth, json={"company_id": cid}).status_code == 409   # never twice
+    finally:
+        _fresh(se, cid); se.query(OutageCredit).delete(); se.commit(); _clear_email(se); se.close()

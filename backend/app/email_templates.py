@@ -91,3 +91,61 @@ def weekly(company, stats):
     text = (f"{subject}\nNew matches: {stats['new_this_week']}\nStrong fits open: {stats['strong_open']}\nDue in 14 days: {stats['due_14']}\n"
             f"Pursuing: {stats['pursuing']}\nSubmitted: {stats['submitted']}\nPipeline: {pipe}\n\n{APP_URL}")
     return subject, html, text
+
+# ---------- Outage-credit recovery email ----------
+import re as _re
+OUTAGE_START = date(2026, 7, 10)      # last day of normal SAM.gov matching across the platform (verified from match history)
+
+def _clean_title(t):
+    return _re.sub(r"^[A-Z0-9]{4}--\s*", "", (t or "").strip())[:95]
+
+def _short_date(d):
+    try: return datetime.strptime(d[:10], "%Y-%m-%d").strftime("%b %-d, %Y")
+    except (ValueError, TypeError): return d or ""
+
+def outage_situation(signed_up, trial_end, first_match):
+    """during: the outage cut into an active trial; ended_before: the trial ended before the outage;
+    signed_up_during: signed up while discovery was down and never got a match."""
+    if first_match is None and signed_up >= OUTAGE_START: return "signed_up_during"
+    if trial_end < OUTAGE_START: return "ended_before"
+    return "during"
+
+def outage_credit(company, user_name, facts):
+    cn = company.get("name") or "your company"; first = (user_name or "").split()[0].title() if (user_name or "").strip() else ""
+    hi = f"Hi {escape(first)}," if first else "Hello,"
+    sit = facts["situation"]
+    if sit == "signed_up_during":
+        subject = "Your ConstructBid AI matches are finally here"
+        opening = (f"I owe you an apology. When you signed up on {facts['signed_up']:%B %-d}, ConstructBid AI had stopped finding new "
+                   "federal contracts, so your trial ended without a single match. That shouldn't have happened, and it's on us.")
+        fixed = "It's fixed, and your dashboard now has real matches."
+    elif sit == "ended_before":
+        subject = f"{cn}: 30 days of ConstructBid AI on us"
+        opening = (f"Since your trial ended in {facts['trial_end']:%B}, ConstructBid AI went through a rough stretch: for several months "
+                   "this year it stopped finding new federal contracts for our customers. That was our failure, and I'm sorry.")
+        fixed = "It's fixed, and I'd like you to see the difference. Your dashboard is up to date."
+    else:
+        fm = facts.get("first_match")
+        when = (f"nothing reached your dashboard until {fm:%B %-d}, less than two weeks before your trial ended on {facts['trial_end']:%B %-d}"
+                if fm and (facts["trial_end"] - fm).days <= 21 else f"new matches stopped reaching your dashboard after {OUTAGE_START:%B %-d}")
+        subject = f"{cn}: your contract matches are current again"
+        opening = f"I want to apologize. During your trial, ConstructBid AI didn't deliver the contract matches it should have: {when}. That's on us."
+        fixed = "We've rebuilt how ConstructBid finds contracts, and your dashboard is current again."
+    n, d14 = facts["open"], facts["due_14"]
+    lead = (f"Right now {n} open opportunit{'ies' if n != 1 else 'y'} match {escape(cn)}" +
+            (f", and {d14} close in the next two weeks." if d14 else ".") + (" A few worth a look:" if facts["top"] else ""))
+    items = "".join(f'<li style="margin:0 0 8px"><strong>{escape(_clean_title(o.get("title")))}</strong><br><span style="color:#6b7280;font-size:13px">'
+                    f'{escape(_agency(o.get("agency")))} · due {_short_date(o.get("due_date"))}</span></li>' for o in facts["top"])
+    credit = ("To make up for it, your account has <strong>30 days of complimentary access, starting today</strong>. "
+              "No card is needed and nothing will be charged. The exact end date is always shown at the top of your dashboard.")
+    body = (f'<p style="margin:0 0 12px">{opening}</p><p style="margin:0 0 12px">{fixed} ConstructBid AI now checks SAM.gov for new contracts every day.</p>'
+            f'<p style="margin:0 0 8px">{lead}</p>' + (f'<ul style="padding-left:18px;margin:0 0 12px">{items}</ul>' if items else "") +
+            f'<p style="margin:0 0 12px">{credit}</p>')
+    sign = '<p style="margin:20px 0 0">Mac Knight<br>Founder, ConstructBid AI</p>'
+    html = layout("", f'<p style="margin:0 0 12px">{hi}</p>{body}', "", "Open your dashboard", "") .replace('<h1 style="font-size:20px;line-height:1.3;margin:0 0 12px;color:#111827"></h1>', "")
+    html = html.replace("</a></div>\n</div></div>", "</a></div>" + sign + "\n</div></div>")
+    strip = lambda h: _re.sub(r"<[^>]+>", "", h).replace("&amp;", "&")
+    tops = "\n".join(f"- {_clean_title(o.get('title'))} ({_agency(o.get('agency'))}, due {_short_date(o.get('due_date'))})" for o in facts["top"])
+    text = (f"{strip(hi)}\n\n{strip(opening)}\n\n{strip(fixed)} ConstructBid AI now checks SAM.gov for new contracts every day.\n\n{strip(lead)}\n{tops}\n\n"
+            f"Open your dashboard: {APP_URL}\n\n{strip(credit)}\n\nMac Knight\nFounder, ConstructBid AI")
+    return subject, html, text

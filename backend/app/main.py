@@ -996,6 +996,53 @@ async def admin_email_test(req:EmailTestReq,request:Request):
         return{"kind":k,"to":EMAIL.mask(req.to),"status":st}
     finally:se.close()
 
+OUTAGE_CREDIT_COMPANIES=[c.strip() for c in os.environ.get("OUTAGE_CREDIT_COMPANIES","co-47174cf3,co-5ee82118,co-f462e76e,co-e2654562").split(",") if c.strip()]
+
+def outage_facts(se,comp,cd):
+    """Real numbers and the account's verified timeline for the recovery email, computed at send time."""
+    soon=(date.today()+timedelta(days=3)).isoformat();two=(date.today()+timedelta(days=14)).isoformat();scope_=geo_scope(se,cd)
+    rank={"in_area":0,"adjacent":1,"unknown":2,"outside":3};opp=[];first=None
+    for o in se.query(Opportunity).filter(Opportunity.company_id==comp.id).all():
+        if o.source=="sam.gov" and o.created_at and o.created_at<datetime(2026,12,15) and (first is None or o.created_at<first):first=o.created_at
+        if (o.due_date or "")<soon:continue
+        g=GEO.geo_class(o.location,cd)
+        if not GEO.visible(scope_,g):continue
+        d=o2d(o);d["score"]=score(d,cd)["score"];d["_geo"]=rank.get(g,2);opp.append(d)
+    opp.sort(key=lambda x:(x["_geo"] if scope_!="nationwide" else 0,-x["score"]))
+    signed=(comp.created_at or datetime.utcnow()).date();trial=(comp.trial_ends_at or comp.created_at or datetime.utcnow()).date()
+    return{"open":len(opp),"due_14":sum(1 for o in opp if o["due_date"]<=two),"top":[o for o in opp if o["score"]>=60][:3],
+           "signed_up":signed,"trial_end":trial,"first_match":first.date() if first else None,
+           "situation":TPL.outage_situation(signed,trial,first.date() if first else None)}
+
+class OutageSendReq(BaseModel):
+    company_id:str;test_to:Optional[str]=None;force:Optional[bool]=False
+
+@app.post("/api/admin/outage-credit/send")
+async def admin_outage_send(req:OutageSendReq,request:Request):
+    """Send one approved account its recovery email. Goes through the customer email switch; a test_to address must be an
+    approved test address. Real sends happen once per account (force to resend after a failure)."""
+    _require_admin(request)
+    if req.company_id not in OUTAGE_CREDIT_COMPANIES:raise HTTPException(400,"Not an approved outage-credit account")
+    if req.test_to and req.test_to.strip().lower() not in EMAIL.test_addresses():raise HTTPException(400,"Not an approved test address")
+    se=SessionLocal()
+    try:
+        comp=se.get(Company,req.company_id)
+        if not comp:raise HTTPException(404,"Company not found")
+        cd=c2d(comp);us=se.query(User).filter(User.company_id==comp.id).order_by(User.created_at).first()
+        oc=se.get(OutageCredit,comp.id)
+        if not req.test_to and oc and oc.status in("sent","delivered") and not req.force:raise HTTPException(409,"Already sent to this account")
+        subj,html,txt=TPL.outage_credit(cd,(us.name if us else "") or "",outage_facts(se,comp,cd))
+        to=req.test_to or (us.email if us else "")
+        st=await EMAIL.send_customer("outage_credit",to,subj,html,txt,comp.id,test=bool(req.test_to))
+        row=se.query(EmailLog).filter(EmailLog.company_id==comp.id,EmailLog.kind=="outage_credit").order_by(EmailLog.created_at.desc()).first()
+        if not oc:oc=OutageCredit(company_id=comp.id);se.add(oc)
+        if not req.test_to or os.environ.get("OUTAGE_CREDIT_TEST_EXTENDS")=="1":   # only a real send (or a staging rehearsal) is tracked for the extension
+            oc.email_log_id=row.id if row else None;oc.provider_id=row.provider_id if row else None
+            oc.sent_at=datetime.utcnow();oc.status=st if not oc.delivered_at else "delivered";oc.updated_at=datetime.utcnow()   # an extension already earned is never re-earned
+        se.commit()
+        return{"company_id":comp.id,"status":st,"to":EMAIL.mask(to),"subject":subj}
+    finally:se.close()
+
 @app.post("/api/webhooks/resend")
 async def resend_webhook(request:Request):
     """Resend delivery events (delivered, bounced, complained, delayed, failed). Signature-checked."""
