@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 import app.main as m
 from app import sync as SYNC
 SYNC.STORE_ALL = True   # most tests load notices directly; the NAICS-filtered default has its own test
-from app.database import init_db, SessionLocal, PublicNotice, SyncRun, AdminAlert, Opportunity, Company, CompanySync
+from app.database import init_db, SessionLocal, PublicNotice, SyncRun, AdminAlert, Opportunity, Company, CompanySync, CompanyAccess
 init_db()
 client = TestClient(m.app)
 
@@ -376,3 +376,163 @@ def test_only_one_import_at_a_time():
     finally:
         se.query(SyncRun).delete(); se.commit(); se.close()
 
+
+# ---------- release-gate checks on the production branch ----------
+
+def test_same_title_different_solicitation_numbers_are_both_kept(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth)
+        rows = [_row("gm1", "36C78626Q0001", "Grounds Maintenance HVAC Services"), _row("gm2", "36C78626Q0777", "Grounds Maintenance HVAC Services"),
+                _row("gm3", "", "Grounds Maintenance HVAC Services")]      # no solicitation number: treated as the same work
+        SYNC.import_extract_file(se, _write_extract(tmp_path, rows))
+        asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        got = sorted(o.sam_notice_id for o in se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.title == "Grounds Maintenance HVAC Services").all())
+        assert got == ["gm1", "gm2"]
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_archived_notice_is_flagged_not_presented_as_active(tmp_path, auth, monkeypatch):
+    monkeypatch.setattr(SYNC, "MIN_ROWS", 1)
+    se = SessionLocal()
+    try:
+        cid = _cid(auth)
+        a = _write_extract(tmp_path, [_row("ar1", "ARCH-1", "HVAC Archive Test"), _row("ar2", "ARCH-2", "HVAC Still Open")])
+        SYNC.import_extract_file(se, a); asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        b = tmp_path / "b"; b.mkdir()
+        SYNC.import_extract_file(se, _write_extract(b, [_row("ar2", "ARCH-2", "HVAC Still Open")]))   # ar1 left SAM.gov's active file
+        rows = {o["sam_notice_id"]: o for o in client.get("/api/opportunities", headers=auth).json() if o.get("sam_notice_id") in ("ar1", "ar2")}
+        assert rows["ar1"]["sam_active"] is False and rows["ar2"]["sam_active"] is True
+        # Still flagged after the central copy is trimmed
+        pn = se.get(PublicNotice, "ar1"); pn.last_changed_at = datetime.utcnow() - _td(days=30); se.commit()
+        assert SYNC.prune_inactive(se) == 1
+        se.expire_all(); assert se.get(PublicNotice, "ar1").description_text is None
+        rows = {o["sam_notice_id"]: o for o in client.get("/api/opportunities", headers=auth).json() if o.get("sam_notice_id") == "ar1"}
+        assert rows["ar1"]["sam_active"] is False
+        # Archived notices are never matched as new
+        assert all(n["sam_notice_id"] != "ar1" for n in SYNC.candidate_notices(se, m.c2d(se.get(Company, cid))))
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_geography_setting_defaults_saves_and_classifies(tmp_path, auth):
+    g = client.get("/api/settings/geo", headers=auth).json()
+    assert g["default"] == "area_adjacent" and g["scope"] == "area_adjacent" and g["saved"] is False
+    assert [o["value"] for o in g["options"]] == ["area", "area_adjacent", "nationwide", "outside"]
+    se = SessionLocal()
+    try:
+        cid = _cid(auth)
+        rows = [_row("gv1", "G-1", "HVAC In Virginia", state="VA"), _row("gv2", "G-2", "HVAC In West Virginia", state="WV"),
+                _row("gv3", "G-3", "HVAC In California", state="CA"), _row("gv4", "G-4", "HVAC Location Missing", state="")]
+        x = _row("gv5", "G-5", "HVAC Overseas", state=""); x["PopCountry"] = "JPN"; rows.append(x)
+        SYNC.import_extract_file(se, _write_extract(tmp_path, rows)); asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        got = {o["sam_notice_id"]: o["geo"] for o in client.get("/api/opportunities", headers=auth).json() if (o.get("sam_notice_id") or "").startswith("gv")}
+        assert got == {"gv1": "in_area", "gv2": "adjacent", "gv3": "outside", "gv4": "unknown", "gv5": "outside"}
+        assert client.put("/api/settings/geo", headers=auth, json={"scope": "nationwide"}).status_code == 200
+        assert client.get("/api/settings/geo", headers=auth).json()["scope"] == "nationwide"
+        assert client.put("/api/settings/geo", headers=auth, json={"scope": "everywhere"}).status_code == 400
+    finally:
+        client.put("/api/settings/geo", headers=auth, json={"scope": "area_adjacent"})
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_alerts_follow_geography_and_nationwide_companies_get_everything(tmp_path, auth, monkeypatch):
+    from app import geo as GEO
+    assert GEO.default_scope({"regions": ["USA"]}) == "nationwide" and GEO.default_scope({"regions": []}) == "nationwide"
+    assert GEO.visible("area_adjacent", "outside") is False and GEO.visible("area_adjacent", "outside", status="pursuing") is True
+    sent = []
+    async def fake_notif(cd, nfy): sent.append(sorted(x["title"] for x in nfy))
+    monkeypatch.setattr(m, "send_notif", fake_notif); monkeypatch.setattr(m, "background_jobs_enabled", lambda: True)
+    se = SessionLocal()
+    try:
+        cid = _cid(auth)
+        SYNC.import_extract_file(se, _write_extract(tmp_path, [_row("seed", "SEED-1", "HVAC Seed")])); asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        b = tmp_path / "n"; b.mkdir()
+        SYNC.import_extract_file(se, _write_extract(b, [_row("seed", "SEED-1", "HVAC Seed"), _row("nv", "N-VA", "HVAC Alert Virginia", state="VA"),
+                                                        _row("nc", "N-CA", "HVAC Alert California", state="CA")]))
+        asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        assert sent and sent[-1] == ["HVAC Alert Virginia"]
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_complimentary_access_expires_without_touching_billing(auth, monkeypatch):
+    monkeypatch.setenv("ADMIN_EMAILS", "t@example.com")
+    async def noop(cid, trigger): pass
+    monkeypatch.setattr(m, "match_one_company", noop)
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); c = se.get(Company, cid)
+        c.plan_status = "trial"; c.trial_ends_at = datetime.utcnow() - _td(days=3); stripe_before = (c.stripe_customer_id, c.stripe_subscription_id); se.commit()
+        r = client.put(f"/api/admin/companies/{cid}/access", headers=auth, json={"complimentary": True, "days": 30, "note": "Outage credit"})
+        assert r.status_code == 200 and r.json()["expires_at"] and r.json()["access"]["reason"] == "complimentary"
+        se.expire_all(); c = se.get(Company, cid)
+        assert c.plan_status == "trial" and (c.stripe_customer_id, c.stripe_subscription_id) == stripe_before
+        ca = se.get(CompanyAccess, cid); ca.expires_at = datetime.utcnow() - _td(minutes=1); se.commit()
+        se.expire_all(); assert m.ACCESS.access_state(se.get(Company, cid))["reason"] == "trial_expired"
+        assert client.put(f"/api/admin/companies/{cid}/access", headers=auth, json={"complimentary": True, "days": 0}).status_code == 400
+    finally:
+        c = se.get(Company, cid); c.trial_ends_at = datetime.utcnow() + _td(days=10)
+        ca = se.get(CompanyAccess, cid)
+        if ca: se.delete(ca)
+        se.commit(); se.close()
+
+def test_admin_endpoints_fail_closed(auth, monkeypatch):
+    monkeypatch.delenv("ADMIN_EMAILS", raising=False)
+    for method, path, body in (("get", "/api/admin/health", None), ("post", "/api/admin/sync-now", None),
+                               ("put", f"/api/admin/companies/{_cid(auth)}/access", {"complimentary": True})):
+        r = getattr(client, method)(path, headers=auth, **({"json": body} if body else {}))
+        assert r.status_code == 403, (path, r.status_code)
+        assert client.request(method.upper(), path, **({"json": body} if body else {})).status_code in (401, 403)   # signed out
+    monkeypatch.setenv("ADMIN_EMAILS", "someone.else@example.com")
+    assert client.get("/api/admin/health", headers=auth).status_code == 403
+    monkeypatch.setenv("ADMIN_EMAILS", " T@Example.com ")
+    assert client.get("/api/admin/health", headers=auth).status_code == 200
+
+def test_alert_subject_names_environment_and_recovery_is_announced(tmp_path, monkeypatch):
+    posts = []
+    class C:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, headers=None, json=None): posts.append(json); return type('R', (), {'status_code': 200})()
+    monkeypatch.setattr(SYNC.httpx, "AsyncClient", C); monkeypatch.setenv("ALERT_RESEND_API_KEY", "k"); monkeypatch.setenv("ADMIN_ALERT_EMAIL", "a@example.com")
+    monkeypatch.setenv("COPY_TARGET_IS_PREVIEW", "1"); assert SYNC.env_label() == "STAGING"
+    monkeypatch.delenv("COPY_TARGET_IS_PREVIEW"); assert SYNC.env_label() == "PRODUCTION"
+    monkeypatch.setattr(SYNC, "MIN_ROWS", 1)
+    path = _write_extract(tmp_path, [_row("rc1", "RC-1", "HVAC Recovery")])
+    async def ok(p, retries=3):
+        import shutil; shutil.copy(path, p); return True, 1, {"bytes": 1, "last_modified": "Mon, 14 Dec 2026 04:30:16 GMT"}
+    async def bad(p, retries=3): return False, 3, ("network", "timeout", None)
+    se = SessionLocal()
+    try:
+        se.query(SyncRun).delete(); se.query(AdminAlert).delete(); se.commit()
+        monkeypatch.setattr(SYNC, "download_extract", ok); asyncio.run(SYNC.run_extract_sync("t"))
+        monkeypatch.setattr(SYNC, "download_extract", bad); asyncio.run(SYNC.run_extract_sync("t")); asyncio.run(SYNC.run_extract_sync("t"))
+        assert len([p for p in posts if "extract failed" in p["subject"]]) == 1           # second failure suppressed
+        monkeypatch.setattr(SYNC, "download_extract", ok); asyncio.run(SYNC.run_extract_sync("t"))
+        rec = [p for p in posts if "sync recovered" in p["subject"]]
+        assert len(rec) == 1 and rec[0]["subject"].startswith("[PRODUCTION]") and "after 2 failed attempts" in rec[0]["text"]
+        assert posts[0]["subject"].startswith("[PRODUCTION]") and posts[0]["text"].startswith("Environment: PRODUCTION")
+    finally:
+        se.query(SyncRun).delete(); se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_stage_never_regresses_and_deadlines_stay_with_their_notice(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); d1 = (_date.today() + _td(days=60)).isoformat()
+        # Ocracoke case: solicitation with a deadline, then a later presolicitation-type notice with none: stays a solicitation
+        s1 = _row("oc1", "140PP027R0023", "HVAC Ocracoke Repairs", typ="Solicitation", due=d1 + "T17:00:00-05:00"); s1["PostedDate"] = "2026-12-10"
+        s2 = _row("oc2", "140PP027R0023", "HVAC Ocracoke Repairs", typ="Presolicitation", due=""); s2["PostedDate"] = "2026-12-11"; s2["ResponseDeadLine"] = ""
+        # Dredge case reversed: presolicitation with a response date, then the solicitation without one: deadline becomes unknown
+        p1 = _row("dr1", "W912PM27RA007", "HVAC Dredge Center", typ="Presolicitation", due=d1 + "T16:00:00-05:00"); p1["PostedDate"] = "2026-12-01"
+        p2 = _row("dr2", "W912PM27RA007", "HVAC Dredge Center", typ="Solicitation"); p2["PostedDate"] = "2026-12-09"; p2["ResponseDeadLine"] = ""
+        SYNC.import_extract_file(se, _write_extract(tmp_path, [s1, p1])); asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        b = tmp_path / "b"; b.mkdir()
+        SYNC.import_extract_file(se, _write_extract(b, [s1, s2, p1, p2])); asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        se.expire_all()
+        oc = se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.sam_sol_number == "140PP027R0023").one()
+        dr = se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.sam_sol_number == "W912PM27RA007").one()
+        assert oc.sam_type == "Solicitation" and oc.due_date == d1 and oc.sam_notice_id == "oc1"
+        assert dr.sam_type == "Solicitation" and dr.due_date == "" and dr.sam_notice_id == "dr2"
+        api = {o["sam_notice_id"]: o for o in client.get("/api/opportunities", headers=auth).json() if o.get("sam_notice_id") in ("oc1",)}
+        assert api["oc1"]["deadline_raw"] == d1 + "T17:00:00-05:00"
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()

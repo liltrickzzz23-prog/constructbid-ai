@@ -195,6 +195,14 @@ class CompanyAccess(Base):
     note = Column(String, default="")
     granted_by = Column(String, default="")
     granted_at = Column(DateTime, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=True)      # None = no end date
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+class CompanySetting(Base):
+    """Per-company display and alert settings (geographic scope)."""
+    __tablename__ = "company_settings"
+    company_id = Column(String, primary_key=True)
+    geo_scope = Column(String, nullable=True)         # None = default for the company's regions
     updated_at = Column(DateTime, default=datetime.utcnow)
 
 def init_db():

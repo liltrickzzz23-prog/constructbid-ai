@@ -9,8 +9,9 @@ from typing import Optional
 import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe
 from datetime import datetime,date,timedelta
 from contextlib import asynccontextmanager
-from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,CompanySync,CompanyAccess
+from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,CompanySync,CompanyAccess,CompanySetting,PublicNotice
 from app import access as ACCESS
+from app import geo as GEO
 
 JWT_SECRET=os.environ.get("JWT_SECRET","constructbid-secret")
 STRIPE_SECRET=os.environ.get("STRIPE_SECRET_KEY","")
@@ -27,6 +28,22 @@ def c2d(c):
     "plan_status":c.plan_status or"trial","stripe_customer_id":c.stripe_customer_id or"",
     "stripe_subscription_id":c.stripe_subscription_id or"","theme":c.theme or"dark-blue",
     "trial_ends_at":c.trial_ends_at.isoformat() if c.trial_ends_at else None}
+NOTIFY_FROM=os.environ.get("NOTIFY_FROM","ConstructBid AI <onboarding@resend.dev>")   # notifications@constructbidai.com once the domain is verified
+SUPPORT_EMAIL=os.environ.get("SUPPORT_EMAIL","")                                         # support@constructbidai.com, used as reply-to
+
+def geo_scope(se,cd):
+    st=se.get(CompanySetting,cd.get("id")) if cd.get("id") else None
+    return (st.geo_scope if st and st.geo_scope in GEO.SCOPES else None) or GEO.default_scope(cd)
+
+def notice_info(se,ids):
+    """Central facts for SAM notices: whether still active on SAM.gov, and place of performance."""
+    ids=[i for i in ids if i]
+    out={}
+    for i in range(0,len(ids),500):
+        for pn in se.query(PublicNotice).filter(PublicNotice.notice_id.in_(ids[i:i+500])).all():
+            d=pn.data or {};out[pn.notice_id]={"active":pn.active!="No","state":d.get("pop_state") or "","country":d.get("pop_country") or "","due":d.get("due_date") or "","raw":d.get("response_deadline_raw") or ""}
+    return out
+
 def o2d(o):
     return{"id":o.id,"company_id":o.company_id,"title":o.title or"","agency":o.agency or"",
     "naics":o.naics or"","location":o.location or"","due_date":o.due_date or"","value":o.value or 0,
@@ -87,7 +104,7 @@ async def send_notif(company,opps):
     if em and rk:
         try:
             async with httpx.AsyncClient(timeout=15) as c:
-                await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":"ConstructBid AI <onboarding@resend.dev>","to":[em],"subject":subj,"html":html,"text":txt})
+                await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":NOTIFY_FROM,**({"reply_to":SUPPORT_EMAIL} if SUPPORT_EMAIL else {}),"to":[em],"subject":subj,"html":html,"text":txt})
         except:pass
 
 # Weekly Digest
@@ -110,7 +127,7 @@ async def send_weekly_digest(company,stats):
     </table></div></div></div>'''
     try:
         async with httpx.AsyncClient(timeout=15) as c:
-            await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":"ConstructBid AI <onboarding@resend.dev>","to":[em],"subject":f"📊 Weekly Report — {cn}","html":html})
+            await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":NOTIFY_FROM,**({"reply_to":SUPPORT_EMAIL} if SUPPORT_EMAIL else {}),"to":[em],"subject":f"📊 Weekly Report — {cn}","html":html})
         print(f"[DIGEST] Sent to {em}")
     except Exception as e:print(f"[DIGEST] Error: {e}")
 
@@ -129,7 +146,7 @@ async def send_opportunity_digest(company,opps_list,period_label):
     subj="\U0001F3AF "+str(len(opps_list))+" new strong-fit contract"+("s" if len(opps_list)!=1 else "")+" \u2014 "+cn
     try:
         async with httpx.AsyncClient(timeout=15) as c:
-            await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":"ConstructBid AI <onboarding@resend.dev>","to":[em],"subject":subj,"html":html})
+            await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":NOTIFY_FROM,**({"reply_to":SUPPORT_EMAIL} if SUPPORT_EMAIL else {}),"to":[em],"subject":subj,"html":html})
         print("[OPP-DIGEST] Sent "+str(len(opps_list))+" to "+em)
     except Exception as e:print("[OPP-DIGEST] Error: "+str(e))
 
@@ -283,7 +300,8 @@ async def run_matching(se,trigger="scheduled",company_ids=None):
                 st=se.get(CompanySync,comp.id)
                 if st:st.last_error=SYNC.redact(str(e));se.commit()
                 totals["failed_companies"]+=1;print(f"[SYNC] match failed for {comp.id}: {SYNC.redact(e)}");continue
-            nm=cd.get("notify_min_score",75);nfy=[x for x in nfy if x.get("score",0)>=nm]
+            nm=cd.get("notify_min_score",75);sc_=geo_scope(se,cd)
+            nfy=[x for x in nfy if x.get("score",0)>=nm and GEO.visible(sc_ if sc_!="outside" else GEO.default_scope(cd),GEO.geo_class(x.get("pop_state") or x.get("location"),cd,x.get("pop_country","")))]
             if nfy and background_jobs_enabled():await send_notif(cd,nfy)
             totals["companies"]+=1;totals["added"]+=c["added"];totals["updated"]+=c.get("updated",0);totals["backfilled_companies"]+=1 if c["recovery"] else 0
         if totals["failed_companies"]:
@@ -341,10 +359,10 @@ async def maybe_send_digest(se,comp,cd):
     if not(freq and freq!="off" and cd.get("notify_email")) or not background_jobs_enabled() or not check_sub(comp):return
     should=(digest_tracker.get(cid)!=str(today)) if freq=="daily" else (today.weekday()==0 and digest_tracker.get(cid)!=str(today))
     if not should:return
-    nm=cd.get("notify_min_score",75);lookback=datetime.utcnow()-timedelta(days=1 if freq=="daily" else 7);fresh=[]
+    nm=cd.get("notify_min_score",75);lookback=datetime.utcnow()-timedelta(days=1 if freq=="daily" else 7);fresh=[];scope_=geo_scope(se,cd)
     for o in se.query(Opportunity).filter(Opportunity.company_id==cid,Opportunity.created_at>=lookback).all():
         sc=score(o2d(o),cd)
-        if sc["score"]>=nm:od=o2d(o);od["score"]=sc["score"];fresh.append(od)
+        if sc["score"]>=nm and GEO.visible(scope_ if scope_!="outside" else GEO.default_scope(cd),GEO.geo_class(o.location,cd)):od=o2d(o);od["score"]=sc["score"];fresh.append(od)
     fresh.sort(key=lambda x:x["score"],reverse=True)
     if fresh:await send_opportunity_digest(cd,fresh,"Daily Digest" if freq=="daily" else "Weekly Digest")
     digest_tracker[cid]=str(today)
@@ -687,7 +705,15 @@ def list_opps(request:Request):
     try:
         c=se.query(Company).filter(Company.id==u["company_id"]).first();cd=c2d(c) if c else{}
         opps=se.query(Opportunity).filter(Opportunity.company_id==u["company_id"]).all()
-        return sorted([{**o2d(o),**score(o2d(o),cd)} for o in opps],key=lambda x:x["score"],reverse=True)
+        info=notice_info(se,[o.sam_notice_id for o in opps if o.source=="sam.gov"])
+        rows=[]
+        for o in opps:
+            d=o2d(o);ni=info.get(o.sam_notice_id) or {}
+            d["sam_active"]=ni.get("active",True) if o.source=="sam.gov" else True   # False: no longer in SAM.gov's active notices
+            d["geo"]=GEO.geo_class(ni.get("state") or o.location,cd,ni.get("country",""))
+            d["deadline_raw"]=ni.get("raw") if ni.get("raw") and ni.get("due")==(o.due_date or "") else ""   # time and UTC offset as SAM.gov lists them
+            rows.append({**d,**score(o2d(o),cd)})
+        return sorted(rows,key=lambda x:x["score"],reverse=True)
     finally:se.close()
 
 @app.post("/api/opportunities")
@@ -770,6 +796,30 @@ async def sam_refresh(req:SAMReq,request:Request):
         return{"cleared":0,"kept":before,"fetched":cnt.get("candidates",0),"added":cnt.get("added",0),"skipped":cnt.get("skipped_existing",0),"message":msg,"data_as_of":h["last_success_at"]}
     finally:se.close()
 
+class GeoReq(BaseModel):
+    scope:str
+
+@app.get("/api/settings/geo")
+def get_geo(request:Request):
+    u=gu(request);se=SessionLocal()
+    try:
+        c=se.query(Company).filter(Company.id==u["company_id"]).first();cd=c2d(c) if c else{}
+        st=se.get(CompanySetting,u["company_id"])
+        return{"scope":geo_scope(se,cd),"saved":bool(st and st.geo_scope),"default":GEO.default_scope(cd),"nationwide_coverage":GEO.is_nationwide(cd),
+               "options":[{"value":k,"label":GEO.SCOPE_LABELS[k]} for k in GEO.SCOPES],"regions":GEO.regions(cd)}
+    finally:se.close()
+
+@app.put("/api/settings/geo")
+def put_geo(req:GeoReq,request:Request):
+    """Save which part of the country a company sees by default and is alerted about. Fit Scores are unchanged."""
+    if req.scope not in GEO.SCOPES:raise HTTPException(400,"Unknown setting")
+    u=gu(request);se=SessionLocal()
+    try:
+        st=se.get(CompanySetting,u["company_id"]) or CompanySetting(company_id=u["company_id"])
+        st.geo_scope=req.scope;st.updated_at=datetime.utcnow();se.merge(st);se.commit()
+        return{"scope":req.scope}
+    finally:se.close()
+
 @app.get("/api/data-status")
 def data_status(request:Request):
     """Freshness of SAM.gov data for the signed-in customer. No error details or credentials."""
@@ -830,7 +880,7 @@ async def admin_health(request:Request):
     finally:se.close()
 
 class AccessReq(BaseModel):
-    complimentary:bool;note:Optional[str]=""
+    complimentary:bool;note:Optional[str]="";days:Optional[int]=None   # days: complimentary for N days from now; none = no end date
 
 @app.put("/api/admin/companies/{cid}/access")
 async def admin_set_access(cid:str,req:AccessReq,request:Request):
@@ -842,10 +892,12 @@ async def admin_set_access(cid:str,req:AccessReq,request:Request):
         was=check_sub(c)
         ca=se.get(CompanyAccess,cid)
         if not ca:ca=CompanyAccess(company_id=cid,granted_at=datetime.utcnow());se.add(ca)
+        if req.days is not None and not (1<=req.days<=366):raise HTTPException(400,"days must be 1 to 366")
         ca.complimentary=req.complimentary;ca.note=(req.note or "")[:200];ca.granted_by=us.email;ca.updated_at=datetime.utcnow()
+        ca.expires_at=(datetime.utcnow()+timedelta(days=req.days)) if (req.complimentary and req.days) else None
         se.commit();se.refresh(c);now=check_sub(c)
         if now and not was:asyncio.create_task(match_one_company(cid,"complimentary_granted"))
-        return{"company_id":cid,"complimentary":ca.complimentary,"note":ca.note,"access":ACCESS.access_state(c)}
+        return{"company_id":cid,"complimentary":ca.complimentary,"note":ca.note,"expires_at":ca.expires_at.isoformat() if ca.expires_at else None,"access":ACCESS.access_state(c)}
     finally:se.close()
 
 @app.post("/api/admin/sync-now")

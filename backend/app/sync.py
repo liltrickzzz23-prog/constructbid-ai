@@ -51,6 +51,12 @@ def redact(s):
     s = re.sub(r"SAM-[0-9a-f-]{20,}", "[redacted]", s, flags=re.I)
     return s[:400]
 
+def env_label():
+    """STAGING or PRODUCTION, shown in every alert so the two are never confused."""
+    v = os.environ.get("ALERT_ENV", "").strip().upper()
+    if v: return v
+    return "STAGING" if os.environ.get("COPY_TARGET_IS_PREVIEW") == "1" else "PRODUCTION"
+
 def classify(exc=None, status=None):
     if status in (401, 403): return "auth"
     if status == 429: return "rate_limit"
@@ -85,7 +91,8 @@ async def alert(se, kind, message, dedupe_hours=12):
             async with httpx.AsyncClient(timeout=20) as c:
                 r = await c.post("https://api.resend.com/emails", headers={"Authorization": f"Bearer {rk}"},
                     json={"from": os.environ.get("ALERT_FROM", "ConstructBid Alerts <onboarding@resend.dev>"), "to": [to],
-                          "subject": f"ConstructBid data alert: {kind.replace('_', ' ')}", "text": a.message})
+                          "subject": f"[{env_label()}] ConstructBid data alert: {kind.replace('_', ' ')}",
+                          "text": f"Environment: {env_label()}\n\n{a.message}"})
             a.delivered = "email" if r.status_code < 300 else f"failed ({r.status_code})"
         except Exception as e:
             a.delivered = f"failed ({classify(e) or 'other'})"
@@ -172,7 +179,7 @@ def row_to_notice(r):
         "sam_link": g("link") or f"https://sam.gov/opp/{nid}/view",
         "poc_name": primary.get("fullName", ""), "poc_email": primary.get("email", ""), "poc_phone": primary.get("phone", ""),
         "contacts": contacts or None, "pop_city": g("pop_city") or None, "pop_state": (state if len(state) == 2 else None), "pop_zip": g("pop_zip") or None,
-        "psc_code": g("psc") or None, "resource_links": None,
+        "psc_code": g("psc") or None, "resource_links": None, "pop_country": g("pop_country") or None,
         "_description_full": desc or None,
     }
 
@@ -282,7 +289,11 @@ def import_extract_file(se, path, batch=2000, naics_filter=None, deactivate=True
 def prune_inactive(se, days=int(os.environ.get("PRUNE_INACTIVE_DAYS", "14"))):
     """Delete central copies of notices inactive for a long time. Company opportunities are separate rows and are never touched."""
     cutoff = datetime.utcnow() - timedelta(days=days)
-    n = se.query(PublicNotice).filter(PublicNotice.active == "No", PublicNotice.last_changed_at < cutoff).delete(synchronize_session=False)
+    n = 0
+    for pn in se.query(PublicNotice).filter(PublicNotice.active == "No", PublicNotice.last_changed_at < cutoff, PublicNotice.description_text.isnot(None)).all():
+        d = pn.data or {}
+        pn.data = {k: d.get(k) for k in ("title", "due_date", "sam_type", "sam_sol_number", "pop_state", "pop_country")}   # stub: still recognised as archived
+        pn.description_text = None; n += 1
     se.commit(); return n
 
 def covered_naics(se):
@@ -332,7 +343,14 @@ async def _run_extract_sync(trigger, add_naics):
                       parse_errors=v["parse_errors"], previous_rows=v["previous_rows"], same_file_as_last=v["same_file"])
         try: counts["pruned"] = prune_inactive(se)
         except Exception: se.rollback()
+        prev_ok = se.query(SyncRun).filter(SyncRun.kind == "extract", SyncRun.status.in_(["success", "success_zero"]), SyncRun.id != run.id).order_by(SyncRun.started_at.desc()).first()
+        failed_since = se.query(SyncRun).filter(SyncRun.kind == "extract", SyncRun.status == "failed",
+                                                SyncRun.started_at > (prev_ok.started_at if prev_ok else datetime(2000, 1, 1))).count()
         finish_run(se, run, True, counts)
+        if failed_since:
+            await alert(se, "sync_recovered", f"SAM.gov sync is working again after {failed_since} failed attempt{'s' if failed_since != 1 else ''}"
+                        + (f" since the last good import at {prev_ok.finished_at:%Y-%m-%d %H:%M} UTC" if prev_ok and prev_ok.finished_at else "")
+                        + f". Today's file: {counts.get('rows')} notices, {counts.get('new', 0)} new, {counts.get('updated', 0)} changed.", dedupe_hours=0)
         if not v["deactivate"]:
             await alert(se, "extract_small", f"Today's SAM.gov file has {counts['rows']} rows versus {v['previous_rows']} last time. New and changed notices were added, but nothing was marked inactive.")
         return {"id": run.id, "status": run.status, "counts": counts}
@@ -384,6 +402,11 @@ def candidate_notices(se, cd, since=None, only_open=True, today=None):
         out.append(d)
     return out
 
+def _rank(t):
+    """Procurement stage order: a later notice of an earlier stage never moves a row backwards."""
+    t = (t or "").lower()
+    return 2 if ("combined" in t or ("solicitation" in t and "presol" not in t)) else 1 if "presol" in t else 0
+
 def _sol(x): return re.sub(r"[^A-Z0-9]", "", (x or "").upper())
 
 OPP_COLS = ("title", "agency", "naics", "location", "due_date", "value", "set_aside", "scope", "status", "source", "sam_notice_id",
@@ -401,7 +424,8 @@ def match_company(se, cd, score, min_score=40, since=None):
     notices = candidate_notices(se, cd, since=None if recovery else (st.last_success_at - timedelta(hours=2) if st.last_success_at else None))
     rows = se.query(Opportunity).filter(Opportunity.company_id == cd["id"]).all()
     seen_ids = {r.sam_notice_id for r in rows if r.sam_notice_id}
-    seen_keys = {(r.title or "").strip().lower() + "|" + (r.agency or "").strip().lower() for r in rows}
+    seen_keys = {}   # title|agency -> solicitation numbers already held under that title
+    for r in rows: seen_keys.setdefault((r.title or "").strip().lower() + "|" + (r.agency or "").strip().lower(), set()).add(_sol(r.sam_sol_number))
     by_sol = {}
     for r in sorted((r for r in rows if r.source == "sam.gov" and r.sam_sol_number), key=lambda r: (r.sam_posted_date or "")[:10]):
         by_sol[_sol(r.sam_sol_number)] = r          # the newest row for each solicitation
@@ -415,23 +439,31 @@ def match_company(se, cd, score, min_score=40, since=None):
         if row is not None:
             # A newer notice for a procurement this company already has (amendment, deadline change, solicitation
             # following a presolicitation). Refresh SAM.gov's facts; never touch status, notes, outcome or value.
-            if (n.get("sam_posted_date") or "")[:10] >= (row.sam_posted_date or "")[:10]:
-                for k in ("title", "due_date", "sam_type", "sam_notice_id", "sam_posted_date", "sam_link", "poc_name", "poc_email", "poc_phone"):
+            if (n.get("sam_posted_date") or "")[:10] >= (row.sam_posted_date or "")[:10] and _rank(n.get("sam_type")) >= _rank(row.sam_type):
+                # Deadline belongs to the notice it came from. Moving from presolicitation to solicitation, an old
+                # presolicitation date is not the solicitation's deadline: it becomes unknown until SAM.gov lists one.
+                # Within the same stage (an amendment that doesn't restate the date) the existing deadline stands.
+                if n.get("due_date"): row.due_date = n["due_date"]
+                elif _rank(n.get("sam_type")) > _rank(row.sam_type): row.due_date = ""
+                for k in ("title", "sam_type", "sam_notice_id", "sam_posted_date", "sam_link", "poc_name", "poc_email", "poc_phone"):
                     if n.get(k): setattr(row, k, n[k])
                 if n.get("description_text"): row.scope = n["description_text"][:SCOPE_MAX]
                 updated += 1
             seen_ids.add(n["sam_notice_id"]); continue
         key = (n.get("title") or "").strip().lower() + "|" + (n.get("agency") or "").strip().lower()
-        if key in seen_keys: skipped += 1; continue
+        held = seen_keys.get(key)
+        # Same title and agency is only a duplicate when the solicitation numbers agree or one is missing.
+        # Different solicitation numbers are separate procurements (e.g. a recurring "Grounds Maintenance" contract).
+        if held is not None and (not sol or "" in held or sol in held): skipped += 1; continue
         row = {k: n.get(k) for k in OPP_COLS}
         row["scope"] = (n.get("description_text") or n.get("title") or "")[:SCOPE_MAX]
         row["location"] = row["location"] or ""
         sc = score(row, cd)
         if sc["score"] < min_score: continue
         o = Opportunity(id=f"sam-{uuid.uuid4().hex[:8]}", company_id=cd["id"], **row); se.add(o)
-        seen_ids.add(n["sam_notice_id"]); seen_keys.add(key); added += 1
+        seen_ids.add(n["sam_notice_id"]); seen_keys.setdefault(key, set()).add(sol); added += 1
         if sol: by_sol[sol] = o
-        nfy.append({**row, **sc})
+        nfy.append({**row, **sc, "pop_country": n.get("pop_country") or "", "pop_state": n.get("pop_state") or ""})
     now = datetime.utcnow()
     st.last_success_at = now; st.last_error = None; st.paused_since = None
     if not st.first_matched_at: st.first_matched_at = now
