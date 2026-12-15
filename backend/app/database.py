@@ -215,6 +215,26 @@ class EmailLog(Base):
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.utcnow)
 
+class WebhookEvent(Base):
+    """Every processed provider webhook event, by its delivery id, so a repeated delivery is never applied twice."""
+    __tablename__ = "webhook_events"
+    id = Column(String, primary_key=True)        # svix-id
+    type = Column(String, default="")
+    received_at = Column(DateTime, default=datetime.utcnow)
+
+class OutageCredit(Base):
+    """The outage-credit email for one account and the extension it earned on confirmed delivery (applied at most once)."""
+    __tablename__ = "outage_credits"
+    company_id = Column(String, primary_key=True)
+    email_log_id = Column(String, nullable=True)
+    provider_id = Column(String, nullable=True, index=True)
+    sent_at = Column(DateTime, nullable=True)
+    delivered_at = Column(DateTime, nullable=True)
+    extended_from = Column(DateTime, nullable=True)
+    extended_to = Column(DateTime, nullable=True)
+    status = Column(String, default="")          # sent | suppressed_* | rejected | delivered | bounced | ...
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
 class CompanySetting(Base):
     """Per-company display and alert settings (geographic scope)."""
     __tablename__ = "company_settings"

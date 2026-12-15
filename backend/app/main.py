@@ -9,7 +9,7 @@ from typing import Optional
 import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe
 from datetime import datetime,date,timedelta
 from contextlib import asynccontextmanager
-from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,CompanySync,CompanyAccess,CompanySetting,PublicNotice,EmailLog
+from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,CompanySync,CompanyAccess,CompanySetting,PublicNotice,EmailLog,OutageCredit
 from app import access as ACCESS
 from app import geo as GEO
 
@@ -378,6 +378,8 @@ async def maybe_send_weekly_report(se,comp,cd):
 
 @asynccontextmanager
 async def lifespan(app):
+    _p=staging_protection_problem()
+    if _p:raise RuntimeError(f"Refusing to start: {_p}. Staging holds a copy of production data and must stay password-protected.")
     init_db()
     try:await EMAIL.ensure_webhook()   # registers this environment's Resend delivery webhook once; secret fetched at runtime, never logged
     except Exception as e:print(f"[EMAIL] webhook setup: {type(e).__name__}")
@@ -428,6 +430,15 @@ async def preview_gate(request,call_next):
 def _hash_pw(pw):
     import hashlib
     return hashlib.sha256(("cb-preview:"+pw+os.environ.get("JWT_SECRET","")).encode()).hexdigest()
+
+def staging_protection_problem():
+    """A staging/preview service must never serve without its password gate. Returns a reason, or None when fine.
+    Staging is recognised by COPY_TARGET_IS_PREVIEW=1 or a Railway service name other than the live 'web' service."""
+    svc=os.environ.get("RAILWAY_SERVICE_NAME","");is_staging=os.environ.get("COPY_TARGET_IS_PREVIEW")=="1" or bool(svc and svc!="web")
+    if not is_staging:return None
+    if not os.environ.get("PREVIEW_PASSWORD"):return "PREVIEW_PASSWORD is not set on a staging service"
+    if not any(getattr(m,"kwargs",{}).get("dispatch") is preview_gate for m in app.user_middleware):return "the staging password gate is not installed"
+    return None
 
 # Models
 class SignupReq(BaseModel):
@@ -994,7 +1005,7 @@ async def resend_webhook(request:Request):
     import json as _j
     try:ev=_j.loads(body)
     except Exception:raise HTTPException(400,"Bad payload")
-    return{"handled":await EMAIL.handle_webhook(ev)}
+    return{"handled":await EMAIL.handle_webhook(ev,h.get("svix-id"))}
 
 @app.post("/api/admin/sync-now")
 async def admin_sync_now(request:Request):

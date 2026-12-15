@@ -158,22 +158,65 @@ def verify_webhook(secret, msg_id, ts, sig_header, body: bytes, tolerance=300):
 WEBHOOK_STATUS = {"email.delivered": "delivered", "email.bounced": "bounced", "email.complained": "complained",
                   "email.delivery_delayed": "delayed", "email.failed": "failed"}
 
-async def handle_webhook(event):
+OUTAGE_DAYS = 30
+
+def _event_time(event):
+    for v in (event.get("created_at"), (event.get("data") or {}).get("created_at")):
+        try:
+            if v: return datetime.fromisoformat(str(v).replace("Z", "+00:00")).replace(tzinfo=None)
+        except ValueError: pass
+    return datetime.utcnow()
+
+def apply_outage_extension(se, company_id, delivered_at):
+    """Confirmed delivery of the outage-credit email: complimentary access runs at least OUTAGE_DAYS from delivery.
+    The existing end date is the floor (never shortened). Applied once per account, however many events arrive."""
+    from app.database import OutageCredit, CompanyAccess
+    from datetime import timedelta
+    oc = se.get(OutageCredit, company_id)
+    if oc is None or oc.delivered_at is not None: return None          # unknown, or already applied: no repeat
+    ca = se.get(CompanyAccess, company_id)
+    oc.delivered_at = delivered_at; oc.status = "delivered"; oc.updated_at = datetime.utcnow()
+    if ca is None or not ca.complimentary:
+        se.commit(); return "no_complimentary_record"
+    target = delivered_at + timedelta(days=OUTAGE_DAYS)
+    oc.extended_from = ca.expires_at
+    if ca.expires_at is not None and ca.expires_at < target:            # None = no end date already; nothing to extend
+        ca.expires_at = target; ca.updated_at = datetime.utcnow()
+    oc.extended_to = ca.expires_at
+    se.commit(); return "extended" if oc.extended_to != oc.extended_from else "kept"
+
+async def handle_webhook(event, event_id=None):
+    from app.database import WebhookEvent, OutageCredit
     t = event.get("type", ""); data = event.get("data") or {}
-    st = WEBHOOK_STATUS.get(t)
-    if not st: return "ignored"
     se = SessionLocal()
     try:
+        if event_id:
+            if se.get(WebhookEvent, event_id): return "duplicate"
+            se.add(WebhookEvent(id=event_id, type=t[:60])); se.commit()
+        st = WEBHOOK_STATUS.get(t)
+        if not st: return "ignored"
         row = se.query(EmailLog).filter(EmailLog.provider_id == data.get("email_id")).first() if data.get("email_id") else None
         if row:
-            row.status = st; row.updated_at = datetime.utcnow()
+            if not (row.status == "delivered" and st == "delayed"):          # a late "delayed" never overwrites "delivered"
+                row.status = st; row.updated_at = datetime.utcnow()
             if st in ("bounced", "failed", "complained"):
                 b = data.get("bounce") or {}
                 row.detail = (str(b.get("type") or "") + " " + str(b.get("message") or b.get("subType") or "")).strip()[:300]
             se.commit()
+        outcome = st
+        if row and row.kind == "outage_credit" and row.company_id:
+            counts = (not row.is_test) or os.environ.get("OUTAGE_CREDIT_TEST_EXTENDS") == "1"   # staging can exercise the path
+            oc = se.get(OutageCredit, row.company_id)
+            if counts and oc and oc.provider_id == row.provider_id:
+                if st == "delivered":
+                    r = apply_outage_extension(se, row.company_id, _event_time(event))
+                    outcome = f"delivered:{r}" if r else "delivered:already_applied"
+                elif st in ("bounced", "failed", "complained") and oc.delivered_at is None:
+                    oc.status = st; oc.updated_at = datetime.utcnow(); se.commit()
+                    await _alert("outage_credit_undelivered", f"The outage-credit email for {row.company_id} {st} ({row.detail or 'no detail'}). Their complimentary access was not extended; the current end date stands.")
         if st in ("bounced", "failed", "complained"):
             kind = row.kind if row else "customer"
             await _alert("email_" + st, f"A {kind} email {st} (recipient {row.to_masked if row else 'unknown'}). Check the email log in the admin view.")
-        return st
+        return outcome
     finally:
         se.close()

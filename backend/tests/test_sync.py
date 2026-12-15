@@ -1128,3 +1128,77 @@ def test_staging_password_gate_protects_everything_but_the_signed_webhook(monkey
     w = client.post("/api/webhooks/resend", content=b"{}", headers={"svix-id": "1", "svix-timestamp": "1", "svix-signature": "v1,x"})
     assert w.status_code == 401 and "WWW-Authenticate" not in w.headers           # reached the handler, which rejected the bad signature
     monkeypatch.delenv("PREVIEW_PASSWORD")
+
+def test_staging_refuses_to_start_without_protection(monkeypatch):
+    monkeypatch.setenv("COPY_TARGET_IS_PREVIEW", "1"); monkeypatch.delenv("PREVIEW_PASSWORD", raising=False)
+    assert "PREVIEW_PASSWORD" in m.staging_protection_problem()
+    monkeypatch.setenv("PREVIEW_PASSWORD", "x"); assert m.staging_protection_problem() is None
+    monkeypatch.delenv("COPY_TARGET_IS_PREVIEW"); monkeypatch.setenv("RAILWAY_SERVICE_NAME", "constructbid-preview"); monkeypatch.delenv("PREVIEW_PASSWORD")
+    assert m.staging_protection_problem() is not None                       # recognised by service name too
+    monkeypatch.setenv("RAILWAY_SERVICE_NAME", "web"); assert m.staging_protection_problem() is None   # the live service is unaffected
+    saved = list(m.app.user_middleware)
+    try:
+        monkeypatch.setenv("RAILWAY_SERVICE_NAME", "constructbid-preview"); monkeypatch.setenv("PREVIEW_PASSWORD", "x")
+        m.app.user_middleware[:] = [x for x in saved if getattr(x, "kwargs", {}).get("dispatch") is not m.preview_gate]
+        assert "gate is not installed" in m.staging_protection_problem()
+    finally:
+        m.app.user_middleware[:] = saved
+
+def _signed(body_obj, secret_raw=b"k" * 24, msg_id="m1"):
+    import base64, hmac, hashlib, json as _j, time as _t
+    body = _j.dumps(body_obj).encode(); ts = str(int(_t.time()))
+    sig = base64.b64encode(hmac.new(secret_raw, f"{msg_id}.{ts}.".encode() + body, hashlib.sha256).digest()).decode()
+    return body, {"svix-id": msg_id, "svix-timestamp": ts, "svix-signature": "v1," + sig}
+
+def test_outage_credit_extends_once_on_confirmed_delivery_with_existing_date_as_floor(monkeypatch):
+    import base64
+    from app.database import OutageCredit, WebhookEvent
+    monkeypatch.setenv("RESEND_WEBHOOK_SECRET", "whsec_" + base64.b64encode(b"k" * 24).decode())
+    se = SessionLocal(); _clear_email(se)
+    try:
+        se.query(OutageCredit).delete(); se.query(WebhookEvent).delete(); se.query(CompanyAccess).filter(CompanyAccess.company_id.in_(["oc1", "oc2", "oc3"])).delete(synchronize_session=False)
+        floor = datetime(2027, 1, 14, 5, 8); late_floor = datetime(2027, 3, 1)
+        for cid, exp, pid, test in (("oc1", floor, "em_a", False), ("oc2", late_floor, "em_b", False), ("oc3", floor, "em_c", True)):
+            se.add(CompanyAccess(company_id=cid, complimentary=True, expires_at=exp, note="Outage credit"))
+            se.add(EmailLog(id="log-" + cid, kind="outage_credit", company_id=cid, to_masked="x", subject="s", status="sent", provider_id=pid, is_test=test))
+            se.add(OutageCredit(company_id=cid, email_log_id="log-" + cid, provider_id=pid, sent_at=datetime(2027, 1, 2), status="sent"))
+        se.commit()
+        ev = lambda pid, when, typ="email.delivered": {"type": typ, "created_at": when, "data": {"email_id": pid, "created_at": "2027-01-02T10:00:00Z"}}
+        b, h = _signed(ev("em_a", "2027-01-02T10:05:00Z"), msg_id="d1")
+        assert client.post("/api/webhooks/resend", content=b, headers=h).json()["handled"] == "delivered:extended"
+        assert client.post("/api/webhooks/resend", content=b, headers=h).json()["handled"] == "duplicate"        # same delivery re-sent
+        b2, h2 = _signed(ev("em_a", "2027-01-20T09:00:00Z"), msg_id="d2")                                       # a second, later 'delivered' event
+        assert client.post("/api/webhooks/resend", content=b2, headers=h2).json()["handled"] == "delivered:already_applied"
+        b3, h3 = _signed(ev("em_b", "2027-01-02T10:05:00Z"), msg_id="d3")                                       # current date already later
+        assert client.post("/api/webhooks/resend", content=b3, headers=h3).json()["handled"] == "delivered:kept"
+        b4, h4 = _signed(ev("em_c", "2027-01-02T10:05:00Z"), msg_id="d4")                                       # a test send never extends
+        assert client.post("/api/webhooks/resend", content=b4, headers=h4).json()["handled"] == "delivered"
+        se.expire_all()
+        assert se.get(CompanyAccess, "oc1").expires_at == datetime(2027, 2, 1, 10, 5)          # delivery + 30 days
+        assert se.get(CompanyAccess, "oc2").expires_at == late_floor and se.get(CompanyAccess, "oc3").expires_at == floor
+        assert se.get(OutageCredit, "oc1").extended_from == floor and se.get(OutageCredit, "oc1").delivered_at == datetime(2027, 1, 2, 10, 5)
+    finally:
+        se.query(OutageCredit).delete(); se.query(WebhookEvent).delete(); se.query(CompanyAccess).filter(CompanyAccess.company_id.in_(["oc1", "oc2", "oc3"])).delete(synchronize_session=False)
+        _clear_email(se); se.close()
+
+def test_outage_credit_bounce_keeps_date_and_alerts(monkeypatch):
+    import base64
+    from app.database import OutageCredit, WebhookEvent
+    monkeypatch.setenv("RESEND_WEBHOOK_SECRET", "whsec_" + base64.b64encode(b"k" * 24).decode())
+    se = SessionLocal(); _clear_email(se)
+    try:
+        se.query(OutageCredit).delete(); se.query(WebhookEvent).delete()
+        floor = datetime(2027, 1, 14, 5, 8)
+        se.add(CompanyAccess(company_id="ob1", complimentary=True, expires_at=floor))
+        se.add(EmailLog(id="log-ob1", kind="outage_credit", company_id="ob1", to_masked="x", subject="s", status="sent", provider_id="em_z"))
+        se.add(OutageCredit(company_id="ob1", provider_id="em_z", status="sent")); se.commit()
+        b, h = _signed({"type": "email.bounced", "data": {"email_id": "em_z", "bounce": {"type": "Permanent", "message": "no such user"}}}, msg_id="b1")
+        client.post("/api/webhooks/resend", content=b, headers=h); se.expire_all()
+        assert se.get(CompanyAccess, "ob1").expires_at == floor and se.get(OutageCredit, "ob1").status == "bounced"
+        assert se.query(AdminAlert).filter(AdminAlert.kind == "outage_credit_undelivered").count() == 1
+        b2, h2 = _signed({"type": "email.delivered", "created_at": "2027-01-03T00:00:00Z", "data": {"email_id": "em_z"}}, msg_id="b2")
+        client.post("/api/webhooks/resend", content=b2, headers=h2); se.expire_all()       # a later delivery after a retry still counts
+        assert se.get(CompanyAccess, "ob1").expires_at == datetime(2027, 2, 2)
+    finally:
+        se.query(OutageCredit).delete(); se.query(WebhookEvent).delete(); se.query(CompanyAccess).filter(CompanyAccess.company_id == "ob1").delete()
+        _clear_email(se); se.close()
