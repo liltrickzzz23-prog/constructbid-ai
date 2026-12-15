@@ -1,13 +1,14 @@
 """Encrypted database backup and isolated restore test.
 
-  python -m scripts.backup_job backup     dump every table (exact COPY bytes + types) with a checksum manifest, encrypt to the
-                                         age public key in BACKUP_AGE_RECIPIENT, upload to R2 (daily/, plus monthly/ on the 1st)
-  python -m scripts.backup_job restore    download the newest backup, decrypt with BACKUP_AGE_IDENTITY, restore into a scratch
+  python -m scripts.backup_job backup     dump every table (exact COPY bytes + types) with a checksum manifest, encrypt with the
+                                         passphrase in BACKUP_PASSPHRASE (age scrypt), upload to R2 (daily/, plus monthly/ on the 1st)
+  python -m scripts.backup_job restore    download the newest backup, decrypt with BACKUP_PASSPHRASE, restore into a scratch
                                          schema of RESTORE_DATABASE_URL (never the live database), verify every table against
                                          the manifest, then drop the scratch schema
-  python -m scripts.backup_job demo       both, with a throwaway key pair generated in memory and no upload (staging proof)
+  python -m scripts.backup_job demo       both, with a throwaway passphrase generated in memory and no upload (staging proof)
 
-Source database: BACKUP_SOURCE_URL (production, opened READ ONLY). The private key is never needed for backups.
+Source database: BACKUP_SOURCE_URL (production, opened READ ONLY). Keep a copy of BACKUP_PASSPHRASE in a password manager:
+without it the backups cannot be opened (that is the point).
 Any failure exits non-zero and raises an admin alert (when ALERT_* settings are present). Nothing secret is printed.
 """
 import os, sys, io, json, tarfile, hashlib, gzip, time, asyncio
@@ -41,13 +42,18 @@ def dump(src_url):
         mj = json.dumps(manifest).encode(); ti = tarfile.TarInfo("manifest.json"); ti.size = len(mj); tar.addfile(ti, io.BytesIO(mj))
     return buf.getvalue(), manifest
 
-def encrypt(blob, recipient):
-    import pyrage
-    return pyrage.encrypt(blob, [pyrage.x25519.Recipient.from_str(recipient)])
+def encrypt(blob, pw):
+    from pyrage import passphrase
+    return passphrase.encrypt(blob, pw)
 
-def decrypt(blob, identity):
-    import pyrage
-    return pyrage.decrypt(blob, [pyrage.x25519.Identity.from_str(identity)])
+def decrypt(blob, pw):
+    from pyrage import passphrase
+    return passphrase.decrypt(blob, pw)
+
+def _pw():
+    pw = os.environ.get("BACKUP_PASSPHRASE", "")
+    if len(pw) < 32: fail("backup_failed", "BACKUP_PASSPHRASE is missing or shorter than 32 characters")
+    return pw
 
 def restore_and_verify(tar_bytes, restore_url):
     """Restore into a fresh scratch schema and compare every table with the manifest. Never touches public tables."""
@@ -94,25 +100,24 @@ def main():
     t0 = time.time()
     if mode == "demo":
         if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1": sys.exit("[BACKUP] demo runs in staging only")
-        import pyrage
-        ident = pyrage.x25519.Identity.generate()                         # throwaway, in memory only
-        tarb, man = dump(src); enc = encrypt(tarb, str(ident.to_public()))
+        import secrets
+        pw = secrets.token_urlsafe(48)                                    # throwaway, in memory only
+        tarb, man = dump(src); enc = encrypt(tarb, pw)
         out(f"dump {len(man['tables'])} tables, {sum(v['rows'] for v in man['tables'].values())} rows, {len(tarb)/1e6:.1f} MB compressed, "
             f"{len(enc)/1e6:.1f} MB encrypted, {time.time()-t0:.0f}s")
         try:
-            pyrage.decrypt(enc, [pyrage.x25519.Identity.generate()]); out("WRONG KEY DECRYPTED: encryption check failed"); sys.exit(1)
-        except Exception: out("a different key cannot decrypt it: ok")
+            decrypt(enc, secrets.token_urlsafe(48)); out("WRONG KEY DECRYPTED: encryption check failed"); sys.exit(1)
+        except Exception: out("a different passphrase cannot decrypt it: ok")
         if not enc.startswith(b"age-encryption.org/v1") or b"usr-" in enc or b"manifest.json" in enc: out("encrypted file check FAILED"); sys.exit(1)
         out("file is age-encrypted and shows no table names or user ids: ok")
-        bad, _ = restore_and_verify(decrypt(enc, str(ident)), os.environ["DATABASE_URL"])
+        bad, _ = restore_and_verify(decrypt(enc, pw), os.environ["DATABASE_URL"])
         if bad: out("RESTORE VERIFICATION FAILED:", bad); sys.exit(1)
         out(f"DEMO PASSED: encrypted backup restored into an isolated scratch schema, every table verified, scratch schema dropped ({time.time()-t0:.0f}s)")
         return
     if mode == "backup":
-        rec = os.environ.get("BACKUP_AGE_RECIPIENT", "")
-        if not rec.startswith("age1"): fail("backup_failed", "BACKUP_AGE_RECIPIENT is missing or not an age public key")
+        pw = _pw()
         try:
-            tarb, man = dump(src); enc = encrypt(tarb, rec)
+            tarb, man = dump(src); enc = encrypt(tarb, pw)
             day = datetime.now(timezone.utc); key = f"daily/{day:%Y-%m-%d}.tar.gz.age"; s3 = _r2(); bucket = os.environ["R2_BUCKET"]
             s3.put_object(Bucket=bucket, Key=key, Body=enc, Metadata={"tables": str(len(man["tables"])), "sha256": hashlib.sha256(enc).hexdigest()})
             if day.day == 1: s3.put_object(Bucket=bucket, Key=f"monthly/{day:%Y-%m}.tar.gz.age", Body=enc)
@@ -132,7 +137,7 @@ def main():
             age_h = (datetime.now(timezone.utc) - newest["LastModified"]).total_seconds() / 3600
             if age_h > 30: fail("backup_stale", f"newest backup {newest['Key']} is {age_h:.0f} hours old")
             enc = s3.get_object(Bucket=bucket, Key=newest["Key"])["Body"].read()
-            bad, man = restore_and_verify(decrypt(enc, os.environ["BACKUP_AGE_IDENTITY"]), os.environ["RESTORE_DATABASE_URL"])
+            bad, man = restore_and_verify(decrypt(enc, _pw()), os.environ["RESTORE_DATABASE_URL"])
             if bad: fail("restore_test_failed", f"restore of {newest['Key']} did not match its manifest for {bad}")
             out(f"restore test passed for {newest['Key']} ({age_h:.0f}h old), {len(man['tables'])} tables verified in {time.time()-t0:.0f}s")
         except SystemExit: raise
