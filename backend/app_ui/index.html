@@ -487,7 +487,8 @@ async function load(){
     api('/api/onboarding').then(d=>{S.onboarding=d; render();}).catch(()=>{});
     api('/api/today').then(d=>{S.today=d; render();}).catch(()=>{});
     api('/api/checklists').then(d=>{S.checklists=d||{}; if(S.view==='pipe') render();}).catch(()=>{});
-  }catch(e){ S.err=e.message; S.loaded=true; render(); }
+  }catch(e){ S.err=e.message; S.loaded=true; render(); return; }
+  handleLink();
 }
 
 /* ---------- Actions ---------- */
@@ -555,7 +556,7 @@ async function refreshSAM(){
   S.busy.refresh=false; render();
 }
 function setTheme(t){ document.documentElement.dataset.theme=t; localStorage.setItem('cb_app_theme',t); render(); }
-function logout(){ localStorage.removeItem('cb_token'); S.token=null; S.loaded=false; S.opps=[]; render(); }
+function logout(){ S.linkNote=null; _linkAsked=false; localStorage.removeItem('cb_token'); S.token=null; S.loaded=false; S.opps=[]; render(); }
 
 /* ---------- Shared pieces ---------- */
 function fitBlock(x){
@@ -900,7 +901,7 @@ function viewMore(){
 function viewLogin(){
   return `<div class="login"><form id="loginForm">
     <div style="display:flex;gap:10px;align-items:center;font:700 20px var(--font-display)"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div>ConstructBid AI</div>
-    <p class="muted" style="margin:0">Sign in with your ConstructBid account.</p>
+    <p class="muted" style="margin:0">Sign in with your ConstructBid account.</p>${pendingLink()?`<div class="banner info" role="status">${pendingLink().view==='settings'?'Sign in to open your email settings.':'Sign in to open the opportunity from your email.'}</div>`:''}
     <label>Email<input name="email" type="email" autocomplete="email" required></label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
     <div class="err" id="loginErr" role="alert"></div>
@@ -914,7 +915,7 @@ function render(){
   const views={opps:viewOpps,more:viewMore,today:viewToday,pipe:viewPipeline,cal:viewCalendar};
   const v = views[S.view] ? views[S.view]() : viewClassic({recomp:'Recompetes',field:'Field Reports',insights:'Insights',library:'Library',company:'Company'}[S.view]||'This page');
   const focusQ = document.activeElement?.id==='q'; const pos = focusQ? document.activeElement.selectionStart : 0;
-  root.innerHTML = shell(v);
+  root.innerHTML = shell(linkBanner()+v);
   if(focusQ){ const q=$('#q'); q.focus(); q.setSelectionRange(pos,pos); }
 }
 
@@ -965,6 +966,38 @@ $('#scrim').addEventListener('click', ()=>closePanel());
 document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closePanel(); $('#acctmenu')?.classList.remove('open'); } if(e.key==='/' && document.activeElement.tagName!=='INPUT' && S.view==='opps'){ e.preventDefault(); $('#q')?.focus(); } });
 window.addEventListener('hashchange', ()=>{ const v=location.hash.replace('#/','')||'today'; if(v!==S.view){ S.view=v; closePanel(true); render(); } });
 
+/* ---------- Email links ----------
+   /dashboard or /app ?opp=ID&n=NOTICE&c=COMPANY&s=SIG (or ?view=settings&c&s). Kept in this tab's sessionStorage through
+   login (shared with the classic dashboard), then checked by the server, which only opens the signed-in company's data. */
+const LINK_KEY='cb_link', LINK_TTL=3600e3; let _linkAsked=false;
+function captureLink(){ const q=new URLSearchParams(location.search); if(!q.get('opp')&&!q.get('view')) return; const p={};
+  ['opp','n','c','s','view','d'].forEach(k=>{ if(q.get(k)) p[k]=q.get(k); });
+  try{ sessionStorage.setItem(LINK_KEY, JSON.stringify({p, t:Date.now()})); }catch{}
+  history.replaceState(null,'',location.pathname+location.hash); }
+function pendingLink(){ try{ const x=JSON.parse(sessionStorage.getItem(LINK_KEY)||'null'); if(!x||Date.now()-x.t>LINK_TTL){ sessionStorage.removeItem(LINK_KEY); return null; } return x.p; }catch{ return null; } }
+function clearLink(){ try{ sessionStorage.removeItem(LINK_KEY); }catch{} }
+function fmtDay(d){ try{ return new Date(d+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}); }catch{ return d; } }
+function linkBanner(){ const n=S.linkNote; if(!n) return '';
+  return `<div class="banner ${n.tone==='info'?'info':''}" role="status" style="align-items:flex-start;flex-wrap:wrap">${ic('alert')}<div style="flex:1;min-width:220px">${n.html}</div><button class="btn" data-linkclose aria-label="Dismiss">Dismiss</button></div>`; }
+async function handleLink(){ const p=pendingLink(); if(!p||_linkAsked) return; _linkAsked=true; let r;
+  try{ r=await api('/api/links/resolve?'+new URLSearchParams(p).toString()); }catch{ _linkAsked=false; return; }
+  const me=esc(r.signed_in_as||'this account');
+  if(r.status==='wrong_account'){ S.linkNote={tone:'warn', html:`<strong>This email link is for a different ConstructBid account.</strong> You're signed in as ${me}, so we didn't open it.<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-linkswitch>Sign in with a different account</button><button class="btn" data-linkstay>Stay on ${me}</button></div>`}; render(); return; }
+  if(r.view==='settings'){ location.href='/dashboard'; return; }          // settings still live in the classic dashboard, which picks the link up
+  clearLink();
+  if(r.status==='invalid'){ S.linkNote={tone:'warn', html:"That email link is incomplete or was changed, so we couldn't open it."}; render(); return; }
+  if(r.status==='removed' || !S.opps.find(o=>o.id===r.id)){ S.linkNote={tone:'warn', html:'That opportunity is no longer in your list. SAM.gov may have cancelled or withdrawn it.'}; render(); return; }
+  const notes=[];
+  if(r.status==='closed') notes.push(`This opportunity closed on ${esc(fmtDay(r.due_date))}. You can still review it, but responses are no longer accepted.`);
+  if(r.changed&&r.changed.due_date) notes.push(`The deadline has changed since this email was sent. It is now ${esc(fmtDay(r.changed.due_date))}.`);
+  if(r.moved) notes.push("SAM.gov updated this notice after the email was sent, so you're seeing the latest version.");
+  S.linkNote = notes.length? {tone:'warn', html:notes.join(' ')} : null;
+  S.view='opps'; S.tab='all'; S.onlyIds=null; history.replaceState(null,'','#/opps'); render(); openOpp(r.id); }
+document.addEventListener('click', e=>{ const t=e.target.closest('[data-linkswitch],[data-linkstay],[data-linkclose]'); if(!t) return;
+  if('linkswitch' in t.dataset){ S.linkNote=null; logout(); return; }
+  if('linkstay' in t.dataset) clearLink();
+  S.linkNote=null; render(); });
+captureLink();
 document.documentElement.dataset.theme = localStorage.getItem('cb_app_theme') || 'light';
 render();
 
