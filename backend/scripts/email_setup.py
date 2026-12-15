@@ -16,14 +16,15 @@ def out(*a): print("[EMAIL]", *a, flush=True)
 def dns(name, typ):
     try:
         r = httpx.get("https://dns.google/resolve", params={"name": name, "type": typ}, timeout=10).json()
-        return [a.get("data") for a in r.get("Answer", []) or [] if a.get("type") in (1, 5, 15, 16, 28)] or []
+        T = {1: "A", 5: "CNAME", 15: "MX", 16: "TXT", 28: "AAAA"}
+        return [f'{T.get(a.get("type"), a.get("type"))}:{a.get("name")}={a.get("data")}' for a in r.get("Answer", []) or []] or [f'status={r.get("Status")}']
     except Exception as e:
         return [f"lookup failed: {type(e).__name__}"]
 
 def main():
     if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1": sys.exit("[EMAIL] not the preview environment")
     for name, typ in [(ROOT, "MX"), (ROOT, "TXT"), ("_dmarc." + ROOT, "TXT"), (DOMAIN, "ANY"), (DOMAIN, "MX"), (DOMAIN, "TXT"),
-                      ("send." + DOMAIN, "MX"), ("send." + DOMAIN, "TXT"), ("send." + DOMAIN, "CNAME"), ("resend._domainkey." + DOMAIN, "TXT")]:
+                      ("send." + DOMAIN, "MX"), ("send." + DOMAIN, "TXT"), ("send." + DOMAIN, "CNAME"), ("rsend." + DOMAIN, "CNAME"), ("resend._domainkey." + DOMAIN, "TXT"), ("www." + ROOT, "CNAME"), (ROOT, "A")]:
         out(f"dns {name} {typ}: {dns(name, typ)}")
     key = os.environ.get("ALERT_RESEND_API_KEY") or os.environ.get("RESEND_API_KEY", "")
     if not key: sys.exit("[EMAIL] no Resend key available")
@@ -43,6 +44,8 @@ def main():
         if not d: out(f"{DOMAIN} not in Resend (set EMAIL_SETUP_CREATE=1 to add it)"); return
         if os.environ.get("EMAIL_SETUP_VERIFY") == "1":
             v = c.post(f"/domains/{d['id']}/verify"); out(f"verify request: HTTP {v.status_code}")
+        wr = c.get("/webhooks")
+        out("webhooks:", [(w.get("endpoint"), w.get("status"), w.get("events")) for w in (wr.json() or {}).get("data", [])] if wr.status_code == 200 else f"HTTP {wr.status_code}")
         full = c.get(f"/domains/{d['id']}").json()
         out(f"domain {full.get('name')} status={full.get('status')} region={full.get('region')} id={full.get('id')}")
         for rec in full.get("records", []):

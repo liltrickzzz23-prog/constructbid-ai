@@ -30,6 +30,9 @@ def main():
             out(f"company_sync {r[0]} first={r[1]} last_ok={r[2]} backfill={r[3]} paused={r[4]} counts={r[5]}")
         for r in p.execute("SELECT kind, delivered, created_at, left(message, 140) FROM admin_alerts ORDER BY created_at"):
             out(f"alert {r[0]} delivered={r[1]} at={r[2]:%H:%M:%S} {r[3]!r}")
+        try:
+            for r in p.execute("SELECT kind, status, is_test, count(*) FROM email_log GROUP BY 1,2,3 ORDER BY 1,2"): out(f"email_log {r}")
+        except Exception as e: out(f"email_log not readable: {type(e).__name__}"); p.rollback(); p.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         for r in p.execute("SELECT company_id, complimentary, expires_at, note FROM company_access ORDER BY company_id"):
             out(f"access {r[0]} complimentary={r[1]} expires={r[2]} note={r[3]!r}")
 
