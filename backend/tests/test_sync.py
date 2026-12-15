@@ -1022,7 +1022,7 @@ def test_admin_email_test_renders_real_data_for_test_addresses_only(tmp_path, au
             assert r.status_code == 200 and r.json()["status"] == "sent", (k, r.text)
         subjects = [c["subject"] for c in calls]; html = calls[0]["html"]
         assert len(calls) == 4 and all(c["to"] == ["t@example.com"] for c in calls)
-        assert "HVAC Chiller Replacement Bldg 2" in html and "Fit score" in html and "Settings" in html
+        assert "HVAC Chiller Replacement Bldg 2" in html and "Fit scores" in html and "Manage email settings" in html
         assert "Win" not in calls[3]["html"]                                    # weekly report shows no invented win rate
         st = client.get("/api/admin/email/status", headers=auth).json()
         assert st["mode"] == "off" and st["last_7_days"].get("sent") == 4 and "re_test" not in str(st)
@@ -1246,3 +1246,97 @@ def test_outage_send_endpoint_rules(tmp_path, auth, monkeypatch):
         assert client.post("/api/admin/outage-credit/send", headers=auth, json={"company_id": cid}).status_code == 409   # never twice
     finally:
         _fresh(se, cid); se.query(OutageCredit).delete(); se.commit(); _clear_email(se); se.close()
+
+
+def test_email_design_links_reasons_and_mobile():
+    from app import email_templates as TPL
+    o = {"id": "sam-abc123", "title": "Z1DA--Replace Air Handling Units Bldg 4", "agency": "VA.NETWORK CONTRACT OFFICE 6", "location": "VA",
+         "due_date": (_date.today() + _td(days=5)).isoformat(), "set_aside": "SDVOSB", "value": 1_250_000, "score": 88,
+         "reasons": ["✓ NAICS 238220 — exact match", "✓ SDVOSB matches", "✓ Strong: hvac, air handling", "✓ In VA", "✗ Something bad"]}
+    subj, html, text = TPL.notification({"name": "Acme LLC"}, [o], unsubscribe_url="https://constructbidai.com/email/unsubscribe?x=1")
+    assert "https://constructbidai.com/dashboard?opp=sam-abc123" in html and "https://constructbidai.com/dashboard?opp=sam-abc123" in text
+    assert "Replace Air Handling Units Bldg 4" in html and "Z1DA--" not in html
+    assert "Why it fits:" in html and "your NAICS code 238220" in html and "an SDVOSB set-aside you qualify for" in html and "Something bad" not in html
+    assert "VA" in html and "SDVOSB" in html and "Value $1.2M" in html and "5 days left" in html and "Pursue" in html
+    assert 'name="viewport"' in html and "max-width:600px" in html and "@media (max-width:620px)" in html
+    assert "Unsubscribe from these emails" in html and "Manage email settings" in html and "?view=settings" in html
+    for t in ("—",):
+        assert t not in subj
+
+def test_unsubscribe_one_click_and_confirmation(auth, monkeypatch):
+    from app import email_out as EO
+    from app.database import CompanySetting as CS
+    se = SessionLocal()
+    try:
+        cid = _cid(auth)
+        assert client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC"], "certifications": ["SDVOSB"], "naics": ["238220"],
+                   "bonding_capacity": 2_000_000, "regions": ["VA"], "notify_enabled": True, "notify_email": "o@t.co", "digest_frequency": "daily"}).status_code == 200
+        url = EO.unsubscribe_url(cid, "notification"); q = url.split("?", 1)[1]
+        assert client.get("/email/unsubscribe?" + q).status_code == 200                 # a GET (link scanner) changes nothing
+        se.expire_all(); assert se.get(Company, cid).notify_enabled is True
+        assert "isn't valid" in client.post("/email/unsubscribe?" + q.replace("&s=", "&s=bad")).text
+        r = client.post("/email/unsubscribe?" + q, content=b"List-Unsubscribe=One-Click", headers={"Content-Type": "application/x-www-form-urlencoded"})
+        assert "Done" in r.text; se.expire_all(); assert se.get(Company, cid).notify_enabled is False
+        q2 = EO.unsubscribe_url(cid, "digest").split("?", 1)[1]
+        from urllib.parse import parse_qs
+        f = {k: v[0] for k, v in parse_qs(q2).items()}
+        client.post("/email/unsubscribe", content=f"c={f['c']}&k=digest&s={f['s']}".encode(), headers={"Content-Type": "application/x-www-form-urlencoded"})
+        se.expire_all(); assert se.get(Company, cid).digest_frequency == "off"
+        q3 = EO.unsubscribe_url(cid, "weekly").split("?", 1)[1]
+        client.post("/email/unsubscribe?" + q3); se.expire_all(); assert se.get(CS, cid).weekly_report is False
+        assert client.get("/api/settings/email", headers=auth).json() == {"weekly_report": False}
+        assert client.put("/api/settings/email", headers=auth, json={"weekly_report": True}).json()["weekly_report"] is True
+        assert EO.unsub_headers(cid, "weekly")["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
+        assert EO.unsubscribe_url(cid, "onboarding") is None
+    finally:
+        c = se.get(Company, cid); c.notify_enabled = True; c.digest_frequency = "weekly"; se.commit(); se.close()
+
+def test_weekly_report_respects_setting_and_never_counts_recovered_opportunities(tmp_path, auth, monkeypatch):
+    import datetime as _dtm
+    from app.database import CompanySetting as CS
+    calls = []; monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client(calls))
+    monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "on"); monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    monkeypatch.setattr(m, "background_jobs_enabled", lambda: True)
+    class Monday(_dtm.date):
+        @classmethod
+        def today(cls): d = _dtm.date.today(); return cls.fromordinal(d.toordinal() - d.weekday())
+    se = SessionLocal(); _clear_email(se)
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        r = client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC"], "certifications": ["SDVOSB"], "naics": ["238220"],
+                   "bonding_capacity": 2_000_000, "regions": ["VA"], "notify_enabled": True, "notify_email": "owner@testco.com", "digest_frequency": "daily"})
+        assert r.status_code == 200, r.text
+        _run(se, tmp_path, cid, [_row(f"rc{i}", f"RC-{i}", f"HVAC Recovered Job {i}") for i in range(5)], "a")   # recovery backfill
+        comp = se.get(Company, cid)
+        assert m.weekly_stats(se, cid, m.c2d(comp))["new_this_week"] == 0                # backfill is not "new"
+        asyncio.run(m.maybe_send_digest(se, comp, m.c2d(comp)))
+        assert not [c for c in calls if "Digest" in c["subject"]]                         # and never goes out in a digest
+        monkeypatch.setattr(m, "date", Monday)
+        cs_ = se.get(CS, cid) or CS(company_id=cid); cs_.weekly_report = False; se.merge(cs_); se.commit()
+        asyncio.run(m.maybe_send_weekly_report(se, comp, m.c2d(comp))); assert not [c for c in calls if "Your week" in c["subject"]]
+        cs_ = se.get(CS, cid); cs_.weekly_report = True; se.commit()
+        asyncio.run(m.maybe_send_weekly_report(se, comp, m.c2d(comp)))
+        w = [c for c in calls if "Your week" in c["subject"]]
+        assert len(w) == 1 and w[0]["headers"]["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click" and "0 new matches" in w[0]["subject"]
+    finally:
+        _fresh(se, cid); _clear_email(se); se.close()
+
+def test_certificate_monitor_alerts_when_renewal_stalls(monkeypatch):
+    from datetime import datetime as DT
+    se = SessionLocal(); se.query(AdminAlert).delete(); se.commit()
+    try:
+        days = {"a.example": 60, "b.example": 12}
+        def fake(h, **k):
+            if h == "c.example": raise OSError("refused")
+            return days[h]
+        monkeypatch.setattr(SYNC, "cert_days_left", fake); SYNC._cert_checked.update(at=None, result={})
+        r = asyncio.run(SYNC.check_certificates(se, hosts=["a.example"], now=DT(2027, 1, 1)))
+        assert r == {"a.example": 60} and se.query(AdminAlert).count() == 0
+        SYNC._cert_checked.update(at=None)
+        asyncio.run(SYNC.check_certificates(se, hosts=["a.example", "b.example", "c.example"], now=DT(2027, 1, 2))); se.expire_all()
+        a = se.query(AdminAlert).filter(AdminAlert.kind == "certificate").one()
+        assert "b.example expires in 12 days" in a.message and "c.example could not be checked" in a.message and "a.example" not in a.message
+        asyncio.run(SYNC.check_certificates(se, hosts=["b.example"], now=DT(2027, 1, 2, 5)))   # once a day only
+        assert se.query(AdminAlert).count() == 1
+    finally:
+        se.query(AdminAlert).delete(); se.commit(); se.close()

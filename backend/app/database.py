@@ -240,6 +240,7 @@ class CompanySetting(Base):
     __tablename__ = "company_settings"
     company_id = Column(String, primary_key=True)
     geo_scope = Column(String, nullable=True)         # None = default for the company's regions
+    weekly_report = Column(Boolean, default=True)     # Monday weekly report email
     updated_at = Column(DateTime, default=datetime.utcnow)
 
 def init_db():
@@ -250,5 +251,8 @@ def init_db():
         cols = {c["name"] for c in _insp(engine).get_columns("email_log")}
         if "is_test" not in cols:
             with engine.begin() as cn: cn.execute(_t("ALTER TABLE email_log ADD COLUMN is_test BOOLEAN DEFAULT FALSE"))
+        cols = {c["name"] for c in _insp(engine).get_columns("company_settings")}
+        if "weekly_report" not in cols:
+            with engine.begin() as cn: cn.execute(_t("ALTER TABLE company_settings ADD COLUMN weekly_report BOOLEAN DEFAULT TRUE"))
     except Exception as e: print(f"[DB] email_log migration: {type(e).__name__}")
     print("[DB] Tables created/verified")

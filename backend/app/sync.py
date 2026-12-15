@@ -606,8 +606,39 @@ def health(se):
                        "rotate_by_days_left": (KEY_ROTATE_DAYS - key_age) if key_age is not None else None},
     }
 
+CERT_ALERT_DAYS = 21          # Railway renews around 30 days before expiry; under 21 means renewal has stalled
+
+def cert_days_left(host, port=443, timeout=10):
+    import ssl, socket
+    ctx = ssl.create_default_context()
+    with socket.create_connection((host, port), timeout=timeout) as sock, ctx.wrap_socket(sock, server_hostname=host) as t:
+        exp = datetime.strptime(t.getpeercert()["notAfter"], "%b %d %H:%M:%S %Y %Z")
+    return (exp - datetime.utcnow()).days
+
+_cert_checked = {"at": None, "result": {}}
+
+async def check_certificates(se, hosts=None, now=None):
+    """Once a day: alert if a website certificate is close to expiry or can't be read."""
+    now = now or datetime.utcnow()
+    if _cert_checked["at"] and now - _cert_checked["at"] < timedelta(hours=23): return _cert_checked["result"]
+    hosts = hosts or [h.strip() for h in os.environ.get("CERT_MONITOR_HOSTS", "constructbidai.com,www.constructbidai.com").split(",") if h.strip()]
+    res = {}
+    for h in hosts:
+        try: res[h] = cert_days_left(h)
+        except Exception as e: res[h] = f"error: {type(e).__name__}"
+    bad = {h: v for h, v in res.items() if not isinstance(v, int) or v < CERT_ALERT_DAYS}
+    if bad:
+        await alert(se, "certificate", "Website certificate needs attention: " + "; ".join(
+            f"{h} {'expires in ' + str(v) + ' days' if isinstance(v, int) else 'could not be checked (' + v + ')'}" for h, v in bad.items()) +
+            ". Railway normally renews automatically; check the domain in Railway if this persists.")
+    _cert_checked.update(at=now, result=res)
+    return res
+
 async def watchdog(se):
     """Alert when syncs stop or a key is due. Safe to call often; alerts are deduplicated."""
+    if os.environ.get("CERT_MONITOR", "1") == "1" and os.environ.get("DISABLE_BACKGROUND_JOBS") != "1":
+        try: await check_certificates(se)
+        except Exception as e: print(f"[CERT] check failed: {type(e).__name__}")
     h = health(se)
     if h["stale_for_admin"]:
         why = []

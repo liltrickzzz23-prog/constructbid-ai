@@ -56,7 +56,23 @@ async def _alert(kind, msg):
     except Exception: pass
     finally: se.close()
 
-async def send_customer(kind, to, subject, html, text=None, company_id=None, test=False, is_test=False):
+UNSUB_KINDS = ("notification", "digest", "weekly")
+PUBLIC_BASE = "https://constructbidai.com"
+
+def unsub_sig(company_id, kind):
+    key = (os.environ.get("JWT_SECRET") or "dev").encode()
+    return hmac.new(key, f"unsub:{company_id}:{kind}".encode(), hashlib.sha256).hexdigest()[:32]
+
+def unsubscribe_url(company_id, kind):
+    if not company_id or kind not in UNSUB_KINDS: return None
+    base = os.environ.get("PUBLIC_BASE_URL", PUBLIC_BASE).rstrip("/")
+    return f"{base}/email/unsubscribe?c={company_id}&k={kind}&s={unsub_sig(company_id, kind)}"
+
+def unsub_headers(company_id, kind):
+    u = unsubscribe_url(company_id, kind)
+    return {"List-Unsubscribe": f"<{u}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"} if u else None
+
+async def send_customer(kind, to, subject, html, text=None, company_id=None, test=False, is_test=False, headers=None):
     """Send (or suppress) one customer email. Returns the logged status.
     test=True: admin test send, approved test addresses only. is_test (implied by test): logged as a test so it never
     counts toward digest or weekly-report scheduling."""
@@ -76,6 +92,7 @@ async def send_customer(kind, to, subject, html, text=None, company_id=None, tes
         body = {"from": sender(), "to": [to.strip()], "subject": subject, "html": html}
         if text: body["text"] = text
         if reply_to(): body["reply_to"] = reply_to()
+        if headers: body["headers"] = headers
         try:
             async with httpx.AsyncClient(timeout=20) as c:
                 r = await c.post("https://api.resend.com/emails", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json=body)

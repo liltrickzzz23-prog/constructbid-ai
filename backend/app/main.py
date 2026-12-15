@@ -108,13 +108,13 @@ from app import email_out as EMAIL, email_templates as TPL
 
 async def send_notif(company,opps,test_to=None,self_test=False):
     if not opps or not (test_to or self_test or company.get("notify_enabled")):return None
-    subj,html,txt=TPL.notification(company,opps)
-    return await EMAIL.send_customer("notification",test_to or company.get("notify_email",""),subj,html,txt,company.get("id"),test=bool(test_to),is_test=self_test)
+    cid_=company.get("id");subj,html,txt=TPL.notification(company,opps,unsubscribe_url=EMAIL.unsubscribe_url(cid_,"notification"))
+    return await EMAIL.send_customer("notification",test_to or company.get("notify_email",""),subj,html,txt,cid_,test=bool(test_to),is_test=self_test,headers=EMAIL.unsub_headers(cid_,"notification"))
 
-async def send_opportunity_digest(company,opps_list,period_label,test_to=None):
+async def send_opportunity_digest(company,opps_list,period_label,test_to=None,test_preview=False):
     if not opps_list:return None
-    subj,html,txt=TPL.digest(company,opps_list,period_label)
-    return await EMAIL.send_customer("digest",test_to or company.get("notify_email",""),subj,html,txt,company.get("id"),test=bool(test_to))
+    cid_=company.get("id");subj,html,txt=TPL.digest(company,opps_list,period_label,unsubscribe_url=EMAIL.unsubscribe_url(cid_,"digest"),test_preview=test_preview)
+    return await EMAIL.send_customer("digest",test_to or company.get("notify_email",""),subj,html,txt,cid_,test=bool(test_to),headers=EMAIL.unsub_headers(cid_,"digest"))
 
 async def send_onboarding(company_name,user_name,to,company_id=None,test=False):
     subj,html,txt=TPL.onboarding(company_name,user_name)
@@ -134,13 +134,14 @@ def weekly_stats(se,cid,cd):
         if open_ and stt not in("passed","lost","won","archived"):
             sc=score(d,cd)["score"]
             if sc>=75:st["strong_open"]+=1
-            if o.due_date<=soon and (sc>=75 or stt in("pursuing","submitted")):st["due_14"]+=1;d["score"]=sc;st["upcoming"].append(d)
+            if o.due_date<=soon and (sc>=75 or stt in("pursuing","submitted")):
+                st["due_14"]+=1;d.update(score(d,cd));st["upcoming"].append(d)
     st["upcoming"].sort(key=lambda x:x.get("due_date") or "")
     return st
 
 async def send_weekly_report(se,comp,cd,test_to=None):
-    subj,html,txt=TPL.weekly(cd,weekly_stats(se,comp.id,cd))
-    return await EMAIL.send_customer("weekly",test_to or cd.get("notify_email",""),subj,html,txt,comp.id,test=bool(test_to))
+    subj,html,txt=TPL.weekly(cd,weekly_stats(se,comp.id,cd),unsubscribe_url=EMAIL.unsubscribe_url(comp.id,"weekly"))
+    return await EMAIL.send_customer("weekly",test_to or cd.get("notify_email",""),subj,html,txt,comp.id,test=bool(test_to),headers=EMAIL.unsub_headers(comp.id,"weekly"))
 
 def _emailed_since(se,cid,kind,since):
     """Whether this kind of email was already handled (sent or deliberately suppressed) for the company, so restarts never resend."""
@@ -365,7 +366,7 @@ async def maybe_send_digest(se,comp,cd):
     if cs_ and cs_.last_backfill_at and cs_.last_backfill_at>lookback:lookback=cs_.last_backfill_at   # backfilled rows never go out in a digest
     for o in se.query(Opportunity).filter(Opportunity.company_id==cid,Opportunity.created_at>=lookback).all():
         sc=score(o2d(o),cd)
-        if sc["score"]>=nm and GEO.visible(scope_ if scope_!="outside" else GEO.default_scope(cd),GEO.geo_class(o.location,cd)):od=o2d(o);od["score"]=sc["score"];fresh.append(od)
+        if sc["score"]>=nm and GEO.visible(scope_ if scope_!="outside" else GEO.default_scope(cd),GEO.geo_class(o.location,cd)):od=o2d(o);od.update(sc);fresh.append(od)
     fresh.sort(key=lambda x:x["score"],reverse=True)
     if fresh:await send_opportunity_digest(cd,fresh,"Daily Digest" if freq=="daily" else "Weekly Digest")
     digest_tracker[cid]=str(today)
@@ -374,6 +375,8 @@ async def maybe_send_weekly_report(se,comp,cd):
     """Monday weekly report for accounts with alerts on and active access; at most once per 6 days, restart-safe."""
     if not(cd.get("notify_enabled") and cd.get("notify_email")) or not background_jobs_enabled() or not check_sub(comp):return
     if date.today().weekday()!=0 or _emailed_since(se,comp.id,"weekly",datetime.utcnow()-timedelta(days=6)):return
+    cs_=se.get(CompanySetting,comp.id)
+    if cs_ is not None and cs_.weekly_report is False:return
     await send_weekly_report(se,comp,cd)
 
 @asynccontextmanager
@@ -988,10 +991,10 @@ async def admin_email_test(req:EmailTestReq,request:Request):
         elif k=="weekly":st=await send_weekly_report(se,comp,cd,test_to=req.to)
         elif k in("notification","digest"):
             today=date.today().isoformat()
-            opps=[o2d(o)|{"score":score(o2d(o),cd)["score"]} for o in se.query(Opportunity).filter(Opportunity.company_id==comp.id).all() if (o.due_date or "")>=today]
+            opps=[o2d(o)|score(o2d(o),cd) for o in se.query(Opportunity).filter(Opportunity.company_id==comp.id).all() if (o.due_date or "")>=today]
             opps=sorted(opps,key=lambda x:-x["score"])[:5 if k=="notification" else 12]
             if not opps:raise HTTPException(400,"This company has no open opportunities to show")
-            st=await (send_notif(cd,opps,test_to=req.to) if k=="notification" else send_opportunity_digest(cd,opps,"Daily Digest",test_to=req.to))
+            st=await (send_notif(cd,opps,test_to=req.to) if k=="notification" else send_opportunity_digest(cd,opps,"Daily Digest",test_to=req.to,test_preview=True))
         else:raise HTTPException(400,"kind must be notification, onboarding, digest or weekly")
         return{"kind":k,"to":EMAIL.mask(req.to),"status":st}
     finally:se.close()
@@ -1041,6 +1044,61 @@ async def admin_outage_send(req:OutageSendReq,request:Request):
             oc.sent_at=datetime.utcnow();oc.status=st if not oc.delivered_at else "delivered";oc.updated_at=datetime.utcnow()   # an extension already earned is never re-earned
         se.commit()
         return{"company_id":comp.id,"status":st,"to":EMAIL.mask(to),"subject":subj}
+    finally:se.close()
+
+def _unsub_apply(cid,kind):
+    se=SessionLocal()
+    try:
+        c=se.get(Company,cid)
+        if not c:return False
+        if kind=="notification":c.notify_enabled=False
+        elif kind=="digest":c.digest_frequency="off"
+        elif kind=="weekly":
+            cs_=se.get(CompanySetting,cid) or CompanySetting(company_id=cid);cs_.weekly_report=False;cs_.updated_at=datetime.utcnow();se.merge(cs_)
+        se.commit();return True
+    finally:se.close()
+
+_UNSUB_LABEL={"notification":"new-match alerts","digest":"digest emails","weekly":"weekly reports"}
+def _unsub_page(msg,form=""):
+    return HTMLResponse(f'''<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Email preferences</title></head>
+<body style="margin:0;background:#F4F3EF;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#15171B"><div style="max-width:480px;margin:48px auto;padding:0 16px">
+<div style="background:#16191E;color:#fff;border-radius:12px 12px 0 0;padding:14px 20px;font-weight:700">ConstructBid AI</div>
+<div style="background:#fff;border:1px solid #E2E0DA;border-top:0;border-radius:0 0 12px 12px;padding:24px">{msg}{form}
+<p style="margin:16px 0 0;font-size:13px;color:#5E636B">You can change all email settings any time in <a href="/dashboard?view=settings" style="color:#C2410C">Settings</a>.</p></div></div></body></html>''')
+
+@app.get("/email/unsubscribe")
+def unsubscribe_page(c:str="",k:str="",s:str=""):
+    """Shows a confirmation button (link scanners only GET, so they never unsubscribe anyone)."""
+    if k not in EMAIL.UNSUB_KINDS or not _secrets.compare_digest(s,EMAIL.unsub_sig(c,k)):return _unsub_page("<p>This unsubscribe link isn't valid. You can change your email settings in your dashboard.</p>")
+    form=f'<form method="post"><input type="hidden" name="c" value="{c}"><input type="hidden" name="k" value="{k}"><input type="hidden" name="s" value="{s}"><button style="background:#C2410C;color:#fff;border:0;border-radius:8px;padding:11px 20px;font-size:15px;font-weight:600;cursor:pointer">Unsubscribe</button></form>'
+    return _unsub_page(f"<p style='margin:0 0 16px'>Stop receiving {_UNSUB_LABEL[k]} from ConstructBid AI?</p>",form)
+
+@app.post("/email/unsubscribe")
+async def unsubscribe_post(request:Request,c:str="",k:str="",s:str=""):
+    """Confirmation button and RFC 8058 one-click (List-Unsubscribe-Post) both land here."""
+    if not(c and k and s):
+        from urllib.parse import parse_qs
+        f={a:b[0] for a,b in parse_qs((await request.body()).decode("utf-8","ignore")).items()}
+        c,k,s=f.get("c",c),f.get("k",k),f.get("s",s)
+    if k not in EMAIL.UNSUB_KINDS or not _secrets.compare_digest(s or "",EMAIL.unsub_sig(c,k)):return _unsub_page("<p>This unsubscribe link isn't valid.</p>")
+    _unsub_apply(c,k)
+    return _unsub_page(f"<p style='margin:0'>Done. You won't receive {_UNSUB_LABEL[k]} anymore.</p>")
+
+@app.get("/api/settings/email")
+def get_email_settings(request:Request):
+    u=gu(request);se=SessionLocal()
+    try:cs_=se.get(CompanySetting,u["company_id"]);return{"weekly_report":True if cs_ is None or cs_.weekly_report is None else bool(cs_.weekly_report)}
+    finally:se.close()
+
+class EmailSettingsReq(BaseModel):
+    weekly_report:bool
+
+@app.put("/api/settings/email")
+def put_email_settings(req:EmailSettingsReq,request:Request):
+    u=gu(request);se=SessionLocal()
+    try:
+        cs_=se.get(CompanySetting,u["company_id"]) or CompanySetting(company_id=u["company_id"]);cs_.weekly_report=req.weekly_report;cs_.updated_at=datetime.utcnow();se.merge(cs_);se.commit()
+        return{"weekly_report":req.weekly_report}
     finally:se.close()
 
 @app.post("/api/webhooks/resend")
@@ -1183,7 +1241,7 @@ async def test_notif(request:Request):
         cd=c2d(c)
         if not cd.get("notify_enabled"):raise HTTPException(400,"Notifications not enabled")
         today=date.today().isoformat()
-        opps=sorted(([o2d(o)|{"score":score(o2d(o),cd)["score"]} for o in se.query(Opportunity).filter(Opportunity.company_id==c.id).all() if (o.due_date or "")>=today]),key=lambda x:-x["score"])[:3]
+        opps=sorted(([o2d(o)|score(o2d(o),cd) for o in se.query(Opportunity).filter(Opportunity.company_id==c.id).all() if (o.due_date or "")>=today]),key=lambda x:-x["score"])[:3]
     finally:se.close()
     if not opps:return{"status":"no_matches","sent":False,"message":"You don't have any open matches to put in a sample alert yet. You'll get a real alert as soon as one arrives."}
     st=await send_notif(cd,opps,self_test=True) or "error"
