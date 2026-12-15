@@ -107,10 +107,24 @@ async def main():
     out(f"descriptions: pre-outage rows with only a link={len(url_before)}, now with full text={len(filled)}")
     moved = [i for i in rows0 if i in rows1 and rows0[i][8] != rows1[i][8]]
     out(f"existing rows moved to a newer notice of the same procurement={len(moved)}")
-    bad = [i for i in moved if not (SYNC._same_office(rows0[i][12], rows1[i][12]) and SYNC._titles_agree(rows0[i][11], rows1[i][11])
-                                     and SYNC._sol_base(rows0[i][9]) == SYNC._sol_base(rows1[i][9]))]
-    out(f"merge_audit moved={len(moved)} same_office_same_number_agreeing_titles={len(moved)-len(bad)} violations={len(bad)}")
-    for i in (bad or moved)[:8]: out(f"   merged: {rows0[i][12][-30:]!r} {rows0[i][9]} -> {rows1[i][9]} | {rows0[i][11][:45]!r} -> {rows1[i][11][:45]!r}")
+    # Audit against the incoming SAM.gov notice record itself (looked up by the notice ID the row moved to), not the
+    # row's stored fields: the stored agency is kept on update, so comparing it with itself would prove nothing.
+    bad = []; nf = []; offices = Counter()
+    for i in moved:
+        pn = se.get(PublicNotice, rows1[i][8])
+        if not pn: nf.append(i); continue
+        d = pn.data or {}
+        ok_office = SYNC._same_office(rows0[i][12], d.get("agency")); ok_sol = SYNC._sol_base(rows0[i][9]) == SYNC._sol_base(d.get("sam_sol_number"))
+        ok_title = SYNC._titles_agree(rows0[i][11], d.get("title"))
+        offices["exact_office_text" if (rows0[i][12] or "").split(".")[-1].strip().upper() == (d.get("agency") or "").split(".")[-1].strip().upper() else "office_code_match_only"] += 1
+        if not (ok_office and ok_sol and ok_title): bad.append((i, ok_office, ok_sol, ok_title))
+    out(f"merge_audit_vs_incoming_notice moved={len(moved)} incoming_notice_found={len(moved)-len(nf)} all_three_agree={len(moved)-len(nf)-len(bad)} violations={len(bad)} not_found={len(nf)} {dict(offices)}")
+    for b_ in bad[:10]:
+        i = b_[0]; d = (se.get(PublicNotice, rows1[i][8]).data or {})
+        out(f"   VIOLATION office={b_[1]} number={b_[2]} title={b_[3]}: {rows0[i][12][-40:]!r} vs {(d.get('agency') or '')[-40:]!r} | {rows0[i][9]} vs {d.get('sam_sol_number')} | {rows0[i][11][:40]!r} vs {(d.get('title') or '')[:40]!r}")
+    for i in [x for x in moved if x not in {b_[0] for b_ in bad}][:6]:
+        d = (se.get(PublicNotice, rows1[i][8]).data or {})
+        out(f"   merged: {rows0[i][12].split('.')[-1][:28]!r} == {(d.get('agency') or '').split('.')[-1][:28]!r} | {rows0[i][9]} -> {d.get('sam_sol_number')} | {rows0[i][11][:35]!r} -> {(d.get('title') or '')[:35]!r}")
     out(f"preservation deleted={len(missing)} user_fields_changed={len(changed_user)} deadlines_updated_by_amendments={len(due_changed)} company_plan_or_stripe_changed={len(comp_changed)} new_rows={len(rows1)-len(rows0)}")
     today_s = date.today().isoformat()
     into_past = [i for i in due_changed if (rows0[i][5] or "") >= today_s and rows1[i][5] and rows1[i][5] < today_s]
