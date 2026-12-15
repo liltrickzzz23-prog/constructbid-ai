@@ -19,7 +19,13 @@ async def main():
     opps = [m.o2d(o) | {"score": m.score(m.o2d(o), cd)["score"]} for o in se.query(Opportunity).filter(Opportunity.company_id == cid).all() if (o.due_date or "") >= today]
     opps.sort(key=lambda x: -x["score"])
     print(f"[MAILTEST] company {cid} {comp.name!r}: {len(opps)} open opportunities; mode={EMAIL.mode()} from={EMAIL.sender()!r}")
-    for addr in to:
+    templ_to = [a for a in to if a != "support@constructbidai.com"]
+    if os.environ.get("EMAIL_TEST_SUPPORT") == "1" and "support@constructbidai.com" in to:
+        st = await EMAIL.send_customer("forwarding_test", "support@constructbidai.com", "ConstructBid AI forwarding test",
+            "<p>This is a one-time test that support@constructbidai.com forwards to Mac's inbox. No action needed.</p>",
+            "This is a one-time test that support@constructbidai.com forwards to Mac's inbox. No action needed.", None, test=True)
+        print(f"[MAILTEST] forwarding test to su***@constructbidai.com: {st}", flush=True)
+    for addr in templ_to:
         res = {"notification": await m.send_notif(cd, opps[:5], test_to=addr),
                "digest": await m.send_opportunity_digest(cd, opps[:12], "Daily Digest", test_to=addr),
                "onboarding": await m.send_onboarding(comp.name, "Mac Knight", addr, cid, test=True),
