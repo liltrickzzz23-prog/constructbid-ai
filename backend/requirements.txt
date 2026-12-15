@@ -12,3 +12,4 @@ reportlab
 resend
 pyrage
 boto3
+dnspython
