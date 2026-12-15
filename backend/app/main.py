@@ -106,10 +106,10 @@ def plan_info(c):
 # Customer emails: every one goes through the gateway (app/email_out.py), controlled by CUSTOMER_EMAIL_MODE (default off)
 from app import email_out as EMAIL, email_templates as TPL
 
-async def send_notif(company,opps,test_to=None):
-    if not opps or not (test_to or company.get("notify_enabled")):return None
+async def send_notif(company,opps,test_to=None,self_test=False):
+    if not opps or not (test_to or self_test or company.get("notify_enabled")):return None
     subj,html,txt=TPL.notification(company,opps)
-    return await EMAIL.send_customer("notification",test_to or company.get("notify_email",""),subj,html,txt,company.get("id"),test=bool(test_to))
+    return await EMAIL.send_customer("notification",test_to or company.get("notify_email",""),subj,html,txt,company.get("id"),test=bool(test_to),is_test=self_test)
 
 async def send_opportunity_digest(company,opps_list,period_label,test_to=None):
     if not opps_list:return None
@@ -145,7 +145,8 @@ async def send_weekly_report(se,comp,cd,test_to=None):
 def _emailed_since(se,cid,kind,since):
     """Whether this kind of email was already handled (sent or deliberately suppressed) for the company, so restarts never resend."""
     return se.query(EmailLog).filter(EmailLog.company_id==cid,EmailLog.kind==kind,EmailLog.created_at>=since,
-        EmailLog.status.in_(["sent","delivered","suppressed_off","suppressed_not_test_address"])).first() is not None
+        EmailLog.status.in_(["sent","delivered","suppressed_off","suppressed_not_test_address"]),
+        (EmailLog.is_test==False)|(EmailLog.is_test.is_(None))).first() is not None   # test sends never hold back real ones
 
 # Scoring
 SK=["cemetery","columbarium","gravesite","burial","headstone","memorial","interment","construction","renovation","remodel","expansion","demolition","design-build","design build","facilities","maintenance","grounds","landscaping","mowing","irrigation","hvac","plumbing","mechanical","electrical","roofing","painting","concrete","masonry","site prep","excavation","grading","paving","drainage","fencing","restoration","historic","rehabilitation","lease","leasing","repair","replace","install","upgrade","improve"]
@@ -378,6 +379,8 @@ async def maybe_send_weekly_report(se,comp,cd):
 @asynccontextmanager
 async def lifespan(app):
     init_db()
+    try:await EMAIL.ensure_webhook()   # registers this environment's Resend delivery webhook once; secret fetched at runtime, never logged
+    except Exception as e:print(f"[EMAIL] webhook setup: {type(e).__name__}")
     if not(background_jobs_enabled() or os.environ.get("SYNC_SCHEDULER","")=="1"):
         print("[BG] Background jobs disabled for this environment");yield;return
     task=asyncio.create_task(ar_loop());yield;task.cancel()
@@ -405,6 +408,26 @@ async def premium_gate(request:Request,call_next):
 # Staging access restriction: when PREVIEW_PASSWORD is set, every request needs HTTP Basic auth.
 import base64 as _b64,secrets as _secrets
 from starlette.responses import Response as _Resp
+PREVIEW_OPEN_PATHS={("POST","/api/webhooks/resend")}   # signature-checked by the handler itself
+@app.middleware("http")
+async def preview_gate(request,call_next):
+    pw=os.environ.get("PREVIEW_PASSWORD","")
+    if pw and (request.method,request.url.path) not in PREVIEW_OPEN_PATHS:
+        h=request.headers.get("authorization","") if request.headers.get("authorization","").lower().startswith("basic ") else request.headers.get("x-preview-auth","")
+        ok=False
+        try:
+            raw=_b64.b64decode(h.split(" ",1)[1] if " " in h else h).decode()
+            ok=_secrets.compare_digest(raw.split(":",1)[1] if ":" in raw else "",pw)
+        except Exception:ok=False
+        if not ok and not _secrets.compare_digest(request.cookies.get("cb_preview",""),_hash_pw(pw)):
+            return _Resp("Preview access only",status_code=401,headers={"WWW-Authenticate":'Basic realm="ConstructBid preview"'})
+        resp=await call_next(request)
+        resp.set_cookie("cb_preview",_hash_pw(pw),httponly=True,secure=(request.headers.get("x-forwarded-proto",request.url.scheme)=="https"),samesite="lax",max_age=7*86400)
+        return resp
+    return await call_next(request)
+def _hash_pw(pw):
+    import hashlib
+    return hashlib.sha256(("cb-preview:"+pw+os.environ.get("JWT_SECRET","")).encode()).hexdigest()
 
 # Models
 class SignupReq(BaseModel):
@@ -926,7 +949,7 @@ async def admin_email_status(request:Request):
         from collections import Counter as _C
         return{"mode":EMAIL.mode(),"test_addresses":sorted(EMAIL.mask(a) for a in EMAIL.test_addresses()),"from":EMAIL.sender(),
                "reply_to":EMAIL.reply_to(),"key_configured":bool(os.environ.get("RESEND_API_KEY")),
-               "webhook_configured":bool(os.environ.get("RESEND_WEBHOOK_SECRET")),"last_7_days":dict(_C(r.status for r in rows))}
+               "webhook_configured":bool(await EMAIL.webhook_secret()),"webhook_url":os.environ.get("RESEND_WEBHOOK_URL",""),"last_7_days":dict(_C(r.status for r in rows))}
     finally:se.close()
 
 @app.get("/api/admin/email/log")
@@ -966,7 +989,7 @@ async def admin_email_test(req:EmailTestReq,request:Request):
 async def resend_webhook(request:Request):
     """Resend delivery events (delivered, bounced, complained, delayed, failed). Signature-checked."""
     body=await request.body();h=request.headers
-    if not EMAIL.verify_webhook(os.environ.get("RESEND_WEBHOOK_SECRET",""),h.get("svix-id"),h.get("svix-timestamp"),h.get("svix-signature"),body):
+    if not EMAIL.verify_webhook(await EMAIL.webhook_secret(),h.get("svix-id"),h.get("svix-timestamp"),h.get("svix-signature"),body):
         raise HTTPException(401,"Invalid signature")
     import json as _j
     try:ev=_j.loads(body)
@@ -1084,17 +1107,29 @@ def projects(request:Request):
 @app.get("/api/auto-refresh-status")
 def ar_status():return ars
 
+TEST_NOTIFY_MSG={"sent":"Test email sent to {to}. It should arrive within a few minutes.",
+    "suppressed_off":"Email delivery is paused right now, so no test email was sent. Your notification settings are saved.",
+    "suppressed_not_test_address":"Email delivery is paused right now, so no test email was sent. Your notification settings are saved.",
+    "no_address":"Add a notification email address first.",
+    "rejected":"The test email couldn't be sent. We've been alerted and are looking into it.",
+    "error":"The test email couldn't be sent. We've been alerted and are looking into it.",
+    "no_key":"The test email couldn't be sent. We've been alerted and are looking into it."}
+
 @app.post("/api/test-notification")
 async def test_notif(request:Request):
+    """Send the customer a sample alert built from their own open matches. Reports what actually happened."""
     u=gu(request);se=SessionLocal()
     try:
         c=se.query(Company).filter(Company.id==u["company_id"]).first()
         if not c:raise HTTPException(404)
         cd=c2d(c)
         if not cd.get("notify_enabled"):raise HTTPException(400,"Notifications not enabled")
+        today=date.today().isoformat()
+        opps=sorted(([o2d(o)|{"score":score(o2d(o),cd)["score"]} for o in se.query(Opportunity).filter(Opportunity.company_id==c.id).all() if (o.due_date or "")>=today]),key=lambda x:-x["score"])[:3]
     finally:se.close()
-    await send_notif(cd,[{"title":"TEST Notification","agency":"ConstructBid AI","score":99,"recommendation":"PURSUE","value":2500000,"due_date":"2026-05-01"}])
-    return{"sent":True}
+    if not opps:return{"status":"no_matches","sent":False,"message":"You don't have any open matches to put in a sample alert yet. You'll get a real alert as soon as one arrives."}
+    st=await send_notif(cd,opps,self_test=True) or "error"
+    return{"status":st,"sent":st=="sent","message":TEST_NOTIFY_MSG.get(st,TEST_NOTIFY_MSG["error"]).replace("{to}",EMAIL.mask(cd.get("notify_email","")))}
 
 # Stripe
 @app.post("/api/create-checkout")

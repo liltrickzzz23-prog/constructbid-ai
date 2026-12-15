@@ -56,18 +56,21 @@ async def _alert(kind, msg):
     except Exception: pass
     finally: se.close()
 
-async def send_customer(kind, to, subject, html, text=None, company_id=None, test=False):
-    """Send (or suppress) one customer email. Returns the logged status."""
+async def send_customer(kind, to, subject, html, text=None, company_id=None, test=False, is_test=False):
+    """Send (or suppress) one customer email. Returns the logged status.
+    test=True: admin test send, approved test addresses only. is_test (implied by test): logged as a test so it never
+    counts toward digest or weekly-report scheduling."""
+    is_test = bool(is_test or test)
     from app import sync as SYNC
     status = decide(to, test)
     se = SessionLocal()
     try:
         if status:
-            _log(se, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status=status)
+            _log(se, is_test=is_test, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status=status)
             return status
         key = os.environ.get("RESEND_API_KEY", "")
         if not key:
-            _log(se, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status="no_key")
+            _log(se, is_test=is_test, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status="no_key")
             await _alert("email_failed", f"A {kind} email could not be sent: no email key is configured.")
             return "no_key"
         body = {"from": sender(), "to": [to.strip()], "subject": subject, "html": html}
@@ -77,18 +80,18 @@ async def send_customer(kind, to, subject, html, text=None, company_id=None, tes
             async with httpx.AsyncClient(timeout=20) as c:
                 r = await c.post("https://api.resend.com/emails", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json=body)
         except Exception as e:
-            _log(se, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status="error", detail=SYNC.redact(f"{type(e).__name__}: {e}")[:300])
+            _log(se, is_test=is_test, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status="error", detail=SYNC.redact(f"{type(e).__name__}: {e}")[:300])
             await _alert("email_failed", f"A {kind} email could not be sent ({type(e).__name__}). Customer emails may not be delivered.")
             return "error"
         if r.status_code < 300:
             pid = None
             try: pid = (r.json() or {}).get("id")
             except Exception: pass
-            _log(se, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status="sent", provider_id=pid)
+            _log(se, is_test=is_test, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status="sent", provider_id=pid)
             return "sent"
         try: detail = (r.json() or {}).get("message", "")
         except Exception: detail = r.text[:200]
-        _log(se, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status="rejected", detail=SYNC.redact(f"HTTP {r.status_code}: {detail}")[:300])
+        _log(se, is_test=is_test, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status="rejected", detail=SYNC.redact(f"HTTP {r.status_code}: {detail}")[:300])
         print(f"[EMAIL] Resend rejected a {kind} email: HTTP {r.status_code} {SYNC.redact(detail)}")
         await _alert("email_rejected", f"A {kind} email was rejected by Resend (HTTP {r.status_code}): {detail}. Customer emails are not being delivered.")
         return "rejected"
@@ -99,6 +102,47 @@ async def send_customer(kind, to, subject, html, text=None, company_id=None, tes
         se.close()
 
 # ---------- Resend delivery webhooks (bounces, complaints, delays) ----------
+WEBHOOK_EVENTS = ["email.sent", "email.delivered", "email.delivery_delayed", "email.bounced", "email.complained", "email.failed"]
+_wh = {"secret": "", "at": 0.0}
+
+async def _resend(method, path, **kw):
+    key = os.environ.get("RESEND_API_KEY", "")
+    async with httpx.AsyncClient(base_url="https://api.resend.com", timeout=15, headers={"Authorization": f"Bearer {key}"}) as c:
+        return await c.request(method, path, **kw)
+
+async def webhook_secret():
+    """RESEND_WEBHOOK_SECRET if set; otherwise read from Resend for this environment's RESEND_WEBHOOK_URL (cached 10 minutes).
+    The secret is never logged or returned by any endpoint."""
+    if os.environ.get("RESEND_WEBHOOK_SECRET"): return os.environ["RESEND_WEBHOOK_SECRET"]
+    url = os.environ.get("RESEND_WEBHOOK_URL", "")
+    if not url or not os.environ.get("RESEND_API_KEY"): return ""
+    if _wh["secret"] and time.time() - _wh["at"] < 600: return _wh["secret"]
+    try:
+        r = await _resend("GET", "/webhooks")
+        for w in (r.json() or {}).get("data", []) if r.status_code == 200 else []:
+            if w.get("endpoint") == url:
+                sec = w.get("signing_secret")
+                if not sec:
+                    d = await _resend("GET", f"/webhooks/{w['id']}"); sec = (d.json() or {}).get("signing_secret") if d.status_code == 200 else ""
+                if sec: _wh.update(secret=sec, at=time.time())
+                return sec or ""
+    except Exception:
+        pass
+    return _wh["secret"]
+
+async def ensure_webhook():
+    """Create this environment's webhook in Resend if it doesn't exist yet."""
+    url = os.environ.get("RESEND_WEBHOOK_URL", "")
+    if not url or not os.environ.get("RESEND_API_KEY") or os.environ.get("RESEND_WEBHOOK_SECRET"): return None
+    r = await _resend("GET", "/webhooks")
+    if r.status_code != 200: print(f"[EMAIL] webhook list: HTTP {r.status_code}"); return None
+    if any(w.get("endpoint") == url for w in (r.json() or {}).get("data", [])): print("[EMAIL] webhook already registered"); return "exists"
+    c = await _resend("POST", "/webhooks", json={"endpoint": url, "events": WEBHOOK_EVENTS})
+    if c.status_code >= 300:   # older accounts may not offer every event type
+        c = await _resend("POST", "/webhooks", json={"endpoint": url, "events": [e for e in WEBHOOK_EVENTS if e != "email.failed"]})
+    print(f"[EMAIL] webhook registered: HTTP {c.status_code}")
+    if c.status_code < 300 and (c.json() or {}).get("signing_secret"): _wh.update(secret=c.json()["signing_secret"], at=time.time())
+    return "created" if c.status_code < 300 else None
 
 def verify_webhook(secret, msg_id, ts, sig_header, body: bytes, tolerance=300):
     """Svix-style signature used by Resend webhooks."""

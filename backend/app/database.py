@@ -211,6 +211,7 @@ class EmailLog(Base):
     detail = Column(String, default="")
     provider_id = Column(String, nullable=True, index=True)
     mode = Column(String, default="")
+    is_test = Column(Boolean, default=False, index=True)   # admin test sends and customer "send test" clicks; never count toward schedules
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.utcnow)
 
@@ -224,4 +225,10 @@ class CompanySetting(Base):
 def init_db():
     if not engine: print("[DB] No DATABASE_URL"); return
     Base.metadata.create_all(engine)
+    from sqlalchemy import inspect as _insp, text as _t
+    try:   # columns added after a table first shipped
+        cols = {c["name"] for c in _insp(engine).get_columns("email_log")}
+        if "is_test" not in cols:
+            with engine.begin() as cn: cn.execute(_t("ALTER TABLE email_log ADD COLUMN is_test BOOLEAN DEFAULT FALSE"))
+    except Exception as e: print(f"[DB] email_log migration: {type(e).__name__}")
     print("[DB] Tables created/verified")

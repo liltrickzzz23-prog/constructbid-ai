@@ -1060,3 +1060,71 @@ def test_contract_sync_never_waits_on_email(tmp_path, auth, monkeypatch):
         se.expire_all(); assert se.query(EmailLog).filter(EmailLog.kind == "notification", EmailLog.status == "error").count() == 1
     finally:
         _fresh(se, cid); _clear_email(se); se.close()
+
+def test_test_notification_reports_the_real_outcome(tmp_path, auth, monkeypatch):
+    calls = []; monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    se = SessionLocal(); _clear_email(se)
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC"], "certifications": ["SDVOSB"], "naics": ["238220"],
+                   "bonding_capacity": 2_000_000, "regions": ["VA"], "notify_enabled": True, "notify_email": "owner@testco.com"})
+        _run(se, tmp_path, cid, [_row("tn1", "TN-1", "HVAC Boiler Retrofit Bldg 9")], "a")
+        monkeypatch.delenv("CUSTOMER_EMAIL_MODE", raising=False)
+        monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client(calls))
+        r = client.post("/api/test-notification", headers=auth).json()
+        assert r["status"] == "suppressed_off" and r["sent"] is False and "paused" in r["message"] and calls == []
+        monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "on")
+        r = client.post("/api/test-notification", headers=auth).json()
+        assert r["status"] == "sent" and r["sent"] is True and "ow***@testco.com" in r["message"]
+        assert "HVAC Boiler Retrofit Bldg 9" in calls[0]["html"] and "TEST Notification" not in calls[0]["html"]   # real matches, no sample data
+        monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client([], code=403, body={"message": "not verified"}))
+        r = client.post("/api/test-notification", headers=auth).json()
+        assert r["status"] == "rejected" and r["sent"] is False and "alerted" in r["message"]
+        monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client([], exc=OSError("down")))
+        assert client.post("/api/test-notification", headers=auth).json()["status"] == "error"
+        se.expire_all(); assert all(x.is_test for x in se.query(EmailLog).filter(EmailLog.kind == "notification").all())
+    finally:
+        _fresh(se, cid); _clear_email(se); se.close()
+
+def test_test_sends_never_hold_back_scheduled_customer_emails(tmp_path, auth, monkeypatch):
+    import datetime as _dtm
+    calls = []; monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client(calls))
+    monkeypatch.setenv("ADMIN_EMAILS", "t@example.com"); monkeypatch.setenv("CUSTOMER_EMAIL_TEST_ADDRESSES", "t@example.com")
+    monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "on"); monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    monkeypatch.setattr(m, "background_jobs_enabled", lambda: True)
+    class Monday(_dtm.date):
+        @classmethod
+        def today(cls): d = _dtm.date.today(); return cls.fromordinal(d.toordinal() - d.weekday())
+    se = SessionLocal(); _clear_email(se)
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC"], "certifications": ["SDVOSB"], "naics": ["238220"],
+                   "bonding_capacity": 2_000_000, "regions": ["VA"], "notify_enabled": True, "notify_email": "owner@testco.com"})
+        _run(se, tmp_path, cid, [_row("ts1", "TS-1", "HVAC Weekly Seed")], "a")
+        assert client.post("/api/admin/email/test", headers=auth, json={"kind": "weekly", "to": "t@example.com"}).json()["status"] == "sent"
+        assert client.post("/api/admin/email/test", headers=auth, json={"kind": "digest", "to": "t@example.com"}).json()["status"] == "sent"
+        client.post("/api/test-notification", headers=auth)
+        se.expire_all()
+        assert se.query(EmailLog).filter(EmailLog.is_test == True).count() == 3 and se.query(EmailLog).filter(EmailLog.is_test == False).count() == 0
+        day0 = datetime.combine(_date.today(), datetime.min.time())
+        assert m._emailed_since(se, cid, "weekly", day0) is False and m._emailed_since(se, cid, "digest", day0) is False
+        monkeypatch.setattr(m, "date", Monday)
+        comp = se.get(Company, cid)
+        asyncio.run(m.maybe_send_weekly_report(se, comp, m.c2d(comp))); se.expire_all()
+        real = se.query(EmailLog).filter(EmailLog.kind == "weekly", EmailLog.is_test == False).all()
+        assert len(real) == 1 and real[0].status == "sent" and calls[-1]["to"] == ["owner@testco.com"]   # the scheduled report still went out
+        asyncio.run(m.maybe_send_weekly_report(se, comp, m.c2d(comp))); se.expire_all()
+        assert se.query(EmailLog).filter(EmailLog.kind == "weekly", EmailLog.is_test == False).count() == 1   # and only once
+    finally:
+        _fresh(se, cid); _clear_email(se); se.close()
+
+def test_staging_password_gate_protects_everything_but_the_signed_webhook(monkeypatch):
+    monkeypatch.setenv("PREVIEW_PASSWORD", "staging-pw"); monkeypatch.setenv("RESEND_WEBHOOK_SECRET", "whsec_" + "a2V5a2V5a2V5a2V5a2V5a2V5")
+    r = client.get("/api/company"); assert r.status_code == 401 and "WWW-Authenticate" in r.headers
+    assert client.post("/api/login", json={"email": "t@example.com", "password": "pw123456"}).status_code == 401
+    import base64 as _b
+    ok = client.get("/api/health/sync", headers={"Authorization": "Basic " + _b.b64encode(b"x:staging-pw").decode()})
+    assert ok.status_code in (200, 503)
+    w = client.post("/api/webhooks/resend", content=b"{}", headers={"svix-id": "1", "svix-timestamp": "1", "svix-signature": "v1,x"})
+    assert w.status_code == 401 and "WWW-Authenticate" not in w.headers           # reached the handler, which rejected the bad signature
+    monkeypatch.delenv("PREVIEW_PASSWORD")
