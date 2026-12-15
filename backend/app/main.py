@@ -31,6 +31,17 @@ def c2d(c):
 NOTIFY_FROM=os.environ.get("NOTIFY_FROM","ConstructBid AI <onboarding@resend.dev>")   # notifications@constructbidai.com once the domain is verified
 SUPPORT_EMAIL=os.environ.get("SUPPORT_EMAIL","")                                         # support@constructbidai.com, used as reply-to
 
+async def _email_result(r):
+    """Resend rejections used to be silent. A rejected send now raises an admin alert (recipient not included)."""
+    if r is None or r.status_code<300:return
+    from app import sync as SYNC
+    try:detail=(r.json() or {}).get("message","")
+    except Exception:detail=r.text[:200]
+    print(f"[EMAIL] Resend rejected a send: HTTP {r.status_code} {SYNC.redact(detail)}")
+    se=SessionLocal()
+    try:await SYNC.alert(se,"email_rejected",f"An email to a customer was rejected by Resend (HTTP {r.status_code}): {detail}. Customer emails are not being delivered.")
+    finally:se.close()
+
 def geo_scope(se,cd):
     st=se.get(CompanySetting,cd.get("id")) if cd.get("id") else None
     return (st.geo_scope if st and st.geo_scope in GEO.SCOPES else None) or GEO.default_scope(cd)
@@ -104,7 +115,7 @@ async def send_notif(company,opps):
     if em and rk:
         try:
             async with httpx.AsyncClient(timeout=15) as c:
-                await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":NOTIFY_FROM,**({"reply_to":SUPPORT_EMAIL} if SUPPORT_EMAIL else {}),"to":[em],"subject":subj,"html":html,"text":txt})
+                r_=await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":NOTIFY_FROM,**({"reply_to":SUPPORT_EMAIL} if SUPPORT_EMAIL else {}),"to":[em],"subject":subj,"html":html,"text":txt});await _email_result(r_)
         except:pass
 
 # Weekly Digest
@@ -127,7 +138,7 @@ async def send_weekly_digest(company,stats):
     </table></div></div></div>'''
     try:
         async with httpx.AsyncClient(timeout=15) as c:
-            await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":NOTIFY_FROM,**({"reply_to":SUPPORT_EMAIL} if SUPPORT_EMAIL else {}),"to":[em],"subject":f"📊 Weekly Report — {cn}","html":html})
+            r_=await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":NOTIFY_FROM,**({"reply_to":SUPPORT_EMAIL} if SUPPORT_EMAIL else {}),"to":[em],"subject":f"📊 Weekly Report — {cn}","html":html});await _email_result(r_)
         print(f"[DIGEST] Sent to {em}")
     except Exception as e:print(f"[DIGEST] Error: {e}")
 
@@ -146,7 +157,7 @@ async def send_opportunity_digest(company,opps_list,period_label):
     subj="\U0001F3AF "+str(len(opps_list))+" new strong-fit contract"+("s" if len(opps_list)!=1 else "")+" \u2014 "+cn
     try:
         async with httpx.AsyncClient(timeout=15) as c:
-            await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":NOTIFY_FROM,**({"reply_to":SUPPORT_EMAIL} if SUPPORT_EMAIL else {}),"to":[em],"subject":subj,"html":html})
+            r_=await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":NOTIFY_FROM,**({"reply_to":SUPPORT_EMAIL} if SUPPORT_EMAIL else {}),"to":[em],"subject":subj,"html":html});await _email_result(r_)
         print("[OPP-DIGEST] Sent "+str(len(opps_list))+" to "+em)
     except Exception as e:print("[OPP-DIGEST] Error: "+str(e))
 

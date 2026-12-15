@@ -606,3 +606,19 @@ def test_amendment_with_suffixed_number_updates_the_same_row(tmp_path, auth):
         assert len(rows) == 1 and rows[0].due_date == later
     finally:
         se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_rejected_customer_email_raises_admin_alert(monkeypatch):
+    class R:
+        status_code = 403
+        text = "x"
+        def json(self): return {"message": "You can only send testing emails to your own email address"}
+    se = SessionLocal()
+    try:
+        se.query(AdminAlert).filter(AdminAlert.kind == "email_rejected").delete(); se.commit()
+        asyncio.run(m._email_result(R()))
+        a = se.query(AdminAlert).filter(AdminAlert.kind == "email_rejected").one()
+        assert "403" in a.message and "testing emails" in a.message
+        class OK: status_code = 200
+        asyncio.run(m._email_result(OK()))
+        assert se.query(AdminAlert).filter(AdminAlert.kind == "email_rejected").count() == 1
+    finally: se.close()
