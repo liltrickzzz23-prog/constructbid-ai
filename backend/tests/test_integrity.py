@@ -1005,3 +1005,22 @@ def test_redesign_rows_sharing_a_notice_id_are_all_corrected(tmp_path, auth):
         assert se.get(Opportunity, "sam-rdscopy").notes == "mine"
     finally:
         se.query(PublicNotice).delete(); se.commit(); se.close()
+
+
+def test_redesign_amendment_suffixes_join_the_same_procurement(tmp_path, auth):
+    """Production fix carried over: AMENDMENT/MOD word suffixes, a 4-digit modification number and a QA suffix on a
+    standard federal number are the same procurement; other look-alike numbers stay separate."""
+    assert ING.sol_base("W912DR26R0001-AMENDMENT1") == "W912DR26R0001" and ING.sol_base("36C24227B00050001") == "36C24227B0005"
+    assert ING.sol_base("19SP5027Q0002QA2") == "19SP5027Q0002" and ING.sol_base("RFQ-0942-2") == "RFQ09422"
+    se = SessionLocal()
+    try:
+        cid = _company(se, auth).id
+        a = _row("rda-1", "36C24227B0005", "HVAC Boiler Replacement Bldg 9")
+        _rd_run(se, tmp_path, cid, [a], "a")
+        o = _rd_mine(se, cid, "rda-")[0]; o.status = "pursuing"; o.notes = "keep"; se.commit()
+        b = _row("rda-2", "36C24227B00050001", "HVAC Boiler Replacement Bldg 9 Amendment 1"); b["PostedDate"] = "2026-12-13"
+        _rd_run(se, tmp_path, cid, [a, b], "b")
+        live = [o for o in _rd_mine(se, cid, "rda-") if not o.superseded_by]
+        assert len(live) == 1 and (live[0].status, live[0].notes) == ("pursuing", "keep")
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()

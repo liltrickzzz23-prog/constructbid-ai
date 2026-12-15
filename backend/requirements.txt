@@ -12,3 +12,6 @@ reportlab
 resend
 pypdf
 python-docx
+pyrage
+boto3
+dnspython

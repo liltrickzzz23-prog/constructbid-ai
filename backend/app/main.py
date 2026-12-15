@@ -6,13 +6,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from typing import Optional
-import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe
+import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe,hmac,hashlib
 import re as _re
 from datetime import datetime,date,timedelta
 from contextlib import asynccontextmanager
-from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,OppEvent,IngestStatus,CompanySync,CompanyAccess
+from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,OppEvent,IngestStatus,CompanySync,CompanyAccess,CompanySetting,PublicNotice,EmailLog,OutageCredit,SentItem
 from app import access as ACCESS
 from app import ingest as ING
+from app import geo as GEO
 
 JWT_SECRET=os.environ.get("JWT_SECRET","constructbid-secret")
 STRIPE_SECRET=os.environ.get("STRIPE_SECRET_KEY","")
@@ -29,6 +30,33 @@ def c2d(c):
     "plan_status":c.plan_status or"trial","stripe_customer_id":c.stripe_customer_id or"",
     "stripe_subscription_id":c.stripe_subscription_id or"","theme":c.theme or"dark-blue",
     "trial_ends_at":c.trial_ends_at.isoformat() if c.trial_ends_at else None}
+NOTIFY_FROM=os.environ.get("NOTIFY_FROM","ConstructBid AI <onboarding@resend.dev>")   # notifications@constructbidai.com once the domain is verified
+SUPPORT_EMAIL=os.environ.get("SUPPORT_EMAIL","")                                         # support@constructbidai.com, used as reply-to
+
+async def _email_result(r):
+    """Resend rejections used to be silent. A rejected send now raises an admin alert (recipient not included)."""
+    if r is None or r.status_code<300:return
+    from app import sync as SYNC
+    try:detail=(r.json() or {}).get("message","")
+    except Exception:detail=r.text[:200]
+    print(f"[EMAIL] Resend rejected a send: HTTP {r.status_code} {SYNC.redact(detail)}")
+    se=SessionLocal()
+    try:await SYNC.alert(se,"email_rejected",f"An email to a customer was rejected by Resend (HTTP {r.status_code}): {detail}. Customer emails are not being delivered.")
+    finally:se.close()
+
+def geo_scope(se,cd):
+    st=se.get(CompanySetting,cd.get("id")) if cd.get("id") else None
+    return (st.geo_scope if st and st.geo_scope in GEO.SCOPES else None) or GEO.default_scope(cd)
+
+def notice_info(se,ids):
+    """Central facts for SAM notices: whether still active on SAM.gov, and place of performance."""
+    ids=[i for i in ids if i]
+    out={}
+    for i in range(0,len(ids),500):
+        for pn in se.query(PublicNotice).filter(PublicNotice.notice_id.in_(ids[i:i+500])).all():
+            d=pn.data or {};out[pn.notice_id]={"active":pn.active!="No","state":d.get("pop_state") or "","country":d.get("pop_country") or "","due":d.get("due_date") or "","raw":d.get("response_deadline_raw") or ""}
+    return out
+
 def o2d(o):
     return{"id":o.id,"company_id":o.company_id,"title":o.title or"","agency":o.agency or"",
     "naics":o.naics or"","location":o.location or"","due_date":o.due_date or"","value":o.value or 0,
@@ -89,63 +117,93 @@ def plan_info(c):
     if st["reason"]=="complimentary":i["plan_status"]="complimentary";i["trial_days_left"]=None
     return i
 
-# Notifications
-async def send_notif(company,opps):
-    if not company.get("notify_enabled") or not opps:return
-    em=company.get("notify_email","");cn=company.get("name","");ct=len(opps)
-    subj=f"🔥 {ct} New Opportunit{'ies' if ct>1 else 'y'} — ConstructBid AI"
-    txt="\n".join([f"• [{o.get('score',0)}pts] {o.get('title','')}" for o in opps[:5]])
-    html=''.join([f'<tr><td style="padding:8px"><strong>{o.get("title","")}</strong><br><span style="color:#888">{o.get("agency","")}</span></td></tr>' for o in opps[:5]])
-    html=f'<div style="background:#111;padding:20px;font-family:Arial"><h2 style="color:#22d3ee">🔥 {ct} New Opportunities for {cn}</h2><table>{html}</table></div>'
-    rk=env("RESEND_API_KEY")
-    if em and rk:
-        try:
-            async with httpx.AsyncClient(timeout=15) as c:
-                await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":"ConstructBid AI <onboarding@resend.dev>","to":[em],"subject":subj,"html":html,"text":txt})
-        except:pass
+# Customer emails: every one goes through the gateway (app/email_out.py), controlled by CUSTOMER_EMAIL_MODE (default off)
+from app import email_out as EMAIL, email_templates as TPL, fit as FIT
 
-# Weekly Digest
-async def send_weekly_digest(company,stats):
-    em=company.get("notify_email","");rk=env("RESEND_API_KEY")
-    if not em or not rk:return
-    cn=company.get("name","")
-    html=f'''<div style="background:#0a0f1a;padding:20px;font-family:Arial">
-    <div style="max-width:600px;margin:0 auto;background:#111827;border-radius:12px;border:1px solid #1e2d3d">
-    <div style="background:linear-gradient(135deg,#3b82f6,#06b6d4);padding:24px;text-align:center">
-    <h1 style="color:white;margin:0;font-size:22px">📊 Weekly Report — {cn}</h1>
-    <p style="color:rgba(255,255,255,.7);margin:8px 0 0">ConstructBid AI</p></div>
-    <div style="padding:24px">
-    <table style="width:100%;border-collapse:collapse">
-    <tr><td style="padding:12px;border-bottom:1px solid #1e2d3d;color:#64748b">New Opportunities</td><td style="padding:12px;border-bottom:1px solid #1e2d3d;text-align:right;font-weight:700;color:#e2e8f0;font-size:20px">{stats.get("new_this_week",0)}</td></tr>
-    <tr><td style="padding:12px;border-bottom:1px solid #1e2d3d;color:#64748b">Worth Pursuing</td><td style="padding:12px;border-bottom:1px solid #1e2d3d;text-align:right;font-weight:700;color:#22c55e;font-size:20px">{stats.get("pursue",0)}</td></tr>
-    <tr><td style="padding:12px;border-bottom:1px solid #1e2d3d;color:#64748b">Pipeline Value</td><td style="padding:12px;border-bottom:1px solid #1e2d3d;text-align:right;font-weight:700;color:#06b6d4;font-size:20px">${stats.get("pipeline",0)/1e6:.1f}M</td></tr>
-    <tr><td style="padding:12px;border-bottom:1px solid #1e2d3d;color:#64748b">Bids Submitted</td><td style="padding:12px;border-bottom:1px solid #1e2d3d;text-align:right;font-weight:700;color:#e2e8f0;font-size:20px">{stats.get("submitted",0)}</td></tr>
-    <tr><td style="padding:12px;color:#64748b">Win Rate</td><td style="padding:12px;text-align:right;font-weight:700;color:#22c55e;font-size:20px">{stats.get("win_rate",0)}%</td></tr>
-    </table></div></div></div>'''
-    try:
-        async with httpx.AsyncClient(timeout=15) as c:
-            await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":"ConstructBid AI <onboarding@resend.dev>","to":[em],"subject":f"📊 Weekly Report — {cn}","html":html})
-        print(f"[DIGEST] Sent to {em}")
-    except Exception as e:print(f"[DIGEST] Error: {e}")
+HANDLED=("sent","delivered","suppressed_off","suppressed_not_test_address")   # emailed, or deliberately held back by the email switch
+NOTIFY_DAILY_CAP=int(os.environ.get("NOTIFY_DAILY_CAP","2"))                    # new-match alerts per company per day; the rest wait for the digest
 
-async def send_opportunity_digest(company,opps_list,period_label):
-    em=company.get("notify_email","");rk=env("RESEND_API_KEY")
-    if not em or not rk or not opps_list:return
-    cn=company.get("name","")
-    rows=""
-    for o in opps_list[:15]:
-        ag=(o.get("agency","") or "").split(".")
-        ag=[a.strip() for a in ag if a.strip()]
-        agency=ag[-1] if ag else ""
-        due=o.get("due_date","") or "TBD"
-        rows+='<tr><td style="padding:12px;border-bottom:1px solid #1e2d3d"><div style="color:#e2e8f0;font-weight:600;font-size:14px">'+str(o.get("title",""))[:70]+'</div><div style="color:#64748b;font-size:12px;margin-top:2px">'+agency+' \u00b7 Due '+due+'</div></td><td style="padding:12px;border-bottom:1px solid #1e2d3d;text-align:right"><div style="display:inline-block;background:#22c55e;color:#fff;font-weight:700;border-radius:20px;padding:4px 12px;font-size:14px">'+str(o.get("score",0))+'</div></td></tr>'
-    html='<div style="background:#0a0f1a;padding:20px;font-family:Arial"><div style="max-width:600px;margin:0 auto;background:#111827;border-radius:12px;border:1px solid #1e2d3d"><div style="background:linear-gradient(135deg,#3b82f6,#06b6d4);padding:24px;text-align:center"><h1 style="color:white;margin:0;font-size:22px">\U0001F3AF New Strong-Fit Contracts</h1><p style="color:rgba(255,255,255,.85);margin:8px 0 0">'+cn+' \u00b7 '+period_label+'</p></div><div style="padding:24px"><p style="color:#94a3b8;font-size:14px;margin:0 0 16px">You have <strong style="color:#22c55e">'+str(len(opps_list))+'</strong> new high-scoring '+("opportunity" if len(opps_list)==1 else "opportunities")+' worth a look:</p><table style="width:100%;border-collapse:collapse">'+rows+'</table><div style="text-align:center;margin-top:24px"><a href="https://constructbidai.com/dashboard" style="display:inline-block;background:#3b82f6;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:600">View in Dashboard \u2192</a></div></div></div></div>'
-    subj="\U0001F3AF "+str(len(opps_list))+" new strong-fit contract"+("s" if len(opps_list)!=1 else "")+" \u2014 "+cn
+def _ref(o):return str(o.get("sam_notice_id") or o.get("id") or "")
+
+def _unsent(company_id,kind,opps):
+    """Drop opportunities this company was already sent in this kind of email."""
+    refs=[_ref(o) for o in opps if _ref(o)]
+    if not refs or not company_id:return opps
+    se=SessionLocal()
+    try:done={r for (r,) in se.query(SentItem.ref).filter(SentItem.company_id==company_id,SentItem.kind==kind,SentItem.ref.in_(refs)).all()}
+    finally:se.close()
+    return [o for o in opps if _ref(o) not in done]
+
+def _record_sent(company_id,kind,opps,status):
+    if status not in HANDLED or not company_id:return
+    se=SessionLocal()
     try:
-        async with httpx.AsyncClient(timeout=15) as c:
-            await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":"ConstructBid AI <onboarding@resend.dev>","to":[em],"subject":subj,"html":html})
-        print("[OPP-DIGEST] Sent "+str(len(opps_list))+" to "+em)
-    except Exception as e:print("[OPP-DIGEST] Error: "+str(e))
+        for o in opps:
+            r=_ref(o)
+            if r and not se.get(SentItem,(company_id,kind,r)):se.add(SentItem(company_id=company_id,kind=kind,ref=r))
+        se.commit()
+    except Exception:se.rollback()
+    finally:se.close()
+
+def _alerts_today(company_id):
+    se=SessionLocal()
+    try:return se.query(EmailLog).filter(EmailLog.company_id==company_id,EmailLog.kind=="notification",EmailLog.status.in_(HANDLED),
+        EmailLog.created_at>=datetime.combine(date.today(),datetime.min.time()),(EmailLog.is_test==False)|(EmailLog.is_test.is_(None))).count()
+    finally:se.close()
+
+async def send_notif(company,opps,test_to=None,self_test=False):
+    opps=FIT.email_order(opps or [],company)          # never email opportunities the company isn't eligible for, or closed ones
+    real=not(test_to or self_test);cid0=company.get("id")
+    if real:
+        opps=_unsent(cid0,"notification",opps)          # each opportunity is alerted at most once
+        if opps and _alerts_today(cid0)>=NOTIFY_DAILY_CAP:return "capped"   # the rest go out in the next digest
+    if not opps or not (test_to or self_test or company.get("notify_enabled")):return None
+    cid_=company.get("id");subj,html,txt=TPL.notification(company,opps,unsubscribe_url=EMAIL.unsubscribe_url(cid_,"notification"),test_preview=bool(test_to or self_test))
+    st=await EMAIL.send_customer("notification",test_to or company.get("notify_email",""),subj,html,txt,cid_,test=bool(test_to),is_test=self_test,headers=EMAIL.unsub_headers(cid_,"notification"))
+    if real:_record_sent(cid_,"notification",opps[:10],st)    # only the cards actually in the email; the rest stay eligible for the digest
+    return st
+
+async def send_opportunity_digest(company,opps_list,period_label,test_to=None,test_preview=False):
+    opps_list=FIT.email_order(opps_list or [],company);real=not(test_to or test_preview)
+    if real:opps_list=_unsent(company.get("id"),"digest",opps_list)   # nothing appears in two digests
+    if not opps_list:return None
+    cid_=company.get("id");subj,html,txt=TPL.digest(company,opps_list,period_label,unsubscribe_url=EMAIL.unsubscribe_url(cid_,"digest"),test_preview=test_preview)
+    st=await EMAIL.send_customer("digest",test_to or company.get("notify_email",""),subj,html,txt,cid_,test=bool(test_to),headers=EMAIL.unsub_headers(cid_,"digest"))
+    if real:_record_sent(cid_,"digest",opps_list[:15],st)
+    return st
+
+async def send_onboarding(company_name,user_name,to,company_id=None,test=False):
+    subj,html,txt=TPL.onboarding(company_name,user_name,company_id)
+    return await EMAIL.send_customer("onboarding",to,subj,html,txt,company_id,test=test)
+
+def weekly_stats(se,cid,cd):
+    """Real numbers only, from the company's own opportunities."""
+    today=date.today().isoformat();soon=(date.today()+timedelta(days=14)).isoformat();week=datetime.utcnow()-timedelta(days=7)
+    cs_=se.get(CompanySync,cid);since=max(week,cs_.last_backfill_at) if cs_ and cs_.last_backfill_at else week
+    st={"new_this_week":0,"strong_open":0,"due_14":0,"pursuing":0,"submitted":0,"pipeline_value":0.0,"upcoming":[]}
+    for o in se.query(Opportunity).filter(Opportunity.company_id==cid).all():
+        d=o2d(o);open_=bool(o.due_date) and o.due_date>=today;stt=(o.status or "new").lower()
+        if o.created_at and o.created_at>=since:st["new_this_week"]+=1
+        if stt=="pursuing":st["pursuing"]+=1
+        if stt=="submitted":st["submitted"]+=1
+        if stt in("pursuing","submitted") and (o.value or 0)>0:st["pipeline_value"]+=float(o.value)
+        if open_ and stt not in("passed","lost","won","archived"):
+            d.update(score(d,cd));practical=FIT.assess(d,cd)["practical"]    # same rule as the dashboard's "strong, practical fit"
+            if practical:st["strong_open"]+=1
+            if o.due_date<=soon and (practical or stt in("pursuing","submitted")):
+                st["due_14"]+=1;st["upcoming"].append(d)
+    st["upcoming"].sort(key=lambda x:x.get("due_date") or "")
+    return st
+
+async def send_weekly_report(se,comp,cd,test_to=None):
+    subj,html,txt=TPL.weekly(cd,weekly_stats(se,comp.id,cd),unsubscribe_url=EMAIL.unsubscribe_url(comp.id,"weekly"),test_preview=bool(test_to))
+    return await EMAIL.send_customer("weekly",test_to or cd.get("notify_email",""),subj,html,txt,comp.id,test=bool(test_to),headers=EMAIL.unsub_headers(comp.id,"weekly"))
+
+def _emailed_since(se,cid,kind,since):
+    """Whether this kind of email was already handled (sent or deliberately suppressed) for the company, so restarts never resend."""
+    return se.query(EmailLog).filter(EmailLog.company_id==cid,EmailLog.kind==kind,EmailLog.created_at>=since,
+        EmailLog.status.in_(["sent","delivered","suppressed_off","suppressed_not_test_address"]),
+        (EmailLog.is_test==False)|(EmailLog.is_test.is_(None))).first() is not None   # test sends never hold back real ones
 
 # Scoring
 # Cemetery work keywords only count for companies whose services mention cemetery work.
@@ -153,19 +211,7 @@ GENERIC_KW={"construction","renovation","renovate","remodel","repair","repairs",
 CEMETERY_KW=["cemetery","columbarium","gravesite","burial","headstone","memorial","interment"]
 SK=["construction","renovation","remodel","expansion","demolition","design-build","design build","facilities","maintenance","grounds","landscaping","mowing","irrigation","hvac","plumbing","mechanical","electrical","roofing","painting","concrete","masonry","site prep","excavation","grading","paving","drainage","fencing","restoration","historic","rehabilitation","lease","leasing","repair","replace","install","upgrade","improve"]
 # Bordering states (50 states + DC). Used to give partial location credit.
-STATE_ADJ={"AL":["FL","GA","MS","TN"],"AK":[],"AZ":["CA","CO","NV","NM","UT"],"AR":["LA","MS","MO","OK","TN","TX"],
-"CA":["AZ","NV","OR"],"CO":["AZ","KS","NE","NM","OK","UT","WY"],"CT":["MA","NY","RI"],"DE":["MD","NJ","PA"],
-"DC":["MD","VA"],"FL":["AL","GA"],"GA":["AL","FL","NC","SC","TN"],"HI":[],"ID":["MT","NV","OR","UT","WA","WY"],
-"IL":["IN","IA","KY","MO","WI"],"IN":["IL","KY","MI","OH"],"IA":["IL","MN","MO","NE","SD","WI"],"KS":["CO","MO","NE","OK"],
-"KY":["IL","IN","MO","OH","TN","VA","WV"],"LA":["AR","MS","TX"],"ME":["NH"],"MD":["DE","PA","VA","WV","DC"],
-"MA":["CT","NH","NY","RI","VT"],"MI":["IN","OH","WI"],"MN":["IA","ND","SD","WI"],"MS":["AL","AR","LA","TN"],
-"MO":["AR","IL","IA","KS","KY","NE","OK","TN"],"MT":["ID","ND","SD","WY"],"NE":["CO","IA","KS","MO","SD","WY"],
-"NV":["AZ","CA","ID","OR","UT"],"NH":["ME","MA","VT"],"NJ":["DE","NY","PA"],"NM":["AZ","CO","OK","TX","UT"],
-"NY":["CT","MA","NJ","PA","VT"],"NC":["GA","SC","TN","VA"],"ND":["MN","MT","SD"],"OH":["IN","KY","MI","PA","WV"],
-"OK":["AR","CO","KS","MO","NM","TX"],"OR":["CA","ID","NV","WA"],"PA":["DE","MD","NJ","NY","OH","WV"],"RI":["CT","MA"],
-"SC":["GA","NC"],"SD":["IA","MN","MT","NE","ND","WY"],"TN":["AL","AR","GA","KY","MS","MO","NC","VA"],
-"TX":["AR","LA","NM","OK"],"UT":["AZ","CO","ID","NV","NM","WY"],"VT":["MA","NH","NY"],"VA":["KY","MD","NC","TN","WV","DC"],
-"WA":["ID","OR"],"WV":["KY","MD","OH","PA","VA"],"WI":["IL","IA","MI","MN"],"WY":["CO","ID","MT","NE","SD","UT"]}
+STATE_ADJ=GEO.STATE_ADJ  # same table the geographic filter uses
 NATIONWIDE_REGIONS={"USA","US","UNITED STATES","NATIONWIDE","ALL","ALL STATES","CONUS"}
 def score(o,c):
     s=0;re=[];fl=[]
@@ -370,8 +416,10 @@ async def ar_loop():
     from app import sync as SYNC
     await asyncio.sleep(10)
     while True:
-        se=SessionLocal()
+        se=SessionLocal();lock=SYNC.job_lock("scheduled-loop")
         try:
+            if not lock.acquire():                       # another instance (e.g. an overlapping deploy) is already running it
+                print("[SYNC] another instance holds the scheduled-job lock; skipping this round");se.close();await asyncio.sleep(ARH*3600);continue
             ars["running"]=True;ars["last_run"]=datetime.utcnow().isoformat()
             h=SYNC.health(se)
             if h["hours_since_success"] is None or h["hours_since_success"]>=20:
@@ -381,7 +429,10 @@ async def ar_loop():
                 cd=c2d(comp)
                 if cd.get("naics") and check_sub(comp):
                     await pregenerate_intel(se,cd,limit=int(os.environ.get("AI_PREGEN_PER_RUN","5")))
-                await maybe_send_digest(se,comp,cd)
+                try:await maybe_send_digest(se,comp,cd)
+                except Exception as e:print(f"[DIGEST] {comp.id}: {SYNC.redact(e)}")
+                try:await maybe_send_weekly_report(se,comp,cd)
+                except Exception as e:print(f"[WEEKLY] {comp.id}: {SYNC.redact(e)}")
             await SYNC.watchdog(se)
             ars["last_result"]="ok"
         except Exception as e:
@@ -389,7 +440,7 @@ async def ar_loop():
             try:await SYNC.alert(se,"loop_error",f"Scheduled sync loop error: {e}")
             except Exception:pass
         finally:
-            ars["running"]=False;se.close()
+            ars["running"]=False;lock.release();se.close()
         ars["next_run"]=(datetime.utcnow()+timedelta(hours=ARH)).isoformat()
         await asyncio.sleep(ARH*3600)
 
@@ -426,7 +477,8 @@ async def run_matching(se,trigger="scheduled",company_ids=None):
             if backfill:se.flush();cs.last_backfill_at=datetime.utcnow()
             cs.paused_since=None;cs.last_success_at=now;cs.last_error=None;cs.last_counts=c
             record_ingest(se,comp.id,True,c);se.commit()
-            nm=cd.get("notify_min_score",75);nfy=[x for x in nfy if x.get("score",0)>=nm]
+            nm=cd.get("notify_min_score",75);sc_=geo_scope(se,cd)
+            nfy=[x for x in nfy if x.get("score",0)>=nm and GEO.visible(sc_ if sc_!="outside" else GEO.default_scope(cd),GEO.geo_class(x.get("pop_state") or x.get("location"),cd,x.get("pop_country","")))]
             if nfy and background_jobs_enabled():await send_notif(cd,nfy)
             totals["companies"]+=1;totals["added"]+=c["added"];totals["updated"]+=c["updated"];totals["backfilled_companies"]+=1 if backfill else 0
         if totals["failed_companies"]:
@@ -450,19 +502,19 @@ async def match_one_company(cid,trigger):
         await run_matching(se,trigger=trigger,company_ids={cid})
     except Exception as e:print(f"[SYNC] {trigger} for {cid} failed: {e}")
     finally:se.close()
-
 async def maybe_send_digest(se,comp,cd):
     cid=comp.id;today=date.today()
     freq=cd.get("digest_frequency","weekly")
     if not(freq and freq!="off" and cd.get("notify_email")) or not background_jobs_enabled() or not check_sub(comp):return
+    day0=datetime.combine(today,datetime.min.time())
     should=(digest_tracker.get(cid)!=str(today)) if freq=="daily" else (today.weekday()==0 and digest_tracker.get(cid)!=str(today))
-    if not should:return
-    nm=cd.get("notify_min_score",75);lookback=datetime.utcnow()-timedelta(days=1 if freq=="daily" else 7);fresh=[]
+    if not should or _emailed_since(se,cid,"digest",day0):return
+    nm=cd.get("notify_min_score",75);lookback=datetime.utcnow()-timedelta(days=1 if freq=="daily" else 7);fresh=[];scope_=geo_scope(se,cd)
     cs_=se.get(CompanySync,cid)
     if cs_ and cs_.last_backfill_at and cs_.last_backfill_at>lookback:lookback=cs_.last_backfill_at   # backfilled rows never go out in a digest
     for o in se.query(Opportunity).filter(Opportunity.company_id==cid,Opportunity.superseded_by.is_(None),Opportunity.created_at>=lookback).all():
         sc=score(o2d(o),cd)
-        if sc["score"]>=nm:od=o2d(o);od["score"]=sc["score"];fresh.append(od)
+        if sc["score"]>=nm and GEO.visible(scope_ if scope_!="outside" else GEO.default_scope(cd),GEO.geo_class(o.location,cd)):od=o2d(o);od.update(sc);fresh.append(od)
     fresh.sort(key=lambda x:x["score"],reverse=True)
     if fresh:await send_opportunity_digest(cd,fresh,"Daily Digest" if freq=="daily" else "Weekly Digest")
     digest_tracker[cid]=str(today)
@@ -476,15 +528,23 @@ def background_jobs_enabled():
     rn=os.environ.get("RAILWAY_ENVIRONMENT_NAME")
     return rn is None or rn=="production"
 
+async def maybe_send_weekly_report(se,comp,cd):
+    """Monday weekly report for accounts with alerts on and active access; at most once per 6 days, restart-safe."""
+    if not(cd.get("notify_enabled") and cd.get("notify_email")) or not background_jobs_enabled() or not check_sub(comp):return
+    if date.today().weekday()!=0 or _emailed_since(se,comp.id,"weekly",datetime.utcnow()-timedelta(days=6)):return
+    cs_=se.get(CompanySetting,comp.id)
+    if cs_ is not None and cs_.weekly_report is False:return
+    await send_weekly_report(se,comp,cd)
+
 @asynccontextmanager
 async def lifespan(app):
+    _p=staging_protection_problem()
+    if _p:raise RuntimeError(f"Refusing to start: {_p}. Staging holds a copy of production data and must stay password-protected.")
     init_db()
-    # Preview and staging copies set DISABLE_BACKGROUND_JOBS=1 so they never send customer
-    # notifications or digests, or run their own SAM.gov refreshes against shared data.
-    sched=background_jobs_enabled() or os.environ.get("SYNC_SCHEDULER","")=="1"
-    if not sched:
+    try:await EMAIL.ensure_webhook()   # registers this environment's Resend delivery webhook once; secret fetched at runtime, never logged
+    except Exception as e:print(f"[EMAIL] webhook setup: {type(e).__name__}")
+    if not(background_jobs_enabled() or os.environ.get("SYNC_SCHEDULER","")=="1"):
         print("[BG] Background jobs disabled for this environment");yield;return
-    print(f"[BG] Scheduler on. Customer notifications {'on' if background_jobs_enabled() else 'off'}.")
     task=asyncio.create_task(ar_loop());yield;task.cancel()
 
 app=FastAPI(title="ConstructBid AI",version="8.0.0",lifespan=lifespan)
@@ -510,10 +570,29 @@ async def premium_gate(request:Request,call_next):
 # Staging access restriction: when PREVIEW_PASSWORD is set, every request needs HTTP Basic auth.
 import base64 as _b64,secrets as _secrets
 from starlette.responses import Response as _Resp
+PREVIEW_OPEN_PATHS={("POST","/api/webhooks/resend"),("GET","/preview/enter")}   # each checks its own signature
+
+def preview_entry_token(day=None):
+    """Staging only: a key for one day that lets an automated browser past the password prompt (which it can't type into)."""
+    pw=os.environ.get("PREVIEW_PASSWORD","")
+    if not pw:return ""
+    day=day or datetime.utcnow().strftime("%Y%m%d")
+    return hmac.new(pw.encode(),("enter:"+day).encode(),hashlib.sha256).hexdigest()[:32]
+@app.get("/preview/enter")
+def preview_enter(request:Request,k:str="",next:str="/dashboard"):
+    pw=os.environ.get("PREVIEW_PASSWORD","")
+    days=[(datetime.utcnow()-timedelta(days=i)).strftime("%Y%m%d") for i in (0,1)]
+    if not pw or not k or not any(_secrets.compare_digest(k,preview_entry_token(d)) for d in days):
+        return _Resp("Preview access only",status_code=401)
+    from fastapi.responses import RedirectResponse
+    r=RedirectResponse(next if next.startswith("/") and not next.startswith("//") else "/dashboard",status_code=303)
+    r.set_cookie("cb_preview",_hash_pw(pw),httponly=True,secure=(request.headers.get("x-forwarded-proto",request.url.scheme)=="https"),samesite="lax",max_age=86400)
+    return r
+
 @app.middleware("http")
 async def preview_gate(request,call_next):
     pw=os.environ.get("PREVIEW_PASSWORD","")
-    if pw:
+    if pw and (request.method,request.url.path) not in PREVIEW_OPEN_PATHS:
         h=request.headers.get("authorization","") if request.headers.get("authorization","").lower().startswith("basic ") else request.headers.get("x-preview-auth","")
         ok=False
         try:
@@ -529,6 +608,15 @@ async def preview_gate(request,call_next):
 def _hash_pw(pw):
     import hashlib
     return hashlib.sha256(("cb-preview:"+pw+os.environ.get("JWT_SECRET","")).encode()).hexdigest()
+
+def staging_protection_problem():
+    """A staging/preview service must never serve without its password gate. Returns a reason, or None when fine.
+    Staging is recognised by COPY_TARGET_IS_PREVIEW=1 or a Railway service name other than the live 'web' service."""
+    svc=os.environ.get("RAILWAY_SERVICE_NAME","");is_staging=os.environ.get("COPY_TARGET_IS_PREVIEW")=="1" or bool(svc and svc!="web")
+    if not is_staging:return None
+    if not os.environ.get("PREVIEW_PASSWORD"):return "PREVIEW_PASSWORD is not set on a staging service"
+    if not any(getattr(m,"kwargs",{}).get("dispatch") is preview_gate for m in app.user_middleware):return "the staging password gate is not installed"
+    return None
 
 # Models
 class SignupReq(BaseModel):
@@ -591,7 +679,7 @@ def app_ui():
     return HTMLResponse("<h1>App not found</h1>",status_code=404)
 
 @app.post("/api/signup")
-def signup(d:SignupReq):
+def signup(d:SignupReq,background_tasks:BackgroundTasks):
     if len(d.password)<6:raise HTTPException(400,"Password 6+ chars")
     se=SessionLocal()
     try:
@@ -601,6 +689,7 @@ def signup(d:SignupReq):
         co=Company(id=cid,name=d.company_name or"My Company",plan_status="trial",trial_ends_at=te)
         us=User(id=uid,email=d.email.lower().strip(),password_hash=hp(d.password),name=d.name or"",company_id=cid)
         se.add(co);se.add(us);se.commit()
+        background_tasks.add_task(send_onboarding,co.name,us.name or "",us.email,cid)   # gated by CUSTOMER_EMAIL_MODE
         return{"token":ct(uid,cid),"user":{"id":uid,"email":us.email,"name":us.name,"company_id":cid},"company":{"id":cid,"name":co.name,"plan_status":"trial","trial_days_left":TRIAL_DAYS},"is_new":True}
     finally:se.close()
 
@@ -640,7 +729,7 @@ def onboarding(request:Request):
         profile_done=bool(cd["name"] and cd["name"]!="New Company" and cd["name"]!="My Company") and len(cd["naics"])>0
         steps=[
             {"key":"profile","label":"Complete your company profile","done":profile_done,"tip":"Add your company name and NAICS codes so we know what contracts to find"},
-            {"key":"sam","label":"Connect your SAM.gov API key","done":bool(cd["sam_api_key"]),"tip":"Free from sam.gov → Profile → Public API Key. This lets us auto-find opportunities"},
+            {"key":"sam","label":"Review your first SAM.gov matches","done":se.query(Opportunity).filter(Opportunity.company_id==cid,Opportunity.source=="sam.gov").first() is not None,"tip":"ConstructBid searches SAM.gov for you once your NAICS codes are in your profile"},
             {"key":"docs","label":"Upload a capability statement","done":has_docs,"tip":"Company tab → Documents. Keep your key docs in one place"},
             {"key":"snippet","label":"Save a Content Library snippet","done":has_snippet,"tip":"Company tab → Content Library. Save reusable proposal content once, reuse it everywhere"},
             {"key":"notify","label":"Set your notification preferences","done":bool(cd.get("notify_email")),"tip":"Company tab → Settings. Get emailed when strong-fit contracts drop"},
@@ -947,10 +1036,20 @@ def list_opps(request:Request):
         for a in se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id.in_(nids)).order_by(NoticeAnalysis.created_at).all() if nids else []:
             pubs[a.notice_id]=a
         comps={c.opportunity_id:c for c in se.query(CompanyAnalysis).filter(CompanyAnalysis.company_id==u["company_id"]).all()}
+        info=notice_info(se,[o.sam_notice_id for o in opps if o.source=="sam.gov"])
+        from app import sync as SYNC
+        cov=SYNC.covered_naics(se)   # NAICS codes today's file was imported for (None = every notice stored)
         out=[]
         for o in opps:
             if o.superseded_by:continue
             d=o2d(o);d.update(score(d,cd));d["stage"]=stage_info(d);d["merged_ids"]=merged.get(o.id,[])
+            ni=info.get(o.sam_notice_id) or {}
+            if o.source!="sam.gov":d["sam_active"]=True
+            elif ni:d["sam_active"]=ni["active"]
+            else:d["sam_active"]=not (o.sam_notice_id and (cov is None or (cov and SYNC._naics_match(o.naics or "",cov))))
+            d["geo"]=GEO.geo_class(ni.get("state") or o.location,cd,ni.get("country",""))
+            d["deadline_raw"]=ni.get("raw") if ni.get("raw") and ni.get("due")==(o.due_date or "") else ""
+            d["expired"]=bool(o.due_date) and (o.due_date or "")[:10]<date.today().isoformat()
             pa=pubs.get(o.sam_notice_id)
             if pa and pa.data:
                 mags=[r for r in pa.data.get("requirements",[]) if r.get("category")=="magnitude"]
@@ -1040,6 +1139,29 @@ async def sam_refresh(req:SAMReq,request:Request):
         return{"fetched":c.get("candidates",0),"added":c.get("added",0),"updated":c.get("updated",0),"message":msg,"data_as_of":h["last_success_at"]}
     finally:se.close()
 
+class GeoReq(BaseModel):
+    scope:str
+
+@app.get("/api/settings/geo")
+def get_geo(request:Request):
+    u=gu(request);se=SessionLocal()
+    try:
+        c=se.query(Company).filter(Company.id==u["company_id"]).first();cd=c2d(c) if c else{}
+        st=se.get(CompanySetting,u["company_id"])
+        return{"scope":geo_scope(se,cd),"saved":bool(st and st.geo_scope),"default":GEO.default_scope(cd),"nationwide_coverage":GEO.is_nationwide(cd),
+               "options":[{"value":k,"label":GEO.SCOPE_LABELS[k]} for k in GEO.SCOPES],"regions":GEO.regions(cd)}
+    finally:se.close()
+
+@app.put("/api/settings/geo")
+def put_geo(req:GeoReq,request:Request):
+    """Save which part of the country a company sees by default and is alerted about. Fit Scores are unchanged."""
+    if req.scope not in GEO.SCOPES:raise HTTPException(400,"Unknown setting")
+    u=gu(request);se=SessionLocal()
+    try:
+        st=se.get(CompanySetting,u["company_id"]) or CompanySetting(company_id=u["company_id"])
+        st.geo_scope=req.scope;st.updated_at=datetime.utcnow();se.merge(st);se.commit()
+        return{"scope":req.scope}
+    finally:se.close()
 @app.get("/api/data-status")
 def data_status(request:Request):
     """Freshness of SAM.gov data for the signed-in customer. No error details or credentials."""
@@ -1052,17 +1174,16 @@ def data_status(request:Request):
 
 @app.get("/api/health/sync")
 def sync_health_public():
-    """For an external uptime monitor: 200 when SAM.gov data is fresh, 503 when stale. No details or credentials."""
+    """For an external uptime monitor: 200 when SAM.gov data is fresh, 503 when stale. No details."""
     from app import sync as SYNC
+    from starlette.responses import JSONResponse
     se=SessionLocal()
     try:
-        h=SYNC.health(se)
-        body={"ok":not h["stale_for_admin"],"hours_since_success":h["hours_since_success"]}
-        from starlette.responses import JSONResponse
-        return JSONResponse(body,status_code=200 if body["ok"] else 503)
+        h=SYNC.health(se);ok=not h["stale_for_admin"]
+        return JSONResponse({"ok":ok,"hours_since_success":h["hours_since_success"]},status_code=200 if ok else 503)
     finally:se.close()
 
-def _is_admin(request):
+def _require_admin(request):
     u=gu(request);se=SessionLocal()
     try:
         us=se.query(User).filter(User.id==u["user_id"]).first()
@@ -1073,7 +1194,7 @@ def _is_admin(request):
 
 @app.get("/api/admin/health")
 async def admin_health(request:Request):
-    _is_admin(request)
+    _require_admin(request)
     from app import sync as SYNC
     from app.database import AdminAlert,PublicNotice
     se=SessionLocal()
@@ -1108,33 +1229,192 @@ async def admin_health(request:Request):
     finally:se.close()
 
 class AccessReq(BaseModel):
-    complimentary:bool;note:Optional[str]=""
+    complimentary:bool;note:Optional[str]="";days:Optional[int]=None   # days: complimentary for N days from now; none = no end date
 
 @app.put("/api/admin/companies/{cid}/access")
 async def admin_set_access(cid:str,req:AccessReq,request:Request):
     """Grant or remove complimentary access (internal accounts, partners, approved exceptions). Admins only."""
-    us=_is_admin(request);se=SessionLocal()
+    us=_require_admin(request);se=SessionLocal()
     try:
         c=se.get(Company,cid)
         if not c:raise HTTPException(404,"Company not found")
         was=check_sub(c)
         ca=se.get(CompanyAccess,cid)
         if not ca:ca=CompanyAccess(company_id=cid,granted_at=datetime.utcnow());se.add(ca)
+        if req.days is not None and not (1<=req.days<=366):raise HTTPException(400,"days must be 1 to 366")
         ca.complimentary=req.complimentary;ca.note=(req.note or "")[:200];ca.granted_by=us.email;ca.updated_at=datetime.utcnow()
+        ca.expires_at=(datetime.utcnow()+timedelta(days=req.days)) if (req.complimentary and req.days) else None
         se.commit();se.refresh(c);now=check_sub(c)
         if now and not was:asyncio.create_task(match_one_company(cid,"complimentary_granted"))
-        return{"company_id":cid,"complimentary":ca.complimentary,"note":ca.note,"access":ACCESS.access_state(c)}
+        return{"company_id":cid,"complimentary":ca.complimentary,"note":ca.note,"expires_at":ca.expires_at.isoformat() if ca.expires_at else None,"access":ACCESS.access_state(c)}
     finally:se.close()
+
+@app.get("/api/admin/email/status")
+async def admin_email_status(request:Request):
+    _require_admin(request);se=SessionLocal()
+    try:
+        since=datetime.utcnow()-timedelta(days=7)
+        rows=se.query(EmailLog).filter(EmailLog.created_at>=since).all()
+        from collections import Counter as _C
+        return{"mode":EMAIL.mode(),"test_addresses":sorted(EMAIL.mask(a) for a in EMAIL.test_addresses()),"from":EMAIL.sender(),
+               "reply_to":EMAIL.reply_to(),"key_configured":bool(os.environ.get("RESEND_API_KEY")),
+               "webhook_configured":bool(await EMAIL.webhook_secret()),"webhook_url":os.environ.get("RESEND_WEBHOOK_URL",""),"last_7_days":dict(_C(r.status for r in rows))}
+    finally:se.close()
+
+@app.get("/api/admin/email/log")
+def admin_email_log(request:Request,limit:int=100):
+    _require_admin(request);se=SessionLocal()
+    try:
+        return[{"at":r.created_at.isoformat(),"kind":r.kind,"company_id":r.company_id,"to":r.to_masked,"subject":r.subject,"status":r.status,
+                "detail":r.detail,"mode":r.mode} for r in se.query(EmailLog).order_by(EmailLog.created_at.desc()).limit(max(1,min(limit,500))).all()]
+    finally:se.close()
+
+class EmailTestReq(BaseModel):
+    kind:str;to:str;company_id:Optional[str]=None
+
+@app.post("/api/admin/email/test")
+async def admin_email_test(req:EmailTestReq,request:Request):
+    """Render a real email from a company's real data and send it ONLY to an approved test address (any mode)."""
+    us=_require_admin(request)
+    if req.to.strip().lower() not in EMAIL.test_addresses():raise HTTPException(400,"Not an approved test address (CUSTOMER_EMAIL_TEST_ADDRESSES)")
+    se=SessionLocal()
+    try:
+        comp=se.get(Company,req.company_id or us.company_id)
+        if not comp:raise HTTPException(404,"Company not found")
+        cd=c2d(comp);k=req.kind
+        if k=="onboarding":st=await send_onboarding(comp.name,us.name or "",req.to,comp.id,test=True)
+        elif k=="weekly":st=await send_weekly_report(se,comp,cd,test_to=req.to)
+        elif k in("notification","digest"):
+            today=date.today().isoformat()
+            opps=[o2d(o)|score(o2d(o),cd) for o in se.query(Opportunity).filter(Opportunity.company_id==comp.id).all() if (o.due_date or "")>=today]
+            opps=sorted(opps,key=lambda x:-x["score"])[:5 if k=="notification" else 12]
+            if not opps:raise HTTPException(400,"This company has no open opportunities to show")
+            st=await (send_notif(cd,opps,test_to=req.to) if k=="notification" else send_opportunity_digest(cd,opps,"Daily Digest",test_to=req.to,test_preview=True))
+        else:raise HTTPException(400,"kind must be notification, onboarding, digest or weekly")
+        return{"kind":k,"to":EMAIL.mask(req.to),"status":st}
+    finally:se.close()
+
+OUTAGE_CREDIT_COMPANIES=[c.strip() for c in os.environ.get("OUTAGE_CREDIT_COMPANIES","co-47174cf3,co-5ee82118,co-f462e76e,co-e2654562").split(",") if c.strip()]
+
+def outage_facts(se,comp,cd):
+    """Real numbers and the account's verified timeline for the recovery email, computed at send time."""
+    soon=(date.today()+timedelta(days=3)).isoformat();two=(date.today()+timedelta(days=14)).isoformat();scope_=geo_scope(se,cd)
+    rank={"in_area":0,"adjacent":1,"unknown":2,"outside":3};opp=[];first=None
+    for o in se.query(Opportunity).filter(Opportunity.company_id==comp.id).all():
+        if o.source=="sam.gov" and o.created_at and o.created_at<datetime(2026,12,15) and (first is None or o.created_at<first):first=o.created_at
+        if (o.due_date or "")<soon:continue
+        g=GEO.geo_class(o.location,cd)
+        if not GEO.visible(scope_,g):continue
+        d=o2d(o);d.update(score(d,cd));d["_geo"]=rank.get(g,2);d["_practical"]=FIT.assess(d,cd)["practical"];opp.append(d)
+    opp.sort(key=lambda x:(not x["_practical"],x["_geo"] if scope_!="nationwide" else 0,-x["score"]))
+    signed=(comp.created_at or datetime.utcnow()).date();trial=(comp.trial_ends_at or comp.created_at or datetime.utcnow()).date()
+    return{"open":len(opp),"due_14":sum(1 for o in opp if o["due_date"]<=two),"top":[o for o in opp if o["score"]>=60 and not FIT.assess(o,cd)["flags"]["disq"] and o["due_date"]<=(date.today()+timedelta(days=120)).isoformat() and TPL.readable_title(o["title"])][:3],
+           "signed_up":signed,"trial_end":trial,"first_match":first.date() if first else None,
+           "situation":TPL.outage_situation(signed,trial,first.date() if first else None)}
+
+class OutageSendReq(BaseModel):
+    company_id:str;test_to:Optional[str]=None;force:Optional[bool]=False
+
+@app.post("/api/admin/outage-credit/send")
+async def admin_outage_send(req:OutageSendReq,request:Request):
+    """Send one approved account its recovery email. Goes through the customer email switch; a test_to address must be an
+    approved test address. Real sends happen once per account (force to resend after a failure)."""
+    _require_admin(request)
+    if req.company_id not in OUTAGE_CREDIT_COMPANIES:raise HTTPException(400,"Not an approved outage-credit account")
+    if req.test_to and req.test_to.strip().lower() not in EMAIL.test_addresses():raise HTTPException(400,"Not an approved test address")
+    se=SessionLocal()
+    try:
+        comp=se.get(Company,req.company_id)
+        if not comp:raise HTTPException(404,"Company not found")
+        cd=c2d(comp);us=se.query(User).filter(User.company_id==comp.id).order_by(User.created_at).first()
+        oc=se.get(OutageCredit,comp.id)
+        if not req.test_to and oc and oc.status in("sent","delivered") and not req.force:raise HTTPException(409,"Already sent to this account")
+        subj,html,txt=TPL.outage_credit(cd,(us.name if us else "") or "",outage_facts(se,comp,cd))
+        to=req.test_to or (us.email if us else "")
+        st=await EMAIL.send_customer("outage_credit",to,subj,html,txt,comp.id,test=bool(req.test_to))
+        row=se.query(EmailLog).filter(EmailLog.company_id==comp.id,EmailLog.kind=="outage_credit").order_by(EmailLog.created_at.desc()).first()
+        if not oc:oc=OutageCredit(company_id=comp.id);se.add(oc)
+        if not req.test_to or os.environ.get("OUTAGE_CREDIT_TEST_EXTENDS")=="1":   # only a real send (or a staging rehearsal) is tracked for the extension
+            oc.email_log_id=row.id if row else None;oc.provider_id=row.provider_id if row else None
+            oc.sent_at=datetime.utcnow();oc.status=st if not oc.delivered_at else "delivered";oc.updated_at=datetime.utcnow()   # an extension already earned is never re-earned
+        se.commit()
+        return{"company_id":comp.id,"status":st,"to":EMAIL.mask(to),"subject":subj}
+    finally:se.close()
+
+def _unsub_apply(cid,kind):
+    se=SessionLocal()
+    try:
+        c=se.get(Company,cid)
+        if not c:return False
+        if kind=="notification":c.notify_enabled=False
+        elif kind=="digest":c.digest_frequency="off"
+        elif kind=="weekly":
+            cs_=se.get(CompanySetting,cid) or CompanySetting(company_id=cid);cs_.weekly_report=False;cs_.updated_at=datetime.utcnow();se.merge(cs_)
+        se.commit();return True
+    finally:se.close()
+
+_UNSUB_LABEL={"notification":"new-match alerts","digest":"digest emails","weekly":"weekly reports"}
+def _unsub_page(msg,form=""):
+    return HTMLResponse(f'''<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Email preferences</title></head>
+<body style="margin:0;background:#F4F3EF;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#15171B"><div style="max-width:480px;margin:48px auto;padding:0 16px">
+<div style="background:#16191E;color:#fff;border-radius:12px 12px 0 0;padding:14px 20px;font-weight:700">ConstructBid AI</div>
+<div style="background:#fff;border:1px solid #E2E0DA;border-top:0;border-radius:0 0 12px 12px;padding:24px">{msg}{form}
+<p style="margin:16px 0 0;font-size:13px;color:#5E636B">You can change all email settings any time in <a href="/dashboard?view=settings" style="color:#C2410C">Settings</a>.</p></div></div></body></html>''')
+
+@app.get("/email/unsubscribe")
+def unsubscribe_page(c:str="",k:str="",s:str=""):
+    """Shows a confirmation button (link scanners only GET, so they never unsubscribe anyone)."""
+    if k not in EMAIL.UNSUB_KINDS or not _secrets.compare_digest(s,EMAIL.unsub_sig(c,k)):return _unsub_page("<p>This unsubscribe link isn't valid. You can change your email settings in your dashboard.</p>")
+    form=f'<form method="post"><input type="hidden" name="c" value="{c}"><input type="hidden" name="k" value="{k}"><input type="hidden" name="s" value="{s}"><button style="background:#C2410C;color:#fff;border:0;border-radius:8px;padding:11px 20px;font-size:15px;font-weight:600;cursor:pointer">Unsubscribe</button></form>'
+    return _unsub_page(f"<p style='margin:0 0 16px'>Stop receiving {_UNSUB_LABEL[k]} from ConstructBid AI?</p>",form)
+
+@app.post("/email/unsubscribe")
+async def unsubscribe_post(request:Request,c:str="",k:str="",s:str=""):
+    """Confirmation button and RFC 8058 one-click (List-Unsubscribe-Post) both land here."""
+    if not(c and k and s):
+        from urllib.parse import parse_qs
+        f={a:b[0] for a,b in parse_qs((await request.body()).decode("utf-8","ignore")).items()}
+        c,k,s=f.get("c",c),f.get("k",k),f.get("s",s)
+    if k not in EMAIL.UNSUB_KINDS or not _secrets.compare_digest(s or "",EMAIL.unsub_sig(c,k)):return _unsub_page("<p>This unsubscribe link isn't valid.</p>")
+    _unsub_apply(c,k)
+    return _unsub_page(f"<p style='margin:0'>Done. You won't receive {_UNSUB_LABEL[k]} anymore.</p>")
+
+@app.get("/api/settings/email")
+def get_email_settings(request:Request):
+    u=gu(request);se=SessionLocal()
+    try:cs_=se.get(CompanySetting,u["company_id"]);return{"weekly_report":True if cs_ is None or cs_.weekly_report is None else bool(cs_.weekly_report)}
+    finally:se.close()
+
+class EmailSettingsReq(BaseModel):
+    weekly_report:bool
+
+@app.put("/api/settings/email")
+def put_email_settings(req:EmailSettingsReq,request:Request):
+    u=gu(request);se=SessionLocal()
+    try:
+        cs_=se.get(CompanySetting,u["company_id"]) or CompanySetting(company_id=u["company_id"]);cs_.weekly_report=req.weekly_report;cs_.updated_at=datetime.utcnow();se.merge(cs_);se.commit()
+        return{"weekly_report":req.weekly_report}
+    finally:se.close()
+
+@app.post("/api/webhooks/resend")
+async def resend_webhook(request:Request):
+    """Resend delivery events (delivered, bounced, complained, delayed, failed). Signature-checked."""
+    body=await request.body();h=request.headers
+    if not EMAIL.verify_webhook(await EMAIL.webhook_secret(),h.get("svix-id"),h.get("svix-timestamp"),h.get("svix-signature"),body):
+        raise HTTPException(401,"Invalid signature")
+    import json as _j
+    try:ev=_j.loads(body)
+    except Exception:raise HTTPException(400,"Bad payload")
+    return{"handled":await EMAIL.handle_webhook(ev,h.get("svix-id"))}
 
 @app.post("/api/admin/sync-now")
 async def admin_sync_now(request:Request):
-    _is_admin(request)
+    _require_admin(request)
     from app import sync as SYNC
-    run=await SYNC.run_extract_sync("manual")
-    se=SessionLocal()
-    try:totals=await run_matching(se,trigger="manual")
+    r=await SYNC.run_extract_sync("manual");se=SessionLocal()
+    try:t=await run_matching(se,trigger="manual")
     finally:se.close()
-    return{"extract_status":run["status"],"match":totals}
+    return{"extract_status":r["status"],"match":t}
 
 @app.post("/api/clear-expired")
 def clear_exp(request:Request):
@@ -1415,17 +1695,29 @@ def projects(request:Request):
 @app.get("/api/auto-refresh-status")
 def ar_status():return ars
 
+TEST_NOTIFY_MSG={"sent":"Test email sent to {to}. It should arrive within a few minutes.",
+    "suppressed_off":"Email delivery is paused right now, so no test email was sent. Your notification settings are saved.",
+    "suppressed_not_test_address":"Email delivery is paused right now, so no test email was sent. Your notification settings are saved.",
+    "no_address":"Add a notification email address first.",
+    "rejected":"The test email couldn't be sent. We've been alerted and are looking into it.",
+    "error":"The test email couldn't be sent. We've been alerted and are looking into it.",
+    "no_key":"The test email couldn't be sent. We've been alerted and are looking into it."}
+
 @app.post("/api/test-notification")
 async def test_notif(request:Request):
+    """Send the customer a sample alert built from their own open matches. Reports what actually happened."""
     u=gu(request);se=SessionLocal()
     try:
         c=se.query(Company).filter(Company.id==u["company_id"]).first()
         if not c:raise HTTPException(404)
         cd=c2d(c)
         if not cd.get("notify_enabled"):raise HTTPException(400,"Notifications not enabled")
+        today=date.today().isoformat()
+        opps=sorted(([o2d(o)|score(o2d(o),cd) for o in se.query(Opportunity).filter(Opportunity.company_id==c.id).all() if (o.due_date or "")>=today]),key=lambda x:-x["score"])[:3]
     finally:se.close()
-    await send_notif(cd,[{"title":"TEST Notification","agency":"ConstructBid AI","score":99,"recommendation":"PURSUE","value":2500000,"due_date":"2026-05-01"}])
-    return{"sent":True}
+    if not opps:return{"status":"no_matches","sent":False,"message":"You don't have any open matches to put in a sample alert yet. You'll get a real alert as soon as one arrives."}
+    st=await send_notif(cd,opps,self_test=True) or "error"
+    return{"status":st,"sent":st=="sent","message":TEST_NOTIFY_MSG.get(st,TEST_NOTIFY_MSG["error"]).replace("{to}",EMAIL.mask(cd.get("notify_email","")))}
 
 # Stripe
 @app.post("/api/create-checkout")

@@ -10,7 +10,8 @@ Credentials never appear in logs, errors or the interface (see redact()).
 import os, re, io, csv, uuid, json, asyncio, tempfile, time
 from datetime import datetime, timedelta, date
 import httpx
-from app.database import SessionLocal, PublicNotice, SyncRun, AdminAlert, Company, Opportunity
+import hashlib
+from app.database import SessionLocal, PublicNotice, SyncRun, AdminAlert, Company, Opportunity, CompanySync
 from app import ingest as ING
 
 EXTRACT_URL = os.environ.get("SAM_EXTRACT_URL",
@@ -131,6 +132,27 @@ def open_text(path):
     except UnicodeDecodeError: enc = "cp1252"
     return open(path, "r", encoding=enc, errors="replace", newline="")
 
+# First three digits of a ZIP code -> state (USPS prefix allocation). Used only when SAM.gov leaves the place-of-performance
+# state blank but gives the ZIP code, which is how most notices without a state arrive. Military (AA/AE/AP) prefixes map to nothing.
+_ZIP3 = [(5, 5, "NY"), (6, 7, "PR"), (8, 8, "VI"), (9, 9, "PR"), (10, 27, "MA"), (28, 29, "RI"), (30, 38, "NH"), (39, 49, "ME"),
+         (50, 54, "VT"), (55, 55, "MA"), (56, 59, "VT"), (60, 69, "CT"), (70, 89, "NJ"), (100, 149, "NY"), (150, 196, "PA"),
+         (197, 199, "DE"), (200, 200, "DC"), (201, 201, "VA"), (202, 205, "DC"), (206, 219, "MD"), (220, 246, "VA"), (247, 268, "WV"),
+         (270, 289, "NC"), (290, 299, "SC"), (300, 319, "GA"), (320, 339, "FL"), (341, 349, "FL"), (350, 369, "AL"), (370, 385, "TN"),
+         (386, 397, "MS"), (398, 399, "GA"), (400, 427, "KY"), (430, 459, "OH"), (460, 479, "IN"), (480, 499, "MI"), (500, 528, "IA"),
+         (530, 549, "WI"), (550, 567, "MN"), (569, 569, "DC"), (570, 577, "SD"), (580, 588, "ND"), (590, 599, "MT"), (600, 629, "IL"),
+         (630, 658, "MO"), (660, 679, "KS"), (680, 693, "NE"), (700, 714, "LA"), (716, 729, "AR"), (730, 732, "OK"), (733, 733, "TX"),
+         (734, 749, "OK"), (750, 799, "TX"), (800, 816, "CO"), (820, 831, "WY"), (832, 838, "ID"), (840, 847, "UT"), (850, 865, "AZ"),
+         (870, 884, "NM"), (885, 885, "TX"), (889, 898, "NV"), (900, 961, "CA"), (967, 968, "HI"), (969, 969, "GU"), (970, 979, "OR"),
+         (980, 994, "WA"), (995, 999, "AK")]
+
+def state_from_zip(z):
+    d = re.sub(r"[^0-9]", "", z or "")
+    if len(d) < 5: return ""
+    p = int(d[:3])
+    for lo, hi, st in _ZIP3:
+        if lo <= p <= hi: return st
+    return ""
+
 def row_to_notice(r):
     """One extract row -> the same field shape ingest.parse_notice produces for API results."""
     g = lambda k: (r.get(k) or "").strip()
@@ -139,6 +161,8 @@ def row_to_notice(r):
     due, raw = ING.parse_deadline(g("deadline"))
     agency = ".".join(x for x in (g("dept"), g("subtier"), g("office")) if x)
     state = g("pop_state"); state = state.split("-")[0].strip() if "-" in state and len(state.split("-")[0].strip()) == 2 else state
+    if len(state) != 2 and g("pop_country").upper() in ("", "USA", "US", "UNITED STATES"):
+        state = state_from_zip(g("pop_zip")) or state           # SAM.gov often leaves the state blank but gives the ZIP code
     try: amount = float(re.sub(r"[^0-9.]", "", g("award_amount")) or 0)
     except ValueError: amount = 0
     contacts = []
@@ -361,8 +385,9 @@ def _naics_match(code, company_codes):
 
 def candidate_notices(se, cd, since=None, only_open=True, today=None, include_ids=None):
     """Active public notices in the company's NAICS codes. since=None means all currently active (recovery).
-    include_ids: notice IDs the company already holds; these come back whatever their deadline, active flag or NAICS,
-    so corrections (including a deadline moved into the past) always reach the existing opportunity."""
+    include_ids: notice IDs the company already holds. These come back whatever their deadline, active flag or NAICS
+    code, so corrections to an existing opportunity (a deadline moved into the past, an archive, a re-coded NAICS)
+    always reach it. only_open filters expired deadlines from everything else."""
     today = today or date.today()
     codes = [str(c).strip() for c in cd.get("naics", []) if re.fullmatch(r"\d{2,6}", str(c).strip())]
     out = []; got = set()
@@ -437,8 +462,66 @@ def health(se):
                        "rotate_by_days_left": (KEY_ROTATE_DAYS - key_age) if key_age is not None else None},
     }
 
+CERT_ALERT_DAYS = 21          # Railway renews around 30 days before expiry; under 21 means renewal has stalled
+
+def cert_days_left(host, port=443, timeout=10):
+    import ssl, socket
+    ctx = ssl.create_default_context()
+    with socket.create_connection((host, port), timeout=timeout) as sock, ctx.wrap_socket(sock, server_hostname=host) as t:
+        exp = datetime.strptime(t.getpeercert()["notAfter"], "%b %d %H:%M:%S %Y %Z")
+    return (exp - datetime.utcnow()).days
+
+_cert_checked = {"at": None, "result": {}}
+
+async def check_certificates(se, hosts=None, now=None):
+    """Once a day: alert if a website certificate is close to expiry or can't be read."""
+    now = now or datetime.utcnow()
+    if _cert_checked["at"] and now - _cert_checked["at"] < timedelta(hours=23): return _cert_checked["result"]
+    hosts = hosts or [h.strip() for h in os.environ.get("CERT_MONITOR_HOSTS", "constructbidai.com,www.constructbidai.com").split(",") if h.strip()]
+    res = {}
+    for h in hosts:
+        try: res[h] = cert_days_left(h)
+        except Exception as e: res[h] = f"error: {type(e).__name__}"
+    bad = {h: v for h, v in res.items() if not isinstance(v, int) or v < CERT_ALERT_DAYS}
+    if bad:
+        await alert(se, "certificate", "Website certificate needs attention: " + "; ".join(
+            f"{h} {'expires in ' + str(v) + ' days' if isinstance(v, int) else 'could not be checked (' + v + ')'}" for h, v in bad.items()) +
+            ". Railway normally renews automatically; check the domain in Railway if this persists.")
+    _cert_checked.update(at=now, result=res)
+    return res
+
+class job_lock:
+    """Database-wide lock so only one app instance runs the scheduled import, matching and emails at a time
+    (Railway briefly runs the old and new instance together during a deploy). Postgres advisory lock; no-op on SQLite."""
+    def __init__(self, name):
+        self.key = int(hashlib.sha256(name.encode()).hexdigest()[:15], 16); self.conn = None
+    def acquire(self):
+        from app.database import engine
+        if engine is None or engine.dialect.name != "postgresql": return True
+        try:
+            from sqlalchemy import text
+            self.conn = engine.connect()
+            got = self.conn.execute(text("select pg_try_advisory_lock(:k)"), {"k": self.key}).scalar()
+            if not got: self.conn.close(); self.conn = None
+            return bool(got)
+        except Exception as e:
+            print(f"[LOCK] could not check the job lock ({type(e).__name__}); running anyway"); self.conn = None; return True
+    def release(self):
+        if not self.conn: return
+        try:
+            from sqlalchemy import text
+            self.conn.execute(text("select pg_advisory_unlock(:k)"), {"k": self.key}); self.conn.commit()
+        except Exception: pass
+        finally:
+            try: self.conn.close()
+            except Exception: pass
+            self.conn = None
+
 async def watchdog(se):
     """Alert when syncs stop or a key is due. Safe to call often; alerts are deduplicated."""
+    if os.environ.get("CERT_MONITOR", "1") == "1" and os.environ.get("DISABLE_BACKGROUND_JOBS") != "1":
+        try: await check_certificates(se)
+        except Exception as e: print(f"[CERT] check failed: {type(e).__name__}")
     h = health(se)
     if h["stale_for_admin"]:
         why = []
@@ -446,6 +529,16 @@ async def watchdog(se):
         if h["sam_file_age_hours"] is not None and h["sam_file_age_hours"] > SOURCE_STALE_HOURS: why.append(f"SAM.gov's own file hasn't been updated for {h['sam_file_age_hours']} hours")
         if h["hours_since_match"] is not None and h["hours_since_match"] > STALE_HOURS: why.append(f"matching to customers hasn't run for {h['hours_since_match']} hours")
         await alert(se, "sync_stale", "SAM.gov data is out of date: " + "; ".join(why or ["unknown"]))
+    try:
+        from app.database import CompanyAccess, Company as _Co
+        soon = datetime.utcnow() + timedelta(days=7)
+        ending = [ca for ca in se.query(CompanyAccess).filter(CompanyAccess.complimentary == True, CompanyAccess.expires_at.isnot(None),
+                                                               CompanyAccess.expires_at > datetime.utcnow(), CompanyAccess.expires_at <= soon).all()]
+        if ending:
+            names = [f"{((se.get(_Co, ca.company_id) or _Co()).name or ca.company_id).strip()} ({ca.expires_at:%b %d})" for ca in ending]
+            await alert(se, "complimentary_ending", "Complimentary access ends within 7 days for: " + ", ".join(names) + ". Customers keep their data; matching pauses unless they subscribe.", dedupe_hours=72)
+    except Exception as e:
+        print(f"[WATCHDOG] complimentary check skipped: {redact(e)}")
     k = h["system_key"]
     if k["configured"] and k["rotate_by_days_left"] is not None and k["rotate_by_days_left"] <= 15:
         await alert(se, "key_rotation", f"SAM.gov system API key must be renewed in {k['rotate_by_days_left']} days.", dedupe_hours=72)

@@ -269,6 +269,7 @@ class CompanySetting(Base):
     __tablename__ = "company_settings"
     company_id = Column(String, primary_key=True)
     geo_scope = Column(String, nullable=True)         # None = default for the company's regions
+    weekly_report = Column(Boolean, default=True)     # Monday weekly report email
     updated_at = Column(DateTime, default=datetime.utcnow)
 
 class CompanySync(Base):
@@ -311,8 +312,65 @@ def migrate():
                     c.execute(text(f"ALTER TABLE {table} ADD COLUMN {col}"))
                     print(f"[DB] Added column {table}.{name}")
 
+class EmailLog(Base):
+    """Every customer email attempt: sent, suppressed by the customer-email switch, rejected or failed. Recipient masked."""
+    __tablename__ = "email_log"
+    id = Column(String, primary_key=True)
+    kind = Column(String, index=True)            # notification | onboarding | digest | weekly | test_*
+    company_id = Column(String, nullable=True, index=True)
+    to_masked = Column(String, default="")
+    subject = Column(String, default="")
+    status = Column(String, index=True)          # sent | suppressed_off | suppressed_not_test_address | rejected | error | no_key | no_address | bounced | complained | delivered
+    detail = Column(String, default="")
+    provider_id = Column(String, nullable=True, index=True)
+    mode = Column(String, default="")
+    is_test = Column(Boolean, default=False, index=True)   # admin test sends and customer "send test" clicks; never count toward schedules
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+
+class SentItem(Base):
+    """One row per opportunity per email kind per company: an opportunity is alerted at most once and appears in at most
+    one digest, whatever restarts, overlapping deploys or re-imports happen. Test sends are never recorded."""
+    __tablename__ = "sent_items"
+    company_id = Column(String, primary_key=True)
+    kind = Column(String, primary_key=True)          # notification | digest
+    ref = Column(String, primary_key=True)           # SAM.gov notice id, or the opportunity id for manual rows
+    sent_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class WebhookEvent(Base):
+    """Every processed provider webhook event, by its delivery id, so a repeated delivery is never applied twice."""
+    __tablename__ = "webhook_events"
+    id = Column(String, primary_key=True)        # svix-id
+    type = Column(String, default="")
+    received_at = Column(DateTime, default=datetime.utcnow)
+
+
+class OutageCredit(Base):
+    """The outage-credit email for one account and the extension it earned on confirmed delivery (applied at most once)."""
+    __tablename__ = "outage_credits"
+    company_id = Column(String, primary_key=True)
+    email_log_id = Column(String, nullable=True)
+    provider_id = Column(String, nullable=True, index=True)
+    sent_at = Column(DateTime, nullable=True)
+    delivered_at = Column(DateTime, nullable=True)
+    extended_from = Column(DateTime, nullable=True)
+    extended_to = Column(DateTime, nullable=True)
+    status = Column(String, default="")          # sent | suppressed_* | rejected | delivered | bounced | ...
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
 def init_db():
     if not engine: print("[DB] No DATABASE_URL"); return
     Base.metadata.create_all(engine)
     migrate()
+    from sqlalchemy import inspect as _insp, text as _t
+    try:   # columns added after a table first shipped
+        cols = {c["name"] for c in _insp(engine).get_columns("email_log")}
+        if "is_test" not in cols:
+            with engine.begin() as cn: cn.execute(_t("ALTER TABLE email_log ADD COLUMN is_test BOOLEAN DEFAULT FALSE"))
+        cols = {c["name"] for c in _insp(engine).get_columns("company_settings")}
+        if "weekly_report" not in cols:
+            with engine.begin() as cn: cn.execute(_t("ALTER TABLE company_settings ADD COLUMN weekly_report BOOLEAN DEFAULT TRUE"))
+    except Exception as e: print(f"[DB] email_log migration: {type(e).__name__}")
     print("[DB] Tables created/verified")

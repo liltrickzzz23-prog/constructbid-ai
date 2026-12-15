@@ -111,9 +111,23 @@ def parse_notice(s, company_id, fallback_naics=""):
 def top_agency(agency):
     return (re.split(r"[.]", agency or "")[0] or "").strip().upper()
 
+_PIID13 = re.compile(r"^[A-Z0-9]{6}\d{2}[A-Z]\d{4}$")      # uniform federal PIID: office code(6) + FY(2) + type(1) + serial(4)
+_AMEND_TAIL = re.compile(r"^(.{8,}?)(AMENDMENT|AMEND|AMD|MODIFICATION|MOD|QUESTIONSANDANSWERS|QANDA)\d{0,4}$")
+
+def sol_base(sol):
+    """Procurement number without a recognised amendment suffix. Only two forms are recognised: a word suffix
+    (AMENDMENT1, MOD2, QUESTIONSANDANSWERS2) and a 4-digit modification number (or a State Dept QA2 suffix) on a
+    standard 13-character federal number. Anything else is left as is."""
+    s = re.sub(r"[^A-Z0-9]", "", (sol or "").upper())
+    m = _AMEND_TAIL.match(s)
+    if m: return m.group(1)
+    if len(s) == 17 and _PIID13.match(s[:13]) and s[13:].isdigit(): return s[:13]
+    if 14 <= len(s) <= 16 and _PIID13.match(s[:13]) and re.fullmatch(r"QA\d{1,2}", s[13:]): return s[:13]
+    return s
+
 def group_key(o):
-    """Procurement identity: solicitation number within a top-level agency. Falls back to notice id."""
-    sol = re.sub(r"[^A-Z0-9]", "", (o.get("sam_sol_number") or "").upper())
+    """Procurement identity: solicitation number (amendment suffixes removed) within a top-level agency. Falls back to notice id."""
+    sol = sol_base(o.get("sam_sol_number"))
     if sol: return f"sol:{top_agency(o.get('agency'))}:{sol}"
     return f"nid:{o.get('sam_notice_id') or o.get('id')}"
 
