@@ -990,3 +990,18 @@ def test_redesign_expired_notices_are_not_new_discoveries(tmp_path, auth):
         assert {o.sam_notice_id for o in _rd_mine(se, cid, "rdx-")} == {"rdx-new"}
     finally:
         se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_redesign_rows_sharing_a_notice_id_are_all_corrected(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _company(se, auth).id
+        d1 = (_date.today() + _td(days=9)).isoformat(); d2 = (_date.today() + _td(days=16)).isoformat()
+        _rd_run(se, tmp_path, cid, [_row("rds-1", "RDS-1", "HVAC Shared Notice", due=d1)], "a")
+        o = _rd_mine(se, cid, "rds-")[0]
+        se.add(Opportunity(id="sam-rdscopy", company_id=cid, title=o.title, agency=o.agency, naics=o.naics, due_date=d1, source="sam.gov",
+                           status="pursuing", notes="mine", sam_notice_id="rds-1", sam_sol_number=o.sam_sol_number, sam_type=o.sam_type)); se.commit()
+        _rd_run(se, tmp_path, cid, [_row("rds-1", "RDS-1", "HVAC Shared Notice", due=d2)], "b")
+        assert sorted(x.due_date for x in _rd_mine(se, cid, "rds-")) == [d2, d2]
+        assert se.get(Opportunity, "sam-rdscopy").notes == "mine"
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()

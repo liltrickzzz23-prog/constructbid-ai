@@ -283,26 +283,27 @@ def upsert_notices(se,cd,notices,min_score=40,event_kind="discovered"):
     known_nids=set();groups={};current={}
     for r in rows:
         if r.sam_notice_id:known_nids.add(r.sam_notice_id)
-        if r.sam_notice_id and not r.superseded_by:current[r.sam_notice_id]=r
+        if r.sam_notice_id and not r.superseded_by:current.setdefault(r.sam_notice_id,[]).append(r)   # duplicates sharing a notice id all get corrections
         for v in (r.versions or []):
             if v.get("sam_notice_id"):known_nids.add(v["sam_notice_id"])
         if not r.superseded_by:groups.setdefault(ING.group_key(o2d(r)|{"sam_sol_number":r.sam_sol_number}),[]).append(r)
     added=0;updated=0;nfy=[]
     # oldest first, so a presolicitation is applied before the solicitation that follows it
     for n in sorted(notices,key=lambda x:x.get("sam_posted_date") or ""):
-        cur=current.get(n["sam_notice_id"])
-        if cur is not None:
+        holders=current.get(n["sam_notice_id"])
+        if holders:
             # The row's current notice, edited in place on SAM.gov: copy SAM.gov's changed fields (never blanking data,
             # never touching status, notes or outcome). Unchanged notices are left alone.
-            old_due=cur.due_date or "";changed=False
-            for k in ING.UPDATABLE:
-                v=n.get(k)
-                if v in (None,"",[],{}):continue
-                if getattr(cur,k,None)!=v:setattr(cur,k,v);changed=True
-            if n.get("description_text") and cur.description_text!=n["description_text"]:cur.description_text=n["description_text"];cur.description_status="fetched";changed=True
-            if changed:
-                cur.last_changed_at=datetime.utcnow();updated+=1
-                if (cur.due_date or "")!=old_due:_event(se,cd["id"],cur.id,"deadline_changed",{"from":old_due,"to":cur.due_date,"notice_id":n["sam_notice_id"]})
+            for cur in holders:
+                old_due=cur.due_date or "";changed=False
+                for k in ING.UPDATABLE:
+                    v=n.get(k)
+                    if v in (None,"",[],{}):continue
+                    if getattr(cur,k,None)!=v:setattr(cur,k,v);changed=True
+                if n.get("description_text") and cur.description_text!=n["description_text"]:cur.description_text=n["description_text"];cur.description_status="fetched";changed=True
+                if changed:
+                    cur.last_changed_at=datetime.utcnow();updated+=1
+                    if (cur.due_date or "")!=old_due:_event(se,cd["id"],cur.id,"deadline_changed",{"from":old_due,"to":cur.due_date,"notice_id":n["sam_notice_id"]})
             continue
         if n["sam_notice_id"] in known_nids:continue   # an older version already folded into a procurement
         known_nids.add(n["sam_notice_id"])
