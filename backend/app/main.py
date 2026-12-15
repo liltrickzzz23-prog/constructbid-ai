@@ -360,6 +360,8 @@ async def maybe_send_digest(se,comp,cd):
     should=(digest_tracker.get(cid)!=str(today)) if freq=="daily" else (today.weekday()==0 and digest_tracker.get(cid)!=str(today))
     if not should:return
     nm=cd.get("notify_min_score",75);lookback=datetime.utcnow()-timedelta(days=1 if freq=="daily" else 7);fresh=[];scope_=geo_scope(se,cd)
+    cs_=se.get(CompanySync,cid)
+    if cs_ and cs_.last_backfill_at and cs_.last_backfill_at>lookback:lookback=cs_.last_backfill_at   # backfilled rows never go out in a digest
     for o in se.query(Opportunity).filter(Opportunity.company_id==cid,Opportunity.created_at>=lookback).all():
         sc=score(o2d(o),cd)
         if sc["score"]>=nm and GEO.visible(scope_ if scope_!="outside" else GEO.default_scope(cd),GEO.geo_class(o.location,cd)):od=o2d(o);od["score"]=sc["score"];fresh.append(od)

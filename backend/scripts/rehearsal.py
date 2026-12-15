@@ -12,6 +12,7 @@ if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1":
 if os.environ.get("REHEARSAL", "1") != "1":
     print("[REH] skipped"); sys.exit(0)
 
+if os.environ.get("REHEARSAL_EMAIL", "1") != "1": os.environ.pop("ADMIN_ALERT_EMAIL", None)   # rerun without emailing
 from sqlalchemy import text
 from app.database import init_db, SessionLocal, engine, Company, Opportunity, PublicNotice, SyncRun, AdminAlert, CompanySync, CompanyAccess
 from app import sync as SYNC, geo as GEO, access as ACCESS

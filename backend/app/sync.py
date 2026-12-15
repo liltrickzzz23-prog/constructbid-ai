@@ -409,6 +409,22 @@ def _rank(t):
 
 def _sol(x): return re.sub(r"[^A-Z0-9]", "", (x or "").upper())
 
+def _same_sol(a, b):
+    """Same procurement number. Agencies often append amendment or modification suffixes
+    (36C24227B0005 -> 36C24227B00050001, 19SP5026Q0012 -> 19SP5026Q0012AMENDMENT1), so a number that extends
+    another (8+ characters) is the same procurement. Different fiscal years or sequence numbers stay separate."""
+    if not a or not b: return False
+    if a == b: return True
+    s, l = (a, b) if len(a) <= len(b) else (b, a)
+    return len(s) >= 8 and l.startswith(s)
+
+def _find_sol(index, sol):
+    if not sol: return None
+    if sol in index: return index[sol]
+    for k, v in index.items():
+        if _same_sol(k, sol): return v
+    return None
+
 OPP_COLS = ("title", "agency", "naics", "location", "due_date", "value", "set_aside", "scope", "status", "source", "sam_notice_id",
             "sam_sol_number", "sam_posted_date", "sam_type", "sam_link", "poc_name", "poc_email", "poc_phone")
 SCOPE_MAX = 8000
@@ -435,7 +451,7 @@ def match_company(se, cd, score, min_score=40, since=None):
         if not ("presol" in t or "solicitation" in t or "combined" in t): continue   # same notice types the API search used (p, o, k)
         if n["sam_notice_id"] in seen_ids: skipped += 1; continue
         sol = _sol(n.get("sam_sol_number"))
-        row = by_sol.get(sol) if sol else None
+        row = _find_sol(by_sol, sol)
         if row is not None:
             # A newer notice for a procurement this company already has (amendment, deadline change, solicitation
             # following a presolicitation). Refresh SAM.gov's facts; never touch status, notes, outcome or value.
@@ -454,7 +470,7 @@ def match_company(se, cd, score, min_score=40, since=None):
         held = seen_keys.get(key)
         # Same title and agency is only a duplicate when the solicitation numbers agree or one is missing.
         # Different solicitation numbers are separate procurements (e.g. a recurring "Grounds Maintenance" contract).
-        if held is not None and (not sol or "" in held or sol in held): skipped += 1; continue
+        if held is not None and (not sol or "" in held or any(_same_sol(sol, h) for h in held)): skipped += 1; continue
         row = {k: n.get(k) for k in OPP_COLS}
         row["scope"] = (n.get("description_text") or n.get("title") or "")[:SCOPE_MAX]
         row["location"] = row["location"] or ""
@@ -466,6 +482,9 @@ def match_company(se, cd, score, min_score=40, since=None):
         nfy.append({**row, **sc, "pop_country": n.get("pop_country") or "", "pop_state": n.get("pop_state") or ""})
     now = datetime.utcnow()
     st.last_success_at = now; st.last_error = None; st.paused_since = None
+    if recovery:
+        se.flush()                                   # rows get their created_at first, so they fall before the marker
+        st.last_backfill_at = datetime.utcnow()
     if not st.first_matched_at: st.first_matched_at = now
     st.last_counts = {"candidates": len(notices), "added": added, "updated": updated, "skipped_existing": skipped, "recovery": recovery}
     se.commit()

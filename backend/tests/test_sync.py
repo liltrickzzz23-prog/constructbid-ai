@@ -558,3 +558,51 @@ def test_old_rows_missing_from_todays_file_are_flagged(tmp_path, auth, monkeypat
     finally:
         se.query(m.Opportunity).filter(m.Opportunity.id.in_(["old-api-1", "old-api-2"])).delete(synchronize_session=False)
         se.query(PublicNotice).delete(); se.query(SyncRun).delete(); se.commit(); se.close()
+
+def test_backfill_never_goes_out_in_a_digest_and_new_items_do(tmp_path, auth, monkeypatch):
+    digests = []
+    async def cap(cd, items, label): digests.append(sorted(i["title"] for i in items))
+    monkeypatch.setattr(m, "send_opportunity_digest", cap); monkeypatch.setattr(m, "background_jobs_enabled", lambda: True)
+    async def nonotif(cd, nfy): pass
+    monkeypatch.setattr(m, "send_notif", nonotif)
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); c = se.get(Company, cid)
+        client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC"], "certifications": ["SDVOSB"], "naics": ["238220"],
+                   "bonding_capacity": 2_000_000, "regions": ["VA"], "notify_email": "t@example.com", "digest_frequency": "daily", "notify_min_score": 40})
+        se.query(CompanySync).filter(CompanySync.company_id == cid).delete(); se.commit()
+        SYNC.import_extract_file(se, _write_extract(tmp_path, [_row("bf1", "BF-1", "HVAC Backfilled One"), _row("bf2", "BF-2", "HVAC Backfilled Two")]))
+        asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        m.digest_tracker.clear(); se.expire_all()
+        asyncio.run(m.maybe_send_digest(se, se.get(Company, cid), m.c2d(se.get(Company, cid))))
+        assert digests == []
+        b = tmp_path / "n"; b.mkdir()
+        SYNC.import_extract_file(se, _write_extract(b, [_row("bf1", "BF-1", "HVAC Backfilled One"), _row("bf2", "BF-2", "HVAC Backfilled Two"), _row("nw1", "NW-1", "HVAC Genuinely New")]))
+        asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        m.digest_tracker.clear(); se.expire_all()
+        asyncio.run(m.maybe_send_digest(se, se.get(Company, cid), m.c2d(se.get(Company, cid))))
+        assert digests == [["HVAC Genuinely New"]]
+    finally:
+        client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC"], "certifications": ["SDVOSB"], "naics": ["238220"],
+                   "bonding_capacity": 2_000_000, "regions": ["VA"], "digest_frequency": "off"})
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_suffixed_solicitation_numbers_are_one_procurement():
+    assert SYNC._same_sol("36C24227B0005", "36C24227B00050001") and SYNC._same_sol("19SP5026Q0012AMENDMENT1", "19SP5026Q0012")
+    assert not SYNC._same_sol("N6247026R0017", "N6247027R0017") and not SYNC._same_sol("W912P826QA072", "W912P926BA072")
+    assert not SYNC._same_sol("W911SG26QA028", "W911SG26QA040") and not SYNC._same_sol("ABC1", "ABC12")
+
+def test_amendment_with_suffixed_number_updates_the_same_row(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); later = (_date.today() + _td(days=50)).isoformat()
+        SYNC.import_extract_file(se, _write_extract(tmp_path, [_row("sx1", "36C24227B0005", "HVAC Seal Parking Lots")]))
+        asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        a = _row("sx2", "36C24227B00050001", "HVAC Seal Parking Lots", due=later); a["PostedDate"] = "2026-12-13"
+        b = tmp_path / "b"; b.mkdir()
+        SYNC.import_extract_file(se, _write_extract(b, [_row("sx1", "36C24227B0005", "HVAC Seal Parking Lots"), a]))
+        asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        rows = se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.title == "HVAC Seal Parking Lots").all()
+        assert len(rows) == 1 and rows[0].due_date == later
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
