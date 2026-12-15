@@ -33,4 +33,11 @@ for name, t, want in EXPECT:
 for name, t in (("constructbidai.com", "MX"), ("constructbidai.com", "A"), ("www.constructbidai.com", "CNAME")):
     try: print(f"[ZONE] root unchanged check {t} {name}: {[x.to_text() for x in r.resolve(name, t)]}", flush=True)
     except Exception as e: print(f"[ZONE] root check {t} {name}: {type(e).__name__}", flush=True)
+try: print(f"[ZONE] root unchanged check TXT constructbidai.com: {[x.to_text() for x in r.resolve('constructbidai.com', 'TXT')]}", flush=True)
+except Exception as e: print(f"[ZONE] root check TXT: {type(e).__name__}", flush=True)
+import httpx
+for url in ("https://constructbidai.com/", "https://www.constructbidai.com/", "https://constructbidai.com/api/health/sync", "https://web-production-4fc55.up.railway.app/api/health/sync"):
+    try:
+        resp = httpx.get(url, timeout=15, follow_redirects=True); print(f"[ZONE] http {url}: {resp.status_code} {resp.text[:120]!r}", flush=True)
+    except Exception as e: print(f"[ZONE] http {url}: {type(e).__name__}", flush=True)
 print(f"[ZONE] {'READY FOR DELEGATION' if ok and servers else 'NOT READY'}", flush=True)
