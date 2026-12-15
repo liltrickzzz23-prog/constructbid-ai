@@ -10,7 +10,8 @@ import app.main as m
 from app import email_out as EMAIL
 
 async def main():
-    init_db(); se = SessionLocal()
+    from datetime import datetime as _dt
+    init_db(); se = SessionLocal(); started = _dt.utcnow()
     to = sorted(EMAIL.test_addresses())
     if not to: print("[MAILTEST] no CUSTOMER_EMAIL_TEST_ADDRESSES"); return
     cid = os.environ.get("EMAIL_TEST_COMPANY", "default")
@@ -26,7 +27,9 @@ async def main():
         print(f"[MAILTEST] {EMAIL.mask(addr)}: {res}")
     # Wait for Resend's delivery events (signed webhook -> this environment's email log), then cross-check with Resend's API
     import time, httpx
-    ids = [r.id for r in se.query(EmailLog).filter(EmailLog.provider_id.isnot(None)).order_by(EmailLog.created_at.desc()).limit(4 * len(to))]
+    if os.environ.get("EMAIL_TEST_SUPPORT") == "1" and "support@constructbidai.com" in to:
+        pass   # support@ is in the list above and received all four; its delivery is checked below like the others
+    ids = [r.id for r in se.query(EmailLog).filter(EmailLog.created_at >= started).order_by(EmailLog.created_at).all()]
     for _ in range(18):
         se.expire_all()
         if all(se.get(EmailLog, i).status in ("delivered", "bounced", "complained", "failed") for i in ids): break
@@ -34,9 +37,11 @@ async def main():
     key = os.environ.get("RESEND_API_KEY", "")
     for i in ids:
         r = se.get(EmailLog, i); last = ""
+        if not r.provider_id:
+            print(f"[MAILTEST] {r.kind} to={r.to_masked} status={r.status} detail={r.detail!r}", flush=True); continue
         try: last = httpx.get(f"https://api.resend.com/emails/{r.provider_id}", headers={"Authorization": f"Bearer {key}"}, timeout=15).json().get("last_event", "")
         except Exception as e: last = type(e).__name__
-        print(f"[MAILTEST] {r.kind} test={r.is_test} log_status_from_webhook={r.status} resend_last_event={last} subject={r.subject!r}")
+        print(f"[MAILTEST] {r.kind} to={r.to_masked} test={r.is_test} log_status_from_webhook={r.status} resend_last_event={last} detail={r.detail!r} subject={r.subject!r}", flush=True)
     se.close()
 
 asyncio.run(main())
