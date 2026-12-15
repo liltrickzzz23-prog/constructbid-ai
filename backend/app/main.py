@@ -403,6 +403,7 @@ async def run_matching(se,trigger="scheduled",company_ids=None):
             now=datetime.utcnow()
             c.update(backfill=backfill,trigger=trigger)
             if not cs.first_matched_at:cs.first_matched_at=now
+            if backfill:se.flush();cs.last_backfill_at=datetime.utcnow()
             cs.paused_since=None;cs.last_success_at=now;cs.last_error=None;cs.last_counts=c
             record_ingest(se,comp.id,True,c);se.commit()
             nm=cd.get("notify_min_score",75);nfy=[x for x in nfy if x.get("score",0)>=nm]
@@ -437,6 +438,8 @@ async def maybe_send_digest(se,comp,cd):
     should=(digest_tracker.get(cid)!=str(today)) if freq=="daily" else (today.weekday()==0 and digest_tracker.get(cid)!=str(today))
     if not should:return
     nm=cd.get("notify_min_score",75);lookback=datetime.utcnow()-timedelta(days=1 if freq=="daily" else 7);fresh=[]
+    cs_=se.get(CompanySync,cid)
+    if cs_ and cs_.last_backfill_at and cs_.last_backfill_at>lookback:lookback=cs_.last_backfill_at   # backfilled rows never go out in a digest
     for o in se.query(Opportunity).filter(Opportunity.company_id==cid,Opportunity.superseded_by.is_(None),Opportunity.created_at>=lookback).all():
         sc=score(o2d(o),cd)
         if sc["score"]>=nm:od=o2d(o);od["score"]=sc["score"];fresh.append(od)

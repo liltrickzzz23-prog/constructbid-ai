@@ -277,6 +277,7 @@ class CompanySync(Base):
     company_id = Column(String, primary_key=True)
     first_matched_at = Column(DateTime, nullable=True)
     paused_since = Column(DateTime, nullable=True)     # access ended; matching paused until it returns
+    last_backfill_at = Column(DateTime, nullable=True) # rows added before this are backfill: never in alerts or digests
     last_attempt_at = Column(DateTime, nullable=True)
     last_success_at = Column(DateTime, nullable=True)
     last_error = Column(String, nullable=True)
