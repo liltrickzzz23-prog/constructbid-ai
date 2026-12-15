@@ -1,0 +1,145 @@
+"""Encrypted database backup and isolated restore test.
+
+  python -m scripts.backup_job backup     dump every table (exact COPY bytes + types) with a checksum manifest, encrypt to the
+                                         age public key in BACKUP_AGE_RECIPIENT, upload to R2 (daily/, plus monthly/ on the 1st)
+  python -m scripts.backup_job restore    download the newest backup, decrypt with BACKUP_AGE_IDENTITY, restore into a scratch
+                                         schema of RESTORE_DATABASE_URL (never the live database), verify every table against
+                                         the manifest, then drop the scratch schema
+  python -m scripts.backup_job demo       both, with a throwaway key pair generated in memory and no upload (staging proof)
+
+Source database: BACKUP_SOURCE_URL (production, opened READ ONLY). The private key is never needed for backups.
+Any failure exits non-zero and raises an admin alert (when ALERT_* settings are present). Nothing secret is printed.
+"""
+import os, sys, io, json, tarfile, hashlib, gzip, time, asyncio
+from datetime import datetime, timezone
+import psycopg
+
+def out(*a): print("[BACKUP]", *a, flush=True)
+
+def norm(u):
+    for p in ("postgresql+psycopg://", "postgres://"):
+        if u.startswith(p): u = "postgresql://" + u[len(p):]
+    return u
+
+def q(n): return '"' + n.replace('"', '""') + '"'
+CHECK = "SELECT count(*), coalesce(md5(string_agg(md5(t::text), '' ORDER BY md5(t::text))), '') FROM {} t"
+
+def dump(src_url):
+    """Returns (tar.gz bytes, manifest)."""
+    buf = io.BytesIO(); manifest = {"taken_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
+    with psycopg.connect(norm(src_url)) as s, tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        s.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")      # one consistent snapshot
+        for (t,) in s.execute("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").fetchall():
+            cols = s.execute("SELECT a.attname, format_type(a.atttypid, a.atttypmod) FROM pg_attribute a WHERE a.attrelid=%s::regclass "
+                             "AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum", (f"public.{q(t)}",)).fetchall()
+            data = io.BytesIO()
+            with s.cursor().copy(f"COPY public.{q(t)} TO STDOUT") as cp:
+                for chunk in cp: data.write(chunk)
+            n, h = s.execute(CHECK.format(f"public.{q(t)}")).fetchone()
+            manifest["tables"][t] = {"rows": n, "checksum": h, "columns": cols}
+            ti = tarfile.TarInfo(f"data/{t}.copy"); raw = data.getvalue(); ti.size = len(raw); tar.addfile(ti, io.BytesIO(raw))
+        mj = json.dumps(manifest).encode(); ti = tarfile.TarInfo("manifest.json"); ti.size = len(mj); tar.addfile(ti, io.BytesIO(mj))
+    return buf.getvalue(), manifest
+
+def encrypt(blob, recipient):
+    import pyrage
+    return pyrage.encrypt(blob, [pyrage.x25519.Recipient.from_str(recipient)])
+
+def decrypt(blob, identity):
+    import pyrage
+    return pyrage.decrypt(blob, [pyrage.x25519.Identity.from_str(identity)])
+
+def restore_and_verify(tar_bytes, restore_url):
+    """Restore into a fresh scratch schema and compare every table with the manifest. Never touches public tables."""
+    schema = "restore_test_" + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tar:
+        manifest = json.loads(tar.extractfile("manifest.json").read())
+        with psycopg.connect(norm(restore_url)) as d:
+            d.execute(f"CREATE SCHEMA {q(schema)}")
+            bad = []
+            try:
+                for t, meta in manifest["tables"].items():
+                    d.execute(f"CREATE TABLE {q(schema)}.{q(t)} (" + ", ".join(f"{q(c)} {typ}" for c, typ in meta["columns"]) + ")")
+                    with d.cursor().copy(f"COPY {q(schema)}.{q(t)} FROM STDIN") as cp: cp.write(tar.extractfile(f"data/{t}.copy").read())
+                    n, h = d.execute(CHECK.format(f"{q(schema)}.{q(t)}")).fetchone()
+                    ok = n == meta["rows"] and h == meta["checksum"]
+                    out(f"restore {t}: {n}/{meta['rows']} rows, checksum {'match' if h == meta['checksum'] else 'DIFFERS'}")
+                    if not ok: bad.append(t)
+            finally:
+                d.execute(f"DROP SCHEMA {q(schema)} CASCADE"); d.commit()
+    return bad, manifest
+
+def _r2():
+    import boto3
+    return boto3.client("s3", endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
+                        aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"], aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"], region_name="auto")
+
+async def _alert(kind, msg):
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        from app.database import SessionLocal
+        from app import sync as SYNC
+        se = SessionLocal()
+        try: await SYNC.alert(se, kind, msg)
+        finally: se.close()
+    except Exception as e:
+        out(f"alert could not be recorded ({type(e).__name__})")
+
+def fail(kind, msg):
+    out("FAILED:", msg); asyncio.run(_alert(kind, msg)); sys.exit(1)
+
+def main():
+    mode = (sys.argv[1] if len(sys.argv) > 1 else "").lower()
+    src = os.environ.get("BACKUP_SOURCE_URL") or os.environ.get("SOURCE_DATABASE_URL", "")
+    t0 = time.time()
+    if mode == "demo":
+        if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1": sys.exit("[BACKUP] demo runs in staging only")
+        import pyrage
+        ident = pyrage.x25519.Identity.generate()                         # throwaway, in memory only
+        tarb, man = dump(src); enc = encrypt(tarb, str(ident.to_public()))
+        out(f"dump {len(man['tables'])} tables, {sum(v['rows'] for v in man['tables'].values())} rows, {len(tarb)/1e6:.1f} MB compressed, "
+            f"{len(enc)/1e6:.1f} MB encrypted, {time.time()-t0:.0f}s")
+        try:
+            pyrage.decrypt(enc, [pyrage.x25519.Identity.generate()]); out("WRONG KEY DECRYPTED: encryption check failed"); sys.exit(1)
+        except Exception: out("a different key cannot decrypt it: ok")
+        if not enc.startswith(b"age-encryption.org/v1") or b"usr-" in enc or b"manifest.json" in enc: out("encrypted file check FAILED"); sys.exit(1)
+        out("file is age-encrypted and shows no table names or user ids: ok")
+        bad, _ = restore_and_verify(decrypt(enc, str(ident)), os.environ["DATABASE_URL"])
+        if bad: out("RESTORE VERIFICATION FAILED:", bad); sys.exit(1)
+        out(f"DEMO PASSED: encrypted backup restored into an isolated scratch schema, every table verified, scratch schema dropped ({time.time()-t0:.0f}s)")
+        return
+    if mode == "backup":
+        rec = os.environ.get("BACKUP_AGE_RECIPIENT", "")
+        if not rec.startswith("age1"): fail("backup_failed", "BACKUP_AGE_RECIPIENT is missing or not an age public key")
+        try:
+            tarb, man = dump(src); enc = encrypt(tarb, rec)
+            day = datetime.now(timezone.utc); key = f"daily/{day:%Y-%m-%d}.tar.gz.age"; s3 = _r2(); bucket = os.environ["R2_BUCKET"]
+            s3.put_object(Bucket=bucket, Key=key, Body=enc, Metadata={"tables": str(len(man["tables"])), "sha256": hashlib.sha256(enc).hexdigest()})
+            if day.day == 1: s3.put_object(Bucket=bucket, Key=f"monthly/{day:%Y-%m}.tar.gz.age", Body=enc)
+            head = s3.head_object(Bucket=bucket, Key=key)
+            if head["ContentLength"] != len(enc): fail("backup_failed", f"uploaded size mismatch for {key}")
+            out(f"uploaded {key}: {len(enc)/1e6:.1f} MB, {len(man['tables'])} tables, {sum(v['rows'] for v in man['tables'].values())} rows in {time.time()-t0:.0f}s")
+        except SystemExit: raise
+        except Exception as e:
+            fail("backup_failed", f"nightly backup failed: {type(e).__name__}")
+        return
+    if mode == "restore":
+        try:
+            s3 = _r2(); bucket = os.environ["R2_BUCKET"]
+            objs = s3.list_objects_v2(Bucket=bucket, Prefix="daily/").get("Contents", [])
+            if not objs: fail("restore_test_failed", "no backups found in R2")
+            newest = max(objs, key=lambda o: o["LastModified"])
+            age_h = (datetime.now(timezone.utc) - newest["LastModified"]).total_seconds() / 3600
+            if age_h > 30: fail("backup_stale", f"newest backup {newest['Key']} is {age_h:.0f} hours old")
+            enc = s3.get_object(Bucket=bucket, Key=newest["Key"])["Body"].read()
+            bad, man = restore_and_verify(decrypt(enc, os.environ["BACKUP_AGE_IDENTITY"]), os.environ["RESTORE_DATABASE_URL"])
+            if bad: fail("restore_test_failed", f"restore of {newest['Key']} did not match its manifest for {bad}")
+            out(f"restore test passed for {newest['Key']} ({age_h:.0f}h old), {len(man['tables'])} tables verified in {time.time()-t0:.0f}s")
+        except SystemExit: raise
+        except Exception as e:
+            fail("restore_test_failed", f"weekly restore test failed: {type(e).__name__}")
+        return
+    sys.exit("usage: backup | restore | demo")
+
+if __name__ == "__main__":
+    main()
