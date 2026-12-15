@@ -132,7 +132,8 @@ def test_first_match_is_recovery_without_notifications_then_normal(tmp_path, aut
         r = se.query(SyncRun).filter(SyncRun.kind == "match").order_by(SyncRun.started_at.desc()).first()
         assert r.status == "success_zero" and sent == []
         # A new notice after recovery notifies normally; an amendment with a new notice id but same title+agency is not duplicated
-        rows2 = rows + [_row("p5", "SOL-5", "New HVAC Service Contract"), _row("p1b", "SOL-1", "HVAC Upgrade Building 4")]
+        p1b = _row("p1b", "SOL-1", "HVAC Upgrade Building 4"); p1b["PostedDate"] = "2026-12-11"
+        rows2 = rows + [_row("p5", "SOL-5", "New HVAC Service Contract"), p1b]
         SYNC.import_extract_file(se, _write_extract(tmp_path, rows2), naics_filter=SYNC.all_company_naics(se))
         asyncio.run(m.run_matching(se, trigger="test"))
         ids = sorted(o.sam_notice_id for o in se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.source == "sam.gov").all())
@@ -788,3 +789,22 @@ def test_admin_is_reminded_before_complimentary_access_ends():
         ca = se.get(CompanyAccess, c.id)
         if ca: se.delete(ca)
         se.commit(); se.close()
+
+def test_same_day_notices_do_not_swap_places_and_second_pass_is_quiet(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        dA = (_date.today() + _td(days=30)).isoformat(); dB = (_date.today() + _td(days=40)).isoformat()
+        a = _row("sd-a", "36C25226B0030", "HVAC Lie-Down Yard", due=dA); a["PostedDate"] = "2026-12-09 15:00:00"
+        b = _row("sd-b", "36C25226B0030", "HVAC Lie-Down Yard", due=dB); b["PostedDate"] = "2026-12-09 09:00:00"   # same day, earlier
+        _run(se, tmp_path, cid, [a], "a")                                    # the row starts on the later notice A
+        for i in range(3):
+            _run(se, tmp_path, cid, [a, b], f"p{i}")
+            o = _mine(se, cid)
+            assert len(o) == 1 and o[0].sam_notice_id == "sd-a" and o[0].due_date == dA
+        assert se.get(CompanySync, cid).last_counts.get("updated", 0) == 0
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_qa_suffix_on_a_standard_number_is_the_same_procurement():
+    assert SYNC._sol_base("19SP5027Q0002QA2") == "19SP5027Q0002" and SYNC._sol_base("QA1") == "QA1" and SYNC._sol_base("QA419SP5027Q0002") == "QA419SP5027Q0002"

@@ -422,6 +422,7 @@ def _sol_base(sol):
     m = _AMEND_TAIL.match(s)
     if m: return m.group(1)
     if len(s) == 17 and _PIID13.match(s[:13]) and s[13:].isdigit(): return s[:13]
+    if 14 <= len(s) <= 16 and _PIID13.match(s[:13]) and re.fullmatch(r"QA\d{1,2}", s[13:]): return s[:13]   # State Dept Q&A: 19SP5027Q0002QA2
     return s
 
 def _agency_top(a):
@@ -491,7 +492,8 @@ def match_company(se, cd, score, min_score=40, since=None):
         if row is not None:
             # A newer notice for a procurement this company already has (amendment, deadline change, solicitation
             # following a presolicitation). Refresh SAM.gov's facts; never touch status, notes, outcome or value.
-            if (n.get("sam_posted_date") or "")[:10] >= (row.sam_posted_date or "")[:10] and _rank(n.get("sam_type")) >= _rank(row.sam_type):
+            # Full timestamps, strictly newer: two notices posted the same day must not swap places on every run.
+            if (n.get("sam_posted_date") or "") > (row.sam_posted_date or "") and _rank(n.get("sam_type")) >= _rank(row.sam_type):
                 # Deadline belongs to the notice it came from. Moving from presolicitation to solicitation, an old
                 # presolicitation date is not the solicitation's deadline: it becomes unknown until SAM.gov lists one.
                 # Within the same stage (an amendment that doesn't restate the date) the existing deadline stands.
@@ -500,6 +502,7 @@ def match_company(se, cd, score, min_score=40, since=None):
                 for k in ("title", "sam_type", "sam_notice_id", "sam_sol_number", "sam_posted_date", "sam_link", "poc_name", "poc_email", "poc_phone", "location", "set_aside"):
                     if n.get(k): setattr(row, k, n[k])
                 if n.get("description_text"): row.scope = n["description_text"][:SCOPE_MAX]
+                if row.sam_notice_id != n["sam_notice_id"]: by_nid.pop(row.sam_notice_id, None)
                 by_nid[n["sam_notice_id"]] = row
                 updated += 1
             else:
