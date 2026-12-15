@@ -380,27 +380,43 @@ def _naics_match(code, company_codes):
         if len(c) < 6 and code.startswith(c): return True
     return False
 
-def candidate_notices(se, cd, since=None, only_open=True, today=None):
-    """Active public notices in the company's NAICS codes. since=None means all currently active (recovery)."""
+def candidate_notices(se, cd, since=None, only_open=True, today=None, include_ids=None):
+    """Active public notices in the company's NAICS codes. since=None means all currently active (recovery).
+    include_ids: notice IDs the company already holds. These come back whatever their deadline, active flag or NAICS
+    code, so corrections to an existing opportunity (a deadline moved into the past, an archive, a re-coded NAICS)
+    always reach it. only_open filters expired deadlines from everything else."""
     today = today or date.today()
     codes = [str(c).strip() for c in cd.get("naics", []) if re.fullmatch(r"\d{2,6}", str(c).strip())]
-    if not codes: return []
+    out = []; got = set()
+    def _add(pn, check_open):
+        d = dict(pn.data or {})
+        if check_open and only_open and d.get("due_date"):
+            try:
+                if datetime.strptime(d["due_date"], "%Y-%m-%d").date() < today: return
+            except ValueError: pass
+        d["description_text"] = pn.description_text
+        d.setdefault("sam_notice_id", pn.notice_id)
+        out.append(d); got.add(pn.notice_id)
+    ids = [i for i in (include_ids or []) if i]
+    for i in range(0, len(ids), 900):
+        q = se.query(PublicNotice).filter(PublicNotice.notice_id.in_(ids[i:i + 900]))
+        if since: q = q.filter(PublicNotice.last_changed_at >= since)
+        for pn in q: _add(pn, False)
+    if not codes: return out
     from sqlalchemy import or_
     six = [c for c in codes if len(c) == 6]; pre = [c for c in codes if len(c) < 6]
     conds = ([PublicNotice.naics.in_(six)] if six else []) + [PublicNotice.naics.like(c + "%") for c in pre]
     q = se.query(PublicNotice).filter(PublicNotice.active != "No", or_(*conds))   # NAICS filtered in the database (indexed)
     if since: q = q.filter(PublicNotice.last_changed_at >= since)
-    out = []
     for pn in q.yield_per(2000):
-        if not _naics_match(pn.naics, codes): continue
-        d = dict(pn.data or {})
-        if only_open and d.get("due_date"):
-            try:
-                if datetime.strptime(d["due_date"], "%Y-%m-%d").date() < today: continue
-            except ValueError: pass
-        d["description_text"] = pn.description_text
-        out.append(d)
+        if pn.notice_id in got or not _naics_match(pn.naics, codes): continue
+        _add(pn, False)                                  # deadline checked by the caller: open for new rows, any for updates
     return out
+
+def _is_past(n, today=None):
+    d = n.get("due_date") or ""
+    try: return bool(d) and datetime.strptime(d, "%Y-%m-%d").date() < (today or date.today())
+    except ValueError: return False
 
 def _rank(t):
     """Procurement stage order: a later notice of an earlier stage never moves a row backwards."""
@@ -428,6 +444,18 @@ def _sol_base(sol):
 def _agency_top(a):
     return re.sub(r"[^A-Z0-9]", "", (a or "").split(".")[0].upper())
 
+def _agency_parts(a):
+    return [re.sub(r"[^A-Z0-9]", "", p.upper()) for p in (a or "").split(".") if p.strip()]
+
+def _same_office(a, b):
+    """Same contracting office. Department must match; where both name an office (department.sub-tier.office)
+    the offices must match, otherwise the sub-tiers must. Different offices of one agency are different buyers."""
+    A, B = _agency_parts(a), _agency_parts(b)
+    if not A or not B or A[0] != B[0]: return False
+    if len(A) >= 3 and len(B) >= 3: return A[-1] == B[-1]
+    if len(A) >= 2 and len(B) >= 2: return A[1] == B[1]
+    return False                                          # department alone is not enough to call it one procurement
+
 def _title_tokens(t):
     return {w for w in re.findall(r"[a-z0-9]+", (t or "").lower()) if len(w) > 1 and w not in _TITLE_STOP}
 
@@ -438,13 +466,13 @@ def _titles_agree(a, b):
     return inter / len(A | B) >= 0.5 or (inter >= 2 and (A <= B or B <= A))
 
 def _same_procurement(row_agency, row_sol, row_title, n):
-    """Conservative: same top-level agency, same procurement number (or a recognised amendment of it), and either
-    the exact same number or titles that agree. When in doubt the notices stay separate."""
-    ag, nag = _agency_top(row_agency), _agency_top(n.get("agency"))
-    if not ag or ag != nag: return False
+    """Conservative: the same contracting office, the same procurement number (or a recognised amendment of it),
+    and titles that agree. An identical number is not enough on its own: offices reuse numbers for unrelated work.
+    When in doubt the notices stay separate."""
+    if not _same_office(row_agency, n.get("agency")): return False
     a, b = _sol(row_sol), _sol(n.get("sam_sol_number"))
     if not a or not b or _sol_base(a) != _sol_base(b): return False
-    return a == b or _titles_agree(row_title, n.get("title"))
+    return _titles_agree(row_title, n.get("title"))
 
 SOURCE_FIELDS = ("title", "due_date", "sam_type", "sam_posted_date", "sam_link", "poc_name", "poc_email", "poc_phone", "location", "set_aside", "naics")
 
@@ -460,8 +488,11 @@ def match_company(se, cd, score, min_score=40, since=None):
     recovery = not (st and st.first_matched_at) or bool(st and st.paused_since)   # first match, or access just returned
     if not st: st = CompanySync(company_id=cd["id"], last_counts={}); se.add(st)
     st.last_attempt_at = datetime.utcnow()
-    notices = candidate_notices(se, cd, since=None if recovery else (st.last_success_at - timedelta(hours=2) if st.last_success_at else None))
     rows = se.query(Opportunity).filter(Opportunity.company_id == cd["id"]).all()
+    held_ids = [r.sam_notice_id for r in rows if r.sam_notice_id and r.source == "sam.gov"]
+    notices = candidate_notices(se, cd, since=None if recovery else (st.last_success_at - timedelta(hours=2) if st.last_success_at else None),
+                                include_ids=held_ids)
+    today = date.today()
     by_nid = {r.sam_notice_id: r for r in rows if r.sam_notice_id and r.source == "sam.gov"}
     seen_keys = {}   # title|agency -> procurement numbers already held under that title
     for r in rows: seen_keys.setdefault((r.title or "").strip().lower() + "|" + (r.agency or "").strip().lower(), set()).add(_sol(r.sam_sol_number))
@@ -508,6 +539,7 @@ def match_company(se, cd, score, min_score=40, since=None):
             else:
                 skipped += 1
             continue
+        if _is_past(n, today) or (n.get("sam_active") or "").lower() == "no": continue   # closed: never a new discovery or alert
         key = (n.get("title") or "").strip().lower() + "|" + (n.get("agency") or "").strip().lower()
         held = seen_keys.get(key)
         # Same title and agency is only a duplicate when the solicitation numbers agree or one is missing.

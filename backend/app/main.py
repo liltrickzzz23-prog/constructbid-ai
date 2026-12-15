@@ -732,6 +732,7 @@ def list_opps(request:Request):
                 d["sam_active"]=not (o.sam_notice_id and (cov is None or (cov and SYNC._naics_match(o.naics or "",cov))))
             d["geo"]=GEO.geo_class(ni.get("state") or o.location,cd,ni.get("country",""))
             d["deadline_raw"]=ni.get("raw") if ni.get("raw") and ni.get("due")==(o.due_date or "") else ""   # time and UTC offset as SAM.gov lists them
+            d["expired"]=bool(o.due_date) and (o.due_date or "")[:10]<date.today().isoformat()   # deadline has passed (also after a correction into the past)
             rows.append({**d,**score(o2d(o),cd)})
         return sorted(rows,key=lambda x:x["score"],reverse=True)
     finally:se.close()

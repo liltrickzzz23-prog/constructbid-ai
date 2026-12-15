@@ -20,7 +20,7 @@ import app.main as m
 
 def out(*a): print("[REH]", *a, flush=True)
 def rss(): return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
-CANDIDATES = {"co-47174cf3": "SandsEnterprise LLC", "co-5ee82118": "TRINITY EQUIPMENT INC", "co-f462e76e": "KMC SOLUTIONS, LLC", "co-e2654562": "AMS Networks (proposed, not yet approved)"}
+CANDIDATES = {"co-47174cf3": "SandsEnterprise LLC", "co-5ee82118": "TRINITY EQUIPMENT INC", "co-f462e76e": "KMC SOLUTIONS, LLC", "co-e2654562": "AMS Networks"}
 
 def snapshot(se):
     rows = {o.id: (o.status, o.notes, o.outcome, o.outcome_value, o.value, o.due_date, o.source, o.company_id, o.sam_notice_id, o.sam_sol_number, o.scope, o.title, o.agency) for o in se.query(Opportunity).all()}
@@ -103,9 +103,15 @@ async def main():
     out(f"descriptions: pre-outage rows with only a link={len(url_before)}, now with full text={len(filled)}")
     moved = [i for i in rows0 if i in rows1 and rows0[i][8] != rows1[i][8]]
     out(f"existing rows moved to a newer notice of the same procurement={len(moved)}")
-    for i in moved[:8]: out(f"   merged: {rows0[i][12][:28]!r} {rows0[i][9]} -> {rows1[i][9]} | {rows0[i][11][:45]!r} -> {rows1[i][11][:45]!r}")
+    bad = [i for i in moved if not (SYNC._same_office(rows0[i][12], rows1[i][12]) and SYNC._titles_agree(rows0[i][11], rows1[i][11])
+                                     and SYNC._sol_base(rows0[i][9]) == SYNC._sol_base(rows1[i][9]))]
+    out(f"merge_audit moved={len(moved)} same_office_same_number_agreeing_titles={len(moved)-len(bad)} violations={len(bad)}")
+    for i in (bad or moved)[:8]: out(f"   merged: {rows0[i][12][-30:]!r} {rows0[i][9]} -> {rows1[i][9]} | {rows0[i][11][:45]!r} -> {rows1[i][11][:45]!r}")
     out(f"preservation deleted={len(missing)} user_fields_changed={len(changed_user)} deadlines_updated_by_amendments={len(due_changed)} company_plan_or_stripe_changed={len(comp_changed)} new_rows={len(rows1)-len(rows0)}")
-    for i in due_changed[:5]: out(f"   deadline update {i}: {rows0[i][5]!r} -> {rows1[i][5]!r}")
+    today_s = date.today().isoformat()
+    into_past = [i for i in due_changed if (rows0[i][5] or "") >= today_s and rows1[i][5] and rows1[i][5] < today_s]
+    out(f"deadline_corrections total={len(due_changed)} moved_into_the_past={len(into_past)}")
+    for i in (into_past[:5] + [i for i in due_changed if i not in into_past][:5]): out(f"   deadline update {i}: {rows0[i][5]!r} -> {rows1[i][5]!r} ({rows1[i][8]})")
 
     # 6. Per company: duplicates, deadlines vs source, archived flags, geography
     today = date.today().isoformat()
@@ -120,20 +126,23 @@ async def main():
             if o.source == "sam.gov": ta[((o.title or "").strip().lower(), (o.agency or "").strip().lower())].add(SYNC._sol(o.sam_sol_number))
         separate = [(k[0][:50], sorted(v)) for k, v in ta.items() if len(v) > 1]
         info = m.notice_info(se, [o.sam_notice_id for o in opps])
-        checked = mism = 0; ex = []
+        checked = mism = 0; ex = []; pchecked = pmism = 0
         for o in opps:
             ni = info.get(o.sam_notice_id)
-            if o.source != "sam.gov" or not ni or not o.due_date or o.due_date < today: continue
-            checked += 1
-            if ni["due"] != o.due_date:
-                mism += 1
+            if o.source != "sam.gov" or not ni or not (o.due_date or ni["due"]): continue
+            past = bool(ni["due"]) and ni["due"] < today
+            if past: pchecked += 1
+            else: checked += 1
+            if (ni["due"] or "") != (o.due_date or ""):
+                if past: pmism += 1
+                else: mism += 1
                 if len(ex) < 3: ex.append((o.id, o.due_date, ni["due"], o.sam_type))
         inact, live = flagged_inactive(se, opps)
         scope = m.geo_scope(se, cd); open_new = [o for o in opps if o.status in (None, "", "new") and (not o.due_date or o.due_date >= today)]
         cls = Counter(GEO.geo_class((info.get(o.sam_notice_id) or {}).get("state") or o.location, cd, (info.get(o.sam_notice_id) or {}).get("country", "")) for o in open_new)
         shown = sum(1 for o in open_new if GEO.visible(scope, GEO.geo_class((info.get(o.sam_notice_id) or {}).get("state") or o.location, cd, (info.get(o.sam_notice_id) or {}).get("country", "")), o.status))
         out(f"company {co.id[:11]} {(co.name or '').strip()[:26]!r} access={ACCESS.access_state(co, se)['reason']} rows={len(opps)} new={len(new)} dup_solicitations={dup_sol} "
-            f"same_title_separate_solicitations={len(separate)} deadlines_match={checked-mism}/{checked} flagged_no_longer_active={inact} (future deadline {live}) "
+            f"same_title_separate_solicitations={len(separate)} deadlines_match={checked-mism}/{checked} past_deadlines_match={pchecked-pmism}/{pchecked} flagged_no_longer_active={inact} (future deadline {live}) "
             f"scope={scope} open_new_by_area={dict(cls)} shown_by_default={shown}/{len(open_new)}")
         for e in ex: out("   deadline differs:", e)
         for e in separate[:2]: out("   kept separately:", e)

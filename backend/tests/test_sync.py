@@ -34,11 +34,11 @@ EXTRACT_HEADER = ["NoticeId","Title","Sol#","Department/Ind.Agency","CGAC","Sub-
     "PrimaryContactPhone","PrimaryContactFax","SecondaryContactTitle","SecondaryContactFullname","SecondaryContactEmail","SecondaryContactPhone",
     "SecondaryContactFax","OrganizationType","State","City","ZipCode","CountryCode","AdditionalInfoLink","Link","Description"]
 
-def _row(nid, sol, title, typ="Solicitation", naics="238220", due=None, active="Yes", desc="Replace HVAC units in Building 4.", state="VA", dept="VETERANS AFFAIRS, DEPARTMENT OF"):
+def _row(nid, sol, title, typ="Solicitation", naics="238220", due=None, active="Yes", desc="Replace HVAC units in Building 4.", state="VA", dept="VETERANS AFFAIRS, DEPARTMENT OF", office="NETWORK CONTRACT OFFICE 6"):
     due = due or (_date.today() + _td(days=20)).isoformat() + "T14:00:00-05:00"
     r = dict.fromkeys(EXTRACT_HEADER, "")
     r.update({"NoticeId": nid, "Title": title, "Sol#": sol, "Department/Ind.Agency": dept, "Sub-Tier": dept,
-        "Office": "NETWORK CONTRACT OFFICE 6", "PostedDate": "2026-12-10", "Type": typ, "BaseType": typ, "ResponseDeadLine": due, "NaicsCode": naics,
+        "Office": office, "PostedDate": "2026-12-10", "Type": typ, "BaseType": typ, "ResponseDeadLine": due, "NaicsCode": naics,
         "PopCity": "Salem", "PopState": state, "PopZip": "24153", "Active": active, "SetASideCode": "SDVOSBC",
         "PrimaryContactFullname": "Pat Officer", "PrimaryContactEmail": "pat@va.gov", "Link": f"https://sam.gov/opp/{nid}/view", "Description": desc})
     return r
@@ -808,3 +808,109 @@ def test_same_day_notices_do_not_swap_places_and_second_pass_is_quiet(tmp_path, 
 
 def test_qa_suffix_on_a_standard_number_is_the_same_procurement():
     assert SYNC._sol_base("19SP5027Q0002QA2") == "19SP5027Q0002" and SYNC._sol_base("QA1") == "QA1" and SYNC._sol_base("QA419SP5027Q0002") == "QA419SP5027Q0002"
+
+
+# --- Review of 6ef966b: identical numbers with unrelated work, and deadlines corrected into the past ---
+
+def test_identical_number_same_office_unrelated_titles_stay_separate(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        d1 = (_date.today() + _td(days=21)).isoformat()
+        a = _row("un-a", "36C24626Q0500", "Roof Replacement", due=d1, desc="Replace HVAC units and the roof on Building 4.")
+        _run(se, tmp_path, cid, [a], "a")
+        o = _mine(se, cid); assert len(o) == 1
+        o[0].status = "pursuing"; o[0].notes = "Site visit booked"; o[0].value = 410000; se.commit()
+        b = _row("un-b", "36C24626Q0500", "Chiller Maintenance", desc="Annual HVAC chiller maintenance, Building 9."); b["PostedDate"] = "2026-12-13"
+        _run(se, tmp_path, cid, [a, b], "b")
+        mine = {o.sam_notice_id: o for o in _mine(se, cid)}
+        assert set(mine) == {"un-a", "un-b"}
+        orig = mine["un-a"]
+        assert (orig.title, orig.status, orig.notes, orig.value, orig.due_date) == ("Roof Replacement", "pursuing", "Site visit booked", 410000, d1)
+        assert "roof" in orig.scope.lower() and mine["un-b"].status == "new" and mine["un-b"].title == "Chiller Maintenance"
+        _run(se, tmp_path, cid, [a, b], "c")                     # repeat run: nothing moves, nothing rewritten
+        assert se.get(CompanySync, cid).last_counts.get("updated", 0) == 0 and len(_mine(se, cid)) == 2
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_identical_number_different_offices_of_one_agency_stay_separate(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        a = _row("of-a", "RFQ-0042", "HVAC Chiller Service", dept="DEPT OF DEFENSE", office="W912DR USACE BALTIMORE")
+        _run(se, tmp_path, cid, [a], "a")
+        o = _mine(se, cid)[0]; o.status = "pursuing"; o.notes = "Baltimore bid"; se.commit()
+        b = _row("of-b", "RFQ-0042", "HVAC Chiller Service", dept="DEPT OF DEFENSE", office="N40085 NAVFAC MID-ATLANTIC"); b["PostedDate"] = "2026-12-13"
+        c = _row("of-c", "RFQ-0042", "HVAC Duct Cleaning", dept="DEPT OF DEFENSE", office="FA4890 ACC AMIC"); c["PostedDate"] = "2026-12-13"
+        _run(se, tmp_path, cid, [a, b, c], "b")
+        mine = {o.sam_notice_id: o for o in _mine(se, cid)}
+        assert set(mine) == {"of-a", "of-b", "of-c"}
+        assert (mine["of-a"].status, mine["of-a"].notes, mine["of-a"].agency.endswith("BALTIMORE")) == ("pursuing", "Baltimore bid", True)
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_amendment_with_identical_number_and_agreeing_title_still_updates(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid); later = (_date.today() + _td(days=45)).isoformat()
+        a = _row("ex-a", "36C24626Q0600", "HVAC Roof Top Unit Replacement Bldg 7")
+        _run(se, tmp_path, cid, [a], "a")
+        o = _mine(se, cid)[0]; o.status = "pursuing"; se.commit()
+        b = _row("ex-b", "36C24626Q0600", "HVAC Roof Top Unit Replacement Bldg 7 Amendment 0001", due=later); b["PostedDate"] = "2026-12-13"
+        _run(se, tmp_path, cid, [a, b], "b")
+        mine = _mine(se, cid)
+        assert len(mine) == 1 and mine[0].sam_notice_id == "ex-b" and mine[0].due_date == later and mine[0].status == "pursuing"
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_same_notice_deadline_corrected_into_the_past_reaches_the_customer(tmp_path, auth, monkeypatch):
+    sent = []
+    async def cap(cd, nfy): sent.append(len(nfy))
+    monkeypatch.setattr(m, "send_notif", cap); monkeypatch.setattr(m, "background_jobs_enabled", lambda: True)
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        wk = (_date.today() + _td(days=7)).isoformat(); yday = (_date.today() - _td(days=1)).isoformat()
+        _run(se, tmp_path, cid, [_row("past1", "PAST-1", "HVAC Past Correction", due=wk + "T14:00:00-05:00")], "a")
+        o = _mine(se, cid)[0]; o.status = "pursuing"; o.notes = "Pricing done"; o.value = 99000; se.commit()
+        _run(se, tmp_path, cid, [_row("past1", "PAST-1", "HVAC Past Correction", due=yday + "T14:00:00-05:00")], "b")
+        o = _mine(se, cid)[0]
+        assert o.due_date == yday and (o.status, o.notes, o.value) == ("pursuing", "Pricing done", 99000)
+        api = [x for x in client.get("/api/opportunities", headers=auth).json() if x.get("sam_notice_id") == "past1"][0]
+        assert api["expired"] is True and api["deadline_raw"] == yday + "T14:00:00-05:00"
+        _run(se, tmp_path, cid, [_row("past1", "PAST-1", "HVAC Past Correction", due=yday + "T14:00:00-05:00")], "c")
+        assert se.get(CompanySync, cid).last_counts.get("updated", 0) == 0
+        assert sent == []
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_amendment_moving_deadline_into_the_past_reaches_the_customer(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        wk = (_date.today() + _td(days=7)).isoformat(); yday = (_date.today() - _td(days=1)).isoformat()
+        a = _row("pa-a", "36C24626Q0700", "HVAC Boiler Replacement", due=wk)
+        _run(se, tmp_path, cid, [a], "a")
+        b = _row("pa-b", "36C24626Q0700", "HVAC Boiler Replacement", due=yday); b["PostedDate"] = "2026-12-13"
+        _run(se, tmp_path, cid, [a, b], "b")
+        mine = _mine(se, cid)
+        assert len(mine) == 1 and mine[0].sam_notice_id == "pa-b" and mine[0].due_date == yday
+    finally:
+        _fresh(se, cid); se.close()
+
+def test_expired_notices_are_not_new_discoveries_or_alerts(tmp_path, auth, monkeypatch):
+    sent = []
+    async def cap(cd, nfy): sent.append([x["title"] for x in nfy])
+    monkeypatch.setattr(m, "send_notif", cap); monkeypatch.setattr(m, "background_jobs_enabled", lambda: True)
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        _run(se, tmp_path, cid, [_row("ex-seed", "SEED-1", "HVAC Seed")], "a")          # recovery pass done
+        yday = (_date.today() - _td(days=1)).isoformat()
+        _run(se, tmp_path, cid, [_row("ex-seed", "SEED-1", "HVAC Seed"), _row("ex-old", "OLD-1", "HVAC Already Closed", due=yday),
+                                 _row("ex-new", "NEW-1", "HVAC Open Opportunity")], "b")
+        ids = {o.sam_notice_id for o in _mine(se, cid)}
+        assert "ex-old" not in ids and "ex-new" in ids
+        assert sent == [["HVAC Open Opportunity"]]
+    finally:
+        _fresh(se, cid); se.close()
