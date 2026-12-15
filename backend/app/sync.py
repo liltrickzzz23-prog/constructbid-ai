@@ -359,31 +359,42 @@ def _naics_match(code, company_codes):
         if len(c) < 6 and code.startswith(c): return True
     return False
 
-def candidate_notices(se, cd, since=None, only_open=True, today=None):
-    """Active public notices in the company's NAICS codes. since=None means all currently active (recovery)."""
+def candidate_notices(se, cd, since=None, only_open=True, today=None, include_ids=None):
+    """Active public notices in the company's NAICS codes. since=None means all currently active (recovery).
+    include_ids: notice IDs the company already holds; these come back whatever their deadline, active flag or NAICS,
+    so corrections (including a deadline moved into the past) always reach the existing opportunity."""
     today = today or date.today()
     codes = [str(c).strip() for c in cd.get("naics", []) if re.fullmatch(r"\d{2,6}", str(c).strip())]
-    if not codes: return []
+    out = []; got = set()
+    def _add(pn, check_open):
+        d = dict(pn.data or {})
+        if check_open and only_open and d.get("due_date"):
+            try:
+                if datetime.strptime(d["due_date"], "%Y-%m-%d").date() < today: return
+            except ValueError: pass
+        d["description_text"] = pn.description_text
+        d.setdefault("sam_notice_id", pn.notice_id)
+        out.append(d); got.add(pn.notice_id)
+    ids = [i for i in (include_ids or []) if i]
+    for i in range(0, len(ids), 900):
+        q = se.query(PublicNotice).filter(PublicNotice.notice_id.in_(ids[i:i + 900]))
+        if since: q = q.filter(PublicNotice.last_changed_at >= since)
+        for pn in q: _add(pn, False)
+    if not codes: return out
     from sqlalchemy import or_
     six = [c for c in codes if len(c) == 6]; pre = [c for c in codes if len(c) < 6]
     conds = ([PublicNotice.naics.in_(six)] if six else []) + [PublicNotice.naics.like(c + "%") for c in pre]
     q = se.query(PublicNotice).filter(PublicNotice.active != "No", or_(*conds))   # NAICS filtered in the database (indexed)
     if since: q = q.filter(PublicNotice.last_changed_at >= since)
-    out = []
     for pn in q.yield_per(2000):
-        if not _naics_match(pn.naics, codes): continue
-        d = dict(pn.data or {})
-        if only_open and d.get("due_date"):
-            try:
-                if datetime.strptime(d["due_date"], "%Y-%m-%d").date() < today: continue
-            except ValueError: pass
-        d["description_text"] = pn.description_text
-        out.append(d)
+        if pn.notice_id in got or not _naics_match(pn.naics, codes): continue
+        _add(pn, False)                                  # new opportunities are checked for an open deadline in upsert
     return out
 
 def match_company(se, cd, upsert, since=None, recovery=False):
     """Create or update this company's opportunities from public notices. Returns counts."""
-    notices = candidate_notices(se, cd, since=since)
+    held = [r[0] for r in se.query(Opportunity.sam_notice_id).filter(Opportunity.company_id == cd["id"], Opportunity.sam_notice_id.isnot(None)).all()]
+    notices = candidate_notices(se, cd, since=since, include_ids=held)
     for n in notices:
         n["id"] = f"sam-{uuid.uuid4().hex[:8]}"; n["company_id"] = cd["id"]
     added, updated, nfy = upsert(se, cd, notices, 40, event_kind=("recovered" if recovery else "discovered"))

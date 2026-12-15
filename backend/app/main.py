@@ -286,7 +286,7 @@ def upsert_notices(se,cd,notices,min_score=40,event_kind="discovered"):
         if r.sam_notice_id and not r.superseded_by:current[r.sam_notice_id]=r
         for v in (r.versions or []):
             if v.get("sam_notice_id"):known_nids.add(v["sam_notice_id"])
-        if not r.superseded_by:groups.setdefault(ING.group_key(o2d(r)|{"sam_sol_number":r.sam_sol_number}),r)
+        if not r.superseded_by:groups.setdefault(ING.group_key(o2d(r)|{"sam_sol_number":r.sam_sol_number}),[]).append(r)
     added=0;updated=0;nfy=[]
     # oldest first, so a presolicitation is applied before the solicitation that follows it
     for n in sorted(notices,key=lambda x:x.get("sam_posted_date") or ""):
@@ -306,7 +306,10 @@ def upsert_notices(se,cd,notices,min_score=40,event_kind="discovered"):
             continue
         if n["sam_notice_id"] in known_nids:continue   # an older version already folded into a procurement
         known_nids.add(n["sam_notice_id"])
-        g=ING.group_key(n);row=groups.get(g)
+        g=ING.group_key(n);row=None
+        for r in reversed(groups.get(g,[])):
+            # Same number is not enough: the office must match and the titles agree, or the notices stay separate.
+            if g.startswith("nid:") or ING.same_procurement({"agency":r.agency,"title":r.title},n):row=r;break
         if row is not None:
             ch=ING.apply_new_version(row,n);updated+=1
             if n.get("description_text"):row.description_text=n["description_text"];row.description_status="fetched"   # full text already came with the notice
@@ -315,13 +318,14 @@ def upsert_notices(se,cd,notices,min_score=40,event_kind="discovered"):
             if ch.get("updated"):_event(se,cd["id"],row.id,"updated",{"type":n.get("sam_type"),"notice_id":n["sam_notice_id"],"title":n.get("title")})
             continue
         if ING.stage_key(n.get("sam_type"))=="award":continue   # awards only update procurements we already track
+        if ING.is_past(n) or (n.get("sam_active") or "").lower()=="no":continue   # closed: never a new discovery or alert
         sc=score(n,cd)
         if sc["score"]<min_score:continue
         if n.get("description_text"):n["description_status"]="fetched"
         elif str(n.get("scope","")).startswith("http"):n["description_status"]="pending"
         elif n.get("scope"):n["description_status"]="fetched";n["description_text"]=n["scope"]
         else:n["description_status"]="unavailable"
-        row=Opportunity(**{k:v for k,v in n.items() if not k.startswith("_") and hasattr(Opportunity,k)});se.add(row);groups[g]=row;added+=1
+        row=Opportunity(**{k:v for k,v in n.items() if not k.startswith("_") and hasattr(Opportunity,k)});se.add(row);groups.setdefault(g,[]).append(row);added+=1
         _event(se,cd["id"],row.id,event_kind,{"score":sc["score"],"type":n.get("sam_type")})
         nfy.append({**n,**sc})
     return added,updated,nfy

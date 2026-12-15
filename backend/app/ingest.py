@@ -117,6 +117,40 @@ def group_key(o):
     if sol: return f"sol:{top_agency(o.get('agency'))}:{sol}"
     return f"nid:{o.get('sam_notice_id') or o.get('id')}"
 
+_TITLE_STOP = {"the", "of", "and", "for", "at", "to", "in", "on", "a", "an", "amendment", "amd", "mod", "notice", "solicitation",
+               "presolicitation", "combined", "synopsis", "rfq", "rfp", "ifb", "sources", "sought"}
+
+def _agency_parts(a):
+    return [re.sub(r"[^A-Z0-9]", "", p.upper()) for p in (a or "").split(".") if p.strip()]
+
+def same_office(a, b):
+    """Same contracting office: same department, and the same office where both name one (else the same sub-tier).
+    Different offices of one agency are different buyers, even with an identical number."""
+    A, B = _agency_parts(a), _agency_parts(b)
+    if not A or not B or A[0] != B[0]: return False
+    if len(A) >= 3 and len(B) >= 3: return A[-1] == B[-1]
+    if len(A) >= 2 and len(B) >= 2: return A[1] == B[1]
+    return False
+
+def _title_tokens(t):
+    return {w for w in re.findall(r"[a-z0-9]+", (t or "").lower()) if len(w) > 1 and w not in _TITLE_STOP}
+
+def titles_agree(a, b):
+    A, B = _title_tokens(a), _title_tokens(b)
+    if not A or not B: return False
+    inter = len(A & B)
+    return inter / len(A | B) >= 0.5 or (inter >= 2 and (A <= B or B <= A))
+
+def same_procurement(row, n):
+    """A notice joins an existing procurement only with the same office, the same number (group_key) and agreeing
+    titles. An identical number alone is not enough; when in doubt the notices stay separate."""
+    return same_office(row.get("agency"), n.get("agency")) and titles_agree(row.get("title"), n.get("title"))
+
+def is_past(o, today=None):
+    d = o.get("due_date") or ""
+    try: return bool(d) and datetime.strptime(d, "%Y-%m-%d").date() < (today or date.today())
+    except Exception: return False
+
 def is_open(o, today=None):
     """Whether the government is plausibly still accepting offers. Unknown deadline is not 'open'."""
     today = today or date.today()

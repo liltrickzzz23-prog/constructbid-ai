@@ -403,11 +403,11 @@ EXTRACT_HEADER = ["NoticeId","Title","Sol#","Department/Ind.Agency","CGAC","Sub-
     "PrimaryContactPhone","PrimaryContactFax","SecondaryContactTitle","SecondaryContactFullname","SecondaryContactEmail","SecondaryContactPhone",
     "SecondaryContactFax","OrganizationType","State","City","ZipCode","CountryCode","AdditionalInfoLink","Link","Description"]
 
-def _row(nid, sol, title, typ="Solicitation", naics="238220", due=None, active="Yes", desc="Replace HVAC units in Building 4.", state="VA"):
+def _row(nid, sol, title, typ="Solicitation", naics="238220", due=None, active="Yes", desc="Replace HVAC units in Building 4.", state="VA", dept="VETERANS AFFAIRS, DEPARTMENT OF", office="NETWORK CONTRACT OFFICE 6"):
     due = due or (_date.today() + _td(days=20)).isoformat() + "T14:00:00-05:00"
     r = dict.fromkeys(EXTRACT_HEADER, "")
-    r.update({"NoticeId": nid, "Title": title, "Sol#": sol, "Department/Ind.Agency": "VETERANS AFFAIRS, DEPARTMENT OF", "Sub-Tier": "VETERANS AFFAIRS, DEPARTMENT OF",
-        "Office": "NETWORK CONTRACT OFFICE 6", "PostedDate": "2026-12-10", "Type": typ, "BaseType": typ, "ResponseDeadLine": due, "NaicsCode": naics,
+    r.update({"NoticeId": nid, "Title": title, "Sol#": sol, "Department/Ind.Agency": dept, "Sub-Tier": dept,
+        "Office": office, "PostedDate": "2026-12-10", "Type": typ, "BaseType": typ, "ResponseDeadLine": due, "NaicsCode": naics,
         "PopCity": "Salem", "PopState": state, "PopZip": "24153", "Active": active, "SetASideCode": "SDVOSBC",
         "PrimaryContactFullname": "Pat Officer", "PrimaryContactEmail": "pat@va.gov", "Link": f"https://sam.gov/opp/{nid}/view", "Description": desc})
     return r
@@ -929,3 +929,64 @@ def test_probability_scrubber_is_precise():
     drop = ["You have about a 70% chance of winning.", "Your odds of winning are high.", "The chance of winning is about 40.", "You have good odds of winning this.", "You are likely to win."]
     for k in keep: assert INTEL.scrub_probabilities(k) == k, k
     for d in drop: assert INTEL.scrub_probabilities(d) == "", d
+
+
+# --- Review of 6ef966b, redesign path: identical numbers with unrelated work, deadlines corrected into the past ---
+
+def _rd_run(se, tmp_path, cid, rows, name):
+    d = tmp_path / name; d.mkdir()
+    SYNC.import_extract_file(se, _write_extract(d, rows)); asyncio.run(m.run_matching(se, trigger="test", company_ids={cid})); se.expire_all()
+
+def _rd_mine(se, cid, prefix):
+    return [o for o in se.query(Opportunity).filter(Opportunity.company_id == cid).all() if (o.sam_notice_id or "").startswith(prefix)]
+
+def test_redesign_identical_number_unrelated_titles_stay_separate(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _company(se, auth).id
+        a = _row("rdu-a", "36C24626Q0901", "Roof Replacement", desc="Replace HVAC units and the roof on Building 4.")
+        _rd_run(se, tmp_path, cid, [a], "a")
+        o = _rd_mine(se, cid, "rdu-")[0]; o.status = "pursuing"; o.notes = "Site visit booked"; se.commit()
+        b = _row("rdu-b", "36C24626Q0901", "Chiller Maintenance", desc="Annual HVAC chiller maintenance."); b["PostedDate"] = "2026-12-13"
+        _rd_run(se, tmp_path, cid, [a, b], "b")
+        mine = {o.sam_notice_id: o for o in _rd_mine(se, cid, "rdu-")}
+        assert set(mine) == {"rdu-a", "rdu-b"}
+        assert (mine["rdu-a"].title, mine["rdu-a"].status, mine["rdu-a"].notes) == ("Roof Replacement", "pursuing", "Site visit booked")
+        assert len(mine["rdu-a"].versions or []) <= 1                     # no foreign notice in its history
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_redesign_identical_number_different_offices_stay_separate(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _company(se, auth).id
+        a = _row("rdo-a", "RFQ-0942", "HVAC Chiller Service", dept="DEPT OF DEFENSE", office="W912DR USACE BALTIMORE")
+        b = _row("rdo-b", "RFQ-0942", "HVAC Chiller Service", dept="DEPT OF DEFENSE", office="N40085 NAVFAC MID-ATLANTIC"); b["PostedDate"] = "2026-12-13"
+        _rd_run(se, tmp_path, cid, [a], "a"); _rd_run(se, tmp_path, cid, [a, b], "b")
+        assert {o.sam_notice_id for o in _rd_mine(se, cid, "rdo-")} == {"rdo-a", "rdo-b"}
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_redesign_deadline_corrected_into_the_past_reaches_the_customer(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _company(se, auth).id
+        wk = (_date.today() + _td(days=7)).isoformat(); yday = (_date.today() - _td(days=1)).isoformat()
+        _rd_run(se, tmp_path, cid, [_row("rdp-1", "RDP-1", "HVAC Past Correction", due=wk + "T14:00:00-05:00")], "a")
+        o = _rd_mine(se, cid, "rdp-")[0]; o.status = "pursuing"; o.notes = "keep"; se.commit()
+        _rd_run(se, tmp_path, cid, [_row("rdp-1", "RDP-1", "HVAC Past Correction", due=yday + "T14:00:00-05:00")], "b")
+        o = _rd_mine(se, cid, "rdp-")[0]
+        assert o.due_date == yday and o.response_deadline_raw == yday + "T14:00:00-05:00" and (o.status, o.notes) == ("pursuing", "keep")
+        assert ING.is_open(m.o2d(o)) is False
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
+
+def test_redesign_expired_notices_are_not_new_discoveries(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _company(se, auth).id
+        yday = (_date.today() - _td(days=1)).isoformat()
+        _rd_run(se, tmp_path, cid, [_row("rdx-old", "RDX-1", "HVAC Already Closed", due=yday), _row("rdx-new", "RDX-2", "HVAC Open One")], "a")
+        assert {o.sam_notice_id for o in _rd_mine(se, cid, "rdx-")} == {"rdx-new"}
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()
