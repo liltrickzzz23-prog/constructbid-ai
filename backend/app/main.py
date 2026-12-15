@@ -1010,7 +1010,7 @@ def outage_facts(se,comp,cd):
         d=o2d(o);d["score"]=score(d,cd)["score"];d["_geo"]=rank.get(g,2);opp.append(d)
     opp.sort(key=lambda x:(x["_geo"] if scope_!="nationwide" else 0,-x["score"]))
     signed=(comp.created_at or datetime.utcnow()).date();trial=(comp.trial_ends_at or comp.created_at or datetime.utcnow()).date()
-    return{"open":len(opp),"due_14":sum(1 for o in opp if o["due_date"]<=two),"top":[o for o in opp if o["score"]>=60][:3],
+    return{"open":len(opp),"due_14":sum(1 for o in opp if o["due_date"]<=two),"top":[o for o in opp if o["score"]>=60 and o["due_date"]<=(date.today()+timedelta(days=120)).isoformat() and TPL.readable_title(o["title"])][:3],
            "signed_up":signed,"trial_end":trial,"first_match":first.date() if first else None,
            "situation":TPL.outage_situation(signed,trial,first.date() if first else None)}
 

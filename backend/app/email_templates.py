@@ -96,8 +96,12 @@ def weekly(company, stats):
 import re as _re
 OUTAGE_START = date(2026, 7, 10)      # last day of normal SAM.gov matching across the platform (verified from match history)
 
-def _clean_title(t):
-    return _re.sub(r"^[A-Z0-9]{4}--\s*", "", (t or "").strip())[:95]
+def _clean_title(t, limit=90):
+    t = _re.sub(r"^[A-Z0-9]{4}--\s*", "", (t or "").strip()); t = _re.sub(r"\s+", " ", t)
+    return t if len(t) <= limit else t[:limit].rsplit(" ", 1)[0].rstrip(" -:,(") + "…"
+
+def readable_title(t):
+    return not _re.search(r"\w\?\w|\ufffd", t or "")      # skip titles garbled in SAM.gov's file
 
 def _short_date(d):
     try: return datetime.strptime(d[:10], "%Y-%m-%d").strftime("%b %-d, %Y")
@@ -135,7 +139,7 @@ def outage_credit(company, user_name, facts):
     lead = (f"Right now {n} open opportunit{'ies' if n != 1 else 'y'} match {escape(cn)}" +
             (f", and {d14} close in the next two weeks." if d14 else ".") + (" A few worth a look:" if facts["top"] else ""))
     items = "".join(f'<li style="margin:0 0 8px"><strong>{escape(_clean_title(o.get("title")))}</strong><br><span style="color:#6b7280;font-size:13px">'
-                    f'{escape(_agency(o.get("agency")))} · due {_short_date(o.get("due_date"))}</span></li>' for o in facts["top"])
+                    f'Due {_short_date(o.get("due_date"))}</span></li>' for o in facts["top"])
     credit = ("To make up for it, your account has <strong>30 days of complimentary access, starting today</strong>. "
               "No card is needed and nothing will be charged. The exact end date is always shown at the top of your dashboard.")
     body = (f'<p style="margin:0 0 12px">{opening}</p><p style="margin:0 0 12px">{fixed} ConstructBid AI now checks SAM.gov for new contracts every day.</p>'
@@ -145,7 +149,7 @@ def outage_credit(company, user_name, facts):
     html = layout("", f'<p style="margin:0 0 12px">{hi}</p>{body}', "", "Open your dashboard", "") .replace('<h1 style="font-size:20px;line-height:1.3;margin:0 0 12px;color:#111827"></h1>', "")
     html = html.replace("</a></div>\n</div></div>", "</a></div>" + sign + "\n</div></div>")
     strip = lambda h: _re.sub(r"<[^>]+>", "", h).replace("&amp;", "&")
-    tops = "\n".join(f"- {_clean_title(o.get('title'))} ({_agency(o.get('agency'))}, due {_short_date(o.get('due_date'))})" for o in facts["top"])
+    tops = "\n".join(f"- {_clean_title(o.get('title'))} (due {_short_date(o.get('due_date'))})" for o in facts["top"])
     text = (f"{strip(hi)}\n\n{strip(opening)}\n\n{strip(fixed)} ConstructBid AI now checks SAM.gov for new contracts every day.\n\n{strip(lead)}\n{tops}\n\n"
             f"Open your dashboard: {APP_URL}\n\n{strip(credit)}\n\nMac Knight\nFounder, ConstructBid AI")
     return subject, html, text
