@@ -9,7 +9,7 @@ Safety:
   row must match production. Any mismatch exits non-zero.
 """
 import os, sys, hashlib
-from datetime import datetime
+from datetime import datetime, timezone
 import psycopg
 
 def norm(u):
@@ -28,7 +28,7 @@ def main():
     if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1": sys.exit("[BACKUP] not the preview environment. Refusing.")
     src_url, dst_url = os.environ.get("SOURCE_DATABASE_URL", ""), os.environ.get("DATABASE_URL", "")
     if not src_url or not dst_url: sys.exit("[BACKUP] database URLs missing.")
-    schema = os.environ.get("BACKUP_SCHEMA") or ("prod_backup_" + datetime.utcnow().strftime("%Y%m%d_%H%M"))
+    schema = os.environ.get("BACKUP_SCHEMA") or ("prod_backup_" + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M"))
     with psycopg.connect(norm(src_url)) as s, psycopg.connect(norm(dst_url)) as d:
         if ident(s) == ident(d): sys.exit("[BACKUP] source and target are the same database. Refusing.")
         s.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")   # one consistent, read-only snapshot
@@ -54,6 +54,12 @@ def main():
         for name, v in seqs: d.execute(f"INSERT INTO {q(schema)}._sequences VALUES (%s, %s)", (name, v))
         if bad:
             d.rollback(); sys.exit(f"[BACKUP] FAILED verification for {bad}. Nothing kept.")
+        prev = d.execute("SELECT nspname FROM pg_namespace WHERE nspname LIKE 'prod_backup_%%' AND nspname <> %s ORDER BY nspname DESC LIMIT 1", (schema,)).fetchone()
+        if prev:
+            old = dict((t, (n, h)) for t, n, h in d.execute(f"SELECT tbl, rows, checksum FROM {q(prev[0])}._backup_info"))
+            new = dict((t, (n, h)) for t, n, h in d.execute(f"SELECT tbl, rows, checksum FROM {q(schema)}._backup_info"))
+            diff = sorted(t for t in set(old) | set(new) if old.get(t) != new.get(t))
+            print(f"[BACKUP] compared with previous backup {prev[0]}: tables_identical={len(set(old) & set(new)) - len([t for t in diff if t in old and t in new])} differing={diff}", flush=True)
         d.commit()
         print(f"[BACKUP] VERIFIED schema={schema} tables={len(tables)} rows={total} sequences={len(seqs)}", flush=True)
 
