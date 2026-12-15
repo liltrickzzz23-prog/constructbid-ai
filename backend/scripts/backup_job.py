@@ -86,9 +86,26 @@ def restore_and_verify(tar_bytes, restore_url):
     return bad, manifest
 
 def _r2():
+    """S3-compatible storage. A Railway bucket (BACKUP_S3_* referencing the bucket's own variables) or Cloudflare R2 (R2_*)."""
     import boto3
+    from botocore.config import Config
+    if os.environ.get("BACKUP_S3_ENDPOINT"):
+        return boto3.client("s3", endpoint_url=os.environ["BACKUP_S3_ENDPOINT"], aws_access_key_id=os.environ["BACKUP_S3_ACCESS_KEY_ID"],
+                            aws_secret_access_key=os.environ["BACKUP_S3_SECRET_ACCESS_KEY"], region_name=os.environ.get("BACKUP_S3_REGION") or "auto",
+                            config=Config(s3={"addressing_style": os.environ.get("BACKUP_S3_ADDRESSING", "virtual")}))
     return boto3.client("s3", endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
                         aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"], aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"], region_name="auto")
+
+def _bucket():
+    return os.environ.get("BACKUP_S3_BUCKET") or os.environ["R2_BUCKET"]
+
+def prune(s3, bucket, now=None):
+    """Retention in code too, so it holds even without bucket lifecycle rules: daily/ 35 days, monthly/ 400 days. hold/ is never touched."""
+    now = now or datetime.now(timezone.utc); gone = 0
+    for prefix, days in (("daily/", 35), ("monthly/", 400)):
+        for o in s3.list_objects_v2(Bucket=bucket, Prefix=prefix).get("Contents", []):
+            if (now - o["LastModified"]).days > days: s3.delete_object(Bucket=bucket, Key=o["Key"]); gone += 1
+    return gone
 
 async def _alert(kind, msg):
     try:
@@ -128,7 +145,7 @@ def main():
         pw = _pw()
         try:
             tarb, man = dump(src); enc = encrypt(tarb, pw)
-            day = datetime.now(timezone.utc); key = f"daily/{day:%Y-%m-%d}.tar.gz.age"; s3 = _r2(); bucket = os.environ["R2_BUCKET"]
+            day = datetime.now(timezone.utc); key = f"daily/{day:%Y-%m-%d}.tar.gz.age"; s3 = _r2(); bucket = _bucket()
             rows = sum(v["rows"] for v in man["tables"].values())
             prev = sorted(s3.list_objects_v2(Bucket=bucket, Prefix="daily/").get("Contents", []), key=lambda o: o["LastModified"])
             if prev:
@@ -142,6 +159,8 @@ def main():
             if day.day == 1: s3.put_object(Bucket=bucket, Key=f"monthly/{day:%Y-%m}.tar.gz.age", Body=enc)
             head = s3.head_object(Bucket=bucket, Key=key)
             if head["ContentLength"] != len(enc): fail("backup_failed", f"uploaded size mismatch for {key}")
+            removed = prune(s3, bucket)
+            out(f"removed {removed} backups past their retention") if removed else None
             out(f"uploaded {key}: {len(enc)/1e6:.1f} MB, {len(man['tables'])} tables, {sum(v['rows'] for v in man['tables'].values())} rows in {time.time()-t0:.0f}s")
         except SystemExit: raise
         except Exception as e:
@@ -149,7 +168,7 @@ def main():
         return
     if mode == "restore":
         try:
-            s3 = _r2(); bucket = os.environ["R2_BUCKET"]
+            s3 = _r2(); bucket = _bucket()
             objs = s3.list_objects_v2(Bucket=bucket, Prefix="daily/").get("Contents", [])
             if not objs: fail("restore_test_failed", "no backups found in R2")
             newest = max(objs, key=lambda o: o["LastModified"])
