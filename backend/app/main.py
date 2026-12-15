@@ -9,7 +9,7 @@ from typing import Optional
 import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe
 from datetime import datetime,date,timedelta
 from contextlib import asynccontextmanager
-from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,CompanySync,CompanyAccess,CompanySetting,PublicNotice
+from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,CompanySync,CompanyAccess,CompanySetting,PublicNotice,EmailLog
 from app import access as ACCESS
 from app import geo as GEO
 
@@ -103,63 +103,49 @@ def plan_info(c):
     if st["reason"]=="complimentary":i["plan_status"]="complimentary";i["trial_days_left"]=None
     return i
 
-# Notifications
-async def send_notif(company,opps):
-    if not company.get("notify_enabled") or not opps:return
-    em=company.get("notify_email","");cn=company.get("name","");ct=len(opps)
-    subj=f"🔥 {ct} New Opportunit{'ies' if ct>1 else 'y'} — ConstructBid AI"
-    txt="\n".join([f"• [{o.get('score',0)}pts] {o.get('title','')}" for o in opps[:5]])
-    html=''.join([f'<tr><td style="padding:8px"><strong>{o.get("title","")}</strong><br><span style="color:#888">{o.get("agency","")}</span></td></tr>' for o in opps[:5]])
-    html=f'<div style="background:#111;padding:20px;font-family:Arial"><h2 style="color:#22d3ee">🔥 {ct} New Opportunities for {cn}</h2><table>{html}</table></div>'
-    rk=env("RESEND_API_KEY")
-    if em and rk:
-        try:
-            async with httpx.AsyncClient(timeout=15) as c:
-                r_=await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":NOTIFY_FROM,**({"reply_to":SUPPORT_EMAIL} if SUPPORT_EMAIL else {}),"to":[em],"subject":subj,"html":html,"text":txt});await _email_result(r_)
-        except:pass
+# Customer emails: every one goes through the gateway (app/email_out.py), controlled by CUSTOMER_EMAIL_MODE (default off)
+from app import email_out as EMAIL, email_templates as TPL
 
-# Weekly Digest
-async def send_weekly_digest(company,stats):
-    em=company.get("notify_email","");rk=env("RESEND_API_KEY")
-    if not em or not rk:return
-    cn=company.get("name","")
-    html=f'''<div style="background:#0a0f1a;padding:20px;font-family:Arial">
-    <div style="max-width:600px;margin:0 auto;background:#111827;border-radius:12px;border:1px solid #1e2d3d">
-    <div style="background:linear-gradient(135deg,#3b82f6,#06b6d4);padding:24px;text-align:center">
-    <h1 style="color:white;margin:0;font-size:22px">📊 Weekly Report — {cn}</h1>
-    <p style="color:rgba(255,255,255,.7);margin:8px 0 0">ConstructBid AI</p></div>
-    <div style="padding:24px">
-    <table style="width:100%;border-collapse:collapse">
-    <tr><td style="padding:12px;border-bottom:1px solid #1e2d3d;color:#64748b">New Opportunities</td><td style="padding:12px;border-bottom:1px solid #1e2d3d;text-align:right;font-weight:700;color:#e2e8f0;font-size:20px">{stats.get("new_this_week",0)}</td></tr>
-    <tr><td style="padding:12px;border-bottom:1px solid #1e2d3d;color:#64748b">Worth Pursuing</td><td style="padding:12px;border-bottom:1px solid #1e2d3d;text-align:right;font-weight:700;color:#22c55e;font-size:20px">{stats.get("pursue",0)}</td></tr>
-    <tr><td style="padding:12px;border-bottom:1px solid #1e2d3d;color:#64748b">Pipeline Value</td><td style="padding:12px;border-bottom:1px solid #1e2d3d;text-align:right;font-weight:700;color:#06b6d4;font-size:20px">${stats.get("pipeline",0)/1e6:.1f}M</td></tr>
-    <tr><td style="padding:12px;border-bottom:1px solid #1e2d3d;color:#64748b">Bids Submitted</td><td style="padding:12px;border-bottom:1px solid #1e2d3d;text-align:right;font-weight:700;color:#e2e8f0;font-size:20px">{stats.get("submitted",0)}</td></tr>
-    <tr><td style="padding:12px;color:#64748b">Win Rate</td><td style="padding:12px;text-align:right;font-weight:700;color:#22c55e;font-size:20px">{stats.get("win_rate",0)}%</td></tr>
-    </table></div></div></div>'''
-    try:
-        async with httpx.AsyncClient(timeout=15) as c:
-            r_=await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":NOTIFY_FROM,**({"reply_to":SUPPORT_EMAIL} if SUPPORT_EMAIL else {}),"to":[em],"subject":f"📊 Weekly Report — {cn}","html":html});await _email_result(r_)
-        print(f"[DIGEST] Sent to {em}")
-    except Exception as e:print(f"[DIGEST] Error: {e}")
+async def send_notif(company,opps,test_to=None):
+    if not opps or not (test_to or company.get("notify_enabled")):return None
+    subj,html,txt=TPL.notification(company,opps)
+    return await EMAIL.send_customer("notification",test_to or company.get("notify_email",""),subj,html,txt,company.get("id"),test=bool(test_to))
 
-async def send_opportunity_digest(company,opps_list,period_label):
-    em=company.get("notify_email","");rk=env("RESEND_API_KEY")
-    if not em or not rk or not opps_list:return
-    cn=company.get("name","")
-    rows=""
-    for o in opps_list[:15]:
-        ag=(o.get("agency","") or "").split(".")
-        ag=[a.strip() for a in ag if a.strip()]
-        agency=ag[-1] if ag else ""
-        due=o.get("due_date","") or "TBD"
-        rows+='<tr><td style="padding:12px;border-bottom:1px solid #1e2d3d"><div style="color:#e2e8f0;font-weight:600;font-size:14px">'+str(o.get("title",""))[:70]+'</div><div style="color:#64748b;font-size:12px;margin-top:2px">'+agency+' \u00b7 Due '+due+'</div></td><td style="padding:12px;border-bottom:1px solid #1e2d3d;text-align:right"><div style="display:inline-block;background:#22c55e;color:#fff;font-weight:700;border-radius:20px;padding:4px 12px;font-size:14px">'+str(o.get("score",0))+'</div></td></tr>'
-    html='<div style="background:#0a0f1a;padding:20px;font-family:Arial"><div style="max-width:600px;margin:0 auto;background:#111827;border-radius:12px;border:1px solid #1e2d3d"><div style="background:linear-gradient(135deg,#3b82f6,#06b6d4);padding:24px;text-align:center"><h1 style="color:white;margin:0;font-size:22px">\U0001F3AF New Strong-Fit Contracts</h1><p style="color:rgba(255,255,255,.85);margin:8px 0 0">'+cn+' \u00b7 '+period_label+'</p></div><div style="padding:24px"><p style="color:#94a3b8;font-size:14px;margin:0 0 16px">You have <strong style="color:#22c55e">'+str(len(opps_list))+'</strong> new high-scoring '+("opportunity" if len(opps_list)==1 else "opportunities")+' worth a look:</p><table style="width:100%;border-collapse:collapse">'+rows+'</table><div style="text-align:center;margin-top:24px"><a href="https://constructbidai.com/dashboard" style="display:inline-block;background:#3b82f6;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:600">View in Dashboard \u2192</a></div></div></div></div>'
-    subj="\U0001F3AF "+str(len(opps_list))+" new strong-fit contract"+("s" if len(opps_list)!=1 else "")+" \u2014 "+cn
-    try:
-        async with httpx.AsyncClient(timeout=15) as c:
-            r_=await c.post("https://api.resend.com/emails",headers={"Authorization":f"Bearer {rk}","Content-Type":"application/json"},json={"from":NOTIFY_FROM,**({"reply_to":SUPPORT_EMAIL} if SUPPORT_EMAIL else {}),"to":[em],"subject":subj,"html":html});await _email_result(r_)
-        print("[OPP-DIGEST] Sent "+str(len(opps_list))+" to "+em)
-    except Exception as e:print("[OPP-DIGEST] Error: "+str(e))
+async def send_opportunity_digest(company,opps_list,period_label,test_to=None):
+    if not opps_list:return None
+    subj,html,txt=TPL.digest(company,opps_list,period_label)
+    return await EMAIL.send_customer("digest",test_to or company.get("notify_email",""),subj,html,txt,company.get("id"),test=bool(test_to))
+
+async def send_onboarding(company_name,user_name,to,company_id=None,test=False):
+    subj,html,txt=TPL.onboarding(company_name,user_name)
+    return await EMAIL.send_customer("onboarding",to,subj,html,txt,company_id,test=test)
+
+def weekly_stats(se,cid,cd):
+    """Real numbers only, from the company's own opportunities."""
+    today=date.today().isoformat();soon=(date.today()+timedelta(days=14)).isoformat();week=datetime.utcnow()-timedelta(days=7)
+    cs_=se.get(CompanySync,cid);since=max(week,cs_.last_backfill_at) if cs_ and cs_.last_backfill_at else week
+    st={"new_this_week":0,"strong_open":0,"due_14":0,"pursuing":0,"submitted":0,"pipeline_value":0.0,"upcoming":[]}
+    for o in se.query(Opportunity).filter(Opportunity.company_id==cid).all():
+        d=o2d(o);open_=bool(o.due_date) and o.due_date>=today;stt=(o.status or "new").lower()
+        if o.created_at and o.created_at>=since:st["new_this_week"]+=1
+        if stt=="pursuing":st["pursuing"]+=1
+        if stt=="submitted":st["submitted"]+=1
+        if stt in("pursuing","submitted") and (o.value or 0)>0:st["pipeline_value"]+=float(o.value)
+        if open_ and stt not in("passed","lost","won","archived"):
+            sc=score(d,cd)["score"]
+            if sc>=75:st["strong_open"]+=1
+            if o.due_date<=soon and (sc>=75 or stt in("pursuing","submitted")):st["due_14"]+=1;d["score"]=sc;st["upcoming"].append(d)
+    st["upcoming"].sort(key=lambda x:x.get("due_date") or "")
+    return st
+
+async def send_weekly_report(se,comp,cd,test_to=None):
+    subj,html,txt=TPL.weekly(cd,weekly_stats(se,comp.id,cd))
+    return await EMAIL.send_customer("weekly",test_to or cd.get("notify_email",""),subj,html,txt,comp.id,test=bool(test_to))
+
+def _emailed_since(se,cid,kind,since):
+    """Whether this kind of email was already handled (sent or deliberately suppressed) for the company, so restarts never resend."""
+    return se.query(EmailLog).filter(EmailLog.company_id==cid,EmailLog.kind==kind,EmailLog.created_at>=since,
+        EmailLog.status.in_(["sent","delivered","suppressed_off","suppressed_not_test_address"])).first() is not None
 
 # Scoring
 SK=["cemetery","columbarium","gravesite","burial","headstone","memorial","interment","construction","renovation","remodel","expansion","demolition","design-build","design build","facilities","maintenance","grounds","landscaping","mowing","irrigation","hvac","plumbing","mechanical","electrical","roofing","painting","concrete","masonry","site prep","excavation","grading","paving","drainage","fencing","restoration","historic","rehabilitation","lease","leasing","repair","replace","install","upgrade","improve"]
@@ -354,6 +340,8 @@ async def ar_loop():
             for comp in se.query(Company).all():
                 try:await maybe_send_digest(se,comp,c2d(comp))
                 except Exception as e:print(f"[DIGEST] {comp.id}: {SYNC.redact(e)}")
+                try:await maybe_send_weekly_report(se,comp,c2d(comp))
+                except Exception as e:print(f"[WEEKLY] {comp.id}: {SYNC.redact(e)}")
             await SYNC.watchdog(se)
         except Exception as e:
             se.rollback();ars["last_result"]=SYNC.redact(str(e))[:100];print(f"[SYNC] loop error: {SYNC.redact(e)}")
@@ -368,8 +356,9 @@ async def maybe_send_digest(se,comp,cd):
     cid=comp.id;today=date.today()
     freq=cd.get("digest_frequency","weekly")
     if not(freq and freq!="off" and cd.get("notify_email")) or not background_jobs_enabled() or not check_sub(comp):return
+    day0=datetime.combine(today,datetime.min.time())
     should=(digest_tracker.get(cid)!=str(today)) if freq=="daily" else (today.weekday()==0 and digest_tracker.get(cid)!=str(today))
-    if not should:return
+    if not should or _emailed_since(se,cid,"digest",day0):return
     nm=cd.get("notify_min_score",75);lookback=datetime.utcnow()-timedelta(days=1 if freq=="daily" else 7);fresh=[];scope_=geo_scope(se,cd)
     cs_=se.get(CompanySync,cid)
     if cs_ and cs_.last_backfill_at and cs_.last_backfill_at>lookback:lookback=cs_.last_backfill_at   # backfilled rows never go out in a digest
@@ -379,6 +368,12 @@ async def maybe_send_digest(se,comp,cd):
     fresh.sort(key=lambda x:x["score"],reverse=True)
     if fresh:await send_opportunity_digest(cd,fresh,"Daily Digest" if freq=="daily" else "Weekly Digest")
     digest_tracker[cid]=str(today)
+
+async def maybe_send_weekly_report(se,comp,cd):
+    """Monday weekly report for accounts with alerts on and active access; at most once per 6 days, restart-safe."""
+    if not(cd.get("notify_enabled") and cd.get("notify_email")) or not background_jobs_enabled() or not check_sub(comp):return
+    if date.today().weekday()!=0 or _emailed_since(se,comp.id,"weekly",datetime.utcnow()-timedelta(days=6)):return
+    await send_weekly_report(se,comp,cd)
 
 @asynccontextmanager
 async def lifespan(app):
@@ -464,7 +459,7 @@ def dashboard():
 
 # Auth
 @app.post("/api/signup")
-def signup(d:SignupReq):
+def signup(d:SignupReq,background_tasks:BackgroundTasks):
     if len(d.password)<6:raise HTTPException(400,"Password 6+ chars")
     se=SessionLocal()
     try:
@@ -474,6 +469,7 @@ def signup(d:SignupReq):
         co=Company(id=cid,name=d.company_name or"My Company",plan_status="trial",trial_ends_at=te)
         us=User(id=uid,email=d.email.lower().strip(),password_hash=hp(d.password),name=d.name or"",company_id=cid)
         se.add(co);se.add(us);se.commit()
+        background_tasks.add_task(send_onboarding,co.name,us.name or "",us.email,cid)   # gated by CUSTOMER_EMAIL_MODE
         return{"token":ct(uid,cid),"user":{"id":uid,"email":us.email,"name":us.name,"company_id":cid},"company":{"id":cid,"name":co.name,"plan_status":"trial","trial_days_left":TRIAL_DAYS},"is_new":True}
     finally:se.close()
 
@@ -920,6 +916,62 @@ async def admin_set_access(cid:str,req:AccessReq,request:Request):
         if now and not was:asyncio.create_task(match_one_company(cid,"complimentary_granted"))
         return{"company_id":cid,"complimentary":ca.complimentary,"note":ca.note,"expires_at":ca.expires_at.isoformat() if ca.expires_at else None,"access":ACCESS.access_state(c)}
     finally:se.close()
+
+@app.get("/api/admin/email/status")
+async def admin_email_status(request:Request):
+    _require_admin(request);se=SessionLocal()
+    try:
+        since=datetime.utcnow()-timedelta(days=7)
+        rows=se.query(EmailLog).filter(EmailLog.created_at>=since).all()
+        from collections import Counter as _C
+        return{"mode":EMAIL.mode(),"test_addresses":sorted(EMAIL.mask(a) for a in EMAIL.test_addresses()),"from":EMAIL.sender(),
+               "reply_to":EMAIL.reply_to(),"key_configured":bool(os.environ.get("RESEND_API_KEY")),
+               "webhook_configured":bool(os.environ.get("RESEND_WEBHOOK_SECRET")),"last_7_days":dict(_C(r.status for r in rows))}
+    finally:se.close()
+
+@app.get("/api/admin/email/log")
+def admin_email_log(request:Request,limit:int=100):
+    _require_admin(request);se=SessionLocal()
+    try:
+        return[{"at":r.created_at.isoformat(),"kind":r.kind,"company_id":r.company_id,"to":r.to_masked,"subject":r.subject,"status":r.status,
+                "detail":r.detail,"mode":r.mode} for r in se.query(EmailLog).order_by(EmailLog.created_at.desc()).limit(max(1,min(limit,500))).all()]
+    finally:se.close()
+
+class EmailTestReq(BaseModel):
+    kind:str;to:str;company_id:Optional[str]=None
+
+@app.post("/api/admin/email/test")
+async def admin_email_test(req:EmailTestReq,request:Request):
+    """Render a real email from a company's real data and send it ONLY to an approved test address (any mode)."""
+    us=_require_admin(request)
+    if req.to.strip().lower() not in EMAIL.test_addresses():raise HTTPException(400,"Not an approved test address (CUSTOMER_EMAIL_TEST_ADDRESSES)")
+    se=SessionLocal()
+    try:
+        comp=se.get(Company,req.company_id or us.company_id)
+        if not comp:raise HTTPException(404,"Company not found")
+        cd=c2d(comp);k=req.kind
+        if k=="onboarding":st=await send_onboarding(comp.name,us.name or "",req.to,comp.id,test=True)
+        elif k=="weekly":st=await send_weekly_report(se,comp,cd,test_to=req.to)
+        elif k in("notification","digest"):
+            today=date.today().isoformat()
+            opps=[o2d(o)|{"score":score(o2d(o),cd)["score"]} for o in se.query(Opportunity).filter(Opportunity.company_id==comp.id).all() if (o.due_date or "")>=today]
+            opps=sorted(opps,key=lambda x:-x["score"])[:5 if k=="notification" else 12]
+            if not opps:raise HTTPException(400,"This company has no open opportunities to show")
+            st=await (send_notif(cd,opps,test_to=req.to) if k=="notification" else send_opportunity_digest(cd,opps,"Daily Digest",test_to=req.to))
+        else:raise HTTPException(400,"kind must be notification, onboarding, digest or weekly")
+        return{"kind":k,"to":EMAIL.mask(req.to),"status":st}
+    finally:se.close()
+
+@app.post("/api/webhooks/resend")
+async def resend_webhook(request:Request):
+    """Resend delivery events (delivered, bounced, complained, delayed, failed). Signature-checked."""
+    body=await request.body();h=request.headers
+    if not EMAIL.verify_webhook(os.environ.get("RESEND_WEBHOOK_SECRET",""),h.get("svix-id"),h.get("svix-timestamp"),h.get("svix-signature"),body):
+        raise HTTPException(401,"Invalid signature")
+    import json as _j
+    try:ev=_j.loads(body)
+    except Exception:raise HTTPException(400,"Bad payload")
+    return{"handled":await EMAIL.handle_webhook(ev)}
 
 @app.post("/api/admin/sync-now")
 async def admin_sync_now(request:Request):

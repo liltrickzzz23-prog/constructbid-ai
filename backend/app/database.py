@@ -199,6 +199,21 @@ class CompanyAccess(Base):
     expires_at = Column(DateTime, nullable=True)      # None = no end date
     updated_at = Column(DateTime, default=datetime.utcnow)
 
+class EmailLog(Base):
+    """Every customer email attempt: sent, suppressed by the customer-email switch, rejected or failed. Recipient masked."""
+    __tablename__ = "email_log"
+    id = Column(String, primary_key=True)
+    kind = Column(String, index=True)            # notification | onboarding | digest | weekly | test_*
+    company_id = Column(String, nullable=True, index=True)
+    to_masked = Column(String, default="")
+    subject = Column(String, default="")
+    status = Column(String, index=True)          # sent | suppressed_off | suppressed_not_test_address | rejected | error | no_key | no_address | bounced | complained | delivered
+    detail = Column(String, default="")
+    provider_id = Column(String, nullable=True, index=True)
+    mode = Column(String, default="")
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
 class CompanySetting(Base):
     """Per-company display and alert settings (geographic scope)."""
     __tablename__ = "company_settings"

@@ -931,3 +931,132 @@ def test_rows_sharing_a_notice_id_are_all_corrected_and_second_pass_is_quiet(tmp
         assert se.get(CompanySync, cid).last_counts.get("updated", 0) == 0
     finally:
         _fresh(se, cid); se.close()
+
+
+# --- Customer email gateway: switch, test addresses, logging, failure alerts, webhooks ---
+from app import email_out as EMAIL
+from app.database import EmailLog
+
+class _FakeResp:
+    def __init__(self, code, body): self.status_code = code; self._b = body; self.text = str(body)
+    def json(self): return self._b
+
+def _fake_client(calls, code=200, body=None, exc=None):
+    class C:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, headers=None, json=None):
+            calls.append(json)
+            if exc: raise exc
+            return _FakeResp(code, body if body is not None else {"id": "em_123"})
+    return C
+
+def _clear_email(se):
+    se.query(EmailLog).delete(); se.query(AdminAlert).delete(); se.commit()
+
+def test_customer_email_off_by_default_sends_nothing_and_logs(monkeypatch):
+    calls = []; monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client(calls))
+    monkeypatch.delenv("CUSTOMER_EMAIL_MODE", raising=False); monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    se = SessionLocal(); _clear_email(se)
+    try:
+        st = asyncio.run(EMAIL.send_customer("notification", "customer@example.com", "s", "<p>x</p>", company_id="c1"))
+        assert st == "suppressed_off" and calls == []
+        row = se.query(EmailLog).one(); assert row.to_masked == "cu***@example.com" and row.status == "suppressed_off"
+    finally:
+        _clear_email(se); se.close()
+
+def test_customer_email_test_mode_only_reaches_approved_addresses(monkeypatch):
+    calls = []; monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client(calls))
+    monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "test"); monkeypatch.setenv("CUSTOMER_EMAIL_TEST_ADDRESSES", "me@test.dev")
+    monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    se = SessionLocal(); _clear_email(se)
+    try:
+        assert asyncio.run(EMAIL.send_customer("digest", "Me@Test.dev", "s", "h")) == "sent"
+        assert asyncio.run(EMAIL.send_customer("digest", "customer@example.com", "s", "h")) == "suppressed_not_test_address"
+        assert [c["to"] for c in calls] == [["Me@Test.dev"]]
+        assert se.query(EmailLog).filter(EmailLog.status == "sent").one().provider_id == "em_123"
+        # admin test sends: approved addresses only, even when the switch is fully on
+        monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "on")
+        assert asyncio.run(EMAIL.send_customer("test", "customer@example.com", "s", "h", test=True)) == "suppressed_not_test_address"
+    finally:
+        _clear_email(se); se.close()
+
+def test_rejected_and_failed_sends_are_logged_and_alerted(monkeypatch):
+    monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "on"); monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    se = SessionLocal(); _clear_email(se)
+    try:
+        monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client([], code=403, body={"message": "domain not verified"}))
+        assert asyncio.run(EMAIL.send_customer("notification", "a@b.com", "s", "h")) == "rejected"
+        monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client([], exc=OSError("network down")))
+        assert asyncio.run(EMAIL.send_customer("weekly", "a@b.com", "s", "h")) == "error"
+        se.expire_all()
+        assert {r.status for r in se.query(EmailLog).all()} == {"rejected", "error"}
+        assert "domain not verified" in se.query(EmailLog).filter(EmailLog.status == "rejected").one().detail
+        assert {a.kind for a in se.query(AdminAlert).all()} == {"email_rejected", "email_failed"}
+    finally:
+        _clear_email(se); se.close()
+
+def test_signup_onboarding_email_respects_the_switch(monkeypatch):
+    calls = []; monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client(calls))
+    monkeypatch.delenv("CUSTOMER_EMAIL_MODE", raising=False); monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    se = SessionLocal(); _clear_email(se)
+    try:
+        r = client.post("/api/signup", json={"email": "newco@example.com", "password": "pw123456", "company_name": "New Co"})
+        assert r.status_code == 200 and calls == []
+        assert se.query(EmailLog).filter(EmailLog.kind == "onboarding").one().status == "suppressed_off"
+    finally:
+        _clear_email(se); se.close()
+
+def test_admin_email_test_renders_real_data_for_test_addresses_only(tmp_path, auth, monkeypatch):
+    calls = []; monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client(calls))
+    monkeypatch.setenv("ADMIN_EMAILS", "t@example.com"); monkeypatch.setenv("CUSTOMER_EMAIL_TEST_ADDRESSES", "t@example.com")
+    monkeypatch.delenv("CUSTOMER_EMAIL_MODE", raising=False); monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    se = SessionLocal(); _clear_email(se)
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        _run(se, tmp_path, cid, [_row("em1", "EM-1", "HVAC Chiller Replacement Bldg 2")], "a")
+        assert client.post("/api/admin/email/test", headers=auth, json={"kind": "weekly", "to": "someone@else.com"}).status_code == 400
+        for k in ("notification", "digest", "onboarding", "weekly"):
+            r = client.post("/api/admin/email/test", headers=auth, json={"kind": k, "to": "t@example.com"})
+            assert r.status_code == 200 and r.json()["status"] == "sent", (k, r.text)
+        subjects = [c["subject"] for c in calls]; html = calls[0]["html"]
+        assert len(calls) == 4 and all(c["to"] == ["t@example.com"] for c in calls)
+        assert "HVAC Chiller Replacement Bldg 2" in html and "Fit score" in html and "Settings" in html
+        assert "Win" not in calls[3]["html"]                                    # weekly report shows no invented win rate
+        st = client.get("/api/admin/email/status", headers=auth).json()
+        assert st["mode"] == "off" and st["last_7_days"].get("sent") == 4 and "re_test" not in str(st)
+    finally:
+        _fresh(se, cid); _clear_email(se); se.close()
+
+def test_resend_webhook_marks_bounces_and_alerts(monkeypatch):
+    import base64, hmac, hashlib, json as _j, time as _t
+    secret = "whsec_" + base64.b64encode(b"k" * 24).decode(); monkeypatch.setenv("RESEND_WEBHOOK_SECRET", secret)
+    se = SessionLocal(); _clear_email(se)
+    try:
+        se.add(EmailLog(id="l1", kind="digest", to_masked="cu***@x.com", subject="s", status="sent", provider_id="em_9")); se.commit()
+        body = _j.dumps({"type": "email.bounced", "data": {"email_id": "em_9", "bounce": {"type": "Permanent", "message": "mailbox does not exist"}}}).encode()
+        ts = str(int(_t.time())); sig = base64.b64encode(hmac.new(b"k" * 24, f"msg1.{ts}.".encode() + body, hashlib.sha256).digest()).decode()
+        assert client.post("/api/webhooks/resend", content=body, headers={"svix-id": "msg1", "svix-timestamp": ts, "svix-signature": "v1," + sig}).json()["handled"] == "bounced"
+        assert client.post("/api/webhooks/resend", content=body, headers={"svix-id": "msg1", "svix-timestamp": ts, "svix-signature": "v1,bad"}).status_code == 401
+        se.expire_all()
+        assert se.get(EmailLog, "l1").status == "bounced" and "mailbox does not exist" in se.get(EmailLog, "l1").detail
+        assert se.query(AdminAlert).filter(AdminAlert.kind == "email_bounced").count() == 1
+    finally:
+        _clear_email(se); se.close()
+
+def test_contract_sync_never_waits_on_email(tmp_path, auth, monkeypatch):
+    monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "on"); monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client([], exc=OSError("email provider down")))
+    monkeypatch.setattr(m, "background_jobs_enabled", lambda: True)
+    se = SessionLocal(); _clear_email(se)
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        client.put("/api/company", headers=auth, json={"name": "Test Co", "services": ["HVAC"], "certifications": ["SDVOSB"], "naics": ["238220"],
+                   "bonding_capacity": 2_000_000, "regions": ["VA"], "notify_enabled": True, "notify_email": "t@example.com"})
+        _run(se, tmp_path, cid, [_row("sy1", "SY-1", "HVAC Seed Notice")], "a")              # recovery
+        _run(se, tmp_path, cid, [_row("sy1", "SY-1", "HVAC Seed Notice"), _row("sy2", "SY-2", "HVAC New Notice")], "b")
+        assert {o.sam_notice_id for o in _mine(se, cid)} == {"sy1", "sy2"}               # sync completed despite the email failure
+        se.expire_all(); assert se.query(EmailLog).filter(EmailLog.kind == "notification", EmailLog.status == "error").count() == 1
+    finally:
+        _fresh(se, cid); _clear_email(se); se.close()

@@ -1,0 +1,135 @@
+"""Customer email gateway. Every customer email goes through send_customer(); admin alerts do not (see sync.alert).
+
+CUSTOMER_EMAIL_MODE (default "off"):
+  off   nothing is sent to anyone; each attempt is logged as suppressed_off
+  test  only addresses in CUSTOMER_EMAIL_TEST_ADDRESSES receive mail; all others are logged as suppressed
+  on    normal delivery
+Admin test sends (test=True) only ever go to CUSTOMER_EMAIL_TEST_ADDRESSES, whatever the mode.
+
+Every attempt is written to email_log with a masked recipient. A rejected or failed send raises an admin alert.
+This module never raises: email trouble must not interrupt contract synchronization.
+"""
+import os, uuid, hmac, hashlib, base64, time
+from datetime import datetime
+import httpx
+from app.database import SessionLocal, EmailLog
+
+MODES = ("off", "test", "on")
+
+def mode():
+    m = (os.environ.get("CUSTOMER_EMAIL_MODE") or "off").strip().lower()
+    return m if m in MODES else "off"
+
+def test_addresses():
+    return {a.strip().lower() for a in (os.environ.get("CUSTOMER_EMAIL_TEST_ADDRESSES") or "").split(",") if a.strip()}
+
+def sender():
+    return os.environ.get("NOTIFY_FROM", "ConstructBid AI <onboarding@resend.dev>")
+
+def reply_to():
+    return os.environ.get("SUPPORT_EMAIL", "")
+
+def mask(e):
+    e = (e or "").strip()
+    if "@" not in e: return ""
+    u, d = e.split("@", 1)
+    return (u[:2] + "***@" + d) if u else "***@" + d
+
+def decide(to, test=False):
+    """Returns None to send, or the suppression status."""
+    to = (to or "").strip().lower()
+    if not to or "@" not in to: return "no_address"
+    if test: return None if to in test_addresses() else "suppressed_not_test_address"
+    m = mode()
+    if m == "off": return "suppressed_off"
+    if m == "test" and to not in test_addresses(): return "suppressed_not_test_address"
+    return None
+
+def _log(se, **kw):
+    row = EmailLog(id=uuid.uuid4().hex[:16], mode=mode(), created_at=datetime.utcnow(), updated_at=datetime.utcnow(), **kw)
+    se.add(row); se.commit(); return row
+
+async def _alert(kind, msg):
+    from app import sync as SYNC
+    se = SessionLocal()
+    try: await SYNC.alert(se, kind, msg)
+    except Exception: pass
+    finally: se.close()
+
+async def send_customer(kind, to, subject, html, text=None, company_id=None, test=False):
+    """Send (or suppress) one customer email. Returns the logged status."""
+    from app import sync as SYNC
+    status = decide(to, test)
+    se = SessionLocal()
+    try:
+        if status:
+            _log(se, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status=status)
+            return status
+        key = os.environ.get("RESEND_API_KEY", "")
+        if not key:
+            _log(se, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status="no_key")
+            await _alert("email_failed", f"A {kind} email could not be sent: no email key is configured.")
+            return "no_key"
+        body = {"from": sender(), "to": [to.strip()], "subject": subject, "html": html}
+        if text: body["text"] = text
+        if reply_to(): body["reply_to"] = reply_to()
+        try:
+            async with httpx.AsyncClient(timeout=20) as c:
+                r = await c.post("https://api.resend.com/emails", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json=body)
+        except Exception as e:
+            _log(se, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status="error", detail=SYNC.redact(f"{type(e).__name__}: {e}")[:300])
+            await _alert("email_failed", f"A {kind} email could not be sent ({type(e).__name__}). Customer emails may not be delivered.")
+            return "error"
+        if r.status_code < 300:
+            pid = None
+            try: pid = (r.json() or {}).get("id")
+            except Exception: pass
+            _log(se, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status="sent", provider_id=pid)
+            return "sent"
+        try: detail = (r.json() or {}).get("message", "")
+        except Exception: detail = r.text[:200]
+        _log(se, kind=kind, company_id=company_id, to_masked=mask(to), subject=subject[:200], status="rejected", detail=SYNC.redact(f"HTTP {r.status_code}: {detail}")[:300])
+        print(f"[EMAIL] Resend rejected a {kind} email: HTTP {r.status_code} {SYNC.redact(detail)}")
+        await _alert("email_rejected", f"A {kind} email was rejected by Resend (HTTP {r.status_code}): {detail}. Customer emails are not being delivered.")
+        return "rejected"
+    except Exception as e:
+        print(f"[EMAIL] gateway error: {type(e).__name__}")
+        return "error"
+    finally:
+        se.close()
+
+# ---------- Resend delivery webhooks (bounces, complaints, delays) ----------
+
+def verify_webhook(secret, msg_id, ts, sig_header, body: bytes, tolerance=300):
+    """Svix-style signature used by Resend webhooks."""
+    if not (secret and msg_id and ts and sig_header): return False
+    try:
+        if abs(time.time() - int(ts)) > tolerance: return False
+        key = base64.b64decode(secret.split("_", 1)[1] if secret.startswith("whsec_") else secret)
+        expected = base64.b64encode(hmac.new(key, f"{msg_id}.{ts}.".encode() + body, hashlib.sha256).digest()).decode()
+        return any(hmac.compare_digest(expected, s.split(",", 1)[1]) for s in sig_header.split() if "," in s)
+    except Exception:
+        return False
+
+WEBHOOK_STATUS = {"email.delivered": "delivered", "email.bounced": "bounced", "email.complained": "complained",
+                  "email.delivery_delayed": "delayed", "email.failed": "failed"}
+
+async def handle_webhook(event):
+    t = event.get("type", ""); data = event.get("data") or {}
+    st = WEBHOOK_STATUS.get(t)
+    if not st: return "ignored"
+    se = SessionLocal()
+    try:
+        row = se.query(EmailLog).filter(EmailLog.provider_id == data.get("email_id")).first() if data.get("email_id") else None
+        if row:
+            row.status = st; row.updated_at = datetime.utcnow()
+            if st in ("bounced", "failed", "complained"):
+                b = data.get("bounce") or {}
+                row.detail = (str(b.get("type") or "") + " " + str(b.get("message") or b.get("subType") or "")).strip()[:300]
+            se.commit()
+        if st in ("bounced", "failed", "complained"):
+            kind = row.kind if row else "customer"
+            await _alert("email_" + st, f"A {kind} email {st} (recipient {row.to_masked if row else 'unknown'}). Check the email log in the admin view.")
+        return st
+    finally:
+        se.close()
