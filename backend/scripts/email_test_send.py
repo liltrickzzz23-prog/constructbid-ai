@@ -24,8 +24,19 @@ async def main():
                "onboarding": await m.send_onboarding(comp.name, "Mac Knight", addr, cid, test=True),
                "weekly": await m.send_weekly_report(se, comp, cd, test_to=addr)}
         print(f"[MAILTEST] {EMAIL.mask(addr)}: {res}")
-    for r in se.query(EmailLog).order_by(EmailLog.created_at.desc()).limit(8):
-        print(f"[MAILTEST] log {r.kind} {r.status} {r.to_masked} {r.subject!r} {r.detail!r}")
+    # Wait for Resend's delivery events (signed webhook -> this environment's email log), then cross-check with Resend's API
+    import time, httpx
+    ids = [r.id for r in se.query(EmailLog).filter(EmailLog.provider_id.isnot(None)).order_by(EmailLog.created_at.desc()).limit(4 * len(to))]
+    for _ in range(18):
+        se.expire_all()
+        if all(se.get(EmailLog, i).status in ("delivered", "bounced", "complained", "failed") for i in ids): break
+        time.sleep(10)
+    key = os.environ.get("RESEND_API_KEY", "")
+    for i in ids:
+        r = se.get(EmailLog, i); last = ""
+        try: last = httpx.get(f"https://api.resend.com/emails/{r.provider_id}", headers={"Authorization": f"Bearer {key}"}, timeout=15).json().get("last_event", "")
+        except Exception as e: last = type(e).__name__
+        print(f"[MAILTEST] {r.kind} test={r.is_test} log_status_from_webhook={r.status} resend_last_event={last} subject={r.subject!r}")
     se.close()
 
 asyncio.run(main())

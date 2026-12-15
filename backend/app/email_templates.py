@@ -17,7 +17,9 @@ def _due(d):
     except ValueError: return f"Due {d}"
 
 def layout(heading, intro_html, body_html, cta_label="Open ConstructBid AI", why=""):
+    import os
     foot = escape(why) + " " if why else ""
+    ask = " Questions? Reply to this email." if os.environ.get("SUPPORT_EMAIL") else ""
     return f'''<!doctype html><html><body style="margin:0;background:#f4f6f8;font-family:Arial,Helvetica,sans-serif;color:#1f2933">
 <div style="max-width:600px;margin:0 auto;padding:24px 16px">
 <div style="background:#ffffff;border:1px solid #e1e5ea;border-radius:10px;overflow:hidden">
@@ -28,7 +30,7 @@ def layout(heading, intro_html, body_html, cta_label="Open ConstructBid AI", why
 {body_html}
 <div style="margin-top:24px"><a href="{APP_URL}" style="display:inline-block;background:#0f5c8c;color:#ffffff;text-decoration:none;padding:11px 22px;border-radius:6px;font-weight:600;font-size:14px">{escape(cta_label)}</a></div>
 </div></div>
-<p style="font-size:12px;line-height:1.5;color:#6b7280;margin:16px 4px 0">{foot}You can change which emails you receive under Settings in ConstructBid AI. Questions? Reply to this email.</p>
+<p style="font-size:12px;line-height:1.5;color:#6b7280;margin:16px 4px 0">{foot}You can change which emails you receive under Settings in ConstructBid AI.{ask}</p>
 </div></body></html>'''
 
 def _opp_rows(opps, limit=10):

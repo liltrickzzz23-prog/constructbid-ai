@@ -44,6 +44,14 @@ def main():
         if not d: out(f"{DOMAIN} not in Resend (set EMAIL_SETUP_CREATE=1 to add it)"); return
         if os.environ.get("EMAIL_SETUP_VERIFY") == "1":
             v = c.post(f"/domains/{d['id']}/verify"); out(f"verify request: HTTP {v.status_code}")
+        extra = os.environ.get("EMAIL_SETUP_WEBHOOK_URL", "")
+        if extra:
+            have = [w.get("endpoint") for w in (c.get("/webhooks").json() or {}).get("data", [])]
+            if extra not in have:
+                ev = ["email.sent", "email.delivered", "email.delivery_delayed", "email.bounced", "email.complained", "email.failed"]
+                cr = c.post("/webhooks", json={"endpoint": extra, "events": ev})
+                if cr.status_code >= 300: cr = c.post("/webhooks", json={"endpoint": extra, "events": ev[:-1]})
+                out(f"create webhook {extra}: HTTP {cr.status_code} {cr.text[:200] if cr.status_code >= 300 else ''}")
         wr = c.get("/webhooks")
         out("webhooks:", [(w.get("endpoint"), w.get("status"), w.get("events")) for w in (wr.json() or {}).get("data", [])] if wr.status_code == 200 else f"HTTP {wr.status_code}")
         full = c.get(f"/domains/{d['id']}").json()
