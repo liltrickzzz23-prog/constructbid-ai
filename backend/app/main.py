@@ -117,7 +117,7 @@ async def send_opportunity_digest(company,opps_list,period_label,test_to=None,te
     return await EMAIL.send_customer("digest",test_to or company.get("notify_email",""),subj,html,txt,cid_,test=bool(test_to),headers=EMAIL.unsub_headers(cid_,"digest"))
 
 async def send_onboarding(company_name,user_name,to,company_id=None,test=False):
-    subj,html,txt=TPL.onboarding(company_name,user_name)
+    subj,html,txt=TPL.onboarding(company_name,user_name,company_id)
     return await EMAIL.send_customer("onboarding",to,subj,html,txt,company_id,test=test)
 
 def weekly_stats(se,cid,cd):
@@ -745,6 +745,33 @@ def upd_co(data:CompanyUpd,request:Request,bg:BackgroundTasks):
     finally:se.close()
 
 # Opportunities
+@app.get("/api/links/resolve")
+def resolve_link(request:Request,opp:str="",n:str="",c:str="",s:str="",view:str="",d:str=""):
+    """Where an email link should take the signed-in user. Never returns anything about another company:
+    for a link meant for a different account it says only that, plus the signed-in company's own name."""
+    from app import links as LINKS
+    u=gu(request);se=SessionLocal()
+    try:
+        mine=se.get(Company,u["company_id"]);me={"signed_in_as":mine.name if mine else ""}
+        if view:
+            if view!="settings":return{"status":"invalid",**me}
+            if c and not LINKS.verify_view("settings",c,s):return{"status":"invalid",**me}
+            if c and c!=u["company_id"]:return{"status":"wrong_account",**me}
+            return{"status":"ok","view":"settings",**me}
+        if not opp:return{"status":"invalid",**me}
+        if c or s:                                   # signed email link
+            if not(c and LINKS.verify_opp(c,opp,n,s)):return{"status":"invalid",**me}
+            if c!=u["company_id"]:return{"status":"wrong_account",**me}
+        q=se.query(Opportunity).filter(Opportunity.company_id==u["company_id"])
+        o=q.filter(Opportunity.id==opp).first();moved=False
+        if not o and n:
+            o=q.filter(Opportunity.sam_notice_id==n).order_by(Opportunity.created_at.desc()).first();moved=bool(o)
+        if not o:return{"status":"removed",**me}
+        due=(o.due_date or"")[:10];closed=bool(due) and due<date.today().isoformat()
+        changed={"due_date":due} if d and due and d[:10]!=due else{}
+        return{"status":"closed" if closed else "ok","id":o.id,"moved":moved,"changed":changed,"due_date":due,**me}
+    finally:se.close()
+
 @app.get("/api/opportunities")
 def list_opps(request:Request):
     u=gu(request);se=SessionLocal()

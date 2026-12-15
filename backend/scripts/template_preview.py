@@ -15,7 +15,7 @@ async def main():
     stats = m.weekly_stats(se, cid, cd)
     out = {"notification": TPL.notification(cd, opps[:5], unsubscribe_url=EMAIL.unsubscribe_url(cid, "notification")),
            "digest": TPL.digest(cd, opps[:8], "Daily Digest", unsubscribe_url=EMAIL.unsubscribe_url(cid, "digest"), test_preview=True),
-           "onboarding": TPL.onboarding(comp.name, "Mac Knight"),
+           "onboarding": TPL.onboarding(comp.name, "Mac Knight", cid),
            "weekly": TPL.weekly(cd, stats, unsubscribe_url=EMAIL.unsubscribe_url(cid, "weekly"))}
     blob = base64.b64encode(gzip.compress(json.dumps({k: {"subject": v[0], "html": v[1]} for k, v in out.items()}).encode())).decode()
     print(f"[TPLPREVIEW] company={cid} open={len(opps)} weekly_stats={ {k: v for k, v in stats.items() if k != 'upcoming'} } chunks={len(blob)//900+1}", flush=True)

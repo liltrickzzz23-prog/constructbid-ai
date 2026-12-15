@@ -2,7 +2,8 @@
 from html import escape
 from datetime import datetime, date
 
-APP_URL = "https://constructbidai.com/dashboard"
+from app import links as LINKS
+APP_URL = "https://constructbidai.com/dashboard"      # plain dashboard; per-company links come from app.links
 
 # Redesign palette (app_ui tokens), light theme only: email clients ignore CSS variables.
 C = {"bg": "#F4F3EF", "surf": "#FFFFFF", "surf2": "#FAF9F6", "line": "#E2E0DA", "text": "#15171B", "muted": "#5E636B",
@@ -10,10 +11,11 @@ C = {"bg": "#F4F3EF", "surf": "#FFFFFF", "surf2": "#FAF9F6", "line": "#E2E0DA", 
      "urgent_soft": "#FDECEA", "good": "#17784A", "good_soft": "#E7F3EC", "warn": "#8A5A00", "warn_soft": "#FBF1DC", "chip": "#F0EEE8"}
 FONT = "'Inter','Segoe UI',Helvetica,Arial,sans-serif"; DISPLAY = "'Archivo','Inter','Segoe UI',Helvetica,Arial,sans-serif"
 
-def opp_url(o):
-    return f"{APP_URL}?opp={o.get('id')}" if o.get("id") else APP_URL
+def opp_url(o, cid=None):
+    return LINKS.opp_link(cid, o)
 
-SETTINGS_URL = APP_URL + "?view=settings"
+def dash_url():
+    return LINKS.dashboard_url()
 
 def _agency(a):
     parts = [p.strip() for p in (a or "").split(".") if p.strip()]
@@ -52,7 +54,7 @@ def _chip(text, fg, bg):
     return (f'<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 9px;border-radius:999px;background:{bg};color:{fg};'
             f'font-size:12px;line-height:18px;font-family:{FONT};white-space:nowrap">{escape(text)}</span>')
 
-def opp_card(o):
+def opp_card(o, cid=None):
     n = _days_left(o.get("due_date") or "")
     due_fg, due_bg = (C["urgent"], C["urgent_soft"]) if n is not None and 0 <= n <= 7 else (C["text"], C["chip"])
     chips = _chip(_due(o.get("due_date")), due_fg, due_bg)
@@ -72,20 +74,21 @@ def opp_card(o):
                f'{escape(", ".join(why))}.</div>') if why else ""
     agency = _agency(o.get("agency"))
     return (f'<tr><td style="padding:16px 0;border-top:1px solid {C["line"]}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
-            f'<td valign="top"><a href="{escape(opp_url(o))}" style="color:{C["text"]};text-decoration:none;font-family:{DISPLAY};font-size:16px;line-height:22px;font-weight:700">'
+            f'<td valign="top"><a href="{escape(opp_url(o, cid))}" style="color:{C["text"]};text-decoration:none;font-family:{DISPLAY};font-size:16px;line-height:22px;font-weight:700">'
             f'{escape(_clean_title(o.get("title")))}</a>'
             + (f'<div style="font-size:13px;line-height:19px;color:{C["muted"]};font-family:{FONT};margin:2px 0 8px">{escape(agency)}</div>' if agency else '<div style="height:8px"></div>')
             + f'<div>{chips}</div>{whyline}'
-            f'<div style="margin-top:8px"><a href="{escape(opp_url(o))}" style="color:{C["brand"]};font-size:13px;font-weight:600;text-decoration:none;font-family:{FONT}">View details &rarr;</a></div>'
+            f'<div style="margin-top:8px"><a href="{escape(opp_url(o, cid))}" style="color:{C["brand"]};font-size:13px;font-weight:600;text-decoration:none;font-family:{FONT}">View details &rarr;</a></div>'
             f'</td>{score}</tr></table></td></tr>')
 
-def opp_list(opps, limit=10):
-    rows = "".join(opp_card(o) for o in opps[:limit])
+def opp_list(opps, limit=10, cid=None):
+    rows = "".join(opp_card(o, cid) for o in opps[:limit])
     more = (f'<p style="margin:12px 0 0;font-size:13px;color:{C["muted"]};font-family:{FONT}">Plus {len(opps) - limit} more in your dashboard.</p>'
             if len(opps) > limit else "")
     return f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px">{rows}</table>{more}'
 
-def layout(heading, intro_html, body_html, cta_label="Open ConstructBid AI", why="", cta_url=None, preheader="", unsubscribe_url=None, signature=""):
+def layout(heading, intro_html, body_html, cta_label="Open ConstructBid AI", why="", cta_url=None, preheader="", unsubscribe_url=None, signature="", cid=None):
+    settings_url = LINKS.settings_link(cid)
     import os
     ask = " Questions? Just reply to this email." if os.environ.get("SUPPORT_EMAIL") else ""
     unsub = (f' · <a href="{escape(unsubscribe_url)}" style="color:{C["muted"]};text-decoration:underline">Unsubscribe from these emails</a>' if unsubscribe_url else "")
@@ -104,40 +107,40 @@ def layout(heading, intro_html, body_html, cta_label="Open ConstructBid AI", why
 {head}<div style="font-family:{FONT};font-size:15px;line-height:23px;color:{C["text"]}">{intro_html}</div>
 {body_html}
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td style="background:{C["brand"]};border-radius:8px">
-<a href="{escape(cta_url or APP_URL)}" style="display:inline-block;padding:12px 22px;font-family:{FONT};font-size:15px;font-weight:600;color:#FFFFFF;text-decoration:none">{escape(cta_label)}</a></td></tr></table>
+<a href="{escape(cta_url or dash_url())}" style="display:inline-block;padding:12px 22px;font-family:{FONT};font-size:15px;font-weight:600;color:#FFFFFF;text-decoration:none">{escape(cta_label)}</a></td></tr></table>
 {signature}
 </td></tr>
-<tr><td style="padding:16px 8px 0;font-family:{FONT};font-size:12px;line-height:18px;color:{C["muted"]}">{escape(why)}{" " if why else ""}<a href="{SETTINGS_URL}" style="color:{C["muted"]};text-decoration:underline">Manage email settings</a>{unsub}.{ask}<br>ConstructBid AI · Federal contract discovery for contractors</td></tr>
+<tr><td style="padding:16px 8px 0;font-family:{FONT};font-size:12px;line-height:18px;color:{C["muted"]}">{escape(why)}{" " if why else ""}<a href="{escape(settings_url)}" style="color:{C["muted"]};text-decoration:underline">Manage email settings</a>{unsub}.{ask}<br>ConstructBid AI · Federal contract discovery for contractors</td></tr>
 </table></td></tr></table></body></html>'''
 
 def _p(t): return f'<p style="margin:0 0 12px">{t}</p>'
 
 def notification(company, opps, unsubscribe_url=None):
-    n = len(opps); cn = company.get("name") or "your company"
+    n = len(opps); cn = company.get("name") or "your company"; cid = company.get("id")
     subject = f"{n} new contract{'s' if n != 1 else ''} worth a look for {cn}"
     intro = _p(f"Today's SAM.gov update added {n} opportunit{'ies' if n != 1 else 'y'} that fit {escape(cn)}. "
                "Fit scores run from 0 to 100 and reflect your NAICS codes, services, set-asides, bonding and service area.")
     ordered = sorted(opps, key=lambda o: -(o.get("score") or 0))
-    html = layout(f"{n} new contract{'s' if n != 1 else ''} for {cn}", intro, opp_list(ordered), "Review in your dashboard",
+    html = layout(f"{n} new contract{'s' if n != 1 else ''} for {cn}", intro, opp_list(ordered, 10, cid), "Review in your dashboard",
                   "You get these because new-match alerts are on.", preheader=_clean_title(ordered[0].get("title")) if ordered else "",
-                  unsubscribe_url=unsubscribe_url)
-    text = "\n".join([subject, ""] + [f"- {_clean_title(o.get('title'))} | {o.get('location') or 'Location not listed'} | {_due(o.get('due_date'))} | fit {int(o.get('score') or 0)}\n  {opp_url(o)}" for o in ordered[:10]] + ["", APP_URL])
+                  unsubscribe_url=unsubscribe_url, cid=cid)
+    text = "\n".join([subject, ""] + [f"- {_clean_title(o.get('title'))} | {o.get('location') or 'Location not listed'} | {_due(o.get('due_date'))} | fit {int(o.get('score') or 0)}\n  {opp_url(o, cid)}" for o in ordered[:10]] + ["", dash_url()])
     return subject, html, text
 
 def digest(company, opps, period_label, unsubscribe_url=None, test_preview=False):
-    n = len(opps); cn = company.get("name") or "your company"
+    n = len(opps); cn = company.get("name") or "your company"; cid = company.get("id")
     subject = f"{period_label}: {n} strong-fit contract{'s' if n != 1 else ''} for {cn}"
     note = (_p(f'<em style="color:{C["muted"]}">Test preview: these are your highest-scoring open opportunities, not only ones added since your last digest.</em>')
             if test_preview else "")
     intro = note + _p(f"The highest-scoring opportunit{'ies' if n != 1 else 'y'} added to your dashboard since your last digest.")
     ordered = sorted(opps, key=lambda o: -(o.get("score") or 0))
-    html = layout(f"{period_label} for {cn}", intro, opp_list(ordered, 15), "Open your dashboard",
+    html = layout(f"{period_label} for {cn}", intro, opp_list(ordered, 15, cid), "Open your dashboard",
                   f"You get this because your digest is set to {period_label.split()[0].lower()}.", preheader=f"{n} strong fits this period",
-                  unsubscribe_url=unsubscribe_url)
-    text = "\n".join([subject, ""] + [f"- {_clean_title(o.get('title'))} | {_due(o.get('due_date'))} | fit {int(o.get('score') or 0)}\n  {opp_url(o)}" for o in ordered[:15]] + ["", APP_URL])
+                  unsubscribe_url=unsubscribe_url, cid=cid)
+    text = "\n".join([subject, ""] + [f"- {_clean_title(o.get('title'))} | {_due(o.get('due_date'))} | fit {int(o.get('score') or 0)}\n  {opp_url(o, cid)}" for o in ordered[:15]] + ["", dash_url()])
     return subject, html, text
 
-def onboarding(company_name, user_name=""):
+def onboarding(company_name, user_name="", company_id=None):
     first = user_name.split()[0].title() if user_name.strip() else ""
     subject = "Welcome to ConstructBid AI"
     def step(num, title, body):
@@ -152,12 +155,12 @@ def onboarding(company_name, user_name=""):
              + "</table>")
     intro = _p(f"Hi {escape(first)}," if first else "Hello,") + _p(f"Your account for {escape(company_name or 'your company')} is ready. Three steps get you to your first worthwhile bid:")
     html = layout("Welcome to ConstructBid AI", intro, steps, "Set up your profile", "You're receiving this because you created a ConstructBid AI account.",
-                  cta_url=SETTINGS_URL, preheader="Three steps to your first worthwhile bid")
-    text = f"Welcome to ConstructBid AI.\n\n1. Complete your company profile.\n2. Review your first matches.\n3. Choose your alerts in Settings.\n\n{SETTINGS_URL}"
+                  cta_url=LINKS.settings_link(company_id), preheader="Three steps to your first worthwhile bid", cid=company_id)
+    text = f"Welcome to ConstructBid AI.\n\n1. Complete your company profile.\n2. Review your first matches.\n3. Choose your alerts in Settings.\n\n{LINKS.settings_link(company_id)}"
     return subject, html, text
 
 def weekly(company, stats, unsubscribe_url=None):
-    cn = company.get("name") or "your company"; nw = stats["new_this_week"]
+    cn = company.get("name") or "your company"; nw = stats["new_this_week"]; cid = company.get("id")
     subject = f"Your week on ConstructBid AI: {nw} new match{'es' if nw != 1 else ''} for {cn}"
     pipe = f"${stats['pipeline_value']:,.0f}" if stats.get("pipeline_value") else "None entered"
     def tile(label, value):
@@ -168,12 +171,12 @@ def weekly(company, stats, unsubscribe_url=None):
             f'<tr>{tile("New matches this week", nw)}{tile("Strong fits open now", stats["strong_open"])}{tile("Due in the next 14 days", stats["due_14"])}</tr>'
             f'<tr>{tile("Pursuing", stats["pursuing"])}{tile("Bids submitted", stats["submitted"])}{tile("Your pipeline value", pipe)}</tr></table>')
     up = stats.get("upcoming") or []
-    soon = (f'<h2 style="margin:22px 0 0;font-family:{DISPLAY};font-size:16px;color:{C["text"]}">Coming due</h2>' + opp_list(up, 5)) if up else ""
+    soon = (f'<h2 style="margin:22px 0 0;font-family:{DISPLAY};font-size:16px;color:{C["text"]}">Coming due</h2>' + opp_list(up, 5, cid)) if up else ""
     intro = _p("Your last 7 days at a glance. Pipeline value counts only values you entered on opportunities you're pursuing or have bid.")
     html = layout(f"Weekly report for {cn}", intro, grid + soon, "Open your dashboard", "You get this because weekly reports are on.",
-                  preheader=f"{nw} new matches, {stats['due_14']} due in two weeks", unsubscribe_url=unsubscribe_url)
+                  preheader=f"{nw} new matches, {stats['due_14']} due in two weeks", unsubscribe_url=unsubscribe_url, cid=cid)
     text = (f"{subject}\nNew matches: {nw}\nStrong fits open: {stats['strong_open']}\nDue in 14 days: {stats['due_14']}\n"
-            f"Pursuing: {stats['pursuing']}\nSubmitted: {stats['submitted']}\nPipeline: {pipe}\n\n{APP_URL}")
+            f"Pursuing: {stats['pursuing']}\nSubmitted: {stats['submitted']}\nPipeline: {pipe}\n\n{dash_url()}")
     return subject, html, text
 
 # ---------- Outage-credit recovery email ----------
@@ -199,7 +202,7 @@ def outage_situation(signed_up, trial_end, first_match):
     return "during"
 
 def outage_credit(company, user_name, facts):
-    cn = company.get("name") or "your company"; first = (user_name or "").split()[0].title() if (user_name or "").strip() else ""
+    cn = company.get("name") or "your company"; cid = company.get("id"); first = (user_name or "").split()[0].title() if (user_name or "").strip() else ""
     hi = f"Hi {escape(first)}," if first else "Hello,"
     sit = facts["situation"]
     if sit == "signed_up_during":
@@ -225,12 +228,12 @@ def outage_credit(company, user_name, facts):
     credit = ("To make up for it, your account has <strong>30 days of complimentary access, starting today</strong>. "
               "No card is needed and nothing will be charged. The exact end date is always shown at the top of your dashboard.")
     sign = f'<p style="margin:22px 0 0;font-family:{FONT};font-size:15px;line-height:22px;color:{C["text"]}">Mac Knight<br><span style="color:{C["muted"]}">Founder, ConstructBid AI</span></p>'
-    cards = opp_list([dict(o) for o in facts["top"]], 3) if facts["top"] else ""
+    cards = opp_list([dict(o) for o in facts["top"]], 3, cid) if facts["top"] else ""
     body_top = f'<p style="margin:0 0 12px">{opening}</p><p style="margin:0 0 12px">{fixed} ConstructBid AI now checks SAM.gov for new contracts every day.</p><p style="margin:0">{lead}</p>'
     html = layout("", _p(hi) + body_top, cards + f'<p style="margin:18px 0 0;font-family:{FONT};font-size:15px;line-height:23px;color:{C["text"]}">{credit}</p>',
-                  "Open your dashboard", "", preheader="30 days of complimentary access, starting today", signature=sign)
+                  "Open your dashboard", "", preheader="30 days of complimentary access, starting today", signature=sign, cid=cid)
     strip = lambda h: _re.sub(r"<[^>]+>", "", h).replace("&amp;", "&")
     tops = "\n".join(f"- {_clean_title(o.get('title'))} (due {_short_date(o.get('due_date'))})" for o in facts["top"])
     text = (f"{strip(hi)}\n\n{strip(opening)}\n\n{strip(fixed)} ConstructBid AI now checks SAM.gov for new contracts every day.\n\n{strip(lead)}\n{tops}\n\n"
-            f"Open your dashboard: {APP_URL}\n\n{strip(credit)}\n\nMac Knight\nFounder, ConstructBid AI")
+            f"Open your dashboard: {dash_url()}\n\n{strip(credit)}\n\nMac Knight\nFounder, ConstructBid AI")
     return subject, html, text
