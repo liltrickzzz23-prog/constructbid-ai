@@ -2,7 +2,10 @@
 import dns.resolver, dns.message, dns.query, dns.rdatatype, dns.flags
 ROOT = "constructbidai.com"
 pub = dns.resolver.Resolver(); pub.nameservers = ["8.8.8.8"]
-nss = [x.to_text().rstrip(".") for x in pub.resolve(ROOT, "NS")]
+# ask the .com registry who serves the domain (works even if the apex answers with a CNAME)
+gtld = pub.resolve("a.gtld-servers.net", "A")[0].to_text()
+ref = dns.query.udp(dns.message.make_query(ROOT, "NS"), gtld, timeout=5)
+nss = sorted({x.to_text().rstrip(".") for a in ref.authority for x in a if dns.rdatatype.to_text(a.rdtype) == "NS"})
 print(f"[ROOT] nameservers: {nss}", flush=True)
 for ns in nss[:2]:
     ip = pub.resolve(ns, "A")[0].to_text()
