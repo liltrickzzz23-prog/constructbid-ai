@@ -34,7 +34,8 @@ def access_state(c, se=None):
     if c is None: return {"active": False, "reason": "no_company"}
     se = se or object_session(c)
     ca = complimentary(se, c.id)
-    if ca and ca.complimentary: return {"active": True, "reason": "complimentary", "note": ca.note or ""}
+    if ca and ca.complimentary and (ca.expires_at is None or datetime.utcnow() < ca.expires_at):
+        return {"active": True, "reason": "complimentary", "note": ca.note or "", "expires_at": ca.expires_at.isoformat() if ca.expires_at else None}
     s = c.plan_status or "trial"
     if s == "active": return {"active": True, "reason": "paid"}
     if s == "trial":

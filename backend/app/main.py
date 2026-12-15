@@ -306,7 +306,7 @@ def upsert_notices(se,cd,notices,min_score=40,event_kind="discovered"):
         elif str(n.get("scope","")).startswith("http"):n["description_status"]="pending"
         elif n.get("scope"):n["description_status"]="fetched";n["description_text"]=n["scope"]
         else:n["description_status"]="unavailable"
-        row=Opportunity(**{k:v for k,v in n.items() if not k.startswith("_")});se.add(row);groups[g]=row;added+=1
+        row=Opportunity(**{k:v for k,v in n.items() if not k.startswith("_") and hasattr(Opportunity,k)});se.add(row);groups[g]=row;added+=1
         _event(se,cd["id"],row.id,event_kind,{"score":sc["score"],"type":n.get("sam_type")})
         nfy.append({**n,**sc})
     return added,updated,nfy

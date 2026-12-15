@@ -30,6 +30,12 @@ def redact(s):
     s = re.sub(r"SAM-[0-9a-f-]{20,}", "[redacted]", s, flags=re.I)
     return s[:400]
 
+def env_label():
+    """STAGING or PRODUCTION, shown in every alert so the two are never confused."""
+    v = os.environ.get("ALERT_ENV", "").strip().upper()
+    if v: return v
+    return "STAGING" if os.environ.get("COPY_TARGET_IS_PREVIEW") == "1" else "PRODUCTION"
+
 def classify(exc=None, status=None):
     if status in (401, 403): return "auth"
     if status == 429: return "rate_limit"
@@ -64,7 +70,8 @@ async def alert(se, kind, message, dedupe_hours=12):
             async with httpx.AsyncClient(timeout=20) as c:
                 r = await c.post("https://api.resend.com/emails", headers={"Authorization": f"Bearer {rk}"},
                     json={"from": os.environ.get("ALERT_FROM", "ConstructBid Alerts <onboarding@resend.dev>"), "to": [to],
-                          "subject": f"ConstructBid data alert: {kind.replace('_', ' ')}", "text": a.message})
+                          "subject": f"[{env_label()}] ConstructBid data alert: {kind.replace('_', ' ')}",
+                          "text": f"Environment: {env_label()}\n\n{a.message}"})
             a.delivered = "email" if r.status_code < 300 else f"failed ({r.status_code})"
         except Exception as e:
             a.delivered = f"failed ({classify(e) or 'other'})"
@@ -151,7 +158,7 @@ def row_to_notice(r):
         "sam_link": g("link") or f"https://sam.gov/opp/{nid}/view",
         "poc_name": primary.get("fullName", ""), "poc_email": primary.get("email", ""), "poc_phone": primary.get("phone", ""),
         "contacts": contacts or None, "pop_city": g("pop_city") or None, "pop_state": (state if len(state) == 2 else None), "pop_zip": g("pop_zip") or None,
-        "psc_code": g("psc") or None, "resource_links": None,
+        "psc_code": g("psc") or None, "resource_links": None, "pop_country": g("pop_country") or None,
         "_description_full": desc or None,
     }
 
@@ -261,7 +268,11 @@ def import_extract_file(se, path, batch=2000, naics_filter=None, deactivate=True
 def prune_inactive(se, days=int(os.environ.get("PRUNE_INACTIVE_DAYS", "14"))):
     """Delete central copies of notices inactive for a long time. Company opportunities are separate rows and are never touched."""
     cutoff = datetime.utcnow() - timedelta(days=days)
-    n = se.query(PublicNotice).filter(PublicNotice.active == "No", PublicNotice.last_changed_at < cutoff).delete(synchronize_session=False)
+    n = 0
+    for pn in se.query(PublicNotice).filter(PublicNotice.active == "No", PublicNotice.last_changed_at < cutoff, PublicNotice.description_text.isnot(None)).all():
+        d = pn.data or {}
+        pn.data = {k: d.get(k) for k in ("title", "due_date", "sam_type", "sam_sol_number", "pop_state", "pop_country")}   # stub: still recognised as archived
+        pn.description_text = None; n += 1
     se.commit(); return n
 
 def covered_naics(se):
@@ -311,7 +322,14 @@ async def _run_extract_sync(trigger, add_naics):
                       parse_errors=v["parse_errors"], previous_rows=v["previous_rows"], same_file_as_last=v["same_file"])
         try: counts["pruned"] = prune_inactive(se)
         except Exception: se.rollback()
+        prev_ok = se.query(SyncRun).filter(SyncRun.kind == "extract", SyncRun.status.in_(["success", "success_zero"]), SyncRun.id != run.id).order_by(SyncRun.started_at.desc()).first()
+        failed_since = se.query(SyncRun).filter(SyncRun.kind == "extract", SyncRun.status == "failed",
+                                                SyncRun.started_at > (prev_ok.started_at if prev_ok else datetime(2000, 1, 1))).count()
         finish_run(se, run, True, counts)
+        if failed_since:
+            await alert(se, "sync_recovered", f"SAM.gov sync is working again after {failed_since} failed attempt{'s' if failed_since != 1 else ''}"
+                        + (f" since the last good import at {prev_ok.finished_at:%Y-%m-%d %H:%M} UTC" if prev_ok and prev_ok.finished_at else "")
+                        + f". Today's file: {counts.get('rows')} notices, {counts.get('new', 0)} new, {counts.get('updated', 0)} changed.", dedupe_hours=0)
         if not v["deactivate"]:
             await alert(se, "extract_small", f"Today's SAM.gov file has {counts['rows']} rows versus {v['previous_rows']} last time. New and changed notices were added, but nothing was marked inactive.")
         return {"id": run.id, "status": run.status, "counts": counts}

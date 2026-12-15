@@ -212,7 +212,28 @@ Return only JSON with this shape:
 }}
 Rules: Every requirement and date must have a source and a quote from that source. If the sources state an estimated value or magnitude range, put it under category "magnitude" exactly as written. If something is not stated, list its category in not_found instead of guessing."""
 
-def validate_public(data, docs, has_description):
+def _norm_quote(t):
+    """Compare quotes ignoring case, spacing, curly vs straight quotes and dash style; nothing else."""
+    t = str(t or "").replace("\u2018", "'").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')
+    t = re.sub(r"[\u2010-\u2015]", "-", t)
+    return " ".join(t.lower().split())
+
+def verify_quote(item, description, docs):
+    """True only if the quote appears in the cited source (on the cited page, when one is given)."""
+    q = _norm_quote(item.get("quote"))
+    if not q: return False
+    src = item.get("source")
+    if src == "Notice description": return q in _norm_quote(description)
+    for d in docs:
+        if d.get("name") != src: continue
+        pages = d.get("pages") or []
+        if item.get("page") not in (None, ""):
+            try: return q in _norm_quote(pages[int(item["page"]) - 1])
+            except Exception: return False
+        return any(q in _norm_quote(p) for p in pages)
+    return False
+
+def validate_public(data, docs, has_description, description=""):
     names = {d["name"]: d for d in docs if d.get("status") in ("reviewed", "partially_reviewed")}
     ok_sources = set(names) | ({"Notice description"} if has_description else set())
     def valid(item):
@@ -223,6 +244,15 @@ def validate_public(data, docs, has_description):
             except Exception: return False
         return True
     reqs = [r for r in data.get("requirements", []) if isinstance(r, dict) and r.get("text") and r.get("category") in REQ_CATEGORIES and valid(r)]
+    unverified = 0
+    for r in reqs:
+        # A quote is shown as a quote only if it is found word for word in its cited source. Otherwise it is kept as
+        # a labeled summary (the plain-English "text" already says what the source says) and the quote is removed.
+        if r.get("quote") and not verify_quote(r, description, docs):
+            r.pop("quote"); r["quote_status"] = "summary"; unverified += 1
+        elif r.get("quote"):
+            r["quote_status"] = "verified"
+    data["unverified_quotes"] = unverified
     dates = [d for d in data.get("key_dates", []) if isinstance(d, dict) and d.get("date") and valid(d)]
     dropped = len(data.get("requirements", [])) - len(reqs) + len(data.get("key_dates", [])) - len(dates)
     data["requirements"] = reqs; data["key_dates"] = dates; data["dropped_unsourced"] = dropped
@@ -261,7 +291,7 @@ async def ensure_public_analysis(se, opp, api_key, force=False):
         return na
     prompt = PUBLIC_PROMPT.format(fields=notice_fields(opp), sources=sources, cats=json.dumps(REQ_CATEGORIES))
     raw, tin, tout = await call_claude_json(prompt, PUBLIC_MODEL, 4000)
-    data = validate_public(raw, docs, bool(opp.description_text))
+    data = validate_public(raw, docs, bool(opp.description_text), opp.description_text or "")
     data["documents"] = doc_report; data["description_status"] = opp.description_status
     attachments_known = opp.resource_links is not None   # None: the notice came from the daily file, which has no attachment list
     if not attachments_known:

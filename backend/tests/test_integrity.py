@@ -567,6 +567,40 @@ def test_admin_health_is_admin_only(auth, monkeypatch):
     assert "SAM-" not in r.text and "api_key=" not in r.text
 
 
+def test_redesign_stage_never_regresses_and_deadline_stays_with_its_notice():
+    class R: pass
+    def row(t, due, raw):
+        r = R(); r.sam_type = t; r.due_date = due; r.response_deadline_raw = raw; r.versions = []; r.value = 0; r.description_status = "fetched"
+        for k in ING.UPDATABLE:
+            if not hasattr(r, k): setattr(r, k, None)
+        for k in ING.VERSION_FIELDS:
+            if not hasattr(r, k): setattr(r, k, None)
+        return r
+    oc = row("Solicitation", "2027-02-18", "2027-02-18T17:00:00-05:00")
+    ING.apply_new_version(oc, {"sam_type": "Sources Sought", "due_date": "", "sam_notice_id": "x2"})
+    assert oc.sam_type == "Solicitation" and oc.due_date == "2027-02-18" and len(oc.versions) == 2
+    dr = row("Special Notice", "2027-01-12", "2027-01-12T16:00:00-05:00")
+    ING.apply_new_version(dr, {"sam_type": "Presolicitation", "due_date": "", "sam_notice_id": "y2"})
+    assert dr.sam_type == "Presolicitation" and dr.due_date == "" and dr.response_deadline_raw is None
+    am = row("Solicitation", "2027-03-01", "2027-03-01T14:00:00-05:00")
+    ING.apply_new_version(am, {"sam_type": "Solicitation", "due_date": "", "sam_notice_id": "z2", "title": "Amendment 1"})
+    assert am.due_date == "2027-03-01"     # same stage, date not restated: stands
+
+def test_quotes_are_shown_only_when_verbatim_in_their_source():
+    from app import intel as I
+    desc = "SDVOSB and VOSB category concerns must have an active/current registration with the SBA Veteran Small Business Certification (VetCert). Bid bond: 20%."
+    docs = [{"name": "Specs.pdf", "status": "reviewed", "pages": ["Page one text.", "A site visit will be held on \u201cJanuary 5\u201d at 10 AM."], "pages_reviewed": 2}]
+    data = {"requirements": [
+        {"category": "certifications", "text": "Must hold VetCert", "quote": "must have an active or current registration with the SBA", "source": "Notice description"},
+        {"category": "bonding", "text": "20% bid bond", "quote": "Bid  bond: 20%.", "source": "Notice description"},
+        {"category": "site_visit", "text": "Site visit Jan 5", "quote": 'site visit will be held on "January 5"', "source": "Specs.pdf", "page": 2},
+        {"category": "site_visit", "text": "Site visit Jan 5", "quote": 'site visit will be held on "January 5"', "source": "Specs.pdf", "page": 1}]}
+    out = I.validate_public(data, docs, True, desc)
+    r = out["requirements"]
+    assert "quote" not in r[0] and r[0]["quote_status"] == "summary" and r[0]["text"] == "Must hold VetCert"
+    assert r[1]["quote_status"] == "verified" and r[2]["quote_status"] == "verified"
+    assert "quote" not in r[3] and out["unverified_quotes"] == 2     # right words, wrong page
+
 def test_malformed_model_json_is_repaired_once(monkeypatch):
     from app import intel as I
     calls = []

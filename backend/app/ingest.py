@@ -137,6 +137,11 @@ UPDATABLE = ("title", "agency", "naics", "location", "due_date", "response_deadl
              "sam_posted_date", "sam_type", "sam_base_type", "sam_active", "sam_archive_date", "sam_link", "poc_name", "poc_email",
              "poc_phone", "contacts", "pop_city", "pop_state", "pop_zip", "psc_code", "resource_links")
 
+STAGE_RANK = {"award": 4, "solicitation": 3, "combined": 3, "presolicitation": 2, "sources_sought": 1, "rfi": 1}
+def stage_rank(sam_type):
+    """Procurement progress: special notices, justifications and sales rank lowest."""
+    return STAGE_RANK.get(stage_key(sam_type), 0)
+
 def apply_new_version(row, new):
     """Update an existing opportunity row with a newer notice for the same procurement.
     Returns a dict describing what changed (for events). Never touches status, notes or outcome."""
@@ -145,6 +150,15 @@ def apply_new_version(row, new):
     hist = list(row.versions or [])
     if not hist: hist.append({k: getattr(row, k, None) for k in VERSION_FIELDS})
     hist.append(version_entry(new))
+    nr, orank = stage_rank(new.get("sam_type")), stage_rank(old_type)
+    if nr < orank:
+        # A later notice of an earlier stage (e.g. a sources sought posted after the solicitation) is kept in the
+        # history but doesn't move the procurement backwards or replace its deadline.
+        row.versions = hist; row.last_changed_at = datetime.utcnow()
+        return {"updated": True}
+    if nr > orank and not new.get("due_date"):
+        # The old deadline belonged to the earlier-stage notice. Unknown is shown rather than a date that isn't this stage's.
+        row.due_date = ""; row.response_deadline_raw = None
     for k in UPDATABLE:
         nv = new.get(k)
         if nv in (None, "", [], {}) and k not in ("sam_active",): continue   # never blank out data we had
