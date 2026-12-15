@@ -12,21 +12,22 @@ from datetime import date
 def out(*a): print("[LINKCHECK]", *a, flush=True)
 
 subprocess.run([sys.executable, "scripts/staging_review_accounts.py"], check=False)
-r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "playwright==1.49.1"], capture_output=True, text=True)
-if r.returncode: out("pip failed:", r.stderr[-300:]); sys.exit(0)
-r = subprocess.run([sys.executable, "-m", "playwright", "install", "--with-deps", "chromium"], capture_output=True, text=True)
-if r.returncode: out("chromium install failed:", (r.stderr or r.stdout)[-400:]); sys.exit(0)
-out("chromium installed")
+if os.environ.get("LINKCHECK_SKIP_INSTALL") != "1":
+    r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "playwright==1.49.1"], capture_output=True, text=True)
+    if r.returncode: out("pip failed:", r.stderr[-300:]); sys.exit(0)
+    r = subprocess.run([sys.executable, "-m", "playwright", "install", "--with-deps", "chromium"], capture_output=True, text=True)
+    if r.returncode: out("chromium install failed:", (r.stderr or r.stdout)[-400:]); sys.exit(0)
+    out("chromium installed")
 
 PORT = 8099; BASE = f"http://127.0.0.1:{PORT}"
-env = {k: v for k, v in os.environ.items() if k != "PREVIEW_PASSWORD"}; env.update(DISABLE_BACKGROUND_JOBS="1", PORT=str(PORT))
+env = dict(os.environ); env.update(DISABLE_BACKGROUND_JOBS="1", PORT=str(PORT))   # the password gate stays on; the browser signs in to it
 srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(PORT)], env=env,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     import httpx
     for _ in range(60):
         try:
-            if httpx.get(BASE + "/dashboard", timeout=2).status_code == 200: break
+            if httpx.get(BASE + "/dashboard", timeout=2, auth=("check", os.environ.get("PREVIEW_PASSWORD", ""))).status_code == 200: break
         except Exception: pass
         time.sleep(1)
     from app.database import SessionLocal, User, Company, Opportunity
@@ -73,7 +74,8 @@ try:
         b = p.chromium.launch()
         for mobile in (False, True):
             tag = "-iphone" if mobile else "-desktop"
-            mk = lambda: b.new_context(**(p.devices["iPhone 13"] if mobile else {"viewport": {"width": 1366, "height": 900}}))
+            gate = {"http_credentials": {"username": "check", "password": os.environ.get("PREVIEW_PASSWORD", "")}}
+            mk = lambda: b.new_context(**(p.devices["iPhone 13"] if mobile else {"viewport": {"width": 1366, "height": 900}}), **gate)
             # signed in, clicking each card
             ctx = mk(); pg = ctx.new_page(); pg.goto(BASE + "/dashboard"); pg.wait_for_timeout(1500); login(pg, "review-patriot@constructbid.test")
             for name, link, oid in cases:
