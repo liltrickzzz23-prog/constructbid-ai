@@ -914,3 +914,20 @@ def test_expired_notices_are_not_new_discoveries_or_alerts(tmp_path, auth, monke
         assert sent == [["HVAC Open Opportunity"]]
     finally:
         _fresh(se, cid); se.close()
+
+def test_rows_sharing_a_notice_id_are_all_corrected_and_second_pass_is_quiet(tmp_path, auth):
+    se = SessionLocal()
+    try:
+        cid = _cid(auth); _fresh(se, cid)
+        d1 = (_date.today() + _td(days=9)).isoformat(); d2 = (_date.today() + _td(days=16)).isoformat()
+        _run(se, tmp_path, cid, [_row("dupid", "DUPID-1", "HVAC Shared Notice", due=d1)], "a")
+        o = _mine(se, cid)[0]                              # a pre-existing duplicate row holding the same notice ID
+        se.add(Opportunity(id="sam-dupcopy", company_id=cid, title=o.title, agency=o.agency, naics=o.naics, due_date=d1, source="sam.gov",
+                           status="pursuing", notes="mine", sam_notice_id="dupid", sam_sol_number=o.sam_sol_number, sam_type=o.sam_type)); se.commit()
+        _run(se, tmp_path, cid, [_row("dupid", "DUPID-1", "HVAC Shared Notice", due=d2)], "b")
+        assert sorted(o.due_date for o in _mine(se, cid)) == [d2, d2]
+        assert se.get(Opportunity, "sam-dupcopy").notes == "mine" and se.get(Opportunity, "sam-dupcopy").status == "pursuing"
+        _run(se, tmp_path, cid, [_row("dupid", "DUPID-1", "HVAC Shared Notice", due=d2)], "c")
+        assert se.get(CompanySync, cid).last_counts.get("updated", 0) == 0
+    finally:
+        _fresh(se, cid); se.close()

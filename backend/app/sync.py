@@ -493,7 +493,9 @@ def match_company(se, cd, score, min_score=40, since=None):
     notices = candidate_notices(se, cd, since=None if recovery else (st.last_success_at - timedelta(hours=2) if st.last_success_at else None),
                                 include_ids=held_ids)
     today = date.today()
-    by_nid = {r.sam_notice_id: r for r in rows if r.sam_notice_id and r.source == "sam.gov"}
+    by_nid = {}      # notice id -> every row holding it (older duplicates can share one notice id; all get corrections)
+    for r in rows:
+        if r.sam_notice_id and r.source == "sam.gov": by_nid.setdefault(r.sam_notice_id, []).append(r)
     seen_keys = {}   # title|agency -> procurement numbers already held under that title
     for r in rows: seen_keys.setdefault((r.title or "").strip().lower() + "|" + (r.agency or "").strip().lower(), set()).add(_sol(r.sam_sol_number))
     by_proc = {}     # (agency, base number) -> rows, oldest first
@@ -504,18 +506,19 @@ def match_company(se, cd, score, min_score=40, since=None):
         t = (n.get("sam_type") or "").lower()
         if not ("presol" in t or "solicitation" in t or "combined" in t): continue   # same notice types the API search used (p, o, k)
         sol = _sol(n.get("sam_sol_number"))
-        row = by_nid.get(n["sam_notice_id"])
-        if row is not None:
+        holders = by_nid.get(n["sam_notice_id"])
+        if holders:
             # The same SAM.gov notice, possibly edited in place. Copy SAM.gov's own fields that changed; an empty
             # source value never erases what the row has. Status, notes, outcome and value are never touched.
-            changed = False
-            for k in SOURCE_FIELDS:
-                v = n.get(k)
-                if v not in (None, "") and getattr(row, k) != v: setattr(row, k, v); changed = True
             desc = (n.get("description_text") or "")[:SCOPE_MAX]
-            if desc and row.scope != desc: row.scope = desc; changed = True
-            if changed: updated += 1
-            else: unchanged += 1
+            for row in holders:
+                changed = False
+                for k in SOURCE_FIELDS:
+                    v = n.get(k)
+                    if v not in (None, "") and getattr(row, k) != v: setattr(row, k, v); changed = True
+                if desc and row.scope != desc: row.scope = desc; changed = True
+                if changed: updated += 1
+                else: unchanged += 1
             continue
         row = None
         for r in reversed(by_proc.get((_agency_top(n.get("agency")), _sol_base(sol)), []) if sol else []):
@@ -528,13 +531,15 @@ def match_company(se, cd, score, min_score=40, since=None):
                 # Deadline belongs to the notice it came from. Moving from presolicitation to solicitation, an old
                 # presolicitation date is not the solicitation's deadline: it becomes unknown until SAM.gov lists one.
                 # Within the same stage (an amendment that doesn't restate the date) the existing deadline stands.
+                old_nid = row.sam_notice_id
                 if n.get("due_date"): row.due_date = n["due_date"]
                 elif _rank(n.get("sam_type")) > _rank(row.sam_type): row.due_date = ""
                 for k in ("title", "sam_type", "sam_notice_id", "sam_sol_number", "sam_posted_date", "sam_link", "poc_name", "poc_email", "poc_phone", "location", "set_aside"):
                     if n.get(k): setattr(row, k, n[k])
                 if n.get("description_text"): row.scope = n["description_text"][:SCOPE_MAX]
-                if row.sam_notice_id != n["sam_notice_id"]: by_nid.pop(row.sam_notice_id, None)
-                by_nid[n["sam_notice_id"]] = row
+                old = by_nid.get(old_nid) or []
+                if row in old: old.remove(row)
+                by_nid.setdefault(n["sam_notice_id"], []).append(row)
                 updated += 1
             else:
                 skipped += 1
@@ -551,7 +556,7 @@ def match_company(se, cd, score, min_score=40, since=None):
         sc = score(row, cd)
         if sc["score"] < min_score: continue
         o = Opportunity(id=f"sam-{uuid.uuid4().hex[:8]}", company_id=cd["id"], **row); se.add(o)
-        seen_keys.setdefault(key, set()).add(sol); added += 1; by_nid[n["sam_notice_id"]] = o
+        seen_keys.setdefault(key, set()).add(sol); added += 1; by_nid.setdefault(n["sam_notice_id"], []).append(o)
         if sol: by_proc.setdefault((_agency_top(o.agency), _sol_base(sol)), []).append(o)
         nfy.append({**row, **sc, "pop_country": n.get("pop_country") or "", "pop_state": n.get("pop_state") or ""})
     now = datetime.utcnow()

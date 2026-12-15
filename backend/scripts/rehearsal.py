@@ -74,7 +74,11 @@ async def main():
     t0 = time.time(); tot = await m.run_matching(se, trigger="rehearsal"); out(f"matching {tot} in {time.time()-t0:.0f}s notifications_captured={len(sent)}")
     for cs in se.query(CompanySync).all(): out(f"   counts {cs.company_id[:11]}: {cs.last_counts}")
     # A second pass with nothing new must change nothing and notify nobody
+    F = ("due_date","title","sam_type","sam_notice_id","sam_sol_number","sam_posted_date","sam_link","poc_name","poc_email","poc_phone","location","set_aside","naics","scope")
+    pre = {o.id: tuple(getattr(o, k) for k in F) for o in se.query(Opportunity).all()}
     t2 = await m.run_matching(se, trigger="rehearsal-second-pass"); se.expire_all()
+    diffs = [(o.id, [F[j] for j in range(len(F)) if pre[o.id][j] != getattr(o, F[j])]) for o in se.query(Opportunity).all() if o.id in pre and pre[o.id] != tuple(getattr(o, k) for k in F)]
+    out(f"second_pass_rows_changed={len(diffs)} examples={diffs[:6]}")
     out(f"second_pass {t2} notifications_captured={len(sent)} per_company={[ (cs.company_id[:11], (cs.last_counts or {}).get('updated'), (cs.last_counts or {}).get('added')) for cs in se.query(CompanySync).all() if cs.first_matched_at]}")
     # 4. Complimentary access (staging only) for the outage-credit candidates, 30 days, then their silent backfill
     for cid, label in CANDIDATES.items():
@@ -121,6 +125,10 @@ async def main():
         cd = m.c2d(co); new = [o for o in opps if o.id not in rows0]
         sols = Counter((SYNC._agency_top(o.agency), SYNC._sol_base(o.sam_sol_number)) for o in new if o.sam_sol_number)
         dup_sol = sum(1 for k, v in sols.items() if v > 1)
+        for k, v in sols.items():
+            if v > 1:
+                g = [o for o in new if o.sam_sol_number and (SYNC._agency_top(o.agency), SYNC._sol_base(o.sam_sol_number)) == k]
+                out(f"   same number among new rows {k[1]}: " + " | ".join(f"{o.sam_sol_number} {o.agency.split('.')[-1][:24]!r} {o.title[:40]!r}" for o in g[:3]))
         ta = defaultdict(set)
         for o in opps:
             if o.source == "sam.gov": ta[((o.title or "").strip().lower(), (o.agency or "").strip().lower())].add(SYNC._sol(o.sam_sol_number))
