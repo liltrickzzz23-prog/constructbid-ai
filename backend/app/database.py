@@ -215,6 +215,15 @@ class EmailLog(Base):
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.utcnow)
 
+class SentItem(Base):
+    """One row per opportunity per email kind per company: an opportunity is alerted at most once and appears in at most
+    one digest, whatever restarts, overlapping deploys or re-imports happen. Test sends are never recorded."""
+    __tablename__ = "sent_items"
+    company_id = Column(String, primary_key=True)
+    kind = Column(String, primary_key=True)          # notification | digest
+    ref = Column(String, primary_key=True)           # SAM.gov notice id, or the opportunity id for manual rows
+    sent_at = Column(DateTime, default=datetime.utcnow, index=True)
+
 class WebhookEvent(Base):
     """Every processed provider webhook event, by its delivery id, so a repeated delivery is never applied twice."""
     __tablename__ = "webhook_events"

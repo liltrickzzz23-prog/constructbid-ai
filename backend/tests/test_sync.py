@@ -1,6 +1,7 @@
 """Tests for the production SAM.gov recovery: central public-extract import, matching, monitoring.
 Run from backend/:  python -m pytest tests -q   (throwaway SQLite, no network)."""
 import os, sys, tempfile, asyncio, csv as _csv
+import html as H
 _db = os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ["DATABASE_URL"] = "sqlite:///" + _db
 os.environ["ANTHROPIC_API_KEY"] = "test-key"
@@ -39,7 +40,7 @@ def _row(nid, sol, title, typ="Solicitation", naics="238220", due=None, active="
     r = dict.fromkeys(EXTRACT_HEADER, "")
     r.update({"NoticeId": nid, "Title": title, "Sol#": sol, "Department/Ind.Agency": dept, "Sub-Tier": dept,
         "Office": office, "PostedDate": "2026-12-10", "Type": typ, "BaseType": typ, "ResponseDeadLine": due, "NaicsCode": naics,
-        "PopCity": "Salem", "PopState": state, "PopZip": "24153", "Active": active, "SetASideCode": "SDVOSBC",
+        "PopCity": "Salem" if state else "", "PopState": state, "PopZip": "24153" if state else "", "Active": active, "SetASideCode": "SDVOSBC",
         "PrimaryContactFullname": "Pat Officer", "PrimaryContactEmail": "pat@va.gov", "Link": f"https://sam.gov/opp/{nid}/view", "Description": desc})
     return r
 
@@ -1022,7 +1023,7 @@ def test_admin_email_test_renders_real_data_for_test_addresses_only(tmp_path, au
             assert r.status_code == 200 and r.json()["status"] == "sent", (k, r.text)
         subjects = [c["subject"] for c in calls]; html = calls[0]["html"]
         assert len(calls) == 4 and all(c["to"] == ["t@example.com"] for c in calls)
-        assert "HVAC Chiller Replacement Bldg 2" in html and "Fit scores" in html and "Manage email settings" in html
+        assert "HVAC Chiller Replacement Bldg 2" in html and "Test preview" in html and "Manage email settings" in html
         assert "Win" not in calls[3]["html"]                                    # weekly report shows no invented win rate
         st = client.get("/api/admin/email/status", headers=auth).json()
         assert st["mode"] == "off" and st["last_7_days"].get("sent") == 4 and "re_test" not in str(st)
@@ -1249,19 +1250,53 @@ def test_outage_send_endpoint_rules(tmp_path, auth, monkeypatch):
 
 
 def test_email_design_links_reasons_and_mobile():
-    from app import email_templates as TPL
-    o = {"id": "sam-abc123", "title": "Z1DA--Replace Air Handling Units Bldg 4", "agency": "VA.NETWORK CONTRACT OFFICE 6", "location": "VA",
-         "due_date": (_date.today() + _td(days=5)).isoformat(), "set_aside": "SDVOSB", "value": 1_250_000, "score": 88,
-         "reasons": ["✓ NAICS 238220 — exact match", "✓ SDVOSB matches", "✓ Strong: hvac, air handling", "✓ In VA", "✗ Something bad"]}
-    subj, html, text = TPL.notification({"name": "Acme LLC"}, [o], unsubscribe_url="https://constructbidai.com/email/unsubscribe?x=1")
-    assert "https://constructbidai.com/dashboard?opp=sam-abc123" in html and "https://constructbidai.com/dashboard?opp=sam-abc123" in text
-    assert "Replace Air Handling Units Bldg 4" in html and "Z1DA--" not in html
-    assert "Why it fits:" in html and "your NAICS code 238220" in html and "an SDVOSB set-aside you qualify for" in html and "Something bad" not in html
-    assert "VA" in html and "SDVOSB" in html and "Value $1.2M" in html and "5 days left" in html and "Pursue" in html
+    from app import email_templates as TPL, links as LINKS
+    co = {"id": "co-test1", "name": "Acme LLC", "naics": ["238220"], "services": ["HVAC", "air handling", "plumbing"], "certifications": ["SDVOSB"],
+          "regions": ["VA"], "bonding_capacity": 2_000_000}
+    o = {"id": "sam-abc123", "sam_notice_id": "N123", "title": "Z1DA--Replace Air Handling Units Bldg 4", "agency": "VA.NETWORK CONTRACT OFFICE 6",
+         "location": "VA", "naics": "238220", "due_date": (_date.today() + _td(days=5)).isoformat(), "set_aside": "SDVOSB", "value": 1_250_000,
+         "score": 88, "reasons": ["✓ NAICS 238220 — exact match", "✓ SDVOSB matches", "✓ Good: hvac, air handling, improve, site", "✓ In VA"]}
+    subj, html, text = TPL.notification(co, [o], unsubscribe_url="https://constructbidai.com/email/unsubscribe?x=1")
+    link = LINKS.opp_link("co-test1", o)
+    assert H.escape(link) in html and link in text and "Z1DA--" not in html
+    assert "Why it fits:" in html and "classified under NAICS 238220, one of your codes" in html
+    assert "mentions air handling, a service you list" in html and "HVAC" not in html.split("Why it fits:")[1].split("</div>")[0]   # only services the notice really mentions
+    assert "improve" not in html.split("Why it fits:")[1].split("</div>")[0]
+    assert "set aside for SDVOSBs, and your profile lists SDVOSB certification" in html and "Confirm your SDVOSB certification is current" in html
+    assert "qualify" not in html.lower()                                                    # never claims confirmed eligibility
+    assert "Virginia, inside your service area" in html and "within your $2.0M bonding capacity" in html
+    assert "Strong fit" in html and "5 days left" in html and "Value $1.2M" in html
     assert 'name="viewport"' in html and "max-width:600px" in html and "@media (max-width:620px)" in html
-    assert "Unsubscribe from these emails" in html and "Manage email settings" in html and "?view=settings" in html
-    for t in ("—",):
-        assert t not in subj
+    assert "Unsubscribe from these emails" in html and "Manage email settings" in html and H.escape(LINKS.settings_link("co-test1")) in html
+    assert "Test preview" not in html and "[Test preview]" not in subj
+
+def test_email_practical_fit_matches_the_dashboard_rules():
+    from app import email_templates as TPL, fit as FIT
+    co = {"id": "co-t2", "name": "Acme", "naics": ["236220"], "services": ["renovation"], "certifications": [], "regions": ["VA"], "bonding_capacity": 1_000_000}
+    base = {"naics": "236220", "due_date": (_date.today() + _td(days=30)).isoformat(), "title": "Clinic renovation", "set_aside": "Small Business"}
+    strong = dict(base, id="a", location="VA", value=500_000, score=90, reasons=["✓ NAICS 236220 — exact match", "✓ Small business", "✓ In VA"])
+    noloc = dict(base, id="b", location="", score=92, reasons=["✓ NAICS 236220 — exact match", "✓ Small business"])
+    far = dict(base, id="c", location="CA", score=86, reasons=["✓ NAICS 236220 — exact match", "△ CA outside"])
+    bond = dict(base, id="d", location="VA", value=3_000_000, score=85, reasons=["✓ NAICS 236220 — exact match", "✗ $3.0M exceeds bonding"])
+    sdv = dict(base, id="e", location="VA", set_aside="SDVOSB", score=35, reasons=["⚠ DISQUALIFIED", "✗ SDVOSB required"])
+    A = {k: FIT.assess(v, co) for k, v in {"strong": strong, "noloc": noloc, "far": far, "bond": bond, "sdv": sdv}.items()}
+    assert A["strong"]["label"] == "Strong fit" and A["strong"]["practical"]
+    assert A["noloc"]["label"] == "Strong technical match" and "the place of performance isn't listed in the SAM.gov notice" in A["noloc"]["check"]
+    assert A["far"]["label"] == "Good match, outside your area" and not A["far"]["practical"]
+    assert A["bond"]["label"] == "Good match, bonding risk" and not A["bond"]["practical"]
+    assert A["sdv"]["label"] == "Not eligible"
+    assert "confirm you meet the size standard for NAICS 236220" in A["strong"]["check"]
+    order = [o["id"] for o in FIT.email_order([far, sdv, noloc, bond, strong], co)]
+    assert order[:2] == ["b", "a"] and order[2:] == ["c", "d"] or order[2:] == ["d", "c"]
+    assert "e" not in order                         # practical first, ineligible never emailed
+    subj, html, _ = TPL.notification(co, [sdv])
+    assert "0 new" in subj or "Clinic" not in html                                       # an ineligible notice produces no card
+    s2, h2, t2 = TPL.digest(co, [strong], "Daily Digest", test_preview=True)
+    assert s2.startswith("[Test preview]") and "Test preview." in h2 and t2.startswith("[Test preview]") and "added since your last digest" in h2
+    s3, h3, _ = TPL.digest(co, [strong], "Daily Digest")
+    assert not s3.startswith("[Test") and "Test preview" not in h3 and "1 new match added" in h3
+    s4, h4, _ = TPL.notification(co, [strong], test_preview=True)
+    assert s4.startswith("[Test preview]") and "A real alert lists only opportunities added" in h4
 
 def test_unsubscribe_one_click_and_confirmation(auth, monkeypatch):
     from app import email_out as EO
@@ -1340,3 +1375,54 @@ def test_certificate_monitor_alerts_when_renewal_stalls(monkeypatch):
         assert se.query(AdminAlert).count() == 1
     finally:
         se.query(AdminAlert).delete(); se.commit(); se.close()
+
+def test_place_of_performance_state_comes_from_the_zip_when_sam_leaves_it_blank():
+    base = {"notice_id": "Z1", "title": "Repair roof", "active": "Yes", "deadline": "2027-02-01T14:00:00-05:00", "naics": "238160"}
+    assert SYNC.row_to_notice({**base, "pop_state": "", "pop_zip": "22030-1234"})["location"] == "VA"
+    assert SYNC.row_to_notice({**base, "pop_state": "MD", "pop_zip": "22030"})["location"] == "MD"          # SAM.gov's own state wins
+    assert SYNC.row_to_notice({**base, "pop_state": "", "pop_zip": "09012"})["location"] == ""             # military mail: no state
+    assert SYNC.row_to_notice({**base, "pop_state": "", "pop_zip": "10115", "pop_country": "DEU"})["location"] == ""   # foreign
+    assert SYNC.row_to_notice({**base, "pop_state": "", "pop_zip": ""})["location"] == ""
+
+def test_no_duplicate_alerts_daily_cap_and_digest_never_repeats(monkeypatch):
+    from app.database import SentItem
+    calls = []; monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client(calls))
+    monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "on"); monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    se = SessionLocal(); _clear_email(se); se.query(SentItem).delete(); se.commit()
+    co = {"id": "co-dup1", "name": "Dup Co", "notify_enabled": True, "notify_email": "owner@dup.co", "naics": ["236220"], "regions": ["VA"]}
+    def opp(i): return {"id": f"d{i}", "sam_notice_id": f"DN{i}", "title": f"Job {i}", "location": "VA", "naics": "236220",
+                        "due_date": (_date.today() + _td(days=20)).isoformat(), "score": 85, "reasons": ["✓ NAICS 236220 — exact match", "✓ In VA"]}
+    try:
+        assert asyncio.run(m.send_notif(co, [opp(1), opp(2)])) == "sent"
+        assert asyncio.run(m.send_notif(co, [opp(1), opp(2)])) is None            # same notices again (restart, re-import): nothing sent
+        assert asyncio.run(m.send_notif(co, [opp(2), opp(3)])) == "sent"           # only the new one goes out
+        assert "Job 3" in calls[-1]["html"] and "Job 2" not in calls[-1]["html"]
+        assert asyncio.run(m.send_notif(co, [opp(4)])) == "capped"                 # third alert today: held for the digest
+        assert len(calls) == 2
+        assert asyncio.run(m.send_notif(co, [opp(5)], test_to="liltrickzzz23@gmail.com")) is not None   # tests are never capped or recorded
+        assert not se.query(SentItem).filter_by(company_id="co-dup1", ref="DN5").first()
+        n = len(calls)
+        assert asyncio.run(m.send_opportunity_digest(co, [opp(1), opp(4)], "Daily Digest")) == "sent"
+        assert asyncio.run(m.send_opportunity_digest(co, [opp(1), opp(4)], "Daily Digest")) is None   # nothing appears in two digests
+        assert len(calls) == n + 1
+    finally:
+        se.query(SentItem).delete(); _clear_email(se); se.close()
+
+def test_switching_emails_on_later_does_not_flood(monkeypatch):
+    """While customer emails are off, matches are logged as held back, so turning emails on never sends a backlog."""
+    from app.database import SentItem
+    calls = []; monkeypatch.setattr(EMAIL.httpx, "AsyncClient", _fake_client(calls))
+    monkeypatch.setenv("RESEND_API_KEY", "re_test"); monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "off")
+    se = SessionLocal(); _clear_email(se); se.query(SentItem).delete(); se.commit()
+    co = {"id": "co-dup2", "name": "Off Co", "notify_enabled": True, "notify_email": "o@off.co", "naics": ["236220"]}
+    o = {"id": "x1", "sam_notice_id": "XN1", "title": "Held job", "naics": "236220", "due_date": (_date.today() + _td(days=20)).isoformat(),
+         "score": 85, "reasons": ["✓ NAICS 236220 — exact match"]}
+    try:
+        assert asyncio.run(m.send_notif(co, [o])) == "suppressed_off"
+        monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "on")
+        assert asyncio.run(m.send_notif(co, [o])) is None and calls == []
+    finally:
+        se.query(SentItem).delete(); _clear_email(se); se.close()
+
+def test_job_lock_is_harmless_without_postgres():
+    lk = SYNC.job_lock("scheduled-loop"); assert lk.acquire() is True; lk.release()

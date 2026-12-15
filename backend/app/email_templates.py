@@ -2,7 +2,7 @@
 from html import escape
 from datetime import datetime, date
 
-from app import links as LINKS
+from app import links as LINKS, fit as FIT
 APP_URL = "https://constructbidai.com/dashboard"      # plain dashboard; per-company links come from app.links
 
 # Redesign palette (app_ui tokens), light theme only: email clients ignore CSS variables.
@@ -33,56 +33,42 @@ def _due(d):
     if n is None: return f"Due {when}"
     return f"Due {when}" + (f" · {n} days left" if n > 1 else " · tomorrow" if n == 1 else " · today" if n == 0 else " · closed")
 
-def why_fits(reasons, limit=3):
-    """Plain-language reasons from the fit score's positive signals only."""
-    out = []
-    for r in reasons or []:
-        r = str(r)
-        if not r.startswith(("✓", "◐")): continue
-        t = r[1:].strip()
-        if t.startswith("NAICS") and "exact" in t: out.append("your NAICS code " + t.split()[1])
-        elif t.startswith("NAICS") and "related" in t: out.append("a NAICS code close to yours")
-        elif t.startswith(("Strong:", "Good:", "Partial:")): out.append("your services (" + t.split(":", 1)[1].strip() + ")")
-        elif t.startswith("In "): out.append("your service area (" + t[3:] + ")")
-        elif t.endswith("adjacent"): out.append("next to your service area")
-        elif "SDVOSB" in t: out.append("an SDVOSB set-aside you qualify for")
-        elif "Small business" in t: out.append("a small business set-aside")
-        if len(out) >= limit: break
-    return out
-
 def _chip(text, fg, bg):
     return (f'<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 9px;border-radius:999px;background:{bg};color:{fg};'
             f'font-size:12px;line-height:18px;font-family:{FONT};white-space:nowrap">{escape(text)}</span>')
 
-def opp_card(o, cid=None):
+def opp_card(o, company=None):
+    company = company or {}; cid = company.get("id")
+    a = FIT.assess(o, company)
     n = _days_left(o.get("due_date") or "")
     due_fg, due_bg = (C["urgent"], C["urgent_soft"]) if n is not None and 0 <= n <= 7 else (C["text"], C["chip"])
     chips = _chip(_due(o.get("due_date")), due_fg, due_bg)
-    chips += _chip(o.get("location") or "Location not listed", C["text"], C["chip"])
+    loc = (o.get("location") or "").strip()
+    if loc: chips += _chip(FIT.state_name(loc), C["text"], C["chip"])
     sa = (o.get("set_aside") or "").strip()
     chips += _chip(sa if sa and sa.lower() not in ("none", "full & open") else "Full and open", C["text"], C["chip"])
     if (o.get("value") or 0) > 0: chips += _chip(f"Value ${o['value']/1e6:.1f}M" if o["value"] >= 1e6 else f"Value ${o['value']:,.0f}", C["text"], C["chip"])
-    sc = o.get("score")
-    score = ""
-    if sc is not None:
-        fg, bg, lab = (C["good"], C["good_soft"], "Pursue") if sc >= 75 else (C["warn"], C["warn_soft"], "Review") if sc >= 55 else (C["muted"], C["chip"], "Low fit")
-        score = (f'<td width="64" valign="top" align="right" style="padding:0 0 0 12px"><div style="display:inline-block;min-width:44px;padding:6px 8px;border-radius:8px;'
-                 f'background:{bg};color:{fg};text-align:center;font-family:{DISPLAY}"><div style="font-size:18px;font-weight:700;line-height:20px">{int(sc)}</div>'
-                 f'<div style="font-size:10px;line-height:14px;text-transform:uppercase;letter-spacing:.04em">{lab}</div></div></td>')
-    why = why_fits(o.get("reasons"))
-    whyline = (f'<div style="margin-top:2px;font-size:13px;line-height:19px;color:{C["muted"]};font-family:{FONT}"><strong style="color:{C["text"]}">Why it fits:</strong> '
-               f'{escape(", ".join(why))}.</div>') if why else ""
+    fg, bg = {"good": (C["good"], C["good_soft"]), "good_check": (C["good"], C["good_soft"]), "warn": (C["warn"], C["warn_soft"])}.get(a["tone"], (C["muted"], C["chip"]))
+    score = (f'<td width="76" valign="top" align="right" style="padding:0 0 0 12px"><div style="display:inline-block;min-width:56px;padding:6px 8px;border-radius:8px;'
+             f'background:{bg};color:{fg};text-align:center;font-family:{DISPLAY}"><div style="font-size:18px;font-weight:700;line-height:20px">{a["score"]}</div>'
+             f'<div style="font-size:10px;line-height:13px;text-transform:uppercase;letter-spacing:.03em">{escape(a["short"])}</div></div></td>')
+    def line(label, text, color):
+        return (f'<div style="margin-top:4px;font-size:13px;line-height:19px;color:{C["muted"]};font-family:{FONT}"><strong style="color:{color}">{label}</strong> '
+                f'{escape(text, quote=False)}</div>') if text else ""
+    lines = (line("Why it fits:", FIT.sentence(a["why"]), C["text"]) + line("Watch for:", FIT.as_list(a["watch"]), C["warn"])
+             + line("To check:", FIT.as_list(a["check"]), C["text"]))
     agency = _agency(o.get("agency"))
+    url = escape(opp_url(o, cid))
     return (f'<tr><td style="padding:16px 0;border-top:1px solid {C["line"]}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
-            f'<td valign="top"><a href="{escape(opp_url(o, cid))}" style="color:{C["text"]};text-decoration:none;font-family:{DISPLAY};font-size:16px;line-height:22px;font-weight:700">'
+            f'<td valign="top"><a href="{url}" style="color:{C["text"]};text-decoration:none;font-family:{DISPLAY};font-size:16px;line-height:22px;font-weight:700">'
             f'{escape(_clean_title(o.get("title")))}</a>'
             + (f'<div style="font-size:13px;line-height:19px;color:{C["muted"]};font-family:{FONT};margin:2px 0 8px">{escape(agency)}</div>' if agency else '<div style="height:8px"></div>')
-            + f'<div>{chips}</div>{whyline}'
-            f'<div style="margin-top:8px"><a href="{escape(opp_url(o, cid))}" style="color:{C["brand"]};font-size:13px;font-weight:600;text-decoration:none;font-family:{FONT}">View details &rarr;</a></div>'
+            + f'<div>{chips}</div>{lines}'
+            f'<div style="margin-top:8px"><a href="{url}" style="color:{C["brand"]};font-size:13px;font-weight:600;text-decoration:none;font-family:{FONT}">View details &rarr;</a></div>'
             f'</td>{score}</tr></table></td></tr>')
 
-def opp_list(opps, limit=10, cid=None):
-    rows = "".join(opp_card(o, cid) for o in opps[:limit])
+def opp_list(opps, limit=10, company=None):
+    rows = "".join(opp_card(o, company) for o in opps[:limit])
     more = (f'<p style="margin:12px 0 0;font-size:13px;color:{C["muted"]};font-family:{FONT}">Plus {len(opps) - limit} more in your dashboard.</p>'
             if len(opps) > limit else "")
     return f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px">{rows}</table>{more}'
@@ -115,29 +101,54 @@ def layout(heading, intro_html, body_html, cta_label="Open ConstructBid AI", why
 
 def _p(t): return f'<p style="margin:0 0 12px">{t}</p>'
 
-def notification(company, opps, unsubscribe_url=None):
-    n = len(opps); cn = company.get("name") or "your company"; cid = company.get("id")
-    subject = f"{n} new contract{'s' if n != 1 else ''} worth a look for {cn}"
-    intro = _p(f"Today's SAM.gov update added {n} opportunit{'ies' if n != 1 else 'y'} that fit {escape(cn)}. "
-               "Fit scores run from 0 to 100 and reflect your NAICS codes, services, set-asides, bonding and service area.")
-    ordered = sorted(opps, key=lambda o: -(o.get("score") or 0))
-    html = layout(f"{n} new contract{'s' if n != 1 else ''} for {cn}", intro, opp_list(ordered, 10, cid), "Review in your dashboard",
+TEST_TAG = "[Test preview] "
+
+def _test_note(what):
+    return (f'<div style="margin:0 0 14px;padding:10px 12px;border-radius:8px;background:{C["warn_soft"]};color:{C["warn"]};font-size:13px;line-height:19px">'
+            f'<strong>Test preview.</strong> {what}</div>')
+
+def _text_line(o, cid):
+    return f"- {_clean_title(o.get('title'))} | {FIT.state_name(o.get('location')) or 'Location not listed'} | {_due(o.get('due_date'))} | fit {int(o.get('score') or 0)}\n  {opp_url(o, cid)}"
+
+def notification(company, opps, unsubscribe_url=None, test_preview=False):
+    cn = company.get("name") or "your company"; cid = company.get("id")
+    ordered = FIT.email_order(opps, company); n = len(ordered)
+    strong = sum(1 for o in ordered if FIT.assess(o, company)["practical"])
+    word = f"opportunit{'ies' if n != 1 else 'y'}"
+    if test_preview:
+        subject = f"{TEST_TAG}New-match alert for {cn}"
+        intro = (_test_note("This uses your current top matches so you can see the format. A real alert lists only opportunities "
+                            "added in the latest SAM.gov update, and only when there are new ones.")
+                 + _p(f"{n} {word} from your dashboard, strongest practical fits first."))
+        heading = f"New-match alert for {cn}"
+    else:
+        subject = f"{n} new contract{'s' if n != 1 else ''} worth a look for {cn}"
+        intro = _p(f"The latest SAM.gov update added {n} {word} that match {escape(cn)}"
+                   + (f", {strong} of them strong practical fits." if strong else ".")
+                   + " Each card says why it matched and what to check before you bid.")
+        heading = f"{n} new contract{'s' if n != 1 else ''} for {cn}"
+    html = layout(heading, intro, opp_list(ordered, 10, company), "Review in your dashboard",
                   "You get these because new-match alerts are on.", preheader=_clean_title(ordered[0].get("title")) if ordered else "",
                   unsubscribe_url=unsubscribe_url, cid=cid)
-    text = "\n".join([subject, ""] + [f"- {_clean_title(o.get('title'))} | {o.get('location') or 'Location not listed'} | {_due(o.get('due_date'))} | fit {int(o.get('score') or 0)}\n  {opp_url(o, cid)}" for o in ordered[:10]] + ["", dash_url()])
+    text = "\n".join(([TEST_TAG.strip(), ""] if test_preview else []) + [subject, ""] + [_text_line(o, cid) for o in ordered[:10]] + ["", dash_url()])
     return subject, html, text
 
 def digest(company, opps, period_label, unsubscribe_url=None, test_preview=False):
-    n = len(opps); cn = company.get("name") or "your company"; cid = company.get("id")
-    subject = f"{period_label}: {n} strong-fit contract{'s' if n != 1 else ''} for {cn}"
-    note = (_p(f'<em style="color:{C["muted"]}">Test preview: these are your highest-scoring open opportunities, not only ones added since your last digest.</em>')
-            if test_preview else "")
-    intro = note + _p(f"The highest-scoring opportunit{'ies' if n != 1 else 'y'} added to your dashboard since your last digest.")
-    ordered = sorted(opps, key=lambda o: -(o.get("score") or 0))
-    html = layout(f"{period_label} for {cn}", intro, opp_list(ordered, 15, cid), "Open your dashboard",
-                  f"You get this because your digest is set to {period_label.split()[0].lower()}.", preheader=f"{n} strong fits this period",
+    cn = company.get("name") or "your company"; cid = company.get("id")
+    ordered = FIT.email_order(opps, company); n = len(ordered)
+    word = f"match{'es' if n != 1 else ''}"
+    if test_preview:
+        subject = f"{TEST_TAG}{period_label} for {cn}"
+        intro = (_test_note(f"This uses your highest-scoring open opportunities so you can see the format. A real {period_label.lower()} "
+                            "lists only opportunities added since your last digest.")
+                 + _p(f"{n} open {word}, strongest practical fits first."))
+    else:
+        subject = f"{period_label}: {n} new contract {word} for {cn}"
+        intro = _p(f"{n} new {word} added to your dashboard since your last digest, strongest practical fits first.")
+    html = layout(f"{period_label} for {cn}", intro, opp_list(ordered, 15, company), "Open your dashboard",
+                  f"You get this because your digest is set to {period_label.split()[0].lower()}.", preheader=f"{n} {word}",
                   unsubscribe_url=unsubscribe_url, cid=cid)
-    text = "\n".join([subject, ""] + [f"- {_clean_title(o.get('title'))} | {_due(o.get('due_date'))} | fit {int(o.get('score') or 0)}\n  {opp_url(o, cid)}" for o in ordered[:15]] + ["", dash_url()])
+    text = "\n".join(([TEST_TAG.strip(), ""] if test_preview else []) + [subject, ""] + [_text_line(o, cid) for o in ordered[:15]] + ["", dash_url()])
     return subject, html, text
 
 def onboarding(company_name, user_name="", company_id=None):
@@ -159,20 +170,21 @@ def onboarding(company_name, user_name="", company_id=None):
     text = f"Welcome to ConstructBid AI.\n\n1. Complete your company profile.\n2. Review your first matches.\n3. Choose your alerts in Settings.\n\n{LINKS.settings_link(company_id)}"
     return subject, html, text
 
-def weekly(company, stats, unsubscribe_url=None):
+def weekly(company, stats, unsubscribe_url=None, test_preview=False):
     cn = company.get("name") or "your company"; nw = stats["new_this_week"]; cid = company.get("id")
-    subject = f"Your week on ConstructBid AI: {nw} new match{'es' if nw != 1 else ''} for {cn}"
+    subject = (TEST_TAG if test_preview else "") + f"Your week on ConstructBid AI: {nw} new match{'es' if nw != 1 else ''} for {cn}"
     pipe = f"${stats['pipeline_value']:,.0f}" if stats.get("pipeline_value") else "None entered"
     def tile(label, value):
         return (f'<td width="33%" valign="top" style="padding:6px"><div style="background:{C["surf2"]};border:1px solid {C["line"]};border-radius:10px;padding:12px">'
                 f'<div style="font-family:{DISPLAY};font-size:22px;line-height:26px;font-weight:700;color:{C["text"]}">{value}</div>'
                 f'<div style="font-family:{FONT};font-size:12px;line-height:16px;color:{C["muted"]};margin-top:2px">{label}</div></div></td>')
     grid = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px -6px 0">'
-            f'<tr>{tile("New matches this week", nw)}{tile("Strong fits open now", stats["strong_open"])}{tile("Due in the next 14 days", stats["due_14"])}</tr>'
+            f'<tr>{tile("New matches this week", nw)}{tile("Strong practical fits open", stats["strong_open"])}{tile("Due in the next 14 days", stats["due_14"])}</tr>'
             f'<tr>{tile("Pursuing", stats["pursuing"])}{tile("Bids submitted", stats["submitted"])}{tile("Your pipeline value", pipe)}</tr></table>')
-    up = stats.get("upcoming") or []
-    soon = (f'<h2 style="margin:22px 0 0;font-family:{DISPLAY};font-size:16px;color:{C["text"]}">Coming due</h2>' + opp_list(up, 5, cid)) if up else ""
-    intro = _p("Your last 7 days at a glance. Pipeline value counts only values you entered on opportunities you're pursuing or have bid.")
+    up = FIT.email_order(stats.get("upcoming") or [], company)
+    soon = (f'<h2 style="margin:22px 0 0;font-family:{DISPLAY};font-size:16px;color:{C["text"]}">Coming due</h2>' + opp_list(up, 5, company)) if up else ""
+    intro = ((_test_note("These are your real numbers for the last 7 days. The real report arrives on Mondays.") if test_preview else "")
+             + _p("Your last 7 days at a glance. Pipeline value counts only values you entered on opportunities you're pursuing or have bid."))
     html = layout(f"Weekly report for {cn}", intro, grid + soon, "Open your dashboard", "You get this because weekly reports are on.",
                   preheader=f"{nw} new matches, {stats['due_14']} due in two weeks", unsubscribe_url=unsubscribe_url, cid=cid)
     text = (f"{subject}\nNew matches: {nw}\nStrong fits open: {stats['strong_open']}\nDue in 14 days: {stats['due_14']}\n"
@@ -228,7 +240,7 @@ def outage_credit(company, user_name, facts):
     credit = ("To make up for it, your account has <strong>30 days of complimentary access, starting today</strong>. "
               "No card is needed and nothing will be charged. The exact end date is always shown at the top of your dashboard.")
     sign = f'<p style="margin:22px 0 0;font-family:{FONT};font-size:15px;line-height:22px;color:{C["text"]}">Mac Knight<br><span style="color:{C["muted"]}">Founder, ConstructBid AI</span></p>'
-    cards = opp_list([dict(o) for o in facts["top"]], 3, cid) if facts["top"] else ""
+    cards = opp_list([dict(o) for o in facts["top"]], 3, company) if facts["top"] else ""
     body_top = f'<p style="margin:0 0 12px">{opening}</p><p style="margin:0 0 12px">{fixed} ConstructBid AI now checks SAM.gov for new contracts every day.</p><p style="margin:0">{lead}</p>'
     html = layout("", _p(hi) + body_top, cards + f'<p style="margin:18px 0 0;font-family:{FONT};font-size:15px;line-height:23px;color:{C["text"]}">{credit}</p>',
                   "Open your dashboard", "", preheader="30 days of complimentary access, starting today", signature=sign, cid=cid)

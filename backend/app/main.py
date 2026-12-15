@@ -6,10 +6,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from typing import Optional
+import re as _re
 import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe
 from datetime import datetime,date,timedelta
 from contextlib import asynccontextmanager
-from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,CompanySync,CompanyAccess,CompanySetting,PublicNotice,EmailLog,OutageCredit
+from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,CompanySync,CompanyAccess,CompanySetting,PublicNotice,EmailLog,OutageCredit,SentItem
 from app import access as ACCESS
 from app import geo as GEO
 
@@ -104,17 +105,59 @@ def plan_info(c):
     return i
 
 # Customer emails: every one goes through the gateway (app/email_out.py), controlled by CUSTOMER_EMAIL_MODE (default off)
-from app import email_out as EMAIL, email_templates as TPL
+from app import email_out as EMAIL, email_templates as TPL, fit as FIT
+
+HANDLED=("sent","delivered","suppressed_off","suppressed_not_test_address")   # emailed, or deliberately held back by the email switch
+NOTIFY_DAILY_CAP=int(os.environ.get("NOTIFY_DAILY_CAP","2"))                    # new-match alerts per company per day; the rest wait for the digest
+
+def _ref(o):return str(o.get("sam_notice_id") or o.get("id") or "")
+
+def _unsent(company_id,kind,opps):
+    """Drop opportunities this company was already sent in this kind of email."""
+    refs=[_ref(o) for o in opps if _ref(o)]
+    if not refs or not company_id:return opps
+    se=SessionLocal()
+    try:done={r for (r,) in se.query(SentItem.ref).filter(SentItem.company_id==company_id,SentItem.kind==kind,SentItem.ref.in_(refs)).all()}
+    finally:se.close()
+    return [o for o in opps if _ref(o) not in done]
+
+def _record_sent(company_id,kind,opps,status):
+    if status not in HANDLED or not company_id:return
+    se=SessionLocal()
+    try:
+        for o in opps:
+            r=_ref(o)
+            if r and not se.get(SentItem,(company_id,kind,r)):se.add(SentItem(company_id=company_id,kind=kind,ref=r))
+        se.commit()
+    except Exception:se.rollback()
+    finally:se.close()
+
+def _alerts_today(company_id):
+    se=SessionLocal()
+    try:return se.query(EmailLog).filter(EmailLog.company_id==company_id,EmailLog.kind=="notification",EmailLog.status.in_(HANDLED),
+        EmailLog.created_at>=datetime.combine(date.today(),datetime.min.time()),(EmailLog.is_test==False)|(EmailLog.is_test.is_(None))).count()
+    finally:se.close()
 
 async def send_notif(company,opps,test_to=None,self_test=False):
+    opps=FIT.email_order(opps or [],company)          # never email opportunities the company isn't eligible for, or closed ones
+    real=not(test_to or self_test);cid0=company.get("id")
+    if real:
+        opps=_unsent(cid0,"notification",opps)          # each opportunity is alerted at most once
+        if opps and _alerts_today(cid0)>=NOTIFY_DAILY_CAP:return "capped"   # the rest go out in the next digest
     if not opps or not (test_to or self_test or company.get("notify_enabled")):return None
-    cid_=company.get("id");subj,html,txt=TPL.notification(company,opps,unsubscribe_url=EMAIL.unsubscribe_url(cid_,"notification"))
-    return await EMAIL.send_customer("notification",test_to or company.get("notify_email",""),subj,html,txt,cid_,test=bool(test_to),is_test=self_test,headers=EMAIL.unsub_headers(cid_,"notification"))
+    cid_=company.get("id");subj,html,txt=TPL.notification(company,opps,unsubscribe_url=EMAIL.unsubscribe_url(cid_,"notification"),test_preview=bool(test_to or self_test))
+    st=await EMAIL.send_customer("notification",test_to or company.get("notify_email",""),subj,html,txt,cid_,test=bool(test_to),is_test=self_test,headers=EMAIL.unsub_headers(cid_,"notification"))
+    if real:_record_sent(cid_,"notification",opps[:10],st)    # only the cards actually in the email; the rest stay eligible for the digest
+    return st
 
 async def send_opportunity_digest(company,opps_list,period_label,test_to=None,test_preview=False):
+    opps_list=FIT.email_order(opps_list or [],company);real=not(test_to or test_preview)
+    if real:opps_list=_unsent(company.get("id"),"digest",opps_list)   # nothing appears in two digests
     if not opps_list:return None
     cid_=company.get("id");subj,html,txt=TPL.digest(company,opps_list,period_label,unsubscribe_url=EMAIL.unsubscribe_url(cid_,"digest"),test_preview=test_preview)
-    return await EMAIL.send_customer("digest",test_to or company.get("notify_email",""),subj,html,txt,cid_,test=bool(test_to),headers=EMAIL.unsub_headers(cid_,"digest"))
+    st=await EMAIL.send_customer("digest",test_to or company.get("notify_email",""),subj,html,txt,cid_,test=bool(test_to),headers=EMAIL.unsub_headers(cid_,"digest"))
+    if real:_record_sent(cid_,"digest",opps_list[:15],st)
+    return st
 
 async def send_onboarding(company_name,user_name,to,company_id=None,test=False):
     subj,html,txt=TPL.onboarding(company_name,user_name,company_id)
@@ -132,15 +175,15 @@ def weekly_stats(se,cid,cd):
         if stt=="submitted":st["submitted"]+=1
         if stt in("pursuing","submitted") and (o.value or 0)>0:st["pipeline_value"]+=float(o.value)
         if open_ and stt not in("passed","lost","won","archived"):
-            sc=score(d,cd)["score"]
-            if sc>=75:st["strong_open"]+=1
-            if o.due_date<=soon and (sc>=75 or stt in("pursuing","submitted")):
-                st["due_14"]+=1;d.update(score(d,cd));st["upcoming"].append(d)
+            d.update(score(d,cd));practical=FIT.assess(d,cd)["practical"]    # same rule as the dashboard's "strong, practical fit"
+            if practical:st["strong_open"]+=1
+            if o.due_date<=soon and (practical or stt in("pursuing","submitted")):
+                st["due_14"]+=1;st["upcoming"].append(d)
     st["upcoming"].sort(key=lambda x:x.get("due_date") or "")
     return st
 
 async def send_weekly_report(se,comp,cd,test_to=None):
-    subj,html,txt=TPL.weekly(cd,weekly_stats(se,comp.id,cd),unsubscribe_url=EMAIL.unsubscribe_url(comp.id,"weekly"))
+    subj,html,txt=TPL.weekly(cd,weekly_stats(se,comp.id,cd),unsubscribe_url=EMAIL.unsubscribe_url(comp.id,"weekly"),test_preview=bool(test_to))
     return await EMAIL.send_customer("weekly",test_to or cd.get("notify_email",""),subj,html,txt,comp.id,test=bool(test_to),headers=EMAIL.unsub_headers(comp.id,"weekly"))
 
 def _emailed_since(se,cid,kind,since):
@@ -150,7 +193,12 @@ def _emailed_since(se,cid,kind,since):
         (EmailLog.is_test==False)|(EmailLog.is_test.is_(None))).first() is not None   # test sends never hold back real ones
 
 # Scoring
-SK=["cemetery","columbarium","gravesite","burial","headstone","memorial","interment","construction","renovation","remodel","expansion","demolition","design-build","design build","facilities","maintenance","grounds","landscaping","mowing","irrigation","hvac","plumbing","mechanical","electrical","roofing","painting","concrete","masonry","site prep","excavation","grading","paving","drainage","fencing","restoration","historic","rehabilitation","lease","leasing","repair","replace","install","upgrade","improve"]
+GENERIC_KW={"construction","renovation","renovate","remodel","repair","repairs","replace","replacement","install","installation","upgrade","upgrades","improve","improvements","maintenance","facilities","facility","expansion","services","service","general","building","buildings","project","work","support","operations","design-build","design build","contractor","construct","site"}
+CEMETERY_KW=["cemetery","columbarium","gravesite","burial","headstone","memorial","interment"]
+SK=["construction","renovation","remodel","expansion","demolition","design-build","design build","facilities","maintenance","grounds","landscaping","mowing","irrigation","hvac","plumbing","mechanical","electrical","roofing","painting","concrete","masonry","site prep","excavation","grading","paving","drainage","fencing","restoration","historic","rehabilitation","lease","leasing","repair","replace","install","upgrade","improve"]
+# Bordering states (50 states + DC). Used to give partial location credit.
+STATE_ADJ=GEO.STATE_ADJ  # same table the geographic filter uses
+NATIONWIDE_REGIONS={"USA","US","UNITED STATES","NATIONWIDE","ALL","ALL STATES","CONUS"}
 def score(o,c):
     s=0;re=[];fl=[]
     cn=c.get("naics",[]);cc=[x.upper() for x in c.get("certifications",[])];cr=c.get("regions",[])
@@ -178,20 +226,27 @@ def score(o,c):
         if hsd:s+=25
         else:fl.append("disq")
     else:s+=10
-    dk={w.lower() for sv in cs for w in sv.split() if len(w)>3}
-    ak=set(SK)|dk;mk=[k for k in ak if k in ot]
-    hs=[k for k in["cemetery","columbarium","gravesite","burial","memorial"] if k in ot]
+    dk={w.lower().strip(",.;:()") for sv in cs for w in _re.split(r"[\s/]+",sv) if len(w)>3}
+    does_cem=any(k in " ".join(cs) for k in CEMETERY_KW)
+    ak=set(SK)|dk|(set(CEMETERY_KW) if does_cem else set())
+    # Whole-word matches only; generic words alone don't show a specialized fit.
+    hit=[k for k in ak if _re.search(r"(?<![a-z])"+_re.escape(k)+r"(?![a-z])",ot)]
+    mk=[k for k in hit if k not in GENERIC_KW];generic_hits=[k for k in hit if k in GENERIC_KW]
+    hs=[k for k in["cemetery","columbarium","gravesite","burial","memorial"] if k in ot] if does_cem else []
     if hs:kw=min(20,12+len(mk)*2);re.append(f"✓ Strong: {', '.join(hs[:3])}")
     elif len(mk)>=4:kw=min(20,len(mk)*3);re.append(f"✓ Good: {', '.join(list(mk)[:5])}")
     elif len(mk)>=2:kw=min(14,len(mk)*4);re.append(f"◐ Partial: {', '.join(list(mk)[:4])}")
     elif len(mk)==1:kw=5;re.append(f"○ Weak: {mk[0]}")
+    elif generic_hits:kw=2;re.append(f"○ Only general terms: {', '.join(sorted(generic_hits)[:4])}")
     elif on in cn:kw=8;re.append("○ NAICS relevant")
     else:kw=0;re.append("✗ No keywords match")
     s+=kw
-    adj={"VA":["MD","DC","WV","NC","TN"],"MD":["VA","DC","WV","PA"],"DC":["VA","MD"],"OH":["MI","IN","KY","WV","PA"],"MI":["OH","IN","WI"],"IN":["MI","OH","IL","KY"],"OK":["TX","KS","AR"],"CA":["OR","NV","AZ"],"TN":["VA","NC","GA","AL","KY"]}
+    ol=ol.strip().upper();cr=[str(r).strip().upper() for r in cr]
+    nationwide=any(r in NATIONWIDE_REGIONS for r in cr)
     if not ol:s+=6
     elif ol in cr:s+=10;re.append(f"✓ In {ol}")
-    elif any(ol in adj.get(r,[]) for r in cr):s+=5;re.append(f"◐ {ol} adjacent")
+    elif nationwide:s+=10;re.append(f"✓ Nationwide service area ({ol})")
+    elif any(ol in STATE_ADJ.get(r,[]) for r in cr):s+=5;re.append(f"◐ {ol} adjacent")
     else:s+=1;re.append(f"△ {ol} outside")
     if ov<=0:s+=4
     elif ov<=cb*.5:s+=5
@@ -331,8 +386,10 @@ async def ar_loop():
     from app import sync as SYNC
     await asyncio.sleep(10)
     while True:
-        se=SessionLocal()
+        se=SessionLocal();lock=SYNC.job_lock("scheduled-loop")
         try:
+            if not lock.acquire():                       # another instance (e.g. an overlapping deploy) is already running it
+                print("[SYNC] another instance holds the scheduled-job lock; skipping this round");se.close();await asyncio.sleep(ARH*3600);continue
             ars["running"]=True;ars["last_run"]=datetime.now().isoformat()
             h=SYNC.health(se)
             if h["hours_since_success"] is None or h["hours_since_success"]>=20:
@@ -350,7 +407,7 @@ async def ar_loop():
             try:await SYNC.alert(se,"loop_error",f"Scheduled sync loop error: {e}")
             except Exception:pass
         finally:
-            ars["running"]=False;se.close()
+            ars["running"]=False;lock.release();se.close()
         ars["next_run"]=(datetime.now()+timedelta(hours=ARH)).isoformat()
         await asyncio.sleep(ARH*3600)
 
@@ -1037,10 +1094,10 @@ def outage_facts(se,comp,cd):
         if (o.due_date or "")<soon:continue
         g=GEO.geo_class(o.location,cd)
         if not GEO.visible(scope_,g):continue
-        d=o2d(o);d["score"]=score(d,cd)["score"];d["_geo"]=rank.get(g,2);opp.append(d)
-    opp.sort(key=lambda x:(x["_geo"] if scope_!="nationwide" else 0,-x["score"]))
+        d=o2d(o);d.update(score(d,cd));d["_geo"]=rank.get(g,2);d["_practical"]=FIT.assess(d,cd)["practical"];opp.append(d)
+    opp.sort(key=lambda x:(not x["_practical"],x["_geo"] if scope_!="nationwide" else 0,-x["score"]))
     signed=(comp.created_at or datetime.utcnow()).date();trial=(comp.trial_ends_at or comp.created_at or datetime.utcnow()).date()
-    return{"open":len(opp),"due_14":sum(1 for o in opp if o["due_date"]<=two),"top":[o for o in opp if o["score"]>=60 and o["due_date"]<=(date.today()+timedelta(days=120)).isoformat() and TPL.readable_title(o["title"])][:3],
+    return{"open":len(opp),"due_14":sum(1 for o in opp if o["due_date"]<=two),"top":[o for o in opp if o["score"]>=60 and not FIT.assess(o,cd)["flags"]["disq"] and o["due_date"]<=(date.today()+timedelta(days=120)).isoformat() and TPL.readable_title(o["title"])][:3],
            "signed_up":signed,"trial_end":trial,"first_match":first.date() if first else None,
            "situation":TPL.outage_situation(signed,trial,first.date() if first else None)}
 

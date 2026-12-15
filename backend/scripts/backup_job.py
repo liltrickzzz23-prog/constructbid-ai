@@ -55,8 +55,18 @@ def _pw():
     if len(pw) < 32: fail("backup_failed", "BACKUP_PASSPHRASE is missing or shorter than 32 characters")
     return pw
 
+def _same_db(a, b):
+    from urllib.parse import urlparse
+    pa, pb = urlparse(norm(a or "")), urlparse(norm(b or ""))
+    return bool(a and b) and (pa.hostname, pa.port or 5432, pa.path) == (pb.hostname, pb.port or 5432, pb.path)
+
 def restore_and_verify(tar_bytes, restore_url):
-    """Restore into a fresh scratch schema and compare every table with the manifest. Never touches public tables."""
+    """Restore into a fresh scratch schema and compare every table with the manifest. Never touches public tables.
+    Safeguards: the restore target can never be the production database, and the scratch schema name can't collide."""
+    src = os.environ.get("BACKUP_SOURCE_URL") or os.environ.get("SOURCE_DATABASE_URL", "")
+    if _same_db(restore_url, src) and os.environ.get("COPY_TARGET_IS_PREVIEW") != "1":
+        raise SystemExit("[BACKUP] refusing to restore into the production database; restore tests run against staging only")
+    if _same_db(restore_url, src): raise SystemExit("[BACKUP] restore target is the backup source; refusing")
     schema = "restore_test_" + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tar:
         manifest = json.loads(tar.extractfile("manifest.json").read())
@@ -119,7 +129,16 @@ def main():
         try:
             tarb, man = dump(src); enc = encrypt(tarb, pw)
             day = datetime.now(timezone.utc); key = f"daily/{day:%Y-%m-%d}.tar.gz.age"; s3 = _r2(); bucket = os.environ["R2_BUCKET"]
-            s3.put_object(Bucket=bucket, Key=key, Body=enc, Metadata={"tables": str(len(man["tables"])), "sha256": hashlib.sha256(enc).hexdigest()})
+            rows = sum(v["rows"] for v in man["tables"].values())
+            prev = sorted(s3.list_objects_v2(Bucket=bucket, Prefix="daily/").get("Contents", []), key=lambda o: o["LastModified"])
+            if prev:
+                pm = s3.head_object(Bucket=bucket, Key=prev[-1]["Key"]).get("Metadata", {})
+                prows = int(pm.get("rows") or 0)
+                if prows and rows < prows * 0.8:
+                    # Something deleted a lot of data. Keep this backup, but also keep the previous one where the 35-day cleanup can't reach it.
+                    s3.copy_object(Bucket=bucket, CopySource={"Bucket": bucket, "Key": prev[-1]["Key"]}, Key="hold/" + prev[-1]["Key"].split("/", 1)[1])
+                    asyncio.run(_alert("backup_shrank", f"Tonight's backup has {rows} rows, down from {prows}. The previous backup was copied to hold/ and is kept until removed by hand."))
+            s3.put_object(Bucket=bucket, Key=key, Body=enc, Metadata={"tables": str(len(man["tables"])), "rows": str(rows), "sha256": hashlib.sha256(enc).hexdigest()})
             if day.day == 1: s3.put_object(Bucket=bucket, Key=f"monthly/{day:%Y-%m}.tar.gz.age", Body=enc)
             head = s3.head_object(Bucket=bucket, Key=key)
             if head["ContentLength"] != len(enc): fail("backup_failed", f"uploaded size mismatch for {key}")
