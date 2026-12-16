@@ -608,9 +608,12 @@ class SignupReq(BaseModel):
 class LoginReq(BaseModel):
     email:str;password:str
 class CompanyUpd(BaseModel):
-    name:str;services:list[str];certifications:list[str];naics:list[str];bonding_capacity:float;regions:list[str]
-    sam_api_key:Optional[str]="";notify_email:Optional[str]="";notify_phone:Optional[str]="";digest_frequency:Optional[str]=None
-    notify_enabled:Optional[bool]=False;notify_min_score:Optional[int]=75;theme:Optional[str]="dark-blue"
+    """Only the fields sent are changed. (Defaults used to reset alerts, the minimum score, the theme and the saved SAM.gov
+    key whenever a form left them out.)"""
+    name:Optional[str]=None;services:Optional[list[str]]=None;certifications:Optional[list[str]]=None;naics:Optional[list[str]]=None
+    bonding_capacity:Optional[float]=None;regions:Optional[list[str]]=None
+    sam_api_key:Optional[str]=None;notify_email:Optional[str]=None;notify_phone:Optional[str]=None;digest_frequency:Optional[str]=None
+    notify_enabled:Optional[bool]=None;notify_min_score:Optional[int]=None;theme:Optional[str]=None
 class OppCreate(BaseModel):
     title:str;agency:str;naics:str;location:str;due_date:str;value:float;set_aside:str;scope:str
 class OppUpdate(BaseModel):
@@ -960,7 +963,8 @@ def get_co(request:Request):
     try:
         c=se.query(Company).filter(Company.id==u["company_id"]).first()
         if not c:raise HTTPException(404)
-        d=c2d(c);k=d.get("sam_api_key","");d["sam_api_key_set"]=bool(k);d["sam_api_key_preview"]=k[:6]+"..." if len(k)>6 else k
+        d=c2d(c);k=d.pop("sam_api_key","") or "";d["sam_api_key_set"]=bool(k);d["sam_api_key_preview"]=(k[:4]+"…") if k else ""   # the key itself never goes to the browser
+        d.pop("stripe_customer_id",None);d.pop("stripe_subscription_id",None)
         d.update(plan_info(c));return d
     finally:se.close()
 
@@ -972,10 +976,16 @@ def upd_co(data:CompanyUpd,request:Request,bg:BackgroundTasks):
         if not c:raise HTTPException(404)
         before=sorted(c.naics or [])
         for k,v in data.dict().items():
-            if v is not None:setattr(c,k,v)
+            if v is None:continue
+            if k=="sam_api_key" and not str(v).strip():continue      # the key is never sent to the browser, so a blank field means "keep it"
+            if k=="name" and not str(v).strip():raise HTTPException(400,"Company name can't be empty")
+            if k=="digest_frequency" and v not in("off","daily","weekly"):raise HTTPException(400,"Digest must be off, daily or weekly")
+            if k=="notify_min_score" and not 0<=int(v)<=100:raise HTTPException(400,"Minimum score must be 0 to 100")
+            setattr(c,k,v)
         c.updated_at=datetime.utcnow();se.commit()
         if sorted(c.naics or [])!=before and c.naics and check_sub(c):bg.add_task(match_one_company,c.id,"profile_change")
-        return c2d(c)
+        d=c2d(c);k=d.pop("sam_api_key","") or "";d["sam_api_key_set"]=bool(k);d.pop("stripe_customer_id",None);d.pop("stripe_subscription_id",None)
+        return d
     finally:se.close()
 
 # Opportunities

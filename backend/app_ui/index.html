@@ -204,6 +204,51 @@ button.fact:hover .l{color:var(--hero-text);text-decoration:underline}
 .login input{width:100%;height:42px;border:1px solid var(--line);border-radius:7px;padding:0 12px;font:inherit;background:var(--surf);color:var(--text);margin-top:4px}
 .err{color:var(--urgent);font-size:13px}
 
+
+/* ============ Phase 3 pages ============ */
+.cgrid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
+.stack2{display:flex;flex-direction:column;gap:20px}
+.fcard{padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.fcard .sect{margin:0}
+.fcard>.btn,.fcard>button.btn{align-self:flex-start}
+.fld{display:flex;flex-direction:column;gap:5px}
+.fl{font-size:13px;font-weight:600}
+.fh{font-size:12.5px;color:var(--muted);line-height:1.45}
+.fld input,.fld textarea{width:100%;border:1px solid var(--line);border-radius:7px;padding:9px 12px;font:inherit;background:var(--surf);color:var(--text)}
+.fld input{height:40px;padding:0 12px}
+.fld textarea{resize:vertical;line-height:1.5}
+.fld input:focus,.fld textarea:focus{outline:2px solid var(--link);outline-offset:0;border-color:transparent}
+.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}
+.chk2,.tgl{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;cursor:pointer}
+.chk2 input,.tgl input{width:16px;height:16px;margin-top:2px;accent-color:var(--brand);flex:0 0 auto}
+.factions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.fmsg{font-size:13px}.fmsg.ok{color:var(--good)}.fmsg.bad{color:var(--urgent)}
+.tlist{display:flex;flex-direction:column}
+.trow{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.trow:first-child{border-top:0}
+.avatar.sm2{width:30px;height:30px;flex:0 0 30px;background:var(--chip);color:var(--text)}
+.invite summary{list-style:none;width:max-content}.invite summary::-webkit-details-marker{display:none}
+.igrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px;align-items:start}.igrid .factions{grid-column:1/-1}
+.igrid2{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surf)}
+.seg button{border:0;background:none;padding:0 14px;height:36px;font-size:13.5px;font-weight:600;color:var(--muted)}
+.seg button.on{background:var(--brand-soft);color:var(--brand)}
+.facts3.wide{margin-top:0}.facts3.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.facts3.wide .v{font:700 24px/1.2 var(--font-display)}
+.tbl{background:var(--surf);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.tr{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) 120px 140px 110px;gap:14px;padding:12px 16px;border-top:1px solid var(--line);align-items:center;font-size:13.5px}
+.tr:first-child{border-top:0}.tr.th{font-size:12px;color:var(--muted);font-weight:600;background:var(--surf2)}
+.tbl.docs .tr{grid-template-columns:minmax(0,1fr) auto}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.report{white-space:pre-wrap;font:13px/1.55 var(--font-mono);background:var(--surf2);border:1px solid var(--line);border-radius:8px;padding:14px;margin:0;max-height:520px;overflow:auto}
+.grid2.fr{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.ingrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.bar3{margin-bottom:10px}.bar3 .bl{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:4px}.bar3 .bl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kvs2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.kvs2>div{display:flex;flex-direction:column;gap:2px;font-size:13px}.kvs2 b{font:700 18px var(--font-display)}
+.clamp{margin:6px 0 0;color:var(--muted);font-size:13px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
+@media (max-width:1100px){.cgrid,.grid2.fr{grid-template-columns:1fr}.tr{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 100px 120px}.tr>div:last-child{grid-column:1/-1}}
+@media (max-width:860px){.ingrid,.igrid,.igrid2,.checks{grid-template-columns:1fr}.facts3.four{grid-template-columns:repeat(2,minmax(0,1fr))}.kvs2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tr{grid-template-columns:1fr;gap:6px}.tr.th{display:none}.row.snip>div{flex-direction:column}.row.snip>div>div:last-child{width:100%}.num{text-align:left}.top .acts{width:100%}.seg{width:100%}.seg button{flex:1}}
+
 /* ============ Responsive ============ */
 @media (max-width:1100px){.grid2{grid-template-columns:1fr}.row .g{grid-template-columns:minmax(0,1fr) 130px 130px}.row .g .fit{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px}}
 @media (max-width:860px){
@@ -574,7 +619,7 @@ function dueKV(x){
 }
 function valueKV(x){
   const mag = x.ai && x.ai.magnitude;
-  return `<div class="kv"><div class="k">Value</div><div class="v">${x.value? esc(money(x.value)) : mag ? `<span title="Stated in the notice">${esc(mag.slice(0,40))}</span>` : '<span class="muted" style="font-weight:500">Not listed</span>'}</div><div class="s">${esc(x.set_aside && x.set_aside!=='Full & Open'? x.set_aside+' set-aside' : 'No set-aside')}</div></div>`;
+  return `<div class="kv"><div class="k">Value</div><div class="v">${x.value? esc(moneyL(x.value)) : mag ? `<span title="Stated in the notice">${esc(mag.slice(0,40))}</span>` : '<span class="muted" style="font-weight:500">Not listed</span>'}</div><div class="s">${esc(x.set_aside && x.set_aside!=='Full & Open'? x.set_aside+' set-aside' : 'No set-aside')}</div></div>`;
 }
 function concernTags(x, max=3){
   return x.fit.concerns.filter(c=>c.k!=='muted').slice(0,max)
@@ -679,7 +724,7 @@ function viewToday(){
       </section>
       <section class="card" style="padding:18px 20px 14px"><div class="sect"><h2>Pipeline</h2><button class="linkbtn" data-go="pipe">Open</button></div>
         ${[['To review',counts.review,'review'],['Pursuing',counts.pursuing,'pursuing'],['Submitted',counts.submitted,'pursuing'],['Won',counts.won,'all']].map(([a,b,t])=>`<button class="pl" data-tab="${t}"><span class="muted">${a}</span><b>${b}</b></button>`).join('')}
-        <div class="muted" style="font-size:12px;margin-top:8px">${pipelineValue? `Pursuing value: ${money(pipelineValue)} (listed values only)` : 'Dollar totals appear when contracts list a value. Most SAM.gov solicitations don’t.'}</div></section>
+        <div class="muted" style="font-size:12px;margin-top:8px">${pipelineValue? `Pursuing value: ${moneyL(pipelineValue)} (listed values only)` : 'Dollar totals appear when contracts list a value. Most SAM.gov solicitations don’t.'}</div></section>
       ${obLeft.length? `<section class="card" style="padding:16px 20px"><div class="muted" style="font-size:13px">Setup</div><div style="font-weight:600;margin:2px 0 8px">${obLeft.length===1? '1 step left: '+esc(obLeft[0].label.toLowerCase()) : plural(obLeft.length,'step')+' left'}</div><div class="prog"><i style="width:${Math.round(ob.complete/ob.total*100)}%"></i></div><a href="/dashboard" style="display:inline-block;margin-top:10px;font-size:13px;font-weight:600">Finish setup</a></section>`:''}
     </div></div>`;
 }
@@ -847,7 +892,7 @@ function renderPanel(){
     <div class="meta" style="display:flex;gap:14px;margin:8px 0 2px;font-size:13.5px;color:var(--muted);flex-wrap:wrap"><span style="display:inline-flex;gap:5px;align-items:center;color:var(--text);font-weight:500">${ic('pin')}${esc(x.place||'Location not listed')}${x.pop_zip?' '+esc(x.pop_zip):''}</span><span>${esc(x.agencyShort)}</span></div>
     <div class="stagebox"><b>${esc(x.stage.label)}.</b> ${esc(x.stage.means)}</div>
     <div class="facts3"><div><div class="src">Due · ${x.source==='sam.gov'?'SAM.gov':'Entered'}</div>${dueBox}</div>
-      <div><div class="src">Value</div>${x.value?`<div class="v">${esc(money(x.value))}</div><div class="s">${x.source==='sam.gov'?'Award amount, SAM.gov':'Entered by you'}</div>`:(x.ai&&x.ai.magnitude)?`<div class="v" style="font-size:13.5px">${esc(x.ai.magnitude)}</div><div class="s">Stated in the notice</div>`:'<div class="v muted">Not listed</div><div class="s">Bonding can’t be checked</div>'}</div>
+      <div><div class="src">Value</div>${x.value?`<div class="v">${esc(moneyL(x.value))}</div><div class="s">${x.source==='sam.gov'?'Award amount, SAM.gov':'Entered by you'}</div>`:(x.ai&&x.ai.magnitude)?`<div class="v" style="font-size:13.5px">${esc(x.ai.magnitude)}</div><div class="s">Stated in the notice</div>`:'<div class="v muted">Not listed</div><div class="s">Bonding can’t be checked</div>'}</div>
       <div><div class="src">Fit · Calculated</div><div class="v ${x.fit.cls}">${esc(x.fit.label)} ${x.score}</div><div class="s">${x.fit.unknown.length?plural(x.fit.unknown.length,'item')+' to verify':'Not a chance of winning'}</div></div></div>
     ${intelBlock(x)}
     ${['pursuing','submitted'].includes(x.status)?`<div class="blk"><h3>Bid checklist <span class="src">${cl?cl.filter(i=>i.done).length+' of '+cl.length+' done':''}</span></h3>${cl?cl.map((it,i)=>`<label class="cli"><input type="checkbox" data-check="${i}" ${it.done?'checked':''}><span>${esc(it.text)}</span></label>`).join(''):'<div class="skel" style="height:12px;width:70%"></div>'}</div>`:''}
@@ -879,8 +924,8 @@ function shell(content){
   return `<div class="shell"><nav class="side" aria-label="Main">
       <div class="brandrow"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div><span>ConstructBid <span class="ai-mark">AI</span></span></div>
       <div class="navgrp">${nav('today','Today')}${nav('opps','Opportunities',reviewN||'')}${nav('pipe','Pipeline',pursN||'')}${nav('cal','Calendar')}</div>
-      <div class="navgrp"><div class="navlbl">Research</div>${nav('recomp','Recompetes',0,'/dashboard')}${nav('field','Field Reports',0,'/dashboard')}${nav('insights','Insights',0,'/dashboard')}</div>
-      <div class="navgrp"><div class="navlbl">Setup</div>${nav('library','Library',0,'/dashboard')}${nav('company','Company',0,'/dashboard')}</div>
+      <div class="navgrp"><div class="navlbl">Research</div>${nav('recomp','Recompetes')}${nav('field','Field Reports')}${nav('insights','Insights')}</div>
+      <div class="navgrp"><div class="navlbl">Setup</div>${nav('library','Library')}${nav('company','Company')}</div>
       <div class="acct"><div class="acctmenu" id="acctmenu" role="menu">
           <button data-theme-set="${theme==='dark'?'light':'dark'}" role="menuitem">${ic(theme==='dark'?'sun':'moon')}${theme==='dark'?'Light mode':'Dark mode'}</button>
           <a href="/dashboard" role="menuitem">${ic('classic')}Classic dashboard</a>
@@ -894,7 +939,7 @@ function viewMore(){
   const theme=document.documentElement.dataset.theme;
   return `<div class="top"><div><h1>More</h1></div></div>
    <div class="card" style="overflow:hidden"><button data-go="cal" class="mrow">${ic('cal')}<span style="flex:1">Calendar</span></button>
-   ${[['Recompetes','recomp'],['Field Reports','field'],['Insights','insights'],['Library','library'],['Company','company']].map(([l,k])=>`<a href="/dashboard" class="mrow">${ic(k)}<span style="flex:1">${l}</span><span class="muted" style="font-size:12px">Classic</span></a>`).join('')}
+   ${[['Recompetes','recomp'],['Field Reports','field'],['Insights','insights'],['Library','library'],['Company','company']].map(([l,k])=>`<button data-go="${k}" class="mrow">${ic(k)}<span style="flex:1">${l}</span></button>`).join('')}
    <button data-theme-set="${theme==='dark'?'light':'dark'}" class="mrow">${ic(theme==='dark'?'sun':'moon')}${theme==='dark'?'Light mode':'Dark mode'}</button>
    <button data-logout class="mrow" style="color:var(--urgent)">${ic('out')}Log out</button></div>`;
 }
@@ -912,7 +957,7 @@ function render(){
   const root=$('#root');
   if(!S.token){ root.innerHTML=viewLogin(); return; }
   if(!S.loaded && !S._loading){ S._loading=true; load(); }
-  const views={opps:viewOpps,more:viewMore,today:viewToday,pipe:viewPipeline,cal:viewCalendar};
+  const views={opps:viewOpps,more:viewMore,today:viewToday,pipe:viewPipeline,cal:viewCalendar,company:viewCompany,recomp:viewRecompetes,field:viewField,insights:viewInsights,library:viewLibrary};
   const v = views[S.view] ? views[S.view]() : viewClassic({recomp:'Recompetes',field:'Field Reports',insights:'Insights',library:'Library',company:'Company'}[S.view]||'This page');
   const focusQ = document.activeElement?.id==='q'; const pos = focusQ? document.activeElement.selectionStart : 0;
   root.innerHTML = shell(linkBanner()+v);
@@ -966,6 +1011,209 @@ $('#scrim').addEventListener('click', ()=>closePanel());
 document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closePanel(); $('#acctmenu')?.classList.remove('open'); } if(e.key==='/' && document.activeElement.tagName!=='INPUT' && S.view==='opps'){ e.preventDefault(); $('#q')?.focus(); } });
 window.addEventListener('hashchange', ()=>{ const v=location.hash.replace('#/','')||'today'; if(v!==S.view){ S.view=v; closePanel(true); render(); } });
 
+/* ============ Phase 3 pages: Company, Recompetes, Field Reports, Insights, Library ============
+   Same rules as the rest of /app: real data only, plain language, nothing invented, every number traceable. */
+const P = {};                                   // per-page state and caches
+const CERTS = [['SDVOSB','Service-disabled veteran-owned (SDVOSB)'],['VOSB','Veteran-owned (VOSB)'],['8(a)','8(a) program'],['HUBZone','HUBZone'],['WOSB','Women-owned (WOSB)'],['EDWOSB','Economically disadvantaged women-owned (EDWOSB)'],['Small Business','Small business']];
+const SNIP_CATS = [['past_performance','Past performance'],['capability','Capabilities'],['management','Management approach'],['safety','Safety program'],['personnel','Key personnel'],['quality','Quality control'],['other','Other']];
+const DOC_CATS = [['capability_statement','Capability statement'],['past_performance','Past performance'],['certification','Certification'],['insurance','Insurance or bonding'],['resume','Resume'],['other','Other']];
+const moneyL = v => { v=+v||0; return v>=1e9?'$'+(v/1e9).toFixed(1)+'B':v>=1e6?'$'+(v/1e6).toFixed(1)+'M':v>=1e3?'$'+Math.round(v/1e3)+'K':'$'+Math.round(v).toLocaleString(); };
+const csvList = s => String(s||'').split(/[,\n;]/).map(x=>x.trim()).filter(Boolean);
+const field = (label, input, help='') => `<label class="fld"><span class="fl">${label}</span>${input}${help?`<span class="fh">${help}</span>`:''}</label>`;
+const pageLoading = () => `<div class="rows">${skeletonRows(3)}</div>`;
+async function pageLoad(key, fn){ if(P[key+'_busy']) return; P[key+'_busy']=true; try{ P[key]=await fn(); P[key+'_err']=null; }catch(e){ P[key+'_err']=e.message; } P[key+'_busy']=false; render(); }
+function pageErr(key){ return P[key+'_err']?`<div class="banner">${ic('alert')}${esc(P[key+'_err'])} <button class="linkbtn" data-pagereload="${key}">Try again</button></div>`:''; }
+
+/* ---------- Company (settings) ---------- */
+function viewCompany(){
+  if(!P.company && !P.company_err){ pageLoad('company', async()=>{ const [co,geo,em,team]=await Promise.all([api('/api/company'),api('/api/settings/geo'),api('/api/settings/email'),api('/api/team').catch(()=>[])]); return {co,geo,em,team}; }); }
+  const head = `<div class="top"><div><h1>Company</h1><div class="sub">Your profile decides which contracts you see, how they score and what we email you.</div></div></div>`;
+  if(!P.company) return head + pageErr('company') + pageLoading();
+  const {co,geo,em,team} = P.company; const me = S.me?.user||{};
+  const certs = (co.certifications||[]).map(c=>String(c).toUpperCase());
+  const has = k => certs.includes(k.toUpperCase());
+  const plan = co.plan_status==='active' ? `<b>Pro plan</b>, active.` : co.plan_status==='expired' ? `<b>Your free trial has ended.</b> Your saved work is kept; new matches and alerts are paused until you subscribe.` :
+    co.plan_status==='complimentary' ? `<b>Complimentary access</b>${co.access&&co.access.expires_at?` until ${esc(fmtDay(String(co.access.expires_at).slice(0,10)))}`:''}. No payment needed.` : `<b>Free trial</b>, ${plural(Math.max(0,co.trial_days_left||0),'day')} left.`;
+  return head + pageErr('company') + `
+  <div class="cgrid">
+    <form class="card fcard" id="coProfile"><div class="sect"><h2>Business profile</h2></div>
+      ${field('Company name', `<input name="name" required value="${esc(co.name||'')}">`)}
+      ${field('NAICS codes', `<input name="naics" value="${esc((co.naics||[]).join(', '))}" placeholder="236220, 238220">`, 'Six-digit codes, separated by commas. These decide which SAM.gov notices you see. Changing them finds new matches right away.')}
+      ${field('Services you perform', `<textarea name="services" rows="3" placeholder="HVAC, roofing, renovation">${esc((co.services||[]).join(', '))}</textarea>`, 'Short trade words, separated by commas. They help score how closely a notice fits your work.')}
+      <div class="fld"><span class="fl">Certifications</span><div class="checks">${CERTS.map(([k,l])=>`<label class="chk2"><input type="checkbox" name="cert" value="${esc(k)}" ${has(k)?'checked':''}> ${esc(l)}</label>`).join('')}</div><span class="fh">Only list certifications you hold and have registered in SAM.gov. They decide which set-asides you're shown as eligible for.</span></div>
+      ${field('Service area (states)', `<input name="regions" value="${esc((co.regions||[]).join(', '))}" placeholder="VA, MD, DC or Nationwide">`, 'Two-letter state codes, or Nationwide.')}
+      ${field('Bonding capacity', `<input name="bonding" inputmode="numeric" value="${co.bonding_capacity?Math.round(co.bonding_capacity).toLocaleString():''}" placeholder="2,000,000">`, 'Single-project limit in dollars. Contracts above it are flagged as a bonding risk.')}
+      <div class="factions"><button class="btn primary">Save profile</button><span class="muted fmsg ${P.coMsg?'ok':''}" id="coProfileMsg">${esc(P.coMsg||'')}</span></div>
+    </form>
+    <div class="stack2">
+      <section class="card fcard"><div class="sect"><h2>Where you see contracts</h2></div>
+        ${field('Default area', `<select class="sel" id="geoScope" style="width:100%">${(geo.options||[]).map(o=>`<option value="${esc(o.value)}" ${o.value===geo.scope?'selected':''}>${esc(o.label)}</option>`).join('')}</select>`, 'Applies to your opportunity list and email alerts. Fit scores don’t change.')}
+      </section>
+      <form class="card fcard" id="coEmail"><div class="sect"><h2>Email</h2></div>
+        <label class="tgl"><input type="checkbox" name="notify_enabled" ${co.notify_enabled?'checked':''}> <span>New-match alerts<br><span class="muted" style="font-size:12.5px">At most two a day. Each contract is sent once.</span></span></label>
+        ${field('Only alert me at a fit score of', `<select class="sel" name="notify_min_score" style="width:100%">${[60,70,75,80,85,90].map(n=>`<option value="${n}" ${n===(co.notify_min_score||75)?'selected':''}>${n} or higher</option>`).join('')}</select>`)}
+        ${field('Send email to', `<input name="notify_email" type="email" value="${esc(co.notify_email||me.email||'')}">`)}
+        ${field('Digest of new matches', `<select class="sel" name="digest_frequency" style="width:100%">${[['off','Off'],['daily','Daily'],['weekly','Weekly']].map(([v,l])=>`<option value="${v}" ${v===(co.digest_frequency||'weekly')?'selected':''}>${l}</option>`).join('')}</select>`)}
+        <label class="tgl"><input type="checkbox" name="weekly_report" ${em.weekly_report!==false?'checked':''}> <span>Monday weekly report</span></label>
+        <div class="factions"><button class="btn primary">Save email settings</button><button type="button" class="btn" data-testemail>Send a test</button></div><span class="muted fmsg" id="coEmailMsg"></span>
+      </form>
+      <section class="card fcard"><div class="sect"><h2>Plan</h2></div><p style="margin:0 0 12px">${plan}</p>
+        ${co.plan_status==='active'?`<button class="btn" data-billing>Manage billing</button>`:co.plan_status==='complimentary'?'':`<button class="btn primary" data-upgrade>Subscribe</button>`}</section>
+      <section class="card fcard"><div class="sect"><h2>Capability statement</h2></div><p class="muted" style="margin:0 0 12px;font-size:13px">A one-page PDF built from this profile.</p><button class="btn" data-capstmt>${ic('doc')}Download PDF</button></section>
+    </div>
+  </div>
+  <section class="card fcard" style="margin-top:20px"><div class="sect"><h2>Team</h2><span class="muted" style="font-size:13px">${plural((team||[]).length,'person','people')}</span></div>
+    <div class="tlist">${(team||[]).map(t=>`<div class="trow"><div class="avatar sm2">${esc((t.name||t.email||'?').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase())}</div><div style="flex:1;min-width:0"><b>${esc(t.name||t.email)}</b>${t.id===me.id?' <span class="tag">You</span>':''}<div class="muted" style="font-size:12.5px">${esc(t.email)} · ${esc(t.role==='admin'?'Admin':'Member')}</div></div>${t.id!==me.id?`<button class="btn sm quiet" data-rmember="${esc(t.id)}">Remove</button>`:''}</div>`).join('')}</div>
+    <details class="invite"><summary class="btn sm">Add a teammate</summary><form id="coInvite" class="igrid">
+      ${field('Name', `<input name="name">`)}${field('Email', `<input name="email" type="email" required>`)}${field('Temporary password', `<input name="password" type="text" minlength="8" required autocomplete="new-password">`, 'Share it with them privately. They can change it after signing in.')}
+      <div class="factions"><button class="btn primary">Add teammate</button><span class="muted fmsg" id="coInviteMsg"></span></div></form></details>
+  </section>`;
+}
+async function saveProfile(f){
+  const msg=$('#coProfileMsg'); const naics=csvList(f.naics.value); const bad=naics.filter(n=>!/^\d{6}$/.test(n));
+  if(bad.length){ msg.textContent='NAICS codes must be 6 digits: '+bad.join(', '); msg.className='fmsg bad'; return; }
+  const body={name:f.name.value.trim(),naics,services:csvList(f.services.value),certifications:[...f.querySelectorAll('input[name=cert]:checked')].map(x=>x.value),
+    regions:csvList(f.regions.value).map(r=>/^[a-z]{2}$/i.test(r)?r.toUpperCase():r),bonding_capacity:+String(f.bonding.value).replace(/[^0-9.]/g,'')||0};
+  msg.textContent='Saving…'; msg.className='fmsg';
+  try{ const co=await api('/api/company',{method:'PUT',body:JSON.stringify(body)}); P.company.co={...P.company.co,...co}; P.coMsg='Saved. Your matches update within a minute.';
+    S.me && S.me.company && (S.me.company.name=co.name); S.loaded=false; S._loading=false; render(); setTimeout(()=>{ P.coMsg=null; },8000); }
+  catch(e){ msg.textContent=e.message; msg.className='fmsg bad'; }
+}
+async function saveEmail(f){
+  const msg=$('#coEmailMsg'); msg.textContent='Saving…'; msg.className='fmsg';
+  try{ const co=await api('/api/company',{method:'PUT',body:JSON.stringify({notify_enabled:f.notify_enabled.checked,notify_min_score:+f.notify_min_score.value,notify_email:f.notify_email.value.trim(),digest_frequency:f.digest_frequency.value})});
+    const em=await api('/api/settings/email',{method:'PUT',body:JSON.stringify({weekly_report:f.weekly_report.checked})});
+    P.company.co={...P.company.co,...co}; P.company.em=em; msg.textContent='Saved.'; msg.className='fmsg ok'; }
+  catch(e){ msg.textContent=e.message; msg.className='fmsg bad'; }
+}
+
+/* ---------- Recompetes ---------- */
+function viewRecompetes(){
+  const size=P.rcSize||'fit'; const key='rc_'+size;
+  if(!P[key] && !P[key+'_err']) pageLoad(key, ()=>api('/api/recompetes?size='+size));
+  const d=P[key];
+  const head=`<div class="top"><div><h1>Recompetes</h1><div class="sub">Federal contracts in your NAICS codes that end in the next 12 months. Agencies usually re-solicit this work, so this is your early warning list.</div></div>
+    <div class="acts"><div class="seg"><button class="${size==='fit'?'on':''}" data-rcsize="fit">Fits my bonding</button><button class="${size==='any'?'on':''}" data-rcsize="any">Any size, for teaming</button></div></div></div>`;
+  if(!d) return head+pageErr(key)+pageLoading();
+  const rows=(d.recompetes||[]).slice().sort((a,b)=>(a.days_out??9e9)-(b.days_out??9e9));
+  const note=d.note?`<div class="note" style="margin-bottom:16px">${esc(d.note)}</div>`:'';
+  const f=d.filters||{};
+  const scope=`<p class="muted" style="font-size:12.5px;margin:0 0 14px">Source: USAspending.gov award records${f.naics&&f.naics.length?` for NAICS ${esc(f.naics.join(', '))}`:''}${size==='fit'&&f.max_value?`, award values up to ${moneyL(f.max_value)} based on your bonding capacity`:''}.${d.cached&&d.fetched_at?` Updated ${esc(fmtDay(String(d.fetched_at).slice(0,10)))}.`:''}${f.naics_left_out&&f.naics_left_out.length?` Not searched: ${esc(f.naics_left_out.join(', '))} (first six codes only).`:''}</p>`;
+  if(d.error) return head+`<div class="banner">${ic('alert')}${esc(d.note||'Recompete data is temporarily unavailable.')} <button class="linkbtn" data-pagereload="${key}">Try again</button></div>`;
+  if(!rows.length) return head+note+scope+`<div class="empty"><h3>No contracts ending soon</h3><p style="margin:0">Nothing in your codes ends in the next 12 months${size==='fit'?' at a size that fits your bonding. Try “Any size” to find teaming partners':''}.</p></div>`;
+  const soon=rows.filter(r=>(r.days_out??999)<=180).length;
+  return head+note+`<div class="facts3 wide"><div><div class="v">${rows.length}</div><div class="s">Contracts ending within 12 months</div></div><div><div class="v">${soon}</div><div class="s">Ending within 6 months</div></div><div><div class="v">${moneyL(rows.reduce((t,r)=>t+(+r.value||0),0))}</div><div class="s">Combined award value</div></div></div>`+scope+
+    `<div class="tbl" role="table"><div class="tr th" role="row"><div>Contract and agency</div><div>Incumbent</div><div class="num">Award value</div><div>Ends</div><div></div></div>${rows.map(r=>{ const m=r.months_out; const u=(r.days_out??999)<=90;
+      return `<div class="tr" role="row"><div><b>${esc(agencyShort(r.sub_agency||r.agency)||'Agency not listed')}</b><div class="muted" style="font-size:12.5px">${esc(smartCase(r.agency||''))}${r.naics?' · NAICS '+esc(r.naics):''}</div></div>
+        <div>${esc(smartCase(r.incumbent||'Not listed'))}</div><div class="num">${r.value?moneyL(r.value):'Not listed'}</div>
+        <div><span class="${u?'tag urgent':'tag'}">${esc(fmtDay(r.end_date))}</span><div class="muted" style="font-size:12px;margin-top:2px">${m!=null?(m<1?'under a month':'in about '+Math.round(m)+' month'+(Math.round(m)===1?'':'s')):''}</div></div>
+        <div>${r.usaspending_url?`<a href="${esc(r.usaspending_url)}" target="_blank" rel="noopener">Award record</a>`:''}</div></div>`; }).join('')}</div>`;
+}
+
+/* ---------- Field Reports ---------- */
+function viewField(){
+  const r=P.fr;
+  return `<div class="top"><div><h1>Field Reports</h1><div class="sub">Type or dictate what happened on site. You get a clean daily report to send to the contracting officer or your team.</div></div></div>
+  <div class="grid2 fr">
+    <form class="card fcard" id="frForm">
+      ${field('Project', `<input name="project" required value="${esc(P.frProject||'')}" placeholder="Bldg 4 HVAC replacement, Fort Belvoir">`)}
+      ${field('What happened today', `<textarea name="notes" rows="10" required placeholder="Crew of 6 on site 7 to 3:30. Removed old air handler on roof. Electrician from Smith Electric ran new feeds. Crane delayed 2 hours by wind. No injuries. Tomorrow set new unit.">${esc(P.frNotes||'')}</textarea>`, 'Write it however it comes. Nothing is added that isn’t in your notes; if you don’t mention safety, the report says so instead of guessing.')}
+      <div class="factions"><button class="btn primary" ${P.frBusy?'disabled':''}>${P.frBusy?'Writing…':'Write report'}</button><span class="muted fmsg" id="frMsg"></span></div>
+    </form>
+    <section class="card fcard">${r?`<div class="sect"><h2>Report</h2><div style="display:flex;gap:6px"><button class="btn sm" data-frcopy>Copy</button><button class="btn sm" data-frdl>Download</button></div></div>
+      <pre class="report">${esc(r.report)}</pre><p class="muted" style="font-size:12px;margin:10px 0 0">${r.source==='AI'?'Organized by AI from your notes. Check it before sending.':'Formatted from your notes.'}</p>`
+      :`<div class="empty sm" style="border:0;padding:24px 8px"><h3>Your report appears here</h3><p style="margin:0">Sections: work performed, crew and subs, delays and issues, safety, weather and tomorrow’s plan.</p></div>`}</section>
+  </div>`;
+}
+
+/* ---------- Insights ---------- */
+function viewInsights(){
+  if(!P.an && !P.an_err) pageLoad('an', ()=>api('/api/analytics'));
+  const all=OPPS(); const open=all.filter(x=>!x.closed); const a=P.an||{};
+  const strong=open.filter(x=>x.fit.practical&&!x.decided).length;
+  const due14=open.filter(x=>x.days!==null&&x.days>=0&&x.days<=14&&(x.status==='pursuing'||x.saved||x.fit.practical)).length;
+  const count=(arr,fn)=>{ const m={}; arr.forEach(x=>{ const k=fn(x); if(k) m[k]=(m[k]||0)+1; }); return Object.entries(m).sort((p,q)=>q[1]-p[1]); };
+  const bars=(title,rows,total,note)=>`<section class="card fcard"><div class="sect"><h2>${title}</h2></div>${rows.length?rows.slice(0,6).map(([k,n])=>`<div class="bar3"><div class="bl"><span>${esc(k)}</span><b>${n}</b></div><div class="prog"><i style="width:${Math.max(3,Math.round(n/Math.max(1,rows[0][1])*100))}%;background:var(--brand)"></i></div></div>`).join(''):'<p class="muted" style="font-size:13px;margin:0">Nothing to show yet.</p>'}${note?`<p class="muted" style="font-size:12px;margin:10px 0 0">${note}</p>`:''}</section>`;
+  const won=a.won||0, lost=a.lost||0;
+  return `<div class="top"><div><h1>Insights</h1><div class="sub">What your matches and bids look like right now. Counts come from your opportunity list; values come from what you entered.</div></div></div>${pageErr('an')}
+  <div class="facts3 wide four"><div><div class="v">${open.length}</div><div class="s">Open matches</div></div><div><div class="v">${strong}</div><div class="s">Strong practical fits to review</div></div><div><div class="v">${due14}</div><div class="s">Worth a look, due in 14 days</div></div><div><div class="v">${all.filter(x=>x.status==='pursuing').length}</div><div class="s">Pursuing</div></div></div>
+  <div class="ingrid">
+    ${bars('Who is buying',count(open,x=>agencyShort(x.agency)),open.length,'Top agencies among your open matches.')}
+    ${bars('Where the work is',count(open,x=>x.place||''),open.length,'Open matches with a known place of performance.')}
+    ${bars('Set-asides',count(open,x=>x.set_aside&&x.set_aside!=='None'?x.set_aside:'Full and open'),open.length)}
+    <section class="card fcard"><div class="sect"><h2>Results</h2></div>
+      <div class="kvs2"><div><span class="muted">Submitted</span><b>${a.submitted??all.filter(x=>x.status==='submitted').length}</b></div><div><span class="muted">Won</span><b>${won}</b></div><div><span class="muted">Lost</span><b>${lost}</b></div>
+      <div><span class="muted">Win rate</span><b>${won+lost?Math.round(won/(won+lost)*100)+'%':'No results yet'}</b></div><div><span class="muted">Pipeline you entered</span><b>${a.total_pipeline_value?moneyL(a.total_pipeline_value):'None entered'}</b></div><div><span class="muted">Won value</span><b>${a.won_value?moneyL(a.won_value):'None recorded'}</b></div></div>
+      <p class="muted" style="font-size:12px;margin:10px 0 0">Record wins and losses from the Pipeline page to build your win rate.</p></section>
+  </div>`;
+}
+
+/* ---------- Library ---------- */
+function viewLibrary(){
+  const tab=P.libTab||'snips';
+  if(!P.snips && !P.snips_err) pageLoad('snips', ()=>api('/api/content-snippets'));
+  if(!P.docs && !P.docs_err) pageLoad('docs', ()=>api('/api/documents'));
+  const head=`<div class="top"><div><h1>Library</h1><div class="sub">Reusable proposal writing and the documents agencies keep asking for, in one place.</div></div>
+    <div class="acts">${tab==='snips'?`<button class="btn primary" data-snipnew>${ic('doc')}New entry</button>`:`<label class="btn primary">${ic('doc')}Upload document<input type="file" id="docUpload" hidden></label>`}</div></div>
+    <div class="tabs"><button class="tab ${tab==='snips'?'on':''}" data-libtab="snips">Proposal content <span class="c">${P.snips?P.snips.length:''}</span></button><button class="tab ${tab==='docs'?'on':''}" data-libtab="docs">Documents <span class="c">${P.docs?P.docs.length:''}</span></button></div>`;
+  if(tab==='docs'){
+    if(!P.docs) return head+pageErr('docs')+pageLoading();
+    const name=c=>(DOC_CATS.find(x=>x[0]===c)||[0,'Other'])[1];
+    return head+pageErr('docs')+(P.docs.length?`<div class="tbl docs" role="table">${P.docs.map(d=>`<div class="tr" role="row"><div><b>${esc(d.name)}</b><div class="muted" style="font-size:12.5px">${esc(name(d.category))}${d.created_at?' · added '+esc(fmtDay(d.created_at.slice(0,10))):''}</div></div><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm" data-docdl="${esc(d.id)}">Download</button><button class="btn sm quiet" data-docdel="${esc(d.id)}">Delete</button></div></div>`).join('')}</div>`
+      :`<div class="empty"><h3>No documents yet</h3><p style="margin:0 0 12px">Upload your capability statement, insurance certificate, bonding letter and past performance write-ups so they’re ready when a bid asks for them.</p></div>`)
+      +`<p class="muted" style="font-size:12px;margin-top:12px">Files up to 8 MB. Only people on your team can see them.</p>`;
+  }
+  if(!P.snips) return head+pageErr('snips')+pageLoading();
+  const ed=P.snipEdit; const cat=c=>(SNIP_CATS.find(x=>x[0]===c)||[0,'Other'])[1];
+  const editor= ed? `<form class="card fcard" id="snipForm" style="margin-bottom:16px"><div class="sect"><h2>${ed.id?'Edit entry':'New entry'}</h2></div>
+      <div class="igrid2">${field('Title', `<input name="title" required value="${esc(ed.title||'')}" placeholder="Fort Belvoir HVAC, 2025">`)}${field('Type', `<select class="sel" name="category" style="width:100%">${SNIP_CATS.map(([k,l])=>`<option value="${k}" ${k===(ed.category||'past_performance')?'selected':''}>${l}</option>`).join('')}</select>`)}</div>
+      ${field('Text', `<textarea name="content" rows="8" required>${esc(ed.content||'')}</textarea>`, 'Write it once, paste it into any proposal.')}
+      <div class="factions"><button class="btn primary">Save</button><button type="button" class="btn" data-snipcancel>Cancel</button></div></form>`:'';
+  return head+pageErr('snips')+editor+(P.snips.length?`<div class="rows">${P.snips.map(s=>`<div class="row snip"><div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div style="min-width:0"><b>${esc(s.title||'Untitled')}</b> <span class="tag">${esc(cat(s.category))}</span><p class="clamp">${esc(s.content||'')}</p></div>
+      <div style="display:flex;gap:6px;flex:0 0 auto"><button class="btn sm" data-snipcopy="${esc(s.id)}">Copy</button><button class="btn sm" data-snipedit="${esc(s.id)}">Edit</button><button class="btn sm quiet" data-snipdel="${esc(s.id)}">Delete</button></div></div></div>`).join('')}</div>`
+    : ed?'':`<div class="empty"><h3>Write it once, reuse it everywhere</h3><p style="margin:0 0 12px">Save past performance write-ups, your safety program, management approach and key personnel bios here.</p><button class="btn primary" data-snipnew>New entry</button></div>`);
+}
+
+/* ---------- Page events ---------- */
+function download(name, blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); }
+function b64blob(b64, type){ const bin=atob(b64.split(',').pop()); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return new Blob([u],{type:type||'application/octet-stream'}); }
+document.addEventListener('click', async e=>{
+  const t=e.target.closest('button,a'); if(!t) return; const d=t.dataset;
+  if(d.pagereload){ P[d.pagereload]=null; P[d.pagereload+'_err']=null; render(); return; }
+  if(d.rcsize){ P.rcSize=d.rcsize; render(); return; }
+  if(d.libtab){ P.libTab=d.libtab; render(); return; }
+  if('snipnew' in d){ P.libTab='snips'; P.snipEdit={}; render(); $('#snipForm input[name=title]')?.focus(); return; }
+  if('snipcancel' in d){ P.snipEdit=null; render(); return; }
+  if(d.snipedit){ P.snipEdit={...(P.snips.find(s=>s.id===d.snipedit)||{})}; render(); return; }
+  if(d.snipcopy){ const s=P.snips.find(x=>x.id===d.snipcopy); try{ await navigator.clipboard.writeText(s.content||''); toast('Copied'); }catch{ toast('Couldn’t copy. Select the text instead.'); } return; }
+  if(d.snipdel){ if(!confirm('Delete this entry? This can’t be undone.')) return; try{ await api('/api/content-snippets/'+d.snipdel,{method:'DELETE'}); P.snips=P.snips.filter(s=>s.id!==d.snipdel); toast('Deleted'); render(); }catch(err){ toast(err.message); } return; }
+  if(d.docdl){ try{ const doc=await api('/api/documents/'+d.docdl); if(!doc.file_data){ toast('This entry has no file attached.'); return; } download(doc.name, b64blob(doc.file_data, doc.file_type)); }catch(err){ toast(err.message); } return; }
+  if(d.docdel){ if(!confirm('Delete this document? This can’t be undone.')) return; try{ await api('/api/documents/'+d.docdel,{method:'DELETE'}); P.docs=P.docs.filter(x=>x.id!==d.docdel); toast('Deleted'); render(); }catch(err){ toast(err.message); } return; }
+  if('frcopy' in d){ try{ await navigator.clipboard.writeText(P.fr.report); toast('Copied'); }catch{ toast('Couldn’t copy. Select the text instead.'); } return; }
+  if('frdl' in d){ download((P.frProject||'Field report').replace(/[^a-z0-9 _-]/gi,'').trim()+' '+new Date().toISOString().slice(0,10)+'.txt', new Blob([P.fr.report],{type:'text/plain'})); return; }
+  if('testemail' in d){ const m=$('#coEmailMsg'); m.textContent='Sending…'; m.className='fmsg'; try{ const r=await api('/api/test-notification',{method:'POST'}); m.textContent=r.message||'Done.'; m.className='fmsg '+(r.sent?'ok':''); }catch(err){ m.textContent=err.message; m.className='fmsg bad'; } return; }
+  if('billing' in d){ try{ const r=await api('/api/billing-portal',{method:'POST'}); if(r.portal_url) location.href=r.portal_url; }catch(err){ toast(err.message); } return; }
+  if('capstmt' in d){ try{ toast('Building your PDF…'); const r=await api('/api/capability-statement'); download(r.filename||'Capability Statement.pdf', b64blob(r.pdf,'application/pdf')); }catch(err){ toast(err.message); } return; }
+  if(d.rmember){ if(!confirm('Remove this teammate? They will no longer be able to sign in.')) return; try{ await api('/api/remove-member',{method:'POST',body:JSON.stringify({member_id:d.rmember})}); P.company.team=P.company.team.filter(x=>x.id!==d.rmember); toast('Removed'); render(); }catch(err){ toast(err.message); } return; }
+});
+document.addEventListener('change', async e=>{
+  if(e.target.id==='geoScope'){ try{ await api('/api/settings/geo',{method:'PUT',body:JSON.stringify({scope:e.target.value})}); P.company.geo.scope=e.target.value; toast('Saved. Your list and alerts now use this area.'); S.loaded=false; S._loading=false; }catch(err){ toast(err.message); } return; }
+  if(e.target.id==='docUpload'){ const f=e.target.files[0]; if(!f) return; if(f.size>8*1024*1024){ toast('That file is over 8 MB.'); return; }
+    const cat=prompt('What is this document? Type one: capability statement, past performance, certification, insurance, resume, other','other')||'other';
+    const key=(DOC_CATS.find(([k,l])=>l.toLowerCase().startsWith(cat.trim().toLowerCase().slice(0,6)))||['other'])[0];
+    const data=await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(f); });
+    try{ await api('/api/documents',{method:'POST',body:JSON.stringify({name:f.name,category:key,file_data:data,file_type:f.type||'application/octet-stream',notes:''})}); P.docs=null; toast('Uploaded'); render(); }catch(err){ toast(err.message); } }
+});
+document.addEventListener('submit', async e=>{
+  const f=e.target; if(!['coProfile','coEmail','coInvite','frForm','snipForm'].includes(f.id)) return; e.preventDefault();
+  if(f.id==='coProfile') return saveProfile(f);
+  if(f.id==='coEmail') return saveEmail(f);
+  if(f.id==='coInvite'){ const m=$('#coInviteMsg'); try{ await api('/api/invite-member',{method:'POST',body:JSON.stringify({name:f.name.value.trim(),email:f.email.value.trim(),password:f.password.value})}); m.textContent='Added. Share their email and temporary password with them.'; m.className='fmsg ok'; P.company.team=await api('/api/team'); setTimeout(render,1200); }catch(err){ m.textContent=err.message; m.className='fmsg bad'; } return; }
+  if(f.id==='frForm'){ P.frProject=f.project.value.trim(); P.frNotes=f.notes.value; P.frBusy=true; render(); try{ P.fr=await api('/api/field-report',{method:'POST',body:JSON.stringify({project_name:P.frProject,notes:P.frNotes})}); }catch(err){ toast(err.message); } P.frBusy=false; render(); return; }
+  if(f.id==='snipForm'){ const body={title:f.title.value.trim(),category:f.category.value,content:f.content.value}; const id=P.snipEdit&&P.snipEdit.id;
+    try{ await api(id?'/api/content-snippets/'+id:'/api/content-snippets',{method:id?'PUT':'POST',body:JSON.stringify(body)}); P.snipEdit=null; P.snips=null; toast('Saved'); render(); }catch(err){ toast(err.message); } }
+});
+
 /* ---------- Email links ----------
    /dashboard or /app ?opp=ID&n=NOTICE&c=COMPANY&s=SIG (or ?view=settings&c&s). Kept in this tab's sessionStorage through
    login (shared with the classic dashboard), then checked by the server, which only opens the signed-in company's data. */
@@ -983,7 +1231,7 @@ async function handleLink(){ const p=pendingLink(); if(!p||_linkAsked) return; _
   try{ r=await api('/api/links/resolve?'+new URLSearchParams(p).toString()); }catch{ _linkAsked=false; return; }
   const me=esc(r.signed_in_as||'this account');
   if(r.status==='wrong_account'){ S.linkNote={tone:'warn', html:`<strong>This email link is for a different ConstructBid account.</strong> You're signed in as ${me}, so we didn't open it.<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-linkswitch>Sign in with a different account</button><button class="btn" data-linkstay>Stay on ${me}</button></div>`}; render(); return; }
-  if(r.view==='settings'){ location.href='/dashboard'; return; }          // settings still live in the classic dashboard, which picks the link up
+  if(r.view==='settings'){ clearLink(); go('company'); return; }
   clearLink();
   if(r.status==='invalid'){ S.linkNote={tone:'warn', html:"That email link is incomplete or was changed, so we couldn't open it."}; render(); return; }
   if(r.status==='removed' || !S.opps.find(o=>o.id===r.id)){ S.linkNote={tone:'warn', html:'That opportunity is no longer in your list. SAM.gov may have cancelled or withdrawn it.'}; render(); return; }

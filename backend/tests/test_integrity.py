@@ -1024,3 +1024,23 @@ def test_redesign_amendment_suffixes_join_the_same_procurement(tmp_path, auth):
         assert len(live) == 1 and (live[0].status, live[0].notes) == ("pursuing", "keep")
     finally:
         se.query(PublicNotice).delete(); se.commit(); se.close()
+
+
+def test_company_save_changes_only_what_is_sent_and_never_returns_the_sam_key(auth):
+    se = SessionLocal()
+    try:
+        c = _company(se, auth); saved = (c.name, list(c.naics or []), c.sam_api_key, c.notify_enabled, c.notify_min_score)
+        c.sam_api_key = "SAM-SECRET-123456"; c.notify_enabled = True; c.notify_min_score = 85; se.commit()
+        r = client.put("/api/company", headers=auth, json={"name": c.name, "naics": ["236220"]})
+        assert r.status_code == 200 and "sam_api_key" not in r.json() and r.json()["sam_api_key_set"] is True
+        se.expire_all(); c = se.get(Company, c.id)
+        assert (c.sam_api_key, c.notify_enabled, c.notify_min_score) == ("SAM-SECRET-123456", True, 85)   # untouched
+        g = client.get("/api/company", headers=auth).json()
+        assert "sam_api_key" not in g and "SECRET" not in str(g) and "stripe_customer_id" not in g and g["sam_api_key_set"]
+        client.put("/api/company", headers=auth, json={"sam_api_key": ""}); se.expire_all()
+        assert se.get(Company, c.id).sam_api_key == "SAM-SECRET-123456"                                     # blank field keeps the key
+        assert client.put("/api/company", headers=auth, json={"digest_frequency": "hourly"}).status_code == 400
+        assert client.put("/api/company", headers=auth, json={"name": "  "}).status_code == 400
+    finally:
+        se.expire_all(); c = se.get(Company, c.id)
+        c.name, c.naics, c.sam_api_key, c.notify_enabled, c.notify_min_score = saved; se.commit(); se.close()
