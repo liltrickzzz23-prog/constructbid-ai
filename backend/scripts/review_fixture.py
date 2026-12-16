@@ -48,6 +48,17 @@ def prepare():
             except Exception as e:
                 se.rollback(); print(f"[REVIEWFIX] analysis failed for one notice: {type(e).__name__}: {str(e)[:160]}", flush=True)
         print(f"[REVIEWFIX] analyzed {done} of {min(n, len(opps))}; AI cost ${spent:.4f}", flush=True)
+        try:   # recompetes (public USAspending data), cached the same way the page caches them
+            from fastapi.testclient import TestClient
+            from app.database import User
+            us = se.query(User).filter(User.company_id == CID).first()
+            if us:
+                tc = TestClient(M.app); h = {"Authorization": "Bearer " + M.ct(us.id, CID)}
+                for size in ("fit", "any"):
+                    r = tc.get("/api/recompetes?size=" + size, headers=h)
+                    print(f"[REVIEWFIX] recompetes {size}: HTTP {r.status_code}, {len((r.json() or {}).get('recompetes') or [])} rows", flush=True)
+        except Exception as e:
+            print(f"[REVIEWFIX] recompetes failed: {type(e).__name__}: {str(e)[:160]}", flush=True)
     except Exception as e:
         se.rollback(); print(f"[REVIEWFIX] prepare failed: {type(e).__name__}: {str(e)[:200]}", flush=True)
     finally:
@@ -58,7 +69,7 @@ def main():
         print("[REVIEWFIX] not enabled, skipping"); return
     from sqlalchemy import func, text
     from app.database import (SessionLocal, Company, Opportunity, PublicNotice, NoticeAnalysis, CompanyAnalysis,
-                              OppEvent, SyncRun, AIUsage)
+                              OppEvent, SyncRun, AIUsage, EntityCache)
     prepare()
     se = SessionLocal()
     try:
@@ -84,6 +95,7 @@ def main():
             "public_notices": [row(p) for p in pubs],
             "notice_analysis": [row(a) for a in nas.values()],
             "company_analysis": [row(a) for a in se.query(CompanyAnalysis).filter(CompanyAnalysis.company_id == CID).all()],
+            "entity_cache": [row(e) for e in se.query(EntityCache).filter(EntityCache.cache_key.like("recompete2|236220|238220|%")).all()],
             "opp_events": [row(e) for e in se.query(OppEvent).filter(OppEvent.company_id == CID).all()],
             "sync_runs": [row(s) for s in se.query(SyncRun).order_by(SyncRun.started_at.desc()).limit(5).all()] if hasattr(SyncRun, "started_at") else [],
             "diag": {
