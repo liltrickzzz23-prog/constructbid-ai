@@ -447,7 +447,7 @@ button.ans-i:not(:disabled):hover{border-color:var(--line-strong)}.ans-i:disable
 .dr.bad .dv{color:var(--urgent)}.dr.bad .dn{color:var(--muted)}
 .dfoot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 16px;border-top:1px solid var(--line);font-size:12px;background:var(--surf2)}
 .evg{margin-top:12px}
-@media (max-width:860px){.answer{grid-template-columns:1fr 1fr}.ans-i.next{grid-column:1/-1}.dr{grid-template-columns:1fr auto}.dr .dv{grid-column:1/-1;grid-row:2}.bulkbar{bottom:calc(76px + env(safe-area-inset-bottom));width:calc(100vw - 24px);flex-wrap:wrap}}
+@media (max-width:860px){.att .it{flex-wrap:wrap}.att .it .btn{margin-left:44px}.answer{grid-template-columns:1fr 1fr}.ans-i.next{grid-column:1/-1}.dr{grid-template-columns:1fr auto}.dr .dv{grid-column:1/-1;grid-row:2}.bulkbar{bottom:calc(76px + env(safe-area-inset-bottom));width:calc(100vw - 24px);flex-wrap:wrap}}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -807,7 +807,7 @@ function oppRow(x){
 }
 function openReview(all){ return all.filter(x=>bucket(x)==='review'); }
 function counts(all){ const c={review:0,pursuing:0,passed:0,notfit:0,closed:0,done:0,saved:0,strong:0,worth:0,watch:0,blocker:0}; for(const x of all){ c[bucket(x)]++; if(x.saved) c.saved++; if(bucket(x)==='review'){ if(x.rec.key==='strong') c.strong++; else if(x.rec.key==='review') c.worth++; else if(x.rec.key==='watch') c.watch++; else if(x.rec.key==='blocker') c.blocker++; } } c.all=all.length; return c; }
-function bestPicks(all, n=5){ return openReview(all).filter(x=>['strong','review'].includes(x.rec.key) && !x.closed).sort((a,b)=>(a.rec.rank-b.rec.rank)||((b.rec.trade.score||0)-(a.rec.trade.score||0))||((a.days??999)-(b.days??999))).slice(0,n); }
+function bestPicks(all, n=5){ return openReview(all).filter(x=>['strong','review'].includes(x.rec.key) && !x.closed && !(x.days!==null && x.days<=1)).sort((a,b)=>(a.rec.rank-b.rec.rank)||((b.rec.trade.score||0)-(a.rec.trade.score||0))||((a.days??999)-(b.days??999))).slice(0,n); }
 function pickCard(x){
   const r=x.rec; const b=r.blocker && ['blocker','concern'].includes(r.blocker.kind) ? r.blocker : (r.evidence||[]).find(e=>e.kind==='verify'&&e.source==='missing'&&/Place of performance/.test(e.text));
   return `<div class="pick-card" data-row="${x.id}"><div class="pc-top">${recBadge(r)}<span class="muted" style="font-size:12.5px">${x.days===null?'Deadline not published':r.deadline.kind==='response'?'Response date '+esc(fmtDate(x.due_date,{month:'short',day:'numeric'})):(x.days===0?'Due today':'Due '+esc(fmtDate(x.due_date,{month:'short',day:'numeric'}))+' · '+plural(x.days,'day'))}</span></div>

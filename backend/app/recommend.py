@@ -208,6 +208,10 @@ def recommend(o, cd, pub=None, company_ai=None, today=None):
         ai_st, ai_foreign = _state_from_ai(pub)
         if ai_foreign: foreign = ai_foreign; geo_src = "ai"
         elif ai_st: st = ai_st; geo_src = "ai"
+    if not st and not foreign:   # the notice title often names the place ("..., North Carolina", "Karup, Denmark")
+        t_st, t_foreign = _state_from_ai({"summary": {"where": o.get("title") or ""}})
+        if t_foreign: foreign = t_foreign; geo_src = "verified"
+        elif t_st: st = t_st; geo_src = "verified"
     if not st and not foreign and OVERSEAS_OFFICE.search(o.get("agency") or ""):
         office = (o.get("agency") or "").split(".")[-1].strip()
         foreign = f"an overseas location (issued by {office})"; geo_src = "verified"

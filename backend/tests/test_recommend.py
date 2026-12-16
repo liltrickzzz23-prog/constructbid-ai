@@ -90,3 +90,9 @@ def test_mandatory_site_visit_with_closed_registration_is_a_potential_blocker():
     pub["key_dates"] = pub["key_dates"][1:]
     r = REC.recommend(opp(location="MD", pop_state="MD"), CO, pub)
     assert r["key"] == "review" and "tomorrow" in r["blocker"]["text"] and r["next"].startswith("Attend the mandatory site visit")
+
+
+def test_place_named_in_the_title_counts_when_sam_gov_left_it_blank():
+    r = REC.recommend(opp(title="Civil/Paving MACC, North Carolina", location="", pop_state=""), CO)
+    assert r["key"] == "review" and r["geo"]["state"] == "NC"       # NC borders VA
+    assert REC.recommend(opp(title="Paving, Texas", location="", pop_state=""), CO)["key"] == "outside"
