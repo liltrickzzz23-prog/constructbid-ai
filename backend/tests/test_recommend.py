@@ -36,9 +36,12 @@ def test_unknown_location_is_flagged_and_keeps_it_from_strong():
     r = REC.recommend(opp(location="", pop_state=""), CO)
     assert r["key"] == "review" and any("Place of performance isn't published" in e["text"] for e in r["evidence"])
 
-def test_restricted_set_aside_without_the_certification_is_not_eligible_but_small_business_never_is():
-    r = REC.recommend(opp(set_aside="SDVOSB"), CO)
-    assert r["key"] == "ineligible" and "SDVOSB" in r["blocker"]["text"] and r["blocker"]["source"] == "verified"
+def test_restricted_set_aside_needs_verification_unless_the_certification_list_is_confirmed():
+    r = REC.recommend(opp(set_aside="SDVOSB"), CO)          # a missing certification doesn't prove the company lacks it
+    assert r["key"] == "blocker" and r["eligibility"]["state"] == "verify" and "If you hold it" in r["blocker"]["text"]
+    assert "Confirm whether you hold SDVOSB" in r["next"]
+    r = REC.recommend(opp(set_aside="SDVOSB"), dict(CO, certs_confirmed=True))
+    assert r["key"] == "ineligible" and r["eligibility"]["state"] == "ineligible"
     assert REC.recommend(opp(set_aside="SDVOSB"), dict(CO, certifications=["SDVOSB"]))["key"] == "strong"
     r = REC.recommend(opp(set_aside="Total Small Business"), dict(CO, certifications=[]))
     assert r["key"] == "strong" and any("size standard" in e["text"] for e in r["evidence"])
@@ -73,12 +76,12 @@ def test_ai_concerns_without_evidence_stay_items_to_check_not_a_verdict():
 
 def test_closed_and_weak_matches():
     assert REC.recommend(opp(due_date=(date.today() - timedelta(days=2)).isoformat()), CO)["key"] == "closed"
-    assert REC.recommend(opp(reasons=["✗ NAICS 561730 — outside capabilities", "✗ No keywords match"]), CO)["key"] == "weak"
+    assert REC.recommend(opp(title="Grounds maintenance and mowing", naics="561730"), CO)["key"] == "weak"
 
 def test_sorting_puts_the_best_recommendation_first():
     rows = [{"rec": REC.recommend(opp(location="CA", pop_state="CA"), CO), "due_date": D30}, {"rec": REC.recommend(opp(), CO), "due_date": D30},
-            {"rec": REC.recommend(opp(set_aside="SDVOSB"), CO), "due_date": D30}]
-    assert [r["rec"]["key"] for r in sorted(rows, key=REC.sort_key)] == ["strong", "outside", "ineligible"]
+            {"rec": REC.recommend(opp(set_aside="SDVOSB"), dict(CO, certs_confirmed=True)), "due_date": D30}, {"rec": REC.recommend(opp(set_aside="SDVOSB"), CO), "due_date": D30}]
+    assert [r["rec"]["key"] for r in sorted(rows, key=REC.sort_key)] == ["strong", "blocker", "outside", "ineligible"]
 
 
 def test_mandatory_site_visit_with_closed_registration_is_a_potential_blocker():
@@ -93,6 +96,13 @@ def test_mandatory_site_visit_with_closed_registration_is_a_potential_blocker():
 
 
 def test_place_named_in_the_title_counts_when_sam_gov_left_it_blank():
-    r = REC.recommend(opp(title="Civil/Paving MACC, North Carolina", location="", pop_state=""), CO)
-    assert r["key"] == "review" and r["geo"]["state"] == "NC"       # NC borders VA
-    assert REC.recommend(opp(title="Paving, Texas", location="", pop_state=""), CO)["key"] == "outside"
+    r = REC.recommend(opp(title="HVAC renovation, Greensboro, North Carolina", location="", pop_state=""), CO)
+    assert r["key"] == "review" and r["geo"]["state"] == "NC" and r["geo"]["source"] == "title"      # NC borders VA
+    assert "named in the notice title" in r["blocker"]["text"]
+    assert REC.recommend(opp(title="HVAC renovation, Texas", location="", pop_state=""), CO)["key"] == "outside"
+    assert REC.recommend(opp(location="", pop_state="", pop_zip="22801"), CO)["geo"] == {"class": "in_area", "state": "VA", "country": None, "source": "zip"}
+
+def test_contracting_office_address_is_never_the_place_of_work():
+    r = REC.recommend(opp(location="", pop_state="", agency="Dept of the Air Force.FA5682 31 CONS ITALY"), CO)
+    assert r["geo"]["country"] is None and r["key"] == "review"
+    assert any("contracting office is overseas" in e["text"] for e in r["evidence"])

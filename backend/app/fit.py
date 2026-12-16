@@ -122,11 +122,17 @@ def as_list(parts):
     s = "; ".join(p for p in parts if p)
     return s[0].upper() + s[1:] + "."
 
+def REC_required(o):
+    from app import recommend as REC
+    return bool(REC.required_cert(o.get("set_aside")))
+
 def email_order(opps, company):
     """Best recommendation first. Closed, not-eligible and out-of-area opportunities never go in an email."""
     rows = []
     for o in opps:
         a = assess(o, company)
-        if a["rec"]["key"] in ("closed", "ineligible", "outside") or (a["rec"]["key"] == "weak" and o.get("reasons")): continue
+        r_ = a["rec"]
+        if r_["key"] in ("closed", "ineligible", "outside", "weak", "sub"): continue
+        if (r_.get("eligibility") or {}).get("state") == "verify" and REC_required(o): continue   # a set-aside the profile doesn't list
         rows.append((a["rec"]["rank"], -a["rec"]["trade"]["score"], o))
     return [o for _, _, o in sorted(rows, key=lambda t: (t[0], t[1]))]

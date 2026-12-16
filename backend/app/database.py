@@ -97,6 +97,7 @@ class Company(Base):
     plan_status = Column(String, default="trial")
     trial_ends_at = Column(DateTime, nullable=True)
     theme = Column(String, default="dark-blue")
+    certs_confirmed = Column(Boolean, nullable=True)   # the company said its certification list is complete
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -297,7 +298,8 @@ class Project(Base):
 
 ADDED_COLUMNS = {"opportunities": ["sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
     "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","pop_country VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
-    "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP"]}
+    "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP"],
+    "companies": ["certs_confirmed BOOLEAN"]}
 
 def migrate():
     """Additive only: adds new nullable columns to existing tables. Never drops or rewrites data."""

@@ -1,0 +1,87 @@
+"""Staging only, read only. Audits how much of SAM.gov's open construction work ConstructBid stores and can match.
+
+Runs in the preview pre-deploy when COVERAGE_AUDIT=1 and COPY_TARGET_IS_PREVIEW=1. Downloads the same public extract
+the daily import uses, writes nothing to any database, and prints:
+  [COVERAGE] summary lines (counts by trade, NAICS, PSC, state, and what the import keeps)
+  [COVFIX i/n] gzip+base64 chunks of open construction notices (public SAM.gov fields only), for offline testing
+Never fails the deploy.
+"""
+import os, sys, json, gzip, base64, hashlib, asyncio, tempfile, collections, re
+from datetime import date
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# NAICS codes a contractor in each trade would normally list (SBA/NAICS manual).
+TRADE_NAICS = {"general": ["236220", "236210", "236118"], "hvac": ["238220"], "plumbing": ["238220"], "mechanical": ["238220"], "electrical": ["238210"],
+               "roofing": ["238160"], "landscaping": ["561730"], "fencing": ["238990"], "paving": ["237310", "238990"], "concrete": ["238110"],
+               "sitework": ["238910"], "demolition": ["238910"], "painting": ["238320"], "flooring": ["238330"], "masonry": ["238140"],
+               "carpentry": ["238310", "238350"], "glazing": ["238150"], "fireprot": ["238220"], "abatement": ["562910"], "elevator": ["238290"],
+               "roads": ["237310"], "water": ["237110"], "marine": ["237990"], "dam": ["237990"]}
+EXTRA_NAICS = {"561730", "562910", "562211", "562998", "561790", "561210", "811310", "541330"}
+
+def is_construction(n):
+    na = n.get("naics") or ""; psc = (n.get("psc_code") or "").upper()
+    return na.startswith("23") or na in EXTRA_NAICS or psc[:1] in ("Y", "Z") or psc in ("S208", "S207", "S222")
+
+def main():
+    if os.environ.get("COVERAGE_AUDIT") != "1" or os.environ.get("COPY_TARGET_IS_PREVIEW") != "1":
+        print("[COVERAGE] skipped"); return
+    from app import sync as SYNC, ingest as ING, trades as TR
+    from app.database import SessionLocal
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".csv"); tmp.close()
+    ok, attempts, info = asyncio.run(SYNC.download_extract(tmp.name))
+    if not ok: print(f"[COVERAGE] download failed: {info}"); return
+    se = SessionLocal()
+    try: stored_codes = SYNC.all_company_naics(se)      # what production's daily import keeps (a copy of production's companies)
+    finally: se.close()
+    today = date.today().isoformat()
+    f, rd, mapping, missing = SYNC._mapped_rows(tmp.name)
+    tot = collections.Counter(); by_trade = collections.Counter(); trade_cov = collections.Counter(); trade_std = collections.Counter()
+    naics_c = collections.Counter(); psc_c = collections.Counter(); state_c = collections.Counter(); miss_naics = collections.Counter()
+    trade_naics = collections.defaultdict(collections.Counter); fl_land = []; out = []
+    with f:
+        for raw in rd:
+            r = {mapping[k]: v for k, v in raw.items() if k in mapping and mapping[k]}
+            n = SYNC.row_to_notice(r)
+            if not n: continue
+            tot["rows"] += 1
+            if (n.get("sam_active") or "").lower() == "no": continue
+            sk = ING.stage_key(n.get("sam_type"), n.get("title"))
+            if sk == "award": continue
+            if n.get("due_date") and n["due_date"] < today: continue
+            tot["open"] += 1
+            if not is_construction(n): continue
+            tot["construction"] += 1
+            desc = (n.get("_description_full") or "")[:3000]
+            primary, also, src = TR.notice_scope(n, desc)
+            na = n.get("naics") or ""
+            stored = SYNC._naics_match(na, stored_codes)
+            tot["stored"] += stored
+            naics_c[na] += 1; psc_c[(n.get("psc_code") or "?")[:1]] += 1; state_c[n.get("pop_state") or n.get("pop_country") or "?"] += 1
+            if not stored: miss_naics[na] += 1
+            for t in primary or {"unknown"}:
+                by_trade[t] += 1; trade_cov[t] += stored; trade_naics[t][na] += 1
+                if na in TRADE_NAICS.get(t, []): trade_std[t] += 1
+            if "landscaping" in primary and (n.get("pop_state") or "") in ("FL", "GA", "AL"):
+                fl_land.append({"title": n["title"][:80], "naics": na, "state": n.get("pop_state"), "due": n.get("due_date"), "sa": n.get("set_aside"), "stored": stored})
+            out.append({k: n.get(k) for k in ("sam_notice_id", "title", "agency", "naics", "psc_code", "set_aside", "due_date", "response_deadline_raw", "sam_type",
+                        "pop_city", "pop_state", "pop_zip", "pop_country", "value", "sam_posted_date", "sam_sol_number")} | {"desc": desc[:1500], "stored": stored})
+    os.unlink(tmp.name)
+    P = lambda *a: print("[COVERAGE]", *a, flush=True)
+    P(f"file rows {tot['rows']}, open non-award notices {tot['open']}, open construction-related {tot['construction']}, kept by today's import filter {tot['stored']}")
+    P(f"import keeps NAICS codes: {sorted(stored_codes)}")
+    P("by PSC group:", dict(psc_c.most_common()))
+    P("top NAICS:", naics_c.most_common(40))
+    P("top NAICS not kept:", miss_naics.most_common(30))
+    for t, c in by_trade.most_common():
+        P(f"trade {t}: {c} open notices whose main work is this; kept {trade_cov[t]}; under the trade's usual NAICS {trade_std[t]}; NAICS used: {trade_naics[t].most_common(6)}")
+    P("by state (top 25):", state_c.most_common(25))
+    P(f"landscaping in FL/GA/AL: {len(fl_land)}")
+    for x in fl_land[:40]: P("  FL/GA/AL landscaping:", json.dumps(x))
+    blob = base64.b64encode(gzip.compress(json.dumps(out).encode())).decode()
+    size = 60000; parts = [blob[i:i + size] for i in range(0, len(blob), size)]
+    for i, p in enumerate(parts): print(f"[COVFIX {i + 1}/{len(parts)}] {p}", flush=True)
+    print(f"[COVFIX-SHA] {hashlib.sha256(blob.encode()).hexdigest()} notices={len(out)}", flush=True)
+
+if __name__ == "__main__":
+    try: main()
+    except Exception as e: print(f"[COVERAGE] failed: {type(e).__name__}: {str(e)[:200]}")

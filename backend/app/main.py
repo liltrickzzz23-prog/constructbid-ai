@@ -28,7 +28,7 @@ def c2d(c):
     "sam_api_key":c.sam_api_key or"","notify_email":c.notify_email or"","notify_phone":c.notify_phone or"",
     "notify_enabled":c.notify_enabled or False,"notify_min_score":75 if c.notify_min_score is None else c.notify_min_score,"digest_frequency":c.digest_frequency or "weekly",
     "plan_status":c.plan_status or"trial","stripe_customer_id":c.stripe_customer_id or"",
-    "stripe_subscription_id":c.stripe_subscription_id or"","theme":c.theme or"dark-blue",
+    "stripe_subscription_id":c.stripe_subscription_id or"","theme":c.theme or"dark-blue","certs_confirmed":bool(getattr(c,"certs_confirmed",False)),
     "trial_ends_at":c.trial_ends_at.isoformat() if c.trial_ends_at else None}
 NOTIFY_FROM=os.environ.get("NOTIFY_FROM","ConstructBid AI <onboarding@resend.dev>")   # notifications@constructbidai.com once the domain is verified
 SUPPORT_EMAIL=os.environ.get("SUPPORT_EMAIL","")                                         # support@constructbidai.com, used as reply-to
@@ -68,7 +68,7 @@ def o2d(o):
     "response_deadline_raw":getattr(o,"response_deadline_raw",None),"pop_city":getattr(o,"pop_city",None),"pop_state":getattr(o,"pop_state",None),
     "pop_zip":getattr(o,"pop_zip",None),"pop_country":getattr(o,"pop_country",None),"psc_code":getattr(o,"psc_code",None),"resource_links":getattr(o,"resource_links",None) or [],
     "contacts":getattr(o,"contacts",None) or [],"description_status":getattr(o,"description_status",None),
-    "has_description_text":bool(getattr(o,"description_text",None)),"versions":getattr(o,"versions",None) or [],
+    "has_description_text":bool(getattr(o,"description_text",None)),"_text":(getattr(o,"description_text",None) or "")[:4000],"versions":getattr(o,"versions",None) or [],
     "superseded_by":getattr(o,"superseded_by",None),"last_changed_at":(o.last_changed_at.isoformat() if getattr(o,"last_changed_at",None) else None),
     "created_at":(o.created_at.isoformat() if o.created_at else None)}
 def stage_info(o):
@@ -242,7 +242,7 @@ def score(o,c):
     else:s+=10
     dk={w.lower().strip(",.;:()") for sv in cs for w in _re.split(r"[\s/]+",sv) if len(w)>3}
     does_cem=any(k in " ".join(cs) for k in CEMETERY_KW)
-    ak=set(SK)|dk|(set(CEMETERY_KW) if does_cem else set())
+    ak=dk|(set(CEMETERY_KW) if does_cem else set())   # only words from the company's own services: never claim a trade it didn't list
     # Whole-word matches only; generic words alone don't show a specialized fit.
     hit=[k for k in ak if _re.search(r"(?<![a-z])"+_re.escape(k)+r"(?![a-z])",ot)]
     mk=[k for k in hit if k not in GENERIC_KW];generic_hits=[k for k in hit if k in GENERIC_KW]
@@ -613,7 +613,7 @@ class CompanyUpd(BaseModel):
     name:Optional[str]=None;services:Optional[list[str]]=None;certifications:Optional[list[str]]=None;naics:Optional[list[str]]=None
     bonding_capacity:Optional[float]=None;regions:Optional[list[str]]=None
     sam_api_key:Optional[str]=None;notify_email:Optional[str]=None;notify_phone:Optional[str]=None;digest_frequency:Optional[str]=None
-    notify_enabled:Optional[bool]=None;notify_min_score:Optional[int]=None;theme:Optional[str]=None
+    notify_enabled:Optional[bool]=None;notify_min_score:Optional[int]=None;theme:Optional[str]=None;certs_confirmed:Optional[bool]=None
 class OppCreate(BaseModel):
     title:str;agency:str;naics:str;location:str;due_date:str;value:float;set_aside:str;scope:str
 class OppUpdate(BaseModel):
@@ -1080,7 +1080,7 @@ def list_opps(request:Request):
             if ca and ca.data:d.setdefault("ai",{}).update(verdict=ca.data.get("verdict"),headline=ca.data.get("headline"))
             if not d.get("pop_country"):d["pop_country"]=ni.get("country") or ""
             d["rec"]=REC.recommend(d,cd,pa.data if pa and pa.data else None,ca.data if ca and ca.data else None)
-            out.append(d)
+            d.pop("_text",None);out.append(d)
         return sorted(out,key=REC.sort_key)
     finally:se.close()
 

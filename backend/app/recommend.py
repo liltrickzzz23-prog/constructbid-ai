@@ -21,11 +21,24 @@ Rules that keep this honest:
 import re
 from datetime import date, datetime
 from app import geo as GEO
+from app import trades as TR
+
+ZIP3 = [(5,5,"NY"),(6,9,"PR"),(10,27,"MA"),(28,29,"RI"),(30,38,"NH"),(39,49,"ME"),(50,54,"VT"),(55,55,"MA"),(56,59,"VT"),(60,69,"CT"),(70,89,"NJ"),
+        (100,149,"NY"),(150,196,"PA"),(197,199,"DE"),(200,200,"DC"),(201,201,"VA"),(202,205,"DC"),(206,219,"MD"),(220,246,"VA"),(247,268,"WV"),(270,289,"NC"),
+        (290,299,"SC"),(300,319,"GA"),(320,339,"FL"),(341,349,"FL"),(350,369,"AL"),(370,385,"TN"),(386,397,"MS"),(398,399,"GA"),(400,427,"KY"),(430,459,"OH"),
+        (460,479,"IN"),(480,499,"MI"),(500,528,"IA"),(530,549,"WI"),(550,567,"MN"),(569,569,"DC"),(570,577,"SD"),(580,588,"ND"),(590,599,"MT"),(600,629,"IL"),
+        (630,658,"MO"),(660,679,"KS"),(680,693,"NE"),(700,714,"LA"),(716,729,"AR"),(730,749,"OK"),(750,799,"TX"),(800,816,"CO"),(820,831,"WY"),(832,838,"ID"),
+        (840,847,"UT"),(850,865,"AZ"),(870,884,"NM"),(885,885,"TX"),(889,898,"NV"),(900,961,"CA"),(967,968,"HI"),(969,969,"GU"),(970,979,"OR"),(980,994,"WA"),(995,999,"AK")]
+def zip_state(z):
+    m = re.match(r"\s*(\d{3})\d{2}", str(z or ""))
+    if not m: return None
+    n = int(m.group(1))
+    return next((st for a, b, st in ZIP3 if a <= n <= b), None)
 
 LABELS = {"strong": "Strong fit", "review": "Worth reviewing", "blocker": "Potential blocker", "outside": "Outside service area",
-          "ineligible": "Not eligible", "watch": "Watch for future solicitation", "weak": "Weak match", "closed": "Closed"}
-TONE = {"strong": "good", "review": "info", "blocker": "warn", "outside": "muted", "ineligible": "bad", "watch": "info", "weak": "muted", "closed": "muted"}
-ORDER = ["strong", "review", "watch", "blocker", "weak", "outside", "ineligible", "closed"]   # list order, best first
+          "ineligible": "Not eligible", "watch": "Watch for future solicitation", "sub": "Subcontract lead", "weak": "Weak match", "closed": "Closed"}
+TONE = {"strong": "good", "review": "info", "blocker": "warn", "outside": "muted", "ineligible": "bad", "watch": "info", "sub": "info", "weak": "muted", "closed": "muted"}
+ORDER = ["strong", "review", "watch", "blocker", "sub", "weak", "outside", "ineligible", "closed"]   # list order, best first
 
 COUNTRY = {"ITA": "Italy", "DEU": "Germany", "JPN": "Japan", "KOR": "South Korea", "GBR": "the United Kingdom", "ESP": "Spain", "BEL": "Belgium",
            "BHR": "Bahrain", "QAT": "Qatar", "KWT": "Kuwait", "TUR": "Turkey", "GRC": "Greece", "PRT": "Portugal", "POL": "Poland",
@@ -160,10 +173,12 @@ def required_cert(set_aside):
         if key in sa: return {"8A": "8(a)", "8(A)": "8(a)", "HUBZONE": "HUBZone", "ISBEE": "Indian Small Business Economic Enterprise", "INDIAN": "Indian Small Business Economic Enterprise"}.get(key, key)
     return None
 
-def recommend(o, cd, pub=None, company_ai=None, today=None):
+def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
     """o: the opportunity as the app sends it (o2d plus score reasons and stage). cd: the company profile.
     pub: the shared AI reading of the notice text (optional). company_ai: the per-company AI review (optional)."""
     today = today or date.today()
+    if text is None: text = o.get("_text") or ""
+    if pub and (pub.get("summary") or {}).get("what"): text = (pub["summary"]["what"] + " " + text)
     ev = []          # evidence: {kind: good|blocker|concern|verify|info, text, source, quote?}
     def add(kind, text, source, quote=""): ev.append({"kind": kind, "text": text, "source": source, **({"quote": quote} if quote else {})})
     stage = o.get("stage") or {}
@@ -177,51 +192,66 @@ def recommend(o, cd, pub=None, company_ai=None, today=None):
     try:
         if o.get("due_date"): days = (datetime.strptime(o["due_date"][:10], "%Y-%m-%d").date() - today).days
     except ValueError: pass
-    reasons = o.get("reasons") or []
-    tm = trade_match(reasons)
-    if tm["naics"]: add("good" if tm["score"] >= 45 and "outside" not in tm["naics"] else "concern", tm["naics"], "calculated")
-    if tm["keywords"]: add("good" if not tm["keywords"].startswith("Only") else "concern", tm["keywords"], "calculated")
+    tm = TR.match(o, cd, text or "")
+    for k_, t_ in tm["evidence"]: add(k_, t_[0].upper() + t_[1:], "calculated")
 
     # ---- closed
     awarded = sk == "award" or bool(re.search(r"\baward notice\b", o.get("sam_type") or "", re.I))
     closed = awarded or bool(stage.get("cancelled")) or (days is not None and days < 0) or (stage.get("open") is False and stage.get("accepting"))
     if closed: add("blocker", "Already awarded: this is an award notice, not an open opportunity" if awarded else "Cancelled on SAM.gov" if stage.get("cancelled") else "The response deadline has passed" if days is not None and days < 0 else "SAM.gov shows this notice as inactive", "verified")
 
-    # ---- eligibility (clear evidence only)
+    # ---- eligibility: confirmed, to verify, or confirmed not eligible
     certs = cd.get("certifications") or []
     rc = required_cert(o.get("set_aside"))
-    ineligible = False
+    ineligible = False; cert_blocker = False
     if rc:
-        if _has_cert(certs, rc): add("good", f"Set aside for {rc} businesses, and your profile lists {rc}", "calculated"); add("verify", f"Confirm your {rc} status is current in SAM.gov", "calculated")
-        else: ineligible = True; add("blocker", f"Only {rc} businesses can bid, and your profile doesn't list {rc}. If you hold it, add it to your profile.", "verified")
+        if _has_cert(certs, rc):
+            elig = {"state": "confirmed", "text": f"Set aside for {rc} businesses. Your profile lists {rc}."}
+            add("good", elig["text"], "calculated"); add("verify", f"Confirm your {rc} status is current in SAM.gov", "calculated")
+        elif cd.get("certs_confirmed"):
+            ineligible = True
+            elig = {"state": "ineligible", "text": f"Only {rc} businesses can bid. You confirmed your certification list, and it doesn't include {rc}."}
+            add("blocker", elig["text"], "calculated")
+        else:
+            cert_blocker = True
+            elig = {"state": "verify", "text": f"Only {rc} businesses can bid. Your profile doesn't list {rc}. If you hold it, add it to your profile; if you don't, you can't bid."}
+            add("blocker", elig["text"], "verified")
     elif re.search(r"small", (o.get("set_aside") or ""), re.I):
-        add("good", "Small business set-aside", "verified"); add("verify", f"Confirm you meet the small business size standard{' for NAICS ' + o['naics'] if o.get('naics') else ''}", "calculated")
+        elig = {"state": "verify", "text": f"Set aside for small businesses. Confirm you meet the size standard{' for NAICS ' + o['naics'] if o.get('naics') else ''}. Small business status is based on size, not a certification."}
+        add("info", "Small business set-aside", "verified"); add("verify", f"Confirm you meet the small business size standard{' for NAICS ' + o['naics'] if o.get('naics') else ''}", "calculated")
+    elif (o.get("set_aside") or "").strip() and not re.search(r"full|open|none|n/a", o.get("set_aside") or "", re.I):
+        elig = {"state": "verify", "text": f"Set-aside: {o.get('set_aside')}. Check who can bid in the notice."}
+        add("verify", elig["text"], "verified")
     else:
+        elig = {"state": "open", "text": "Open to all businesses (no set-aside)."}
         add("info", "No set-aside: open to all businesses, so expect more competition", "verified")
 
-    # ---- geography
+    # ---- geography: SAM.gov place of performance, then its ZIP code, then the notice title, then the notice text.
+    # The contracting office's address is never used as the place of the work.
     country = (o.get("pop_country") or "").upper()
     st = (o.get("pop_state") or o.get("location") or "").strip().upper()
     geo_src = "verified"; foreign = None
     if country and country not in GEO.US_CODES: foreign = COUNTRY.get(country, country)
+    if not st and not foreign and zip_state(o.get("pop_zip")):
+        st = zip_state(o.get("pop_zip")); geo_src = "zip"
+    if not st and not foreign:   # the notice title often names the place ("..., North Carolina", "Karup, Denmark")
+        t_st, t_foreign = _state_from_ai({"summary": {"where": re.sub(r"^[A-Z0-9]{1,4}\s*--\s*", "", o.get("title") or "")}})
+        if t_foreign: foreign = t_foreign; geo_src = "title"
+        elif t_st: st = t_st; geo_src = "title"
     if not st and not foreign:
         ai_st, ai_foreign = _state_from_ai(pub)
         if ai_foreign: foreign = ai_foreign; geo_src = "ai"
         elif ai_st: st = ai_st; geo_src = "ai"
-    if not st and not foreign:   # the notice title often names the place ("..., North Carolina", "Karup, Denmark")
-        t_st, t_foreign = _state_from_ai({"summary": {"where": o.get("title") or ""}})
-        if t_foreign: foreign = t_foreign; geo_src = "verified"
-        elif t_st: st = t_st; geo_src = "verified"
-    if not st and not foreign and OVERSEAS_OFFICE.search(o.get("agency") or ""):
-        office = (o.get("agency") or "").split(".")[-1].strip()
-        foreign = f"an overseas location (issued by {office})"; geo_src = "verified"
+    office_overseas = not st and not foreign and bool(OVERSEAS_OFFICE.search(o.get("agency") or ""))
     if foreign: cls = "foreign"
     else: cls = GEO.geo_class(st, cd)
+    geo_note = {"verified": "", "zip": " (from the ZIP code)", "title": " (named in the notice title)", "ai": " (read from the notice text)"}.get(geo_src, "")
     place = GEO_STATE(st)
     if cls == "foreign": add("blocker", f"The work is in {foreign}" + (", outside the United States" if not foreign.startswith("an overseas") else ". Check the notice for the exact site"), geo_src)
-    elif cls == "in_area": add("good", f"In your service area ({place})" if not GEO.is_nationwide(cd) else f"In {place}; you serve nationwide", geo_src)
-    elif cls == "adjacent": add("concern", f"{place} borders your service area. Make sure you can staff and mobilize there.", geo_src)
-    elif cls == "outside": add("blocker", f"{place} is outside your service area", geo_src)
+    elif cls == "in_area": add("good", f"In your service area ({place}{geo_note})" if not GEO.is_nationwide(cd) else f"In {place}{geo_note}; you serve nationwide", geo_src)
+    elif cls == "adjacent": add("concern", f"{place}{geo_note} borders your service area. Make sure you can staff and mobilize there.", geo_src)
+    elif cls == "outside": add("blocker", f"{place}{geo_note} is outside your service area", geo_src)
+    elif office_overseas: add("verify", "Place of performance isn't published, and the contracting office is overseas, so the work may be outside the United States. Check the notice for the site.", "missing")
     else: add("verify", "Place of performance isn't published. Check the notice for the site.", "missing")
 
     # ---- money and bonding
@@ -297,10 +327,11 @@ def recommend(o, cd, pub=None, company_ai=None, today=None):
     if closed: key = "closed"
     elif ineligible: key = "ineligible"
     elif cls in ("foreign", "outside"): key = "outside"
-    elif bonding_blocker or site_blocker: key = "blocker"
-    elif tm["score"] < 50: key = "weak"
+    elif tm["score"] < 45: key = "weak"
+    elif tm["role"] == "sub": key = "sub"
+    elif bonding_blocker or site_blocker or cert_blocker: key = "blocker"
     elif sk in WATCH_STAGES: key = "watch"
-    elif tm["score"] >= 75 and cls == "in_area" and not any(e["kind"] == "concern" for e in ev) and not any(e["source"] == "missing" and ("Place of performance" in e["text"] or "deadline" in e["text"]) for e in verify):
+    elif tm["score"] >= 75 and tm["role"] == "prime" and cls == "in_area" and elig["state"] in ("confirmed", "open", "verify") and not any(e["kind"] == "concern" for e in ev) and not any(e["source"] == "missing" and ("Place of performance" in e["text"] or "deadline" in e["text"]) for e in verify):
         key = "strong"
     else: key = "review"
     blockers = [e for e in ev if e["kind"] == "blocker"]
@@ -313,19 +344,21 @@ def recommend(o, cd, pub=None, company_ai=None, today=None):
         "outside": top["text"] if top else "Outside your service area",
         "blocker": top["text"] if top else "A requirement may rule you out",
         "watch": "Not taking bids yet." + (f" {goods[0]}." if goods else ""),
-        "weak": "Little of this matches your trade.",
-        "review": "; ".join(goods[:2]) or "Some signals match your profile",
-        "strong": "; ".join(goods[:2]) or "Matches your trade, area and eligibility",
+        "weak": tm["summary"],
+        "sub": tm["evidence"][1][1] if len(tm["evidence"]) > 1 else tm["summary"],
+        "review": goods[0] if goods else "Some signals match your profile",
+        "strong": goods[0] if goods else "Matches your trade, area and eligibility",
     }[key]
     if key in ("review", "strong") and headline and not headline.endswith("."): headline += "."
     next_action = {
         "closed": "Pass, or keep it to track the award.",
         "ineligible": "Pass, unless your certifications have changed.",
         "outside": "Pass, unless you can perform the work there.",
-        "blocker": ("Confirm you registered for or attended the mandatory site visit. If not, ask the contracting officer before spending more time." if site_blocker and not bonding_blocker
+        "blocker": (f"Confirm whether you hold {rc}. If you don't, pass." if cert_blocker and not bonding_blocker and not site_blocker else "Confirm you registered for or attended the mandatory site visit. If not, ask the contracting officer before spending more time." if site_blocker and not bonding_blocker
                     else "Call your surety about the bonding requirement before spending time on this." if bonding_blocker else "Resolve the blocker before spending time on this."),
         "watch": "Save it. You'll see the solicitation when it's posted.",
         "weak": "Pass unless the scope is work you do.",
+        "sub": "If you want subcontract work, note the prime contractors who bid and reach out after award.",
         "review": "Read the notice and confirm the items to check, then decide.",
         "strong": "Download the solicitation package from SAM.gov and decide whether to pursue.",
     }[key]
@@ -333,7 +366,7 @@ def recommend(o, cd, pub=None, company_ai=None, today=None):
     if key == "strong" and days is not None and days <= 7: next_action = f"Decide now: {'due today' if days == 0 else str(days) + ' days left'}. Then download the solicitation package."
     return {"key": key, "label": LABELS[key], "tone": TONE[key], "rank": ORDER.index(key), "trade": tm, "headline": headline,
             "blocker": top, "next": next_action, "evidence": ev, "value": vi["head"], "value_facts": vi["facts"], "deadline": dl,
-            "geo": {"class": cls, "state": st or None, "country": foreign, "source": geo_src}}
+            "geo": {"class": cls, "state": st or None, "country": foreign, "source": geo_src}, "eligibility": elig}
 
 def GEO_STATE(st):
     from app.fit import state_name
@@ -342,4 +375,5 @@ def GEO_STATE(st):
 def sort_key(o):
     r = o.get("rec") or {}
     d = o.get("due_date") or "9999-12-31"
-    return (r.get("rank", 9), -((r.get("trade") or {}).get("score") or 0), d)
+    g = {"in_area": 0, "unknown": 1, "adjacent": 2}.get(((r.get("geo") or {}).get("class")) or "unknown", 3)   # your own states first
+    return (r.get("rank", 9), g, -((r.get("trade") or {}).get("score") or 0), d)

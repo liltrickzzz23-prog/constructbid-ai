@@ -1102,11 +1102,12 @@ def test_email_practical_fit_matches_the_dashboard_rules():
     assert A["noloc"]["label"] == "Worth reviewing" and "the place of performance isn't listed in the SAM.gov notice" in A["noloc"]["check"]
     assert A["far"]["label"] == "Outside service area" and not A["far"]["practical"]
     assert A["bond"]["label"] == "Potential blocker" and not A["bond"]["practical"]
-    assert A["sdv"]["label"] == "Not eligible"
+    assert A["sdv"]["label"] == "Potential blocker"          # not listed is not proof they lack it
+    assert FIT.assess(sdv, dict(co, certs_confirmed=True))["label"] == "Not eligible"
     assert "confirm you meet the size standard for NAICS 236220" in A["strong"]["check"]
     order = [o["id"] for o in FIT.email_order([far, sdv, noloc, bond, strong], co)]
     assert order == ["a", "b", "d"]                 # best recommendation first
-    assert "e" not in order and "c" not in order    # not eligible and outside the service area are never emailed
+    assert "e" not in order and "c" not in order    # set-asides the company may not hold and outside the service area are never emailed
     subj, html, _ = TPL.notification(co, [sdv])
     assert "0 new" in subj or "Clinic" not in html                                       # an ineligible notice produces no card
     s2, h2, t2 = TPL.digest(co, [strong], "Daily Digest", test_preview=True)

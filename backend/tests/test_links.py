@@ -37,10 +37,10 @@ def _q(url): return url.split("?", 1)[1]
 
 def test_every_opportunity_link_in_every_template_is_the_same_signed_link(auth, opps):
     cid, rows = opps
-    o = {"id": "lnk-open1", "sam_notice_id": "NL001", "title": "Link test open", "due_date": (date.today() + timedelta(days=30)).isoformat(), "score": 80}
+    o = {"id": "lnk-open1", "sam_notice_id": "NL001", "title": "Link test open: HVAC upgrade", "due_date": (date.today() + timedelta(days=30)).isoformat(), "score": 80}
     expect = LINKS.opp_link(cid, o)
     assert "opp=lnk-open1" in expect and f"c={cid}" in expect and "n=NL001" in expect and "&s=" in expect
-    co = {"id": cid, "name": "Test Co"}
+    co = {"id": cid, "name": "Test Co", "services": ["HVAC"]}
     stats = {"new_this_week": 0, "strong_open": 1, "due_14": 0, "pursuing": 0, "submitted": 0, "pipeline_value": 0, "upcoming": [o]}
     for subj, html, text in (TPL.notification(co, [o]), TPL.digest(co, [o], "Daily Digest"), TPL.weekly(co, stats)):
         hrefs = [H.unescape(h) for h in re.findall(r'href="([^"]+)"', html)]
