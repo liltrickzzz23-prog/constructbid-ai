@@ -188,6 +188,20 @@ def row_to_notice(r):
 
 HASH_FIELDS = ("title", "due_date", "response_deadline_raw", "sam_type", "set_aside", "sam_active", "sam_archive_date", "pop_city", "pop_state", "value", "sam_sol_number")
 
+CONSTRUCTION_EXTRA_NAICS = ("561730", "562910")     # landscaping and grounds; remediation and abatement
+def construction_scope(naics, psc):
+    """Construction work whatever NAICS code the agency picked: construction NAICS, or a construction/real-property PSC code."""
+    na = (naics or "").strip(); p = (psc or "").strip().upper()
+    # J041-J061: repair and maintenance of HVAC, boilers, plumbing and electrical systems; S208: landscaping and grounds
+    return na.startswith("23") or na in CONSTRUCTION_EXTRA_NAICS or p[:1] in ("Y", "Z") or p in ("S208", "J041", "J044", "J045", "J046", "J059", "J061")
+
+def trade_titled(n):
+    """A service notice whose title names a construction trade (HVAC upgrades filed under a facilities-support code, for example)."""
+    from app import trades as TR
+    psc = (n.get("psc_code") or "").strip().upper()
+    if not psc[:1].isalpha() or (n.get("naics") or "").startswith("54"): return False      # products, and design or engineering services
+    return any(k not in TR.BUILDING for k in TR.trades_in(n.get("title") or ""))
+
 def all_company_naics(se):
     codes = set()
     for (n,) in se.query(Company.naics).all():
@@ -253,7 +267,7 @@ def import_extract_file(se, path, batch=2000, naics_filter=None, deactivate=True
                 r = {mapping[k]: v for k, v in raw.items() if k in mapping and mapping[k]}
                 n = row_to_notice(r); counts["rows"] += 1
                 if not n: counts["skipped"] += 1; continue
-                if naics_filter is not None and not _naics_match(n["naics"], naics_filter): continue
+                if naics_filter is not None and not _naics_match(n["naics"], naics_filter) and not construction_scope(n["naics"], n.get("psc_code")) and not trade_titled(n): continue
                 counts["kept"] += 1
                 nid = n["sam_notice_id"]
                 if nid in seen: continue
@@ -405,6 +419,18 @@ def candidate_notices(se, cd, since=None, only_open=True, today=None, include_id
         q = se.query(PublicNotice).filter(PublicNotice.notice_id.in_(ids[i:i + 900]))
         if since: q = q.filter(PublicNotice.last_changed_at >= since)
         for pn in q: _add(pn, False)
+    # Notices whose main work (from the title) is a trade the company lists, filed under any construction NAICS or PSC code.
+    # Agencies often file HVAC or roofing work under 236220 or 561210, so NAICS alone misses them.
+    from app import trades as TR
+    ct = {k for k, v in TR.company_trades(cd).items() if v[0] == "service"}
+    if ct:
+        for pn in se.query(PublicNotice).filter(PublicNotice.active != "No").yield_per(2000):
+            if pn.notice_id in got: continue
+            d0 = pn.data or {}
+            if not construction_scope(pn.naics, d0.get("psc_code")) and not trade_titled({"title": d0.get("title"), "psc_code": d0.get("psc_code"), "naics": pn.naics}): continue
+            prim, _, src = TR.notice_scope({"title": d0.get("title") or "", "naics": pn.naics}, "")
+            if not src.startswith("the title") or not prim: continue
+            if TR.title_covers(ct, prim): _add(pn, False); out[-1]["_trade_match"] = True
     if not codes: return out
     from sqlalchemy import or_
     six = [c for c in codes if len(c) == 6]; pre = [c for c in codes if len(c) < 6]

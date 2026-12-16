@@ -49,3 +49,18 @@ def test_recommendation_changes_as_soon_as_the_profile_changes():
 def test_rooftop_units_are_hvac_not_roofing():
     assert "roofing" not in T.trades_in("Replace rooftop units") and "hvac" in T.trades_in("Replace rooftop units")
     assert "paving" not in T.trades_in("New picnic pavilion")
+
+def test_roofing_work_filed_under_another_naics_still_reaches_a_roofing_company():
+    from app.database import SessionLocal, PublicNotice
+    from app import sync as SYNC
+    se = SessionLocal()
+    try:
+        se.merge(PublicNotice(notice_id="tr-roof", naics="236220", active="Yes", data={"title": "Replace roof, Building 12", "psc_code": "Z2AA", "due_date": D30}))
+        se.merge(PublicNotice(notice_id="tr-soft", naics="541511", active="Yes", data={"title": "Roofing inspection software", "psc_code": "7A21", "due_date": D30}))
+        se.merge(PublicNotice(notice_id="tr-hvac", naics="236220", active="Yes", data={"title": "HVAC replacement", "psc_code": "Z2AA", "due_date": D30}))
+        se.commit()
+        got = {n["sam_notice_id"]: n for n in SYNC.candidate_notices(se, {"id": "x", "naics": ["238160"], "services": ["roofing"]})}
+        assert "tr-roof" in got and got["tr-roof"]["_trade_match"]
+        assert "tr-soft" not in got and "tr-hvac" not in got        # not construction / not their trade
+    finally:
+        se.query(PublicNotice).filter(PublicNotice.notice_id.in_(["tr-roof", "tr-soft", "tr-hvac"])).delete(); se.commit(); se.close()

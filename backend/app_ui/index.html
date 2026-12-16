@@ -420,7 +420,11 @@ body.panel-open .cmpbar{display:none}
 [data-theme="dark"] .rb-review{background:#17243A;color:#93C5FD}
 .answer{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:4px 0 10px}.nextline{display:flex;gap:10px;align-items:center;padding:12px 16px;border-radius:12px;background:var(--text);color:var(--bg);margin:0 0 22px;font-size:14px}.nextline .nk{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;opacity:.75;display:flex;gap:6px;align-items:center;white-space:nowrap}
 .tag.wrap{white-space:normal;height:auto;line-height:1.35;padding-top:4px;padding-bottom:4px;align-items:flex-start;text-align:left}
-.nostrong{border:1px solid var(--line);border-radius:12px;background:var(--surf);padding:16px 18px;margin-bottom:14px}.nostrong h3{margin:0 0 6px;font-size:15px}.nostrong ul{margin:6px 0 0;padding-left:18px;font-size:13.5px}.nostrong li{margin:3px 0}
+.cmpm{display:none}.cmpm-r{border:1px solid var(--line);border-radius:12px;background:var(--surf);padding:12px 14px;margin-bottom:10px}.cmpm-r h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.cmpm-c{padding:8px 0;border-top:1px solid var(--line);font-size:14px}.cmpm-c:first-of-type{border-top:0}.cmpm-c .t{display:flex;gap:8px;align-items:flex-start;text-align:left;font-weight:600;font-size:13px;color:var(--text);background:none;border:0;padding:0;margin-bottom:4px}
+.cmpm-n{flex:none;width:20px;height:20px;border-radius:50%;background:var(--chip);display:inline-flex;align-items:center;justify-content:center;font-size:11px}
+@media (max-width:760px){.cmpm{display:block}.cmpwrap{display:none}}
+.dlh{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:6px 0 2px}.nostrong{border:1px solid var(--line);border-radius:12px;background:var(--surf);padding:16px 18px;margin-bottom:14px}.nostrong h3{margin:0 0 6px;font-size:15px}.nostrong ul{margin:6px 0 0;padding-left:18px;font-size:13.5px}.nostrong li{margin:3px 0}
 .ans-i{display:flex;flex-direction:column;gap:2px;text-align:left;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surf);color:var(--text)}
 .ans-i b{font:800 26px/1 var(--font-display)}.ans-i span{font-size:13px;color:var(--muted)}
 button.ans-i:not(:disabled):hover{border-color:var(--line-strong)}.ans-i:disabled{opacity:.7}
@@ -635,7 +639,7 @@ function enrich(o){
   x.decided = ['pursuing','submitted','won','lost','passed'].includes(o.status);
   x.closed = x.fit.label==='Closed' || x.fit.label==='Appears cancelled' || (x.days!==null && x.days<0) || (o.rec && o.rec.key==='closed');
   x.rec = o.rec || REC_FALLBACK(x);
-  if(!x.place && x.rec.geo){ const g=x.rec.geo; const from={zip:'from the ZIP code',title:'named in the title',ai:'from the notice text'}[g.source];
+  if(!x.place && x.rec.geo){ const g=x.rec.geo; const from={zip:'from the ZIP code',title:'named in the title',text:'stated in the notice text',inferred:'inferred from the site in the title',ai:'from the notice text'}[g.source];
     if(g.country) x.place = g.country.replace(/^the /,'').replace(/^./,c=>c.toUpperCase());
     else if(g.state) x.place = stateName(g.state);
     if(x.place && from){ x.placeNote = from; } }
@@ -817,8 +821,14 @@ function oppRow(x){
 }
 function openReview(all){ return all.filter(x=>bucket(x)==='review'); }
 function counts(all){ const c={review:0,pursuing:0,submitted:0,sub:0,passed:0,notfit:0,closed:0,done:0,saved:0,strong:0,worth:0,watch:0,blocker:0}; for(const x of all){ c[bucket(x)]++; if(x.saved) c.saved++; if(bucket(x)==='review'){ if(x.rec.key==='strong') c.strong++; else if(x.rec.key==='review') c.worth++; else if(x.rec.key==='watch') c.watch++; else if(x.rec.key==='blocker') c.blocker++; } } c.all=all.length; return c; }
-const geoRank = x => ({in_area:0,unknown:1,adjacent:2}[(x.rec.geo||{}).class||'unknown'] ?? 3);
-function bestPicks(all, n=5){ return openReview(all).filter(x=>['strong','review'].includes(x.rec.key) && !x.closed && !(x.days!==null && x.days<=1)).sort((a,b)=>(a.rec.rank-b.rec.rank)||(geoRank(a)-geoRank(b))||((b.rec.trade.score||0)-(a.rec.trade.score||0))||((a.days??999)-(b.days??999))).slice(0,n); }
+const geoRank = x => ({in_area:0,adjacent:1,unknown:2}[(x.rec.geo||{}).class||'unknown'] ?? 3);
+function bestPicks(all, n=5){
+  const c = openReview(all).filter(x=>['strong','review'].includes(x.rec.key) && !x.closed && !(x.days!==null && x.days<=1)).sort((a,b)=>(a.rec.rank-b.rec.rank)||(geoRank(a)-geoRank(b))||((b.rec.trade.score||0)-(a.rec.trade.score||0))||((a.days??999)-(b.days??999)));
+  const regional = !((S.me?.company?.regions)||[]).some(r=>/^(nationwide|usa?|all)$/i.test(String(r)));
+  if(!regional) return c.slice(0,n);
+  const known = c.filter(x=>geoRank(x)<2);          // a regional company sees work in or next to its area first
+  return (known.length>=3 ? known : known.concat(c.filter(x=>geoRank(x)>=2))).slice(0,n);
+}
 function pickCard(x){
   const r=x.rec; const b=r.blocker && ['blocker','concern'].includes(r.blocker.kind) ? r.blocker : (r.evidence||[]).find(e=>e.kind==='verify'&&e.source==='missing'&&/Place of performance/.test(e.text));
   return `<div class="pick-card" data-row="${x.id}"><div class="pc-top">${recBadge(r)}<span class="muted" style="font-size:12.5px">${x.days===null?'Deadline not published':r.deadline.kind==='response'?'Response date '+esc(fmtDate(x.due_date,{month:'short',day:'numeric'})):(x.days===0?'Due today':'Due '+esc(fmtDate(x.due_date,{month:'short',day:'numeric'}))+' · '+plural(x.days,'day'))}</span></div>
@@ -838,7 +848,10 @@ function viewToday(){
   const att=[];
   soon.sort((a,b)=>a.days-b.days).forEach(x=>att.push({k:'urgent',i:'clock',a:`${x.titleClean}`,b:`${x.days===0?'Due today':'Due '+fmtDate(x.due_date,{weekday:'long',month:'short',day:'numeric'})}. ${x.status==='pursuing'?'You are pursuing this.':x.saved?'You saved this.':'Strong fit, not decided yet.'}`,open:x.id,btn:x.status==='pursuing'?'Open':'Decide'}));
   changed.forEach(x=>{ const e=ev.find(e=>e.opportunity_id===x.id); att.push({k:'warn',i:'hist',a:x.titleClean,b:e.kind==='deadline_changed'?`Deadline changed to ${fmtDate(e.detail.to)||'not published'}`:e.kind==='stage_changed'?`Moved from ${e.detail.from} to ${e.detail.to}`:'A new notice or amendment was posted',open:x.id,btn:'See change'}); });
-  tracked.filter(x=>x.status==='pursuing' && ['blocker','ineligible','outside'].includes(x.rec.key)).forEach(x=>{ const t='Possible problem: '+(x.rec.blocker?x.rec.blocker.text:x.rec.label)+'.'; const ex=att.find(a=>a.open===x.id); if(ex){ ex.b+=' '+t; } else att.push({k:'warn',i:'alert',a:x.titleClean,b:'You are pursuing this. '+t,open:x.id,btn:'Review'}); });
+  tracked.filter(x=>x.status==='pursuing' && !x.closed && (['blocker','ineligible','outside'].includes(x.rec.key) || (x.rec.evidence||[]).some(e=>e.kind==='blocker'))).forEach(x=>{ const bl=(x.rec.evidence||[]).find(e=>e.kind==='blocker')||x.rec.blocker; const t='Possible problem: '+(bl?bl.text:x.rec.label).replace(/\.$/,'')+'.'; const ex=att.find(a=>a.open===x.id); if(ex){ ex.b+=' '+t; } else att.push({k:'warn',i:'alert',a:x.titleClean,b:'You are pursuing this. '+t,open:x.id,btn:'Review'}); });
+  const dlTracked = all.filter(x=>!x.closed && x.days!==null && x.days>=0 && (['pursuing','submitted'].includes(x.status) || x.saved)).sort((a,b)=>a.days-b.days).slice(0,4);
+  const dlRec = all.filter(x=>!x.closed && x.days!==null && x.days>=0 && !(['pursuing','submitted'].includes(x.status) || x.saved) && bucket(x)==='review' && ['strong','review'].includes(x.rec.key) && x.rec.deadline.kind==='bid').sort((a,b)=>a.days-b.days).slice(0,4);
+  const dlRow = x => { const u=x.days<=7&&x.rec.deadline.kind==='bid'; const d=parseDate(x.due_date); return `<button class="dl ${u?'u':''}" data-open="${x.id}"><div class="d"><div class="w">${d.toLocaleDateString('en-US',{weekday:'short'})}</div><div class="n">${d.getDate()}</div></div><div style="min-width:0;flex:1"><div class="nm">${esc(x.titleClean)}</div><div class="sub">${x.rec.deadline.kind==='response'?'Response date · ':''}${esc(fmtDate(x.due_date,{month:'short',day:'numeric'}))} · ${x.days===0?'today':plural(x.days,'day')}${x.status==='pursuing'?' · pursuing':x.status==='submitted'?' · submitted':x.saved?' · saved':' · '+esc(x.rec.label.toLowerCase())}</div></div></button>`; };
   const dls = all.filter(x=>!x.closed && x.days!==null && x.days>=0 && (['pursuing','submitted'].includes(x.status) || x.saved || (bucket(x)==='review' && x.rec.key==='strong'))).sort((a,b)=>a.days-b.days).slice(0,5);
   // The numbers at the top. Each opens exactly the records it counts.
   const isTracked = x => x.status==='pursuing' || x.saved;
@@ -875,8 +888,10 @@ function viewToday(){
         ${att.length? att.slice(0,5).map(a=>`<div class="it"><div class="ico" style="background:var(--${a.k}-soft);color:var(--${a.k})">${ic(a.i)}</div><div class="tx"><b>${esc(a.a)}</b><div>${esc(a.b)}</div></div><button class="btn sm" data-open="${a.open}">${esc(a.btn)}</button></div>`).join('')
           : `<div class="it"><div class="ico" style="background:var(--good-soft);color:var(--good)">${ic('check')}</div><div class="tx"><b>Nothing urgent</b><div>No bids due this week on work you pursue, saved or strong fits, and no changes on tracked work.</div></div></div>`}</section>
       <section class="card" style="padding:18px 20px 8px"><div class="sect"><h2>Deadlines</h2><button class="linkbtn" data-go="cal">Calendar</button></div>
-        ${dls.length? dls.map(x=>{const u=x.days<=7&&x.rec.deadline.kind==='bid'; const d=parseDate(x.due_date); return `<button class="dl ${u?'u':''}" data-open="${x.id}"><div class="d"><div class="w">${d.toLocaleDateString('en-US',{weekday:'short'})}</div><div class="n">${d.getDate()}</div></div><div style="min-width:0;flex:1"><div class="nm">${esc(x.titleClean)}</div><div class="sub">${x.rec.deadline.kind==='response'?'Response date · ':''}${esc(fmtDate(x.due_date,{month:'short',day:'numeric'}))} · ${x.days===0?'today':plural(x.days,'day')}${x.status==='pursuing'?' · pursuing':x.saved?' · saved':''}</div></div></button>`}).join('')
-          : `<p class="muted" style="font-size:13px;margin:0 0 12px">No upcoming deadlines on work you pursue, saved or strong fits.</p>`}</section>
+        <div class="dlh">Contracts you track</div>
+        ${dlTracked.length? dlTracked.map(dlRow).join('') : `<p class="muted" style="font-size:13px;margin:0 0 10px">No upcoming deadlines on work you pursue, submitted or saved.</p>`}
+        <div class="dlh">Recommended for you</div>
+        ${dlRec.length? dlRec.map(dlRow).join('') : `<p class="muted" style="font-size:13px;margin:0 0 12px">No upcoming deadlines on strong fits or opportunities worth reviewing.</p>`}</section>
       <section class="card" style="padding:18px 20px 14px"><div class="sect"><h2>Your pipeline</h2><button class="linkbtn" data-go="pipe">Open</button></div>
         ${[['Pursuing',c.pursuing,'pursuing'],['Submitted',c.submitted,'submitted'],['Saved',c.saved,'saved']].map(([a,b,t])=>`<button class="pl" data-tab="${t}"><span class="muted">${a}</span><b>${b}</b></button>`).join('')}</section>
       ${obLeft.length? `<section class="card" style="padding:16px 20px"><div class="muted" style="font-size:13px">Setup</div><div style="font-weight:600;margin:2px 0 8px">${obLeft.length===1? '1 step left: '+esc(obLeft[0].label.toLowerCase()) : plural(obLeft.length,'step')+' left'}</div><div class="prog"><i style="width:${Math.round(ob.complete/ob.total*100)}%"></i></div><button class="btn sm primary" data-go="onboarding" style="margin-top:12px">Finish setup</button></section>`:''}
@@ -1179,7 +1194,7 @@ function docsBlock(x){
   </section>`;
 }
 /* ---------- The decision summary at the top of every brief ---------- */
-const SRCK = {verified:'v', calculated:'c', ai:'a', missing:'m', zip:'c', title:'t'};
+const SRCK = {verified:'v', calculated:'c', ai:'a', missing:'m', zip:'c', title:'t', text:'t', inferred:'t'};
 function decisionBlock(x){
   const r=x.rec; const it=S.intel[x.id]||{}; const p=it.public; const n=S.notice[x.id]||{};
   const what = p&&p.summary&&p.summary.what ? [p.summary.what,'a'] : n.description ? [firstSentences(n.description,220),'v'] : [x.titleClean,'v'];
@@ -1200,7 +1215,7 @@ function decisionBlock(x){
     ${row(esc(dl.kind==='response'?dl.label:dl.kind==='none'?'Bid deadline':'Bids due'), esc(dlTxt), x.days===null?'m':'v', dl.note?`<div class="dn">${esc(dl.note)}</div>`:'', urgent?'bad':'')}
     ${row('Biggest blocker', esc(blk[0]), blk[1], blk[2]?`<div class="dn q2">“${esc(blk[2])}”</div>`:'', b&&b.kind==='blocker'?'bad':'')}
     ${row('Next action', `<b>${esc(r.next)}</b>`, '')}
-    <div class="dfoot"><span class="muted">Trade match ${r.trade.score}/100 · ${esc(r.trade.label)}${r.trade.role==='sub'?' · possible subcontract':r.trade.role==='partial'?' · part of the work':''}. ${esc(r.trade.summary||'')} A trade match is not a chance of winning.</span>${it.loading&&!p?'<span class="muted">Reading the notice text…</span>':''}</div>
+    <div class="dfoot"><span class="muted">Trade match ${r.trade.score}/100 · ${esc(r.trade.label)}${r.trade.role==='sub'?' · possible subcontract':r.trade.role==='partial'?' · part of the work':''}. A trade match is not a chance of winning.</span>${it.loading&&!p?'<span class="muted">Reading the notice text…</span>':''}</div>
   </section>`;
 }
 function evidenceBlock(x){
@@ -1565,7 +1580,8 @@ function viewCompare(){
     ['Agency',x=>esc(x.agencyShort)],
     ['NAICS',x=>esc(x.naics||'Not listed')],
   ];
-  return head+`<div class="cmpwrap"><table class="cmpt"><thead><tr><th></th>${xs.map(x=>`<th><button class="t" data-open="${x.id}">${esc(x.titleClean)}</button><button class="btn sm quiet icon" data-cmp="${x.id}" aria-label="Remove from compare">${ic('x')}</button></th>`).join('')}</tr></thead>
+  const mob = `<div class="cmpm">${rows.map(([l,f])=>`<section class="cmpm-r"><h3>${l}</h3>${xs.map((x,i)=>`<div class="cmpm-c"><button class="t" data-open="${x.id}"><span class="cmpm-n">${i+1}</span>${esc(clip(x.titleClean,60))}</button><div>${f(x)}</div></div>`).join('')}</section>`).join('')}</div>`;
+  return head+mob+`<div class="cmpwrap"><table class="cmpt"><thead><tr><th></th>${xs.map(x=>`<th><button class="t" data-open="${x.id}">${esc(x.titleClean)}</button><button class="btn sm quiet icon" data-cmp="${x.id}" aria-label="Remove from compare">${ic('x')}</button></th>`).join('')}</tr></thead>
     <tbody>${rows.map(([l,f])=>`<tr><th scope="row">${l}</th>${xs.map(x=>`<td>${f(x)}</td>`).join('')}</tr>`).join('')}
     <tr><th scope="row"></th>${xs.map(x=>`<td><div style="display:flex;gap:6px;flex-wrap:wrap">${x.decided?`<span class="tag brand">${esc(x.status[0].toUpperCase()+x.status.slice(1))}</span>`:x.stage.accepting&&!x.closed?`<button class="btn sm primary" data-status="pursuing" data-id="${x.id}">Pursue</button><button class="btn sm" data-status="passed" data-id="${x.id}">Pass</button>`:''}<button class="btn sm quiet" data-open="${x.id}">Brief</button></div></td>`).join('')}</tr></tbody></table></div>`;
 }
@@ -1579,7 +1595,7 @@ function viewSettings(){
   return head+pageErr('company')+`<div class="cgrid">
     <form class="card fcard" id="coEmail"><div class="sect"><h2>Email alerts</h2></div>
       <label class="tgl"><input type="checkbox" name="notify_enabled" ${co.notify_enabled?'checked':''}> <span><b>New-match alerts</b><br><span class="muted" style="font-size:12.5px">At most two emails a day. Each contract is sent once.</span></span></label>
-      ${field('Only alert me at a fit score of', `<select class="sel" name="notify_min_score" style="width:100%">${[55,60,70,75,80,85,90].map(n=>`<option value="${n}" ${n===(co.notify_min_score||75)?'selected':''}>${n} or higher</option>`).join('')}</select>`, 'Fit Score measures how well a notice matches your profile. It is not a chance of winning.')}
+      ${field('Alert me about', `<select class="sel" name="notify_min_score" style="width:100%"><option value="75" ${(co.notify_min_score??75)>=75?'selected':''}>Strong fits only</option><option value="55" ${(co.notify_min_score??75)<75?'selected':''}>Strong fits and opportunities worth reviewing</option></select>`, 'Uses the same recommendation you see on Today. Not-eligible, outside-your-area and closed notices are never emailed.')}
       ${field('Send alerts to', `<input name="notify_email" type="email" value="${esc(co.notify_email||me.email||'')}">`)}
       ${field('Digest of new matches', `<select class="sel" name="digest_frequency" style="width:100%">${[['off','Off'],['daily','Daily'],['weekly','Weekly']].map(([v,l])=>`<option value="${v}" ${v===(co.digest_frequency||'weekly')?'selected':''}>${l}</option>`).join('')}</select>`)}
       <label class="tgl"><input type="checkbox" name="weekly_report" ${em.weekly_report!==false?'checked':''}> <span>Monday weekly report</span></label>

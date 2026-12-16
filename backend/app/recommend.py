@@ -48,12 +48,47 @@ COUNTRY = {"ITA": "Italy", "DEU": "Germany", "JPN": "Japan", "KOR": "South Korea
            "SAU": "Saudi Arabia", "OMN": "Oman", "EGY": "Egypt", "KEN": "Kenya", "SGP": "Singapore", "THA": "Thailand", "IDN": "Indonesia", "NZL": "New Zealand",
            "CAN": "Canada", "MEX": "Mexico", "PAN": "Panama", "COL": "Colombia", "PER": "Peru", "BRA": "Brazil", "CHL": "Chile", "SLV": "El Salvador",
            "GTM": "Guatemala", "ISL": "Iceland", "IRL": "Ireland", "FRA": "France", "CHE": "Switzerland", "AUT": "Austria", "IND": "India", "VNM": "Vietnam",
-           "TWN": "Taiwan", "MAR": "Morocco", "TUN": "Tunisia", "GB": "the United Kingdom", "KR": "South Korea", "JP": "Japan", "DE": "Germany", "IT": "Italy", "ES": "Spain"}
+           "TWN": "Taiwan", "FSM": "Micronesia", "PLW": "Palau", "MHL": "the Marshall Islands", "MAR": "Morocco", "TUN": "Tunisia", "GB": "the United Kingdom", "KR": "South Korea", "JP": "Japan", "DE": "Germany", "IT": "Italy", "ES": "Spain"}
 OVERSEAS_OFFICE = re.compile(r"\b(EUROPE|EURAFCENT|FAR EAST|JAPAN|KOREA|MIDDLE EAST|SOUTHWEST ASIA|ITALY|GERMANY|SPAIN|BAHRAIN|KUWAIT|QATAR|"
                              r"NAVFAC FE|AFRICA|GUANTANAMO|ROTA|SIGONELLA|NAPLES|RAMSTEIN|KAISERSLAUTERN|OKINAWA|YOKOSUKA|SASEBO)\b", re.I)
 FOREIGN_WORDS = re.compile(r"\b(italy|germany|japan|okinawa|korea|united kingdom|england|spain|belgium|bahrain|qatar|kuwait|turkey|greece|"
                            r"portugal|poland|romania|honduras|djibouti|guantanamo|norway|denmark|netherlands|finland|sweden|estonia|latvia|lithuania|"
                            r"hungary|bulgaria|israel|jordan|egypt|kenya|singapore|australia|philippines)\b", re.I)
+# Sites named in titles that pin down the state: National Park Service unit codes and common military installations.
+# Used only when SAM.gov's place of performance is blank, and shown as inferred.
+SITE_STATE = {"YELL": "WY", "GRCA": "AZ", "DENA": "AK", "MORA": "WA", "AZRU": "NM", "SACN": "WI", "DRTO": "FL", "YOSE": "CA", "GRSM": "TN", "ZION": "UT", "ROMO": "CO",
+              "OLYM": "WA", "GLAC": "MT", "ACAD": "ME", "SHEN": "VA", "BLRI": "VA", "EVER": "FL", "GRTE": "WY", "SEKI": "CA", "JOTR": "CA", "BIBE": "TX", "CAVE": "NM",
+              "MACA": "KY", "INDE": "PA", "NACE": "DC", "NAMA": "DC", "GWMP": "VA", "CHOH": "MD", "LAKE": "NV", "GOGA": "CA", "HAVO": "HI", "CUVA": "OH", "INDU": "IN",
+              "ISRO": "MI", "VOYA": "MN", "BADL": "SD", "WICA": "SD", "THRO": "ND", "CRLA": "OR", "NOCA": "WA", "LAVO": "CA", "PEFO": "AZ", "MEVE": "CO", "ARCH": "UT",
+              "CANY": "UT", "BRCA": "UT", "CARE": "UT", "GRBA": "NV", "DEVA": "CA", "KEFJ": "AK", "WRST": "AK", "GLBA": "AK", "SAGU": "AZ", "WHSA": "NM", "HOSP": "AR",
+              "BUFF": "AR", "OZAR": "MO", "JEFF": "MO", "SLBE": "MI", "APIS": "WI", "PIRO": "MI", "CACO": "MA", "FIIS": "NY", "STLI": "NY", "GATE": "NY", "ASIS": "MD",
+              "CAHA": "NC", "CALO": "NC", "CUIS": "GA", "BISC": "FL", "CANA": "FL", "GUIS": "FL", "PAIS": "TX", "VIIS": "VI", "SARP": "PR"}
+US_BASES = {"altus afb": "OK", "tinker afb": "OK", "fort sill": "OK", "fort gibson": "OK", "tenkiller": "OK", "fort bragg": "NC", "fort liberty": "NC", "camp lejeune": "NC",
+            "cherry point": "NC", "seymour johnson": "NC", "parris island": "SC", "fort jackson": "SC", "shaw afb": "SC", "fort stewart": "GA", "fort benning": "GA",
+            "fort moore": "GA", "robins afb": "GA", "kings bay": "GA", "eglin": "FL", "tyndall": "FL", "macdill": "FL", "patrick afb": "FL", "patrick sfb": "FL",
+            "fort hood": "TX", "fort cavazos": "TX", "fort bliss": "TX", "lackland": "TX", "randolph afb": "TX", "dyess": "TX", "fort leonard wood": "MO", "whiteman afb": "MO",
+            "fort riley": "KS", "fort leavenworth": "KS", "mcconnell": "KS", "offutt": "NE", "fort carson": "CO", "peterson": "CO", "schriever": "CO", "buckley": "CO",
+            "hill afb": "UT", "nellis": "NV", "creech": "NV", "fort huachuca": "AZ", "luke afb": "AZ", "davis-monthan": "AZ", "kirtland": "NM", "holloman": "NM",
+            "cannon afb": "NM", "fort irwin": "CA", "camp pendleton": "CA", "edwards afb": "CA", "vandenberg": "CA", "travis afb": "CA", "china lake": "CA",
+            "joint base lewis": "WA", "fort lewis": "WA", "fairchild": "WA", "keyport": "WA", "bremerton": "WA", "whidbey": "WA", "mountain home": "ID",
+            "malmstrom": "MT", "minot": "ND", "grand forks afb": "ND", "ellsworth": "SD", "fort mccoy": "WI", "fort drum": "NY", "west point": "NY", "fort dix": "NJ",
+            "mcguire": "NJ", "picatinny": "NJ", "fort meade": "MD", "aberdeen proving": "MD", "patuxent river": "MD", "andrews": "MD", "fort detrick": "MD",
+            "quantico": "VA", "fort belvoir": "VA", "fort eustis": "VA", "langley": "VA", "norfolk": "VA", "oceana": "VA", "dahlgren": "VA", "fort lee": "VA",
+            "fort gregg-adams": "VA", "fort knox": "KY", "fort campbell": "KY", "wright-patterson": "OH", "scott afb": "IL", "great lakes": "IL", "fort polk": "LA",
+            "fort johnson": "LA", "barksdale": "LA", "keesler": "MS", "columbus afb": "MS", "maxwell afb": "AL", "redstone": "AL", "fort rucker": "AL", "fort novosel": "AL",
+            "little rock afb": "AR", "pine bluff arsenal": "AR", "dover afb": "DE", "hanscom": "MA", "newport, ri": "RI", "groton": "CT", "portsmouth naval": "ME",
+            "pearl harbor": "HI", "schofield": "HI", "kaneohe": "HI", "eielson": "AK", "elmendorf": "AK", "fort wainwright": "AK", "national elk refuge": "WY"}
+SITE_RE = re.compile(r"\b(" + "|".join(re.escape(k) for k in sorted(US_BASES, key=len, reverse=True)) + r")\b", re.I)
+FOREIGN_BASES = {"kunsan": "South Korea", "osan": "South Korea", "camp humphreys": "South Korea", "camp walker": "South Korea", "yongsan": "South Korea", "camp casey": "South Korea",
+                 "aviano": "Italy", "vicenza": "Italy", "sigonella": "Italy", "ramstein": "Germany", "spangdahlem": "Germany", "grafenwoehr": "Germany", "kaiserslautern": "Germany",
+                 "wiesbaden": "Germany", "landstuhl": "Germany", "baumholder": "Germany", "vilseck": "Germany", "ansbach": "Germany", "rota": "Spain", "moron air base": "Spain",
+                 "lakenheath": "the United Kingdom", "mildenhall": "the United Kingdom", "croughton": "the United Kingdom", "fairford": "the United Kingdom",
+                 "yokota": "Japan", "kadena": "Japan", "misawa": "Japan", "yokosuka": "Japan", "sasebo": "Japan", "iwakuni": "Japan", "camp zama": "Japan", "atsugi": "Japan",
+                 "incirlik": "Turkey", "souda bay": "Greece", "rygge": "Norway", "karup": "Denmark", "pituffik": "Greenland", "thule": "Greenland", "diego garcia": "Diego Garcia",
+                 "camp lemonnier": "Djibouti", "soto cano": "Honduras", "chievres": "Belgium", "lajes": "Portugal", "keflavik": "Iceland", "al udeid": "Qatar", "isa air base": "Bahrain"}
+BASE_RE = re.compile(r"\b(" + "|".join(re.escape(k) for k in sorted(FOREIGN_BASES, key=len, reverse=True)) + r")\b", re.I)
+HOLDERS_ONLY = re.compile(r"(restricted to|open (only )?to|limited to|only)\s+(the\s+)?(current\s+|existing\s+)?(general\s+)?(mac|macc|matoc|satoc|idiq|ida/iq|joc|contract|bpa|boa)[\w\s/()-]{0,60}?(holders|awardees|contractors|vendors)\b"
+                          r"|\b(matoc|macc|satoc|mac|idiq|work[- ]plan|joc)\s+(contractors|vendors|holders|awardees)\s+only\b|\bonly\s+(general\s+)?macc\s+contractors\b", re.I)
 STATE_RE = re.compile(r",\s*([A-Z]{2})\b(?:\s+\d{5})?")
 WATCH_STAGES = {"presolicitation", "sources_sought", "rfi", "special"}
 
@@ -142,6 +177,7 @@ def trade_match(reasons):
     s = min(100, naics + kw)
     return {"score": s, "label": "Strong trade match" if s >= 75 else "Partial trade match" if s >= 50 else "Weak trade match", "naics": naics_txt, "keywords": kw_txt}
 
+LOOSE_ST = re.compile(r"\b[A-Z][A-Za-z]{2,}\s+([A-Z]{2})(?=\s+\d|\s*$|\s*[,.;)\]-])")
 def _state_from_ai(pub):
     """The place named in the AI reading of the notice text: the earliest US state (code or name) or a foreign country."""
     w = (((pub or {}).get("summary") or {}).get("where") or "")
@@ -153,9 +189,12 @@ def _state_from_ai(pub):
     from app.fit import STATES
     for code, name in STATES.items():
         if code in ("DC", "WA") or len(code) != 2: continue
-        m = re.search(r"\b" + re.escape(name) + r"\b", w)
+        m = re.search(r"\b" + re.escape(name) + r"\b", w, re.I if (w.isupper() or re.search(re.escape(name.upper()), w)) else 0)
         if m: hits.append((m.start(), code, None))
     if re.search(r"\bWashington,? D\.?C\.?\b", w): hits.append((w.find("Washington"), "DC", None))
+    if not hits:
+        for m in LOOSE_ST.finditer(w):
+            if m.group(1) in GEO.STATE_ADJ and m.group(1) not in ("IN", "OR", "ME", "OK", "HI", "DE", "AS", "VA"): hits.append((m.start(1), m.group(1), None)); break
     if not hits: return None, None
     _, st, foreign = min(hits, key=lambda h: h[0])
     return st, foreign
@@ -197,12 +236,16 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
 
     # ---- closed
     awarded = sk == "award" or bool(re.search(r"\baward notice\b", o.get("sam_type") or "", re.I))
-    closed = awarded or bool(stage.get("cancelled")) or (days is not None and days < 0) or (stage.get("open") is False and stage.get("accepting"))
-    if closed: add("blocker", "Already awarded: this is an award notice, not an open opportunity" if awarded else "Cancelled on SAM.gov" if stage.get("cancelled") else "The response deadline has passed" if days is not None and days < 0 else "SAM.gov shows this notice as inactive", "verified")
+    not_open = sk in ("justification", "sale")
+    closed = awarded or not_open or bool(stage.get("cancelled")) or (days is not None and days < 0) or (stage.get("open") is False and stage.get("accepting"))
+    if closed: add("blocker", "Already awarded: this is an award notice, not an open opportunity" if awarded else "Not open for bids: this notice explains a purchase made without full competition" if sk == "justification" else "Not open for bids: this is a sale, not a contract" if sk == "sale" else "Cancelled on SAM.gov" if stage.get("cancelled") else "The response deadline has passed" if days is not None and days < 0 else "SAM.gov shows this notice as inactive", "verified")
 
     # ---- eligibility: confirmed, to verify, or confirmed not eligible
     certs = cd.get("certifications") or []
     rc = required_cert(o.get("set_aside"))
+    if not rc:
+        tm_ = re.search(r"(?<!\w)(8\(a\)|SDVOSB|HUBZone|WOSB|EDWOSB)(?!\w)[^.]{0,40}\bset[- ]?aside", o.get("title") or "", re.I)
+        if tm_: rc = required_cert(tm_.group(1))
     ineligible = False; cert_blocker = False
     if rc:
         if _has_cert(certs, rc):
@@ -234,25 +277,46 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
     if country and country not in GEO.US_CODES: foreign = COUNTRY.get(country, country)
     if not st and not foreign and zip_state(o.get("pop_zip")):
         st = zip_state(o.get("pop_zip")); geo_src = "zip"
-    if not st and not foreign:   # the notice title often names the place ("..., North Carolina", "Karup, Denmark")
-        t_st, t_foreign = _state_from_ai({"summary": {"where": re.sub(r"^[A-Z0-9]{1,4}\s*--\s*", "", o.get("title") or "")}})
-        if t_foreign: foreign = t_foreign; geo_src = "title"
+    title_ = re.sub(r"^[A-Z0-9]{1,4}\s*--\s*", "", o.get("title") or "")
+    if not st and not foreign:   # the notice title often names the place ("..., North Carolina", "Karup, Denmark", "WA-TURNBULL NWR")
+        bm = BASE_RE.search(title_)
+        pm = re.match(r"^([A-Z]{2})\s*-\s*\w", title_)
+        t_st, t_foreign = _state_from_ai({"summary": {"where": title_}})
+        if bm: foreign = FOREIGN_BASES[bm.group(1).lower()]; geo_src = "title"
+        elif t_foreign: foreign = t_foreign; geo_src = "title"
         elif t_st: st = t_st; geo_src = "title"
+        elif pm and pm.group(1) in GEO.STATE_ADJ: st = pm.group(1); geo_src = "title"
+    if not st and not foreign and text:   # a place the notice text states for the work, never the contracting office's address
+        lead = re.sub(r"(?i)(contracting\s+)?office[^.;\n]{0,120}", " ", text[:1500])
+        bm = BASE_RE.search(lead)
+        frag = ""
+        for m in re.finditer(r"(?:project location|place of performance|located (?:in|at)|site (?:is |location)|work (?:is|will be) (?:performed|located) (?:at|in)|\b(?:at|for|in|near))\s*:?\s*([^.;\n]{3,80})", lead, re.I):
+            frag = m.group(1); x_st, x_f = _state_from_ai({"summary": {"where": frag}})
+            if x_st or x_f: break
+        else: x_st = x_f = None
+        if bm: foreign = FOREIGN_BASES[bm.group(1).lower()]; geo_src = "text"
+        elif x_f: foreign = x_f; geo_src = "text"
+        elif x_st: st = x_st; geo_src = "text"
     if not st and not foreign:
         ai_st, ai_foreign = _state_from_ai(pub)
         if ai_foreign: foreign = ai_foreign; geo_src = "ai"
         elif ai_st: st = ai_st; geo_src = "ai"
+    if not st and not foreign:   # a well-known site named in the title (a park code like "YELL", or a base like "Altus AFB")
+        code = next((c for c in re.findall(r"\b([A-Z]{4})\b", o.get("title") or "") if c in SITE_STATE), None)
+        sm = SITE_RE.search(o.get("title") or "") or SITE_RE.search((text or "")[:600])
+        if sm: st = US_BASES[sm.group(1).lower()]; geo_src = "inferred"
+        elif code: st = SITE_STATE[code]; geo_src = "inferred"
     office_overseas = not st and not foreign and bool(OVERSEAS_OFFICE.search(o.get("agency") or ""))
     if foreign: cls = "foreign"
     else: cls = GEO.geo_class(st, cd)
-    geo_note = {"verified": "", "zip": " (from the ZIP code)", "title": " (named in the notice title)", "ai": " (read from the notice text)"}.get(geo_src, "")
+    geo_note = {"verified": "", "zip": " (from the ZIP code)", "title": " (named in the notice title)", "text": " (stated in the notice text)", "inferred": " (inferred from the site named in the title)", "ai": " (read from the notice text)"}.get(geo_src, "")
     place = GEO_STATE(st)
     if cls == "foreign": add("blocker", f"The work is in {foreign}" + (", outside the United States" if not foreign.startswith("an overseas") else ". Check the notice for the exact site"), geo_src)
     elif cls == "in_area": add("good", f"In your service area ({place}{geo_note})" if not GEO.is_nationwide(cd) else f"In {place}{geo_note}; you serve nationwide", geo_src)
     elif cls == "adjacent": add("concern", f"{place}{geo_note} borders your service area. Make sure you can staff and mobilize there.", geo_src)
     elif cls == "outside": add("blocker", f"{place}{geo_note} is outside your service area", geo_src)
     elif office_overseas: add("verify", "Place of performance isn't published, and the contracting office is overseas, so the work may be outside the United States. Check the notice for the site.", "missing")
-    else: add("verify", "Place of performance isn't published. Check the notice for the site.", "missing")
+    else: add("verify", "Place of performance isn't published. Check the notice for the site." if GEO.is_nationwide(cd) else "Place of performance isn't published, so it may not be in your area. Check the site before spending time on it.", "missing")
 
     # ---- money and bonding
     vi = value_info(o, pub); bond = float(cd.get("bonding_capacity") or 0); h = vi["head"]
@@ -282,6 +346,11 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
     # AI review concerns that the rules above didn't establish stay visible, as items to check, never as a verdict
     if company_ai and company_ai.get("verdict") == "Probably not a fit" and not bonding_blocker and not ineligible and cls not in ("foreign", "outside"):
         add("verify", "The AI review raised concerns: " + (company_ai.get("headline") or ""), "ai")
+
+    # ---- only holders of an existing contract may respond
+    holders = HOLDERS_ONLY.search((o.get("title") or "") + " " + (text or "")[:3000])
+    if holders and not closed:
+        add("blocker", "Only holders of an existing contract can respond (the notice says \"" + holders.group(0).strip()[:80] + "\"). Unless you hold that contract, you can't bid as the prime.", "verified" if holders.group(0).lower() in (o.get("title") or "").lower() else "text")
 
     # ---- mandatory site visits (from the notice text)
     site_note = None
@@ -329,7 +398,7 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
     elif cls in ("foreign", "outside"): key = "outside"
     elif tm["score"] < 45: key = "weak"
     elif tm["role"] == "sub": key = "sub"
-    elif bonding_blocker or site_blocker or cert_blocker: key = "blocker"
+    elif bonding_blocker or site_blocker or cert_blocker or (holders and not closed): key = "blocker"
     elif sk in WATCH_STAGES: key = "watch"
     elif tm["score"] >= 75 and tm["role"] == "prime" and cls == "in_area" and elig["state"] in ("confirmed", "open", "verify") and not any(e["kind"] == "concern" for e in ev) and not any(e["source"] == "missing" and ("Place of performance" in e["text"] or "deadline" in e["text"]) for e in verify):
         key = "strong"
@@ -344,7 +413,7 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
         "outside": top["text"] if top else "Outside your service area",
         "blocker": top["text"] if top else "A requirement may rule you out",
         "watch": "Not taking bids yet." + (f" {goods[0]}." if goods else ""),
-        "weak": tm["summary"],
+        "weak": (f"Not work you list: the main work is {TR._names(tm['primary'])}." if tm["primary"] else tm["summary"]),
         "sub": tm["evidence"][1][1] if len(tm["evidence"]) > 1 else tm["summary"],
         "review": goods[0] if goods else "Some signals match your profile",
         "strong": goods[0] if goods else "Matches your trade, area and eligibility",
@@ -354,7 +423,8 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
         "closed": "Pass, or keep it to track the award.",
         "ineligible": "Pass, unless your certifications have changed.",
         "outside": "Pass, unless you can perform the work there.",
-        "blocker": (f"Confirm whether you hold {rc}. If you don't, pass." if cert_blocker and not bonding_blocker and not site_blocker else "Confirm you registered for or attended the mandatory site visit. If not, ask the contracting officer before spending more time." if site_blocker and not bonding_blocker
+        "blocker": ("Pass unless you hold the existing contract. If you want the work, contact the contract holders about subcontracting." if holders and not cert_blocker and not bonding_blocker and not site_blocker
+                    else f"Confirm whether you hold {rc}. If you don't, pass." if cert_blocker and not bonding_blocker and not site_blocker else "Confirm you registered for or attended the mandatory site visit. If not, ask the contracting officer before spending more time." if site_blocker and not bonding_blocker
                     else "Call your surety about the bonding requirement before spending time on this." if bonding_blocker else "Resolve the blocker before spending time on this."),
         "watch": "Save it. You'll see the solicitation when it's posted.",
         "weak": "Pass unless the scope is work you do.",
@@ -364,7 +434,9 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
     }[key]
     if site_note and site_note[0] == "concern" and key in ("review", "strong"): next_action = "Attend the mandatory site visit: " + site_note[1].split(" (")[0].replace("Mandatory site visit on ", "") + ". Then download the solicitation package."
     if key == "strong" and days is not None and days <= 7: next_action = f"Decide now: {'due today' if days == 0 else str(days) + ' days left'}. Then download the solicitation package."
-    return {"key": key, "label": LABELS[key], "tone": TONE[key], "rank": ORDER.index(key), "trade": tm, "headline": headline,
+    label = LABELS[key]
+    if key == "review" and cls == "unknown" and not GEO.is_nationwide(cd): label = "Worth reviewing: check location"
+    return {"key": key, "label": label, "tone": TONE[key], "rank": ORDER.index(key), "trade": tm, "headline": headline,
             "blocker": top, "next": next_action, "evidence": ev, "value": vi["head"], "value_facts": vi["facts"], "deadline": dl,
             "geo": {"class": cls, "state": st or None, "country": foreign, "source": geo_src}, "eligibility": elig}
 
@@ -375,5 +447,5 @@ def GEO_STATE(st):
 def sort_key(o):
     r = o.get("rec") or {}
     d = o.get("due_date") or "9999-12-31"
-    g = {"in_area": 0, "unknown": 1, "adjacent": 2}.get(((r.get("geo") or {}).get("class")) or "unknown", 3)   # your own states first
+    g = {"in_area": 0, "adjacent": 1, "unknown": 2}.get(((r.get("geo") or {}).get("class")) or "unknown", 3)   # your own states first
     return (r.get("rank", 9), g, -((r.get("trade") or {}).get("score") or 0), d)

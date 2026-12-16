@@ -436,7 +436,7 @@ def test_extract_row_parsing_keeps_fields_and_full_description(tmp_path):
 def test_extract_import_filters_naics_detects_changes_and_inactivates(tmp_path):
     se = SessionLocal()
     try:
-        rows = [_row("a1", "S-1", "HVAC A"), _row("a2", "S-2", "Paving", naics="237310"), _row("a3", "S-3", "HVAC C")]
+        rows = [_row("a1", "S-1", "HVAC A"), _row("a2", "S-2", "Software licenses", naics="541511"), _row("a3", "S-3", "HVAC C")]
         c1 = SYNC.import_extract_file(se, _write_extract(tmp_path, rows), naics_filter={"2382"})
         assert c1["rows"] == 3 and c1["kept"] == 2 and c1["new"] == 2
         rows2 = [_row("a1", "S-1", "HVAC A (amended title)")]          # a3 dropped from today's file

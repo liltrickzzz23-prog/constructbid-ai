@@ -367,7 +367,7 @@ def upsert_notices(se,cd,notices,min_score=40,event_kind="discovered"):
         if ING.stage_key(n.get("sam_type"))=="award":continue   # awards only update procurements we already track
         if ING.is_past(n) or (n.get("sam_active") or "").lower()=="no":continue   # closed: never a new discovery or alert
         sc=score(n,cd)
-        if sc["score"]<min_score:continue
+        if sc["score"]<min_score and not n.get("_trade_match"):continue
         if n.get("description_text"):n["description_status"]="fetched"
         elif str(n.get("scope","")).startswith("http"):n["description_status"]="pending"
         elif n.get("scope"):n["description_status"]="fetched";n["description_text"]=n["scope"]
@@ -478,7 +478,7 @@ async def run_matching(se,trigger="scheduled",company_ids=None):
             cs.paused_since=None;cs.last_success_at=now;cs.last_error=None;cs.last_counts=c
             record_ingest(se,comp.id,True,c);se.commit()
             nm=cd.get("notify_min_score",75);sc_=geo_scope(se,cd)
-            nfy=[x for x in nfy if x.get("score",0)>=nm and GEO.visible(sc_ if sc_!="outside" else GEO.default_scope(cd),GEO.geo_class(x.get("pop_state") or x.get("location"),cd,x.get("pop_country","")))]
+            nfy=[x for x in nfy if _rec_ok(x,cd,nm) and GEO.visible(sc_ if sc_!="outside" else GEO.default_scope(cd),GEO.geo_class(x.get("pop_state") or x.get("location"),cd,x.get("pop_country","")))]
             if nfy and background_jobs_enabled():await send_notif(cd,nfy)
             totals["companies"]+=1;totals["added"]+=c["added"];totals["updated"]+=c["updated"];totals["backfilled_companies"]+=1 if backfill else 0
         if totals["failed_companies"]:
@@ -488,6 +488,13 @@ async def run_matching(se,trigger="scheduled",company_ids=None):
         se.rollback();SYNC.finish_run(se,run,False,totals,SYNC.classify(e) or "other",str(e))
         await SYNC.alert(se,"match_failed",f"Matching failed: {e}")
     return totals
+
+def _rec_ok(o,cd,min_score):
+    """Alerts and digests use the same recommendation as the dashboard: strong fits, plus worth-reviewing ones
+    when the company lowered its alert threshold below 75."""
+    o=dict(o);o.setdefault("stage",stage_info(o))
+    k=REC.recommend(o,cd)["key"]
+    return k=="strong" or (k=="review" and (min_score or 75)<75)
 
 async def match_one_company(cid,trigger):
     """Background job: match one company now (after upgrading, reactivation, or a NAICS change).
@@ -513,8 +520,8 @@ async def maybe_send_digest(se,comp,cd):
     cs_=se.get(CompanySync,cid)
     if cs_ and cs_.last_backfill_at and cs_.last_backfill_at>lookback:lookback=cs_.last_backfill_at   # backfilled rows never go out in a digest
     for o in se.query(Opportunity).filter(Opportunity.company_id==cid,Opportunity.superseded_by.is_(None),Opportunity.created_at>=lookback).all():
-        sc=score(o2d(o),cd)
-        if sc["score"]>=nm and GEO.visible(scope_ if scope_!="outside" else GEO.default_scope(cd),GEO.geo_class(o.location,cd)):od=o2d(o);od.update(sc);fresh.append(od)
+        od=o2d(o);od.update(score(od,cd))
+        if _rec_ok(od,cd,nm) and GEO.visible(scope_ if scope_!="outside" else GEO.default_scope(cd),GEO.geo_class(o.location,cd)):fresh.append(od)
     fresh.sort(key=lambda x:x["score"],reverse=True)
     if fresh:await send_opportunity_digest(cd,fresh,"Daily Digest" if freq=="daily" else "Weekly Digest")
     digest_tracker[cid]=str(today)
@@ -990,7 +997,7 @@ def upd_co(data:CompanyUpd,request:Request,bg:BackgroundTasks):
     try:
         c=se.query(Company).filter(Company.id==u["company_id"]).first()
         if not c:raise HTTPException(404)
-        before=sorted(c.naics or [])
+        before=sorted(c.naics or []);before_svc=sorted(c.services or [])
         for k,v in data.dict().items():
             if v is None:continue
             if k=="sam_api_key" and not str(v).strip():continue      # the key is never sent to the browser, so a blank field means "keep it"
@@ -999,7 +1006,7 @@ def upd_co(data:CompanyUpd,request:Request,bg:BackgroundTasks):
             if k=="notify_min_score" and not 0<=int(v)<=100:raise HTTPException(400,"Minimum score must be 0 to 100")
             setattr(c,k,v)
         c.updated_at=datetime.utcnow();se.commit()
-        if sorted(c.naics or [])!=before and c.naics and check_sub(c):bg.add_task(match_one_company,c.id,"profile_change")
+        if (sorted(c.naics or [])!=before or sorted(c.services or [])!=before_svc) and (c.naics or c.services) and check_sub(c):bg.add_task(match_one_company,c.id,"profile_change")
         d=c2d(c);k=d.pop("sam_api_key","") or "";d["sam_api_key_set"]=bool(k);d.pop("stripe_customer_id",None);d.pop("stripe_subscription_id",None)
         return d
     finally:se.close()
