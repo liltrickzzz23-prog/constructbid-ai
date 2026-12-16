@@ -443,6 +443,7 @@ async def lifespan(app):
     init_db()
     try:await EMAIL.ensure_webhook()   # registers this environment's Resend delivery webhook once; secret fetched at runtime, never logged
     except Exception as e:print(f"[EMAIL] webhook setup: {type(e).__name__}")
+    print(f"[EMAIL] customer email mode at startup: {EMAIL.mode()}")
     if not(background_jobs_enabled() or os.environ.get("SYNC_SCHEDULER","")=="1"):
         print("[BG] Background jobs disabled for this environment");yield;return
     task=asyncio.create_task(ar_loop());yield;task.cancel()
@@ -470,25 +471,7 @@ async def premium_gate(request:Request,call_next):
 # Staging access restriction: when PREVIEW_PASSWORD is set, every request needs HTTP Basic auth.
 import base64 as _b64,secrets as _secrets
 from starlette.responses import Response as _Resp
-PREVIEW_OPEN_PATHS={("POST","/api/webhooks/resend"),("GET","/preview/enter")}   # each checks its own signature
-
-def preview_entry_token(day=None):
-    """Staging only: a key for one day that lets an automated browser past the password prompt (which it can't type into)."""
-    pw=os.environ.get("PREVIEW_PASSWORD","")
-    if not pw:return ""
-    day=day or datetime.utcnow().strftime("%Y%m%d")
-    return hmac.new(pw.encode(),("enter:"+day).encode(),hashlib.sha256).hexdigest()[:32]
-@app.get("/preview/enter")
-def preview_enter(request:Request,k:str="",next:str="/dashboard"):
-    pw=os.environ.get("PREVIEW_PASSWORD","")
-    days=[(datetime.utcnow()-timedelta(days=i)).strftime("%Y%m%d") for i in (0,1)]
-    if not pw or not k or not any(_secrets.compare_digest(k,preview_entry_token(d)) for d in days):
-        return _Resp("Preview access only",status_code=401)
-    from fastapi.responses import RedirectResponse
-    r=RedirectResponse(next if next.startswith("/") and not next.startswith("//") else "/dashboard",status_code=303)
-    r.set_cookie("cb_preview",_hash_pw(pw),httponly=True,secure=(request.headers.get("x-forwarded-proto",request.url.scheme)=="https"),samesite="lax",max_age=86400)
-    return r
-
+PREVIEW_OPEN_PATHS={("POST","/api/webhooks/resend")}   # signature-checked by the handler itself
 @app.middleware("http")
 async def preview_gate(request,call_next):
     pw=os.environ.get("PREVIEW_PASSWORD","")
@@ -508,6 +491,7 @@ async def preview_gate(request,call_next):
 def _hash_pw(pw):
     import hashlib
     return hashlib.sha256(("cb-preview:"+pw+os.environ.get("JWT_SECRET","")).encode()).hexdigest()
+
 
 def staging_protection_problem():
     """A staging/preview service must never serve without its password gate. Returns a reason, or None when fine.
@@ -820,6 +804,17 @@ def upd_co(data:CompanyUpd,request:Request,bg:BackgroundTasks):
     finally:se.close()
 
 # Opportunities
+@app.get("/api/links/mine")
+def my_link(request:Request,opp:str):
+    """The exact email link for one of the signed-in company's own opportunities (used by the verification checks)."""
+    from app import links as LINKS
+    u=gu(request);se=SessionLocal()
+    try:
+        o=se.query(Opportunity).filter(Opportunity.company_id==u["company_id"],Opportunity.id==opp).first()
+        if not o:raise HTTPException(404,"Not found")
+        return{"url":LINKS.opp_link(u["company_id"],o2d(o)),"settings_url":LINKS.settings_link(u["company_id"])}
+    finally:se.close()
+
 @app.get("/api/links/resolve")
 def resolve_link(request:Request,opp:str="",n:str="",c:str="",s:str="",view:str="",d:str=""):
     """Where an email link should take the signed-in user. Never returns anything about another company:

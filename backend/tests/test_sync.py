@@ -1427,13 +1427,3 @@ def test_switching_emails_on_later_does_not_flood(monkeypatch):
 def test_job_lock_is_harmless_without_postgres():
     lk = SYNC.job_lock("scheduled-loop"); assert lk.acquire() is True; lk.release()
 
-def test_preview_entry_key_only_works_with_the_right_key(monkeypatch):
-    monkeypatch.setenv("PREVIEW_PASSWORD", "staging-pw-123")
-    assert client.get("/dashboard").status_code == 401
-    assert client.get("/preview/enter?k=wrong").status_code == 401
-    r = client.get("/preview/enter?k=" + m.preview_entry_token() + "&next=/dashboard", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/dashboard" and "cb_preview" in r.headers.get("set-cookie", "")
-    r = client.get("/preview/enter?k=" + m.preview_entry_token() + "&next=//evil.example", follow_redirects=False)
-    assert r.headers["location"] == "/dashboard"
-    monkeypatch.delenv("PREVIEW_PASSWORD"); client.cookies.clear()
-    assert client.get("/preview/enter?k=x").status_code == 401                       # production (no preview password): always closed

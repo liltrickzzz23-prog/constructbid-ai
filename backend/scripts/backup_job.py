@@ -12,7 +12,7 @@ without it the backups cannot be opened (that is the point).
 Any failure exits non-zero and raises an admin alert (when ALERT_* settings are present). Nothing secret is printed.
 """
 import os, sys, io, json, tarfile, hashlib, gzip, time, asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import psycopg
 
 def out(*a): print("[BACKUP]", *a, flush=True)
@@ -99,12 +99,15 @@ def _r2():
 def _bucket():
     return os.environ.get("BACKUP_S3_BUCKET") or os.environ["R2_BUCKET"]
 
-def prune(s3, bucket, now=None):
-    """Retention in code too, so it holds even without bucket lifecycle rules: daily/ 35 days, monthly/ 400 days. hold/ is never touched."""
+def prune(s3, bucket, now=None, dry=False):
+    """Retention in code too, so it holds even without bucket lifecycle rules: daily/ 35 days, monthly/ 400 days. hold/ is never touched.
+    dry=True only reports what would be removed at `now`."""
     now = now or datetime.now(timezone.utc); gone = 0
     for prefix, days in (("daily/", 35), ("monthly/", 400)):
         for o in s3.list_objects_v2(Bucket=bucket, Prefix=prefix).get("Contents", []):
-            if (now - o["LastModified"]).days > days: s3.delete_object(Bucket=bucket, Key=o["Key"]); gone += 1
+            if (now - o["LastModified"]).days > days:
+                if not dry: s3.delete_object(Bucket=bucket, Key=o["Key"])
+                gone += 1
     return gone
 
 async def _alert(kind, msg):
@@ -182,7 +185,14 @@ def main():
         except Exception as e:
             fail("restore_test_failed", f"weekly restore test failed: {type(e).__name__}")
         return
-    sys.exit("usage: backup | restore | demo")
+    if mode == "retention-check":
+        s3 = _r2(); bucket = _bucket(); now = datetime.now(timezone.utc)
+        objs = {p: s3.list_objects_v2(Bucket=bucket, Prefix=p).get("Contents", []) for p in ("daily/", "monthly/", "hold/")}
+        out("stored:", {p: len(v) for p, v in objs.items()})
+        for days in (0, 34, 36, 401):
+            out(f"cleanup that would run {days} days from now removes {prune(s3, bucket, now + timedelta(days=days), dry=True)} file(s) (nothing deleted now)")
+        return
+    sys.exit("usage: backup | restore | retention-check | demo")
 
 if __name__ == "__main__":
     main()
