@@ -79,3 +79,14 @@ def test_sorting_puts_the_best_recommendation_first():
     rows = [{"rec": REC.recommend(opp(location="CA", pop_state="CA"), CO), "due_date": D30}, {"rec": REC.recommend(opp(), CO), "due_date": D30},
             {"rec": REC.recommend(opp(set_aside="SDVOSB"), CO), "due_date": D30}]
     assert [r["rec"]["key"] for r in sorted(rows, key=REC.sort_key)] == ["strong", "outside", "ineligible"]
+
+
+def test_mandatory_site_visit_with_closed_registration_is_a_potential_blocker():
+    soon = date.today() + timedelta(days=1); gone = date.today() - timedelta(days=13)
+    pub = {"key_dates": [{"label": "Deadline to respond for bid walk email confirmation", "date": gone.strftime("%B %-d, %Y")},
+                         {"label": "Mandatory bid walk (as amended)", "date": soon.strftime("%B %-d, %Y") + " at 12:00PM EST"}], "requirements": []}
+    r = REC.recommend(opp(location="MD", pop_state="MD"), CO, pub)
+    assert r["key"] == "blocker" and "registration for it closed" in r["blocker"]["text"] and "site visit" in r["next"]
+    pub["key_dates"] = pub["key_dates"][1:]
+    r = REC.recommend(opp(location="MD", pop_state="MD"), CO, pub)
+    assert r["key"] == "review" and "tomorrow" in r["blocker"]["text"] and r["next"].startswith("Attend the mandatory site visit")

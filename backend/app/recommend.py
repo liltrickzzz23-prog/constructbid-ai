@@ -29,9 +29,18 @@ ORDER = ["strong", "review", "watch", "blocker", "weak", "outside", "ineligible"
 
 COUNTRY = {"ITA": "Italy", "DEU": "Germany", "JPN": "Japan", "KOR": "South Korea", "GBR": "the United Kingdom", "ESP": "Spain", "BEL": "Belgium",
            "BHR": "Bahrain", "QAT": "Qatar", "KWT": "Kuwait", "TUR": "Turkey", "GRC": "Greece", "PRT": "Portugal", "POL": "Poland",
-           "ROU": "Romania", "HND": "Honduras", "DJI": "Djibouti", "AUS": "Australia", "PHL": "the Philippines", "CUB": "Cuba (Guantanamo Bay)"}
+           "ROU": "Romania", "HND": "Honduras", "DJI": "Djibouti", "AUS": "Australia", "PHL": "the Philippines", "CUB": "Cuba (Guantanamo Bay)",
+           "DNK": "Denmark", "NOR": "Norway", "NLD": "the Netherlands", "FIN": "Finland", "SWE": "Sweden", "EST": "Estonia", "LVA": "Latvia", "LTU": "Lithuania",
+           "HUN": "Hungary", "BGR": "Bulgaria", "SVK": "Slovakia", "CZE": "Czechia", "HRV": "Croatia", "ISR": "Israel", "JOR": "Jordan", "ARE": "the United Arab Emirates",
+           "SAU": "Saudi Arabia", "OMN": "Oman", "EGY": "Egypt", "KEN": "Kenya", "SGP": "Singapore", "THA": "Thailand", "IDN": "Indonesia", "NZL": "New Zealand",
+           "CAN": "Canada", "MEX": "Mexico", "PAN": "Panama", "COL": "Colombia", "PER": "Peru", "BRA": "Brazil", "CHL": "Chile", "SLV": "El Salvador",
+           "GTM": "Guatemala", "ISL": "Iceland", "IRL": "Ireland", "FRA": "France", "CHE": "Switzerland", "AUT": "Austria", "IND": "India", "VNM": "Vietnam",
+           "TWN": "Taiwan", "MAR": "Morocco", "TUN": "Tunisia", "GB": "the United Kingdom", "KR": "South Korea", "JP": "Japan", "DE": "Germany", "IT": "Italy", "ES": "Spain"}
+OVERSEAS_OFFICE = re.compile(r"\b(EUROPE|EURAFCENT|FAR EAST|JAPAN|KOREA|MIDDLE EAST|SOUTHWEST ASIA|ITALY|GERMANY|SPAIN|BAHRAIN|KUWAIT|QATAR|"
+                             r"NAVFAC FE|AFRICA|GUANTANAMO|ROTA|SIGONELLA|NAPLES|RAMSTEIN|KAISERSLAUTERN|OKINAWA|YOKOSUKA|SASEBO)\b", re.I)
 FOREIGN_WORDS = re.compile(r"\b(italy|germany|japan|okinawa|korea|united kingdom|england|spain|belgium|bahrain|qatar|kuwait|turkey|greece|"
-                           r"portugal|poland|romania|honduras|djibouti|guantanamo)\b", re.I)
+                           r"portugal|poland|romania|honduras|djibouti|guantanamo|norway|denmark|netherlands|finland|sweden|estonia|latvia|lithuania|"
+                           r"hungary|bulgaria|israel|jordan|egypt|kenya|singapore|australia|philippines)\b", re.I)
 STATE_RE = re.compile(r",\s*([A-Z]{2})\b(?:\s+\d{5})?")
 WATCH_STAGES = {"presolicitation", "sources_sought", "rfi", "special"}
 
@@ -174,8 +183,9 @@ def recommend(o, cd, pub=None, company_ai=None, today=None):
     if tm["keywords"]: add("good" if not tm["keywords"].startswith("Only") else "concern", tm["keywords"], "calculated")
 
     # ---- closed
-    closed = bool(stage.get("cancelled")) or (days is not None and days < 0) or (stage.get("open") is False and stage.get("accepting"))
-    if closed: add("blocker", "Cancelled on SAM.gov" if stage.get("cancelled") else "The response deadline has passed" if days is not None and days < 0 else "SAM.gov shows this notice as inactive", "verified")
+    awarded = sk == "award" or bool(re.search(r"\baward notice\b", o.get("sam_type") or "", re.I))
+    closed = awarded or bool(stage.get("cancelled")) or (days is not None and days < 0) or (stage.get("open") is False and stage.get("accepting"))
+    if closed: add("blocker", "Already awarded: this is an award notice, not an open opportunity" if awarded else "Cancelled on SAM.gov" if stage.get("cancelled") else "The response deadline has passed" if days is not None and days < 0 else "SAM.gov shows this notice as inactive", "verified")
 
     # ---- eligibility (clear evidence only)
     certs = cd.get("certifications") or []
@@ -198,10 +208,13 @@ def recommend(o, cd, pub=None, company_ai=None, today=None):
         ai_st, ai_foreign = _state_from_ai(pub)
         if ai_foreign: foreign = ai_foreign; geo_src = "ai"
         elif ai_st: st = ai_st; geo_src = "ai"
+    if not st and not foreign and OVERSEAS_OFFICE.search(o.get("agency") or ""):
+        office = (o.get("agency") or "").split(".")[-1].strip()
+        foreign = f"an overseas location (issued by {office})"; geo_src = "verified"
     if foreign: cls = "foreign"
     else: cls = GEO.geo_class(st, cd)
     place = GEO_STATE(st)
-    if cls == "foreign": add("blocker", f"The work is in {foreign}, outside the United States", geo_src)
+    if cls == "foreign": add("blocker", f"The work is in {foreign}" + (", outside the United States" if not foreign.startswith("an overseas") else ". Check the notice for the exact site"), geo_src)
     elif cls == "in_area": add("good", f"In your service area ({place})" if not GEO.is_nationwide(cd) else f"In {place}; you serve nationwide", geo_src)
     elif cls == "adjacent": add("concern", f"{place} borders your service area. Make sure you can staff and mobilize there.", geo_src)
     elif cls == "outside": add("blocker", f"{place} is outside your service area", geo_src)
@@ -236,6 +249,38 @@ def recommend(o, cd, pub=None, company_ai=None, today=None):
     if company_ai and company_ai.get("verdict") == "Probably not a fit" and not bonding_blocker and not ineligible and cls not in ("foreign", "outside"):
         add("verify", "The AI review raised concerns: " + (company_ai.get("headline") or ""), "ai")
 
+    # ---- mandatory site visits (from the notice text)
+    site_note = None
+    kd = (pub or {}).get("key_dates") or []
+    reqs_ = (pub or {}).get("requirements") or []
+    mand_txt = " ".join((r.get("text") or "") + " " + (r.get("quote") or "") for r in reqs_ if r.get("category") == "site_visit").lower()
+    visits = [k for k in kd if re.search(r"site visit|bid walk|walk[- ]?through|pre-?bid|pre-?proposal", (k.get("label") or ""), re.I)
+              and not re.search(r"respon|regist|confirm|rsvp|deadline|request", (k.get("label") or ""), re.I)]
+    regs = [k for k in kd if re.search(r"site visit|bid walk|walk[- ]?through|pre-?bid", (k.get("label") or "") + " " + (k.get("date") or ""), re.I)
+            and re.search(r"respon|regist|confirm|rsvp|request", (k.get("label") or ""), re.I)]
+    mandatory = "mandatory" in mand_txt or any("mandatory" in (k.get("label") or "").lower() for k in visits)
+    def _d(t):
+        m = re.search(r"([A-Z][a-z]+)\.? (\d{1,2}),? (\d{4})", t or "") or re.search(r"(\d{4})-(\d{2})-(\d{2})", t or "")
+        if not m: return None
+        try: return datetime.strptime(m.group(0).replace(".", "").replace(",", ""), "%B %d %Y").date() if not m.group(0)[0].isdigit() else datetime.strptime(m.group(0), "%Y-%m-%d").date()
+        except ValueError:
+            try: return datetime.strptime(m.group(0).replace(".", "").replace(",", ""), "%b %d %Y").date()
+            except ValueError: return None
+    if mandatory and visits and not closed:
+        vd = [(_d(k.get("date")), k) for k in visits]; vd = [t for t in vd if t[0]]
+        future = sorted([t for t in vd if t[0] >= today], key=lambda t: t[0]); past = [t for t in vd if t[0] < today]
+        reg_past = [k for k in regs if _d(k.get("date")) and _d(k.get("date")) < today]
+        if future:
+            d0, k = future[0]; when = d0.strftime("%b %-d"); dd = (d0 - today).days
+            if reg_past:
+                site_note = ("blocker", f"A mandatory site visit is on {when}, and registration for it closed {_d(reg_past[0].get('date')).strftime('%b %-d')}. If you didn't register, you may not be able to bid.", reg_past[0].get("quote", ""))
+            else:
+                site_note = ("concern", f"Mandatory site visit on {when} ({'tomorrow' if dd == 1 else 'today' if dd == 0 else str(dd) + ' days away'}). You must attend to bid.", k.get("quote", ""))
+        elif past:
+            site_note = ("blocker", f"The mandatory site visit was on {past[-1][0].strftime('%b %-d')}. If you didn't attend, you may not be able to bid.", past[-1][1].get("quote", ""))
+    if site_note: add(site_note[0], site_note[1], "ai", site_note[2])
+    site_blocker = bool(site_note and site_note[0] == "blocker")
+
     # ---- deadline and stage
     dl = deadline_info(o, sk, days, pub)
     if not closed:
@@ -248,7 +293,7 @@ def recommend(o, cd, pub=None, company_ai=None, today=None):
     if closed: key = "closed"
     elif ineligible: key = "ineligible"
     elif cls in ("foreign", "outside"): key = "outside"
-    elif bonding_blocker: key = "blocker"
+    elif bonding_blocker or site_blocker: key = "blocker"
     elif tm["score"] < 50: key = "weak"
     elif sk in WATCH_STAGES: key = "watch"
     elif tm["score"] >= 75 and cls == "in_area" and not any(e["kind"] == "concern" for e in ev) and not any(e["source"] == "missing" and ("Place of performance" in e["text"] or "deadline" in e["text"]) for e in verify):
@@ -259,13 +304,13 @@ def recommend(o, cd, pub=None, company_ai=None, today=None):
     top = (blockers or concerns or [e for e in verify if e["source"] == "missing"] or [None])[0]
     goods = [e["text"] for e in ev if e["kind"] == "good"]
     headline = {
-        "closed": "Closed. Keep it for reference.",
+        "closed": "Already awarded. Keep it for reference." if awarded else "Closed. Keep it for reference.",
         "ineligible": top["text"] if top else "Not eligible",
         "outside": top["text"] if top else "Outside your service area",
         "blocker": top["text"] if top else "A requirement may rule you out",
-        "watch": "Not taking bids yet. Watch for the solicitation" + (f": {goods[0].lower()}" if goods else "."),
+        "watch": "Not taking bids yet." + (f" {goods[0]}." if goods else ""),
         "weak": "Little of this matches your trade.",
-        "review": ("; ".join(goods[:2]) or "Some signals match your profile") + (f". Check: {top['text'][0].lower() + top['text'][1:]}" if top else ""),
+        "review": "; ".join(goods[:2]) or "Some signals match your profile",
         "strong": "; ".join(goods[:2]) or "Matches your trade, area and eligibility",
     }[key]
     if key in ("review", "strong") and headline and not headline.endswith("."): headline += "."
@@ -273,12 +318,14 @@ def recommend(o, cd, pub=None, company_ai=None, today=None):
         "closed": "Pass, or keep it to track the award.",
         "ineligible": "Pass, unless your certifications have changed.",
         "outside": "Pass, unless you can perform the work there.",
-        "blocker": "Resolve the blocker before spending time on this (for bonding, call your surety).",
+        "blocker": ("Confirm you registered for or attended the mandatory site visit. If not, ask the contracting officer before spending more time." if site_blocker and not bonding_blocker
+                    else "Call your surety about the bonding requirement before spending time on this." if bonding_blocker else "Resolve the blocker before spending time on this."),
         "watch": "Save it. You'll see the solicitation when it's posted.",
         "weak": "Pass unless the scope is work you do.",
         "review": "Read the notice and confirm the items to check, then decide.",
         "strong": "Download the solicitation package from SAM.gov and decide whether to pursue.",
     }[key]
+    if site_note and site_note[0] == "concern" and key in ("review", "strong"): next_action = "Attend the mandatory site visit: " + site_note[1].split(" (")[0].replace("Mandatory site visit on ", "") + ". Then download the solicitation package."
     if key == "strong" and days is not None and days <= 7: next_action = f"Decide now: {'due today' if days == 0 else str(days) + ' days left'}. Then download the solicitation package."
     return {"key": key, "label": LABELS[key], "tone": TONE[key], "rank": ORDER.index(key), "trade": tm, "headline": headline,
             "blocker": top, "next": next_action, "evidence": ev, "value": vi["head"], "value_facts": vi["facts"], "deadline": dl,

@@ -809,7 +809,7 @@ function openReview(all){ return all.filter(x=>bucket(x)==='review'); }
 function counts(all){ const c={review:0,pursuing:0,passed:0,notfit:0,closed:0,done:0,saved:0,strong:0,worth:0,watch:0,blocker:0}; for(const x of all){ c[bucket(x)]++; if(x.saved) c.saved++; if(bucket(x)==='review'){ if(x.rec.key==='strong') c.strong++; else if(x.rec.key==='review') c.worth++; else if(x.rec.key==='watch') c.watch++; else if(x.rec.key==='blocker') c.blocker++; } } c.all=all.length; return c; }
 function bestPicks(all, n=5){ return openReview(all).filter(x=>['strong','review'].includes(x.rec.key) && !x.closed).sort((a,b)=>(a.rec.rank-b.rec.rank)||((b.rec.trade.score||0)-(a.rec.trade.score||0))||((a.days??999)-(b.days??999))).slice(0,n); }
 function pickCard(x){
-  const r=x.rec; const b=r.blocker && ['blocker','concern'].includes(r.blocker.kind) ? r.blocker : (r.evidence||[]).find(e=>e.kind==='verify'&&e.source==='missing');
+  const r=x.rec; const b=r.blocker && ['blocker','concern'].includes(r.blocker.kind) ? r.blocker : (r.evidence||[]).find(e=>e.kind==='verify'&&e.source==='missing'&&/Place of performance/.test(e.text));
   return `<div class="pick-card" data-row="${x.id}"><div class="pc-top">${recBadge(r)}<span class="muted" style="font-size:12.5px">${x.days===null?'Deadline not published':r.deadline.kind==='response'?'Response date '+esc(fmtDate(x.due_date,{month:'short',day:'numeric'})):(x.days===0?'Due today':'Due '+esc(fmtDate(x.due_date,{month:'short',day:'numeric'}))+' · '+plural(x.days,'day'))}</span></div>
     <button class="t" data-open="${x.id}">${esc(x.titleClean)}</button>
     <div class="meta"><span class="loc">${ic('pin')}${esc(x.place||'Location not published')}</span><span>${esc(r.value.kind==='unknown'?'Value not published':r.value.label+': '+r.value.text)}</span></div>
@@ -827,7 +827,7 @@ function viewToday(){
   const att=[];
   soon.sort((a,b)=>a.days-b.days).forEach(x=>att.push({k:'urgent',i:'clock',a:`${x.titleClean}`,b:`${x.days===0?'Due today':'Due '+fmtDate(x.due_date,{weekday:'long',month:'short',day:'numeric'})}. ${x.status==='pursuing'?'You are pursuing this.':x.saved?'You saved this.':'Strong fit, not decided yet.'}`,open:x.id,btn:x.status==='pursuing'?'Open':'Decide'}));
   changed.forEach(x=>{ const e=ev.find(e=>e.opportunity_id===x.id); att.push({k:'warn',i:'hist',a:x.titleClean,b:e.kind==='deadline_changed'?`Deadline changed to ${fmtDate(e.detail.to)||'not published'}`:e.kind==='stage_changed'?`Moved from ${e.detail.from} to ${e.detail.to}`:'A new notice or amendment was posted',open:x.id,btn:'See change'}); });
-  tracked.filter(x=>x.status==='pursuing' && ['blocker','ineligible','outside'].includes(x.rec.key)).forEach(x=>att.push({k:'warn',i:'alert',a:x.titleClean,b:'You are pursuing this, but: '+(x.rec.blocker?x.rec.blocker.text:x.rec.label),open:x.id,btn:'Review'}));
+  tracked.filter(x=>x.status==='pursuing' && ['blocker','ineligible','outside'].includes(x.rec.key)).forEach(x=>{ const t='Possible problem: '+(x.rec.blocker?x.rec.blocker.text:x.rec.label)+'.'; const ex=att.find(a=>a.open===x.id); if(ex){ ex.b+=' '+t; } else att.push({k:'warn',i:'alert',a:x.titleClean,b:'You are pursuing this. '+t,open:x.id,btn:'Review'}); });
   const dls = all.filter(x=>!x.closed && x.days!==null && x.days>=0 && (['pursuing','submitted'].includes(x.status) || x.saved || (bucket(x)==='review' && x.rec.key==='strong'))).sort((a,b)=>a.days-b.days).slice(0,5);
   const hr = new Date().getHours(); const greet = hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
   const nextStep = !S.loaded ? '' : picks.length ? (picks.length===1?'Review your best match below and pursue or pass on it.':`Review your ${picks.length} best matches below and pursue or pass on each.`) : soon.length ? 'Finish the bids due this week.' : 'Nothing urgent. New matches arrive after the next daily SAM.gov update.';
@@ -1063,7 +1063,7 @@ function needBlock(x){
   const noticeTxt = desc? `<details class="ntext"><summary>${ic('doc')}Read the notice text as published <span class="muted">(${Math.max(1,Math.round(desc.split(/\s+/).length/200))} min)</span></summary><div class="ntbody">${esc(desc)}${n.truncated?'\n\n[Shortened. The full text is on SAM.gov.]':''}</div></details>`:'';
   let body;
   if(it.loading && !p) body=`<div class="skel" style="height:12px;width:92%;margin-top:6px"></div><div class="skel" style="height:12px;width:78%;margin-top:8px"></div><p class="muted" style="font-size:12.5px;margin:10px 0 0">Reading the notice. The first time takes up to a minute; the result is saved.</p>`;
-  else if(p && p.summary) body=`<p class="lead">${esc(p.summary.what||'')}</p>${p.summary.scope?`<p style="margin:8px 0 0">${esc(p.summary.scope)}</p>`:''}${p.summary.where?`<p style="margin:8px 0 0"><b>Site:</b> ${esc(p.summary.where)}</p>`:''}`;
+  else if(p && p.summary) body=`${p.summary.scope?'':`<p class="lead">${esc(p.summary.what||'')}</p>`}${p.summary.scope?`<p style="margin:8px 0 0">${esc(p.summary.scope)}</p>`:''}${p.summary.where?`<p style="margin:8px 0 0"><b>Site:</b> ${esc(p.summary.where)}</p>`:''}`;
   else if(desc) body=`<p style="margin:0">${esc(firstSentences(desc))}</p><p class="muted" style="font-size:12.5px;margin:8px 0 0">${it.error?(it.errorStatus===429?esc(it.error)+' ':'The AI summary isn’t available right now. '):'No AI summary yet. '}This is the opening of the notice as SAM.gov published it. ${it.error&&it.errorStatus!==429?`<button class="linkbtn" data-reanalyze="${x.id}">Try the summary again</button>`:''}</p>`;
   else if(n.loading) body=`<div class="skel" style="height:12px;width:80%"></div>`;
   else body=`<p class="muted" style="margin:0">SAM.gov published no description for this notice, so there is nothing to summarize. The title and the fields above are all that’s known. Open the notice on SAM.gov to check its attachments.</p>`;
@@ -1105,7 +1105,7 @@ function datesBlock(x){
   const items=[];
   if(x.sam_posted_date) items.push({d:fmtDate(x.sam_posted_date.slice(0,10)),l:'Notice posted',k:'v'});
   kd.forEach(k=>items.push({d:k.date+(isPast(k.date)?' (passed)':''),l:(/anticipat|expect|estimat|on or about|tentative/i.test(k.label+' '+k.date)&&!/^anticipated/i.test(k.label)?'Anticipated: ':'')+k.label,k:'a',s:k.source,past:isPast(k.date)}));
-  sv.filter(r=>!kd.some(k=>(k.label||'').toLowerCase().includes(r.category.split('_')[0]))).forEach(r=>items.push({d:'',l:`${REQ_LABEL[r.category]}: ${r.text}`,k:'a'}));
+  (kd.length?[]:sv).forEach(r=>items.push({d:'',l:`${REQ_LABEL[r.category]}: ${r.text}`,k:'a'}));
   if(x.due_date) items.push({d:fmtDate(x.due_date)+(fmtTime(x.response_deadline_raw)?' · '+fmtTime(x.response_deadline_raw):''),l:x.rec.deadline.kind==='response'?x.rec.deadline.label+' (not a bid deadline)':'Bids due',k:'v',hot:x.rec.deadline.kind==='bid'&&x.days!==null&&x.days>=0&&x.days<=7});
   const site = sv.some(r=>r.category==='site_visit') || kd.some(k=>/site visit|walk/i.test(k.label||''));
   return `<section class="dsec"><h3>Important dates</h3><ol class="tl2">${items.map(i=>`<li class="${i.hot?'hot':''} ${i.past?'past':''}"><span class="tld"></span><div><b>${esc(i.l)}</b><div class="muted" style="font-size:12.5px">${esc(i.d||'Date not stated')}</div></div>${pv(i.k)}</li>`).join('')}</ol>
@@ -1117,13 +1117,14 @@ function stepsFor(x){
   if(x.closed) return [{t:'This notice is closed. Keep it for reference or pass on it.'}];
   if(x.fit.flags.disq) s.push({t:`Confirm you hold the ${x.set_aside} certification before spending time on this. If you don’t, pass.`,k:'c'});
   if(x.fit.flags.bonding) s.push({t:'Talk to your surety: the listed value is above your bonding capacity.',k:'c'});
-  const site=kd.find(k=>/site visit|walk/i.test(k.label||''))||reqs.find(r=>r.category==='site_visit');
+  const site=kd.find(k=>/site visit|bid walk|walk[- ]?through|pre-?bid/i.test(k.label||'') && !/respon|regist|confirm|rsvp|request|deadline/i.test(k.label||''))||(kd.length?null:reqs.find(r=>r.category==='site_visit'));
   if(site){ const when=site.date||site.text||''; if(isPast(when)) s.push({t:`The site visit (${looseDate(when).toLocaleDateString('en-US',{month:'long',day:'numeric'})}) has already happened. Check SAM.gov for any visit notes or questions and answers.`,k:'a'}); else s.push({t:`Plan for the site visit: ${site.date?site.label+', '+site.date:site.text}`,k:'a'}); }
   const qd=kd.find(k=>/question|inquir|rfi/i.test(k.label||'')); if(qd && !isPast(qd.date)) s.push({t:`Send questions to the contracting officer by ${qd.date}.`,k:'a'});
   if(!x.stage.accepting) s.push({t:x.stage.action||'Watch for the solicitation.',k:'v'});
   else s.push({t:'Download the solicitation package and every attachment from SAM.gov. '+(p&&p.attachments_note?'ConstructBid hasn’t reviewed the attachments.':''),k:'v'});
   if(!x.value && x.stage.accepting) s.push({t:'Estimate the job size from the scope; the value isn’t published, so check it against your bonding.',k:'m'});
   if(c&&c.next_action) s.push({t:c.next_action,k:'a'});
+  if(x.rec && x.rec.key==='blocker' && x.rec.blocker) s.unshift({t:x.rec.next,k:'c'});
   if(x.stage.accepting && !x.decided) s.push({t:x.days!==null&&x.days<=7&&x.days>=0?`Decide today: only ${x.days===0?'hours':plural(x.days,'day')} left to prepare.`:'Decide whether to pursue. Pursuing adds a bid checklist and puts the deadline on your calendar.',k:'c'});
   return s.slice(0,6);
 }

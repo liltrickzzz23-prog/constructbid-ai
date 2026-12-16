@@ -6,7 +6,7 @@ if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1" or os.environ.get("SAM_PROBE"
 import httpx
 from datetime import date, timedelta
 def out(*a): print("[SAMPROBE]", *a, flush=True)
-key = os.environ.get("SAM_ENTITY_API_KEY") or ""   # the platform key production already uses, never a customer's key
+key = os.environ.get("SAM_PROBE_KEY") or os.environ.get("SAM_ENTITY_API_KEY") or ""   # the platform key (production's, by reference), never a customer's key
 def scrub(u): return re.sub(r"api_key=[^&]+", "api_key=…", str(u))
 if not key: out("no key on this service"); sys.exit(0)
 try:
