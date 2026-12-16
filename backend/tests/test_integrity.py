@@ -1044,3 +1044,57 @@ def test_company_save_changes_only_what_is_sent_and_never_returns_the_sam_key(au
     finally:
         se.expire_all(); c = se.get(Company, c.id)
         c.name, c.naics, c.sam_api_key, c.notify_enabled, c.notify_min_score = saved; se.commit(); se.close()
+
+
+def test_backfill_and_notice_text_come_from_the_shared_public_notice(auth):
+    from app.database import SessionLocal, Opportunity, PublicNotice
+    from app import sync as SYNC
+    se = SessionLocal()
+    try:
+        c = _company(se, auth)
+        se.add(PublicNotice(notice_id="bf-n1", naics="238220", data={"pop_city": "Allenwood", "pop_state": "PA", "pop_zip": "17810",
+               "contacts": [{"fullName": "Jo Officer", "email": "jo@agency.gov"}]}, description_text="<p>Replace two rooftop units.</p>"))
+        se.add(Opportunity(id="bf-o1", company_id=c.id, title="Rooftop units", sam_notice_id="bf-n1", pop_city=None, status="pursuing", notes="mine"))
+        se.commit()
+        r = client.get("/api/opportunities/bf-o1/notice", headers=auth).json()
+        assert r["description"] == "Replace two rooftop units." and r["pop_city"] == "Allenwood"
+        assert SYNC.backfill_from_notices(se, c.id) >= 1
+        se.expire_all(); o = se.get(Opportunity, "bf-o1")
+        assert (o.pop_city, o.pop_zip, o.description_status, o.status, o.notes) == ("Allenwood", "17810", "fetched", "pursuing", "mine")
+        o.pop_city = "Kept"; se.commit(); SYNC.backfill_from_notices(se, c.id); se.expire_all()
+        assert se.get(Opportunity, "bf-o1").pop_city == "Kept"            # never overwrites a value already there
+        assert client.get("/api/opportunities/nope/notice", headers=auth).status_code == 404
+    finally:
+        se.query(Opportunity).filter(Opportunity.id == "bf-o1").delete(); se.query(PublicNotice).filter(PublicNotice.notice_id == "bf-n1").delete()
+        se.commit(); se.close()
+
+
+def test_public_analysis_uses_the_notice_description_without_a_sam_key(auth, monkeypatch):
+    import asyncio
+    from app.database import SessionLocal, Opportunity, PublicNotice
+    from app import intel as INTEL
+    se = SessionLocal(); seen = {}
+    async def fake(prompt, model, max_tokens=2000):
+        seen["prompt"] = prompt
+        return {"summary": {"what": "Replace two rooftop units.", "where": None, "scope": "", "next_step": ""}, "requirements": [], "key_dates": [], "not_found": []}, 10, 10
+    monkeypatch.setattr(INTEL, "call_claude_json", fake)
+    try:
+        c = _company(se, auth)
+        se.add(PublicNotice(notice_id="ai-n1", naics="238220", data={}, description_text="Replace two rooftop units at Building 9."))
+        o = Opportunity(id="ai-o1", company_id=c.id, title="Rooftop units", sam_notice_id="ai-n1", resource_links=None); se.add(o); se.commit()
+        na = asyncio.run(INTEL.ensure_public_analysis(se, o, ""))
+        assert "Building 9" in seen["prompt"] and na.status == "partial" and o.description_status == "fetched"
+        assert "Attachments on SAM.gov were not reviewed" in na.data["attachments_note"]
+    finally:
+        se.rollback(); se.query(Opportunity).filter(Opportunity.id == "ai-o1").delete(); se.query(PublicNotice).filter(PublicNotice.notice_id == "ai-n1").delete()
+        from app.database import NoticeAnalysis; se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id == "ai-n1").delete(); se.commit(); se.close()
+
+
+def test_password_change_needs_the_current_password():
+    r = client.post("/api/signup", json={"email": "pw-change@example.com", "password": "first-pass-1", "company_name": "PW Co"})
+    h = {"Authorization": "Bearer " + r.json()["token"]}
+    assert client.post("/api/account/password", headers=h, json={"current_password": "wrong", "new_password": "second-pass-2"}).status_code == 400
+    assert client.post("/api/account/password", headers=h, json={"current_password": "first-pass-1", "new_password": "short"}).status_code == 400
+    assert client.post("/api/account/password", headers=h, json={"current_password": "first-pass-1", "new_password": "second-pass-2"}).json()["ok"]
+    assert client.post("/api/login", json={"email": "pw-change@example.com", "password": "second-pass-2"}).status_code == 200
+    assert client.post("/api/login", json={"email": "pw-change@example.com", "password": "first-pass-1"}).status_code == 401

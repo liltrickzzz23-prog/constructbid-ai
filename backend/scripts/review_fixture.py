@@ -17,12 +17,49 @@ def row(o):
         d[c.name] = v.isoformat() if isinstance(v, (datetime, date)) else v
     return d
 
+def prepare():
+    """Staging database only: fill the verification company's blank fields from the shared notices, then run the
+    AI analysis on its best open matches (at most REVIEW_ANALYZE_N, default 8) so the review shows real output."""
+    import asyncio
+    from datetime import date as _d
+    from app.database import SessionLocal, Company, Opportunity
+    from app import sync as SYNC
+    se = SessionLocal()
+    try:
+        print(f"[REVIEWFIX] backfilled {SYNC.backfill_from_notices(se, CID)} opportunities", flush=True)
+        n = int(os.environ.get("REVIEW_ANALYZE_N", "8"))
+        if n <= 0 or not os.environ.get("ANTHROPIC_API_KEY"): return
+        import app.main as M
+        from app import intel as INTEL
+        co = se.get(Company, CID); cd = M.c2d(co)
+        today = _d.today().isoformat()
+        opps = [o for o in se.query(Opportunity).filter(Opportunity.company_id == CID).all() if (o.due_date or "") >= today and o.description_text]
+        opps.sort(key=lambda o: -M.score(M.o2d(o), cd)["score"])
+        spent = 0.0; done = 0
+        async def run(o):
+            pub = await INTEL.ensure_public_analysis(se, o, "")
+            se.commit()
+            comp = await INTEL.ensure_company_analysis(se, cd, o, pub, M.score(M.o2d(o), cd)) if pub.status in ("done", "partial") else None
+            se.commit()
+            return (pub.cost_usd or 0) + ((comp.cost_usd or 0) if comp else 0)
+        for o in opps[:n]:
+            try:
+                spent += asyncio.run(run(o)); done += 1
+            except Exception as e:
+                se.rollback(); print(f"[REVIEWFIX] analysis failed for one notice: {type(e).__name__}: {str(e)[:160]}", flush=True)
+        print(f"[REVIEWFIX] analyzed {done} of {min(n, len(opps))}; AI cost ${spent:.4f}", flush=True)
+    except Exception as e:
+        se.rollback(); print(f"[REVIEWFIX] prepare failed: {type(e).__name__}: {str(e)[:200]}", flush=True)
+    finally:
+        se.close()
+
 def main():
     if os.environ.get("REVIEW_FIXTURE") != "1" or os.environ.get("COPY_TARGET_IS_PREVIEW") != "1":
         print("[REVIEWFIX] not enabled, skipping"); return
     from sqlalchemy import func, text
     from app.database import (SessionLocal, Company, Opportunity, PublicNotice, NoticeAnalysis, CompanyAnalysis,
                               OppEvent, SyncRun, AIUsage)
+    prepare()
     se = SessionLocal()
     try:
         if se.bind.dialect.name == "postgresql": se.execute(text("SET TRANSACTION READ ONLY"))

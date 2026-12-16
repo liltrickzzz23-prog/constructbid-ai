@@ -270,6 +270,12 @@ def notice_fields(o):
 
 async def ensure_public_analysis(se, opp, api_key, force=False):
     """Fetch description and attachments if needed, then build or reuse the shared notice analysis."""
+    if not opp.description_text and opp.sam_notice_id:
+        # The daily SAM.gov file already carries the full description for most notices; use that before asking the API.
+        from app.database import PublicNotice
+        pn = se.get(PublicNotice, opp.sam_notice_id)
+        if pn and (pn.description_text or "").strip():
+            opp.description_text = pn.description_text; opp.description_status = "fetched"
     async with httpx.AsyncClient(timeout=60) as client:
         if not opp.description_text and (opp.description_status in (None, "pending", "no_key", "key_rejected") or force):
             text, status = await fetch_description(client, opp.scope or "", api_key)

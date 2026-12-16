@@ -543,3 +543,30 @@ async def watchdog(se):
     if k["configured"] and k["rotate_by_days_left"] is not None and k["rotate_by_days_left"] <= 15:
         await alert(se, "key_rotation", f"SAM.gov system API key must be renewed in {k['rotate_by_days_left']} days.", dedupe_hours=72)
     return h
+
+
+BACKFILL_FIELDS = ("pop_city", "pop_state", "pop_zip", "contacts", "poc_name", "poc_email", "poc_phone", "psc_code", "response_deadline_raw")
+
+def backfill_from_notices(se, company_id=None):
+    """Fill blank fields on existing opportunities from their shared public notice: description, place of performance,
+    contacts. Only blanks are filled; nothing a customer entered and no status, note or outcome is touched."""
+    from app.database import Opportunity, PublicNotice
+    q = se.query(Opportunity).filter(Opportunity.sam_notice_id.isnot(None))
+    if company_id: q = q.filter(Opportunity.company_id == company_id)
+    rows = q.all(); ids = list({r.sam_notice_id for r in rows})
+    pns = {}
+    for i in range(0, len(ids), 900):
+        for pn in se.query(PublicNotice).filter(PublicNotice.notice_id.in_(ids[i:i + 900])): pns[pn.notice_id] = pn
+    n = 0
+    for r in rows:
+        pn = pns.get(r.sam_notice_id)
+        if not pn: continue
+        d = pn.data or {}; ch = False
+        for k in BACKFILL_FIELDS:
+            if getattr(r, k, None) in (None, "", [], {}) and d.get(k) not in (None, "", [], {}):
+                setattr(r, k, d[k]); ch = True
+        if not (r.description_text or "").strip() and (pn.description_text or "").strip():
+            r.description_text = pn.description_text; r.description_status = "fetched"; ch = True
+        n += ch
+    se.commit()
+    return n

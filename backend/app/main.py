@@ -702,6 +702,22 @@ def me(request:Request):
         return{"user":{"id":us.id,"email":us.email,"name":us.name,"company_id":us.company_id},"company":{"id":co.id,"name":co.name,"theme":co.theme or"dark-blue",**pi} if co else None}
     finally:se.close()
 
+class PasswordReq(BaseModel):
+    current_password:str;new_password:str
+
+@app.post("/api/account/password")
+def change_password(d:PasswordReq,request:Request):
+    """Change the signed-in user's password. The current password is required; nothing is logged."""
+    u=gu(request);se=SessionLocal()
+    try:
+        us=se.query(User).filter(User.id==u["user_id"]).first()
+        if not us or not vp(d.current_password,us.password_hash):raise HTTPException(400,"Your current password is not correct")
+        if len(d.new_password)<8:raise HTTPException(400,"Use at least 8 characters for the new password")
+        if d.new_password==d.current_password:raise HTTPException(400,"The new password is the same as the current one")
+        us.password_hash=hp(d.new_password);se.commit()
+        return{"ok":True}
+    finally:se.close()
+
 # Onboarding status
 @app.get("/api/onboarding")
 def onboarding(request:Request):
@@ -717,9 +733,9 @@ def onboarding(request:Request):
         steps=[
             {"key":"profile","label":"Complete your company profile","done":profile_done,"tip":"Add your company name and NAICS codes so we know what contracts to find"},
             {"key":"sam","label":"Review your first SAM.gov matches","done":se.query(Opportunity).filter(Opportunity.company_id==cid,Opportunity.source=="sam.gov").first() is not None,"tip":"ConstructBid searches SAM.gov for you once your NAICS codes are in your profile"},
-            {"key":"docs","label":"Upload a capability statement","done":has_docs,"tip":"Company tab → Documents. Keep your key docs in one place"},
-            {"key":"snippet","label":"Save a Content Library snippet","done":has_snippet,"tip":"Company tab → Content Library. Save reusable proposal content once, reuse it everywhere"},
-            {"key":"notify","label":"Set your notification preferences","done":bool(cd.get("notify_email")),"tip":"Company tab → Settings. Get emailed when strong-fit contracts drop"},
+            {"key":"docs","label":"Upload a capability statement","done":has_docs,"tip":"Library → Documents. Keep your key documents in one place"},
+            {"key":"snippet","label":"Save a Content Library snippet","done":has_snippet,"tip":"Library → Snippets. Save reusable proposal content once, reuse it everywhere"},
+            {"key":"notify","label":"Set your notification preferences","done":bool(cd.get("notify_email")),"tip":"Settings → Email alerts. Get emailed when strong-fit contracts are posted"},
         ]
         complete=sum(1 for s in steps if s["done"])
         return{"steps":steps,"complete":complete,"total":len(steps)}
@@ -1520,6 +1536,23 @@ def _intel_payload(opp,pub,comp):
     return{"opportunity_id":opp.id,"description_status":opp.description_status,
         "public":({"status":pub.status,"model":pub.model,"created_at":pub.created_at.isoformat() if pub.created_at else None,**(pub.data or {})} if pub else None),
         "company":({"model":comp.model,"created_at":comp.created_at.isoformat() if comp.created_at else None,**(comp.data or {})} if comp else None)}
+
+@app.get("/api/opportunities/{oid}/notice")
+def opp_notice(oid:str,request:Request):
+    """The notice text as SAM.gov published it (from the opportunity, else the shared public notice). Verified source text."""
+    from app.database import PublicNotice
+    u=gu(request);se=SessionLocal()
+    try:
+        o=se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first()
+        if not o:raise HTTPException(404)
+        txt=(o.description_text or "").strip();pn=se.get(PublicNotice,o.sam_notice_id) if o.sam_notice_id else None
+        if not txt and pn:txt=(pn.description_text or "").strip()
+        d=(pn.data or {}) if pn else {}
+        return{"description":INTEL.html_to_text(txt)[:20000] if txt else "","truncated":len(txt)>20000,
+            "pop_city":o.pop_city or d.get("pop_city"),"pop_state":o.pop_state or d.get("pop_state"),"pop_zip":o.pop_zip or d.get("pop_zip"),
+            "contacts":o.contacts or d.get("contacts") or [],"attachments_listed":bool(o.resource_links),
+            "first_seen_at":pn.first_seen_at.isoformat() if pn and pn.first_seen_at else None,"last_changed_at":pn.last_changed_at.isoformat() if pn and pn.last_changed_at else None}
+    finally:se.close()
 
 @app.get("/api/opportunities/{oid}/intel")
 def get_intel(oid:str,request:Request):
