@@ -28,7 +28,6 @@ def prepare():
     try:
         print(f"[REVIEWFIX] backfilled {SYNC.backfill_from_notices(se, CID)} opportunities", flush=True)
         n = int(os.environ.get("REVIEW_ANALYZE_N", "8"))
-        if n <= 0 or not os.environ.get("ANTHROPIC_API_KEY"): return
         import app.main as M
         from app import intel as INTEL
         co = se.get(Company, CID); cd = M.c2d(co)
@@ -42,7 +41,7 @@ def prepare():
             comp = await INTEL.ensure_company_analysis(se, cd, o, pub, M.score(M.o2d(o), cd)) if pub.status in ("done", "partial") else None
             se.commit()
             return (pub.cost_usd or 0) + ((comp.cost_usd or 0) if comp else 0)
-        for o in opps[:n]:
+        for o in (opps[:n] if os.environ.get("ANTHROPIC_API_KEY") else []):
             try:
                 spent += asyncio.run(run(o)); done += 1
             except Exception as e:
@@ -55,6 +54,11 @@ def prepare():
             if us:
                 tc = TestClient(M.app); h = {"Authorization": "Bearer " + M.ct(us.id, CID)}
                 if os.environ.get("PREVIEW_PASSWORD"): tc.cookies.set("cb_preview", M._hash_pw(os.environ["PREVIEW_PASSWORD"]))
+                ids = [o.id for o in se.query(Opportunity).filter(Opportunity.company_id == CID).limit(400).all()]
+                got = 0
+                for oid in ids[:12]:
+                    r = tc.get(f"/api/opportunities/{oid}/past-winners", headers=h); got += r.status_code == 200 and bool((r.json() or {}).get("winners"))
+                print(f"[REVIEWFIX] past winners looked up for 12 opportunities, {got} with results", flush=True)
                 for size in ("fit", "any"):
                     r = tc.get("/api/recompetes?size=" + size, headers=h)
                     n_ = len((r.json() or {}).get("recompetes") or []) if r.headers.get("content-type", "").startswith("application/json") else -1
@@ -114,7 +118,7 @@ def main():
             "notice_analysis": [row(a) for a in nas.values()],
             "company_analysis": [row(a) for a in se.query(CompanyAnalysis).filter(CompanyAnalysis.company_id == CID).all()],
             "extra_notices": extra_notices(se),
-            "entity_cache": [row(e) for e in se.query(EntityCache).filter(EntityCache.cache_key.like("recompete2|236220|238220|%")).all()],
+            "entity_cache": [row(e) for e in se.query(EntityCache).filter((EntityCache.cache_key.like("recompete2|236220|238220|%")) | (EntityCache.cache_key.like("winners|%"))).all()],
             "opp_events": [row(e) for e in se.query(OppEvent).filter(OppEvent.company_id == CID).all()],
             "sync_runs": [row(s) for s in se.query(SyncRun).order_by(SyncRun.started_at.desc()).limit(5).all()] if hasattr(SyncRun, "started_at") else [],
             "diag": {
