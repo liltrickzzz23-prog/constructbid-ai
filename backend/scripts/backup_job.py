@@ -26,21 +26,25 @@ def q(n): return '"' + n.replace('"', '""') + '"'
 CHECK = "SELECT count(*), coalesce(md5(string_agg(md5(t::text), '' ORDER BY md5(t::text))), '') FROM {} t"
 
 def dump(src_url):
-    """Returns (tar.gz bytes, manifest)."""
-    buf = io.BytesIO(); manifest = {"taken_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
-    with psycopg.connect(norm(src_url)) as s, tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        s.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")      # one consistent snapshot
-        for (t,) in s.execute("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").fetchall():
-            cols = s.execute("SELECT a.attname, format_type(a.atttypid, a.atttypmod) FROM pg_attribute a WHERE a.attrelid=%s::regclass "
-                             "AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum", (f"public.{q(t)}",)).fetchall()
-            data = io.BytesIO()
-            with s.cursor().copy(f"COPY public.{q(t)} TO STDOUT") as cp:
-                for chunk in cp: data.write(chunk)
-            n, h = s.execute(CHECK.format(f"public.{q(t)}")).fetchone()
-            manifest["tables"][t] = {"rows": n, "checksum": h, "columns": cols}
-            ti = tarfile.TarInfo(f"data/{t}.copy"); raw = data.getvalue(); ti.size = len(raw); tar.addfile(ti, io.BytesIO(raw))
-        mj = json.dumps(manifest).encode(); ti = tarfile.TarInfo("manifest.json"); ti.size = len(mj); tar.addfile(ti, io.BytesIO(mj))
-    return buf.getvalue(), manifest
+    """Returns (tar.gz bytes, manifest). Table data streams through temporary files so memory stays small."""
+    import tempfile
+    manifest = {"taken_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
+    with tempfile.TemporaryFile() as tf:
+        with psycopg.connect(norm(src_url)) as s, tarfile.open(fileobj=tf, mode="w:gz") as tar:
+            s.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")      # one consistent snapshot
+            for (t,) in s.execute("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").fetchall():
+                cols = s.execute("SELECT a.attname, format_type(a.atttypid, a.atttypmod) FROM pg_attribute a WHERE a.attrelid=%s::regclass "
+                                 "AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum", (f"public.{q(t)}",)).fetchall()
+                with tempfile.TemporaryFile() as data:
+                    with s.cursor().copy(f"COPY public.{q(t)} TO STDOUT") as cp:
+                        for chunk in cp: data.write(chunk)
+                    size = data.tell(); data.seek(0)
+                    n, h = s.execute(CHECK.format(f"public.{q(t)}")).fetchone()
+                    manifest["tables"][t] = {"rows": n, "checksum": h, "columns": cols}
+                    ti = tarfile.TarInfo(f"data/{t}.copy"); ti.size = size; tar.addfile(ti, data)
+            mj = json.dumps(manifest).encode(); ti = tarfile.TarInfo("manifest.json"); ti.size = len(mj); tar.addfile(ti, io.BytesIO(mj))
+        tf.seek(0); blob = tf.read()
+    return blob, manifest
 
 def encrypt(blob, pw):
     from pyrage import passphrase
@@ -132,6 +136,7 @@ def retention_report(s3, bucket):
 
 def main():
     mode = (sys.argv[1] if len(sys.argv) > 1 else "").lower()
+    out(f"{mode or 'no mode'} starting")
     src = os.environ.get("BACKUP_SOURCE_URL") or os.environ.get("SOURCE_DATABASE_URL", "")
     t0 = time.time()
     if mode == "demo":
