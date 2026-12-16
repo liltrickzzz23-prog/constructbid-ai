@@ -1154,7 +1154,7 @@ function decisionBlock(x){
   const urgent = x.days!==null && x.days>=0 && x.days<=7 && dl.kind==='bid';
   const row=(k,val,src,extra='',cls='')=>`<div class="dr ${cls}"><div class="dk">${k}</div><div class="dv">${val}${extra}</div><div>${src?pv(src):''}</div></div>`;
   return `<section class="decision" aria-label="Decision summary">
-    <div class="dhead">${recBadge(r)}<span class="dhl">${esc(r.headline)}</span></div>
+    <div class="dhead">${recBadge(r)}<span class="dhl">${esc(r.key==='review'&&b&&['concern','verify'].includes(b.kind)?'Check first: '+b.text:r.headline)}</span></div>
     ${row('The job', esc(what[0]), what[1])}
     ${row('Location', esc(loc[0]), loc[1], '', g.class==='outside'||g.class==='foreign'?'bad':'')}
     ${row(esc(v.label||'Estimated value'), esc(v.kind==='unknown'?'Not published on SAM.gov or in the notice text':v.text), SRCK[v.source]||'m', v.note?`<div class="dn">${esc(v.note)}</div>`:'')}
