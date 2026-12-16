@@ -20,6 +20,7 @@
   --r-sm:6px; --r:10px; --r-lg:14px; --ease:cubic-bezier(.2,.7,.2,1);
 }
 [data-theme="dark"]{
+  color-scheme:dark;
   --side:#0B0D10; --side-text:#9BA1AA; --side-active:#1D2128; --side-rule:#1F2329; --mark:#F06A26;
   --bg:#111317; --surf:#181B20; --surf2:#1C2026; --line:#2A2E35; --line-strong:#3A3F47; --text:#ECEDEF; --muted:#A2A8B1;
   --brand:#F06A26; --brand-hover:#FF7D3B; --brand-soft:#3A2116; --brand-text:#111317;
@@ -250,7 +251,7 @@ button.fact:hover .l{color:var(--hero-text);text-decoration:underline}
   .tr{grid-template-columns:1fr;gap:6px}.tr.th{display:none}.row.snip>div{flex-direction:column}.row.snip>div>div:last-child{width:100%}.num{text-align:left}.top .acts{width:100%}.seg{width:100%}.seg button{flex:1}}
 
 /* ============ Responsive ============ */
-@media (max-width:1100px){.grid2{grid-template-columns:1fr}.row .g{grid-template-columns:minmax(0,1fr) 130px 130px}.row .g .fit{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px}}
+@media (max-width:1100px){.grid2{grid-template-columns:minmax(0,1fr)}.row .g{grid-template-columns:minmax(0,1fr) 130px 130px}.row .g .fit{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px}}
 @media (max-width:860px){
   .side{display:none}
   main{padding:20px 16px calc(88px + env(safe-area-inset-bottom))}
@@ -278,7 +279,7 @@ button.fact:hover .l{color:var(--hero-text);text-decoration:underline}
 /* ---- Phase 2 additions ---- */
 .ai-mark{color:var(--mark);margin-left:2px}
 .wrap{container-type:inline-size}
-@container (max-width:820px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}.row .g{grid-template-columns:1fr 1fr;gap:10px 14px}.row .g>div:first-child{grid-column:1/-1}.row .g .fit{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px}.grid2{grid-template-columns:1fr}}
+@container (max-width:820px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}.row .g{grid-template-columns:1fr 1fr;gap:10px 14px}.row .g>div:first-child{grid-column:1/-1}.row .g .fit{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px}.grid2{grid-template-columns:minmax(0,1fr)}}
 .row{padding:14px 16px}
 .row .g{grid-template-columns:minmax(0,1fr) 130px 150px 150px;gap:16px}
 .row .tl{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
@@ -286,6 +287,7 @@ button.fact:hover .l{color:var(--hero-text);text-decoration:underline}
 .row .meta{margin-top:4px;gap:12px}
 .row .foot{margin-top:10px}
 .row .foot .why{margin-top:0;flex:1;min-width:0;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--text)}
+.row .foot .why>span:first-of-type{flex:1 1 240px;min-width:0}.row .foot .why>svg.i{margin-top:0}
 .row.is-closed{opacity:.7}
 .fit .vf{font-size:11.5px;color:var(--muted)}
 .stg{display:inline-flex;align-items:center;min-height:22px;padding:1px 8px;border-radius:5px;font-size:11.5px;font-weight:600;letter-spacing:.01em}
@@ -463,7 +465,7 @@ const STATES = {AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'Californ
 const stateName = c => c ? (STATES[String(c).toUpperCase()] || c) : '';
 const STATE_WORDS = new Set(['IN','OR','ME','OK','HI','OH','LA','CO','ID','AL','PA','MA','DE','GA','MO']);
 const SMALL = new Set(['of','the','and','for','in','on','at','to','a','an','or','by','with']);
-const ACRONYMS = /^(HVAC|VA|VAMC|VAHCS|DOD|USACE|NPS|GSA|USPFO|JFHQ|EHRM|SDVOSB|VOSB|HUBZONE|NAICS|IDIQ|MATOC|SATOC|BPA|RTU|AHU|HQ|AFB|NG|US|USA|II|III|IV|LED|ADA|IRS|FY\d*)$/;
+const ACRONYMS = /^(HVAC|VA|VAMC|VAHCS|DOD|USACE|NPS|GSA|USPFO|JFHQ|EHRM|SDVOSB|VOSB|HUBZONE|NAICS|IDIQ|MATOC|SATOC|BPA|RTU|AHU|HQ|AFB|NG|US|USA|II|III|IV|LED|ADA|IRS|NIH|MACC|NASA|FAA|USCG|CBP|ICE|NAVFAC|NOAA|EPA|USDA|DHS|HHS|DLA|FBI|ATF|DOE|BOP|NWR|DOJ|DOT|FHWA|USFWS|BLM|NAVSUP|AE|MEP|PSC|CO|RFP|RFQ|IFB|SOW|PWS|FY\d*)$/;
 function smartCase(s){
   const letters = s.replace(/[^A-Za-z]/g,'');
   if (!letters || letters !== letters.toUpperCase()) return s;
@@ -471,6 +473,8 @@ function smartCase(s){
     const up = w.toUpperCase(); const core = up.replace(/[^A-Z0-9]/g,'');
     if (ACRONYMS.test(core) || (/\d/.test(core) && /[A-Z]/.test(core))) return up;
     if (core.length>=2 && core.length<=5 && !/[AEIOU]/.test(core)) return up;
+    if (/^\(/.test(w) && core.length>=2 && core.length<=6) return up;
+    if (/&/.test(w) && core.length<=4) return up;
     if (core.length===2 && STATES[core] && !STATE_WORDS.has(core)) return up;
     if (i>0 && SMALL.has(w)) return w; return w.charAt(0).toUpperCase()+w.slice(1);
   }).join('');
@@ -696,7 +700,9 @@ function dueKV(x){
 }
 function valueKV(x){
   const mag = x.ai && x.ai.magnitude;
-  return `<div class="kv"><div class="k">Value</div><div class="v">${x.value? esc(moneyL(x.value)) : mag ? `<span title="Stated in the notice">${esc(mag.slice(0,40))}</span>` : '<span class="muted" style="font-weight:500">Not listed</span>'}</div><div class="s">${esc(x.set_aside && x.set_aside!=='Full & Open'? x.set_aside+' set-aside' : 'No set-aside')}</div></div>`;
+  const sa = x.set_aside && x.set_aside!=='Full & Open' ? x.set_aside : '';
+  if(!x.value && !mag) return `<div class="kv"><div class="k">Set-aside</div><div class="v" style="${x.fit.flags.disq?'color:var(--urgent)':''}">${esc(sa||'Open to all')}</div><div class="s">Value not published</div></div>`;
+  return `<div class="kv"><div class="k">Value</div><div class="v">${x.value? esc(moneyL(x.value)) : `<span title="Stated in the notice">${esc(mag.slice(0,40))}</span>`}</div><div class="s">${esc(sa? sa+' set-aside' : 'Open to all')}</div></div>`;
 }
 function concernTags(x, max=3){
   return x.fit.concerns.filter(c=>c.k!=='muted').slice(0,max)
@@ -885,7 +891,7 @@ function calEvents(){
     if (x.closed && x.status!=='submitted') continue;
     const care = x.status==='pursuing'||x.status==='submitted'||x.saved||(!x.decided&&x.fit.practical);
     if (!care) continue;
-    if (x.due_date) ev.push({date:x.due_date,time:fmtTime(x.response_deadline_raw),title:'Bid due: '+x.titleClean,id:x.id,k:x.status==='pursuing'?'brand':(x.days!==null&&x.days<=7?'urgent':'muted'),src:'SAM.gov'});
+    if (x.due_date) ev.push({date:x.due_date,time:fmtTime(x.response_deadline_raw),title:x.titleClean,due:true,id:x.id,k:x.status==='pursuing'?'brand':(x.days!==null&&x.days<=7?'urgent':'muted'),src:'SAM.gov'});
     const intel=S.intel[x.id]; const kd = intel && intel.public && intel.public.key_dates || [];
     for (const d of kd){ const m=/(\d{4})-(\d{2})-(\d{2})/.exec(d.date)||null; let iso=null;
       if (m) iso=m[0]; else { const t=Date.parse(d.date); if(!isNaN(t)) { const dd=new Date(t); iso=`${dd.getFullYear()}-${String(dd.getMonth()+1).padStart(2,'0')}-${String(dd.getDate()).padStart(2,'0')}`; } }
@@ -900,12 +906,12 @@ function viewCalendar(){
   const by={}; ev.forEach(e=>(by[e.date]=by[e.date]||[]).push(e));
   const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   let cells=''; for(let i=0;i<42;i++){ const d=new Date(start); d.setDate(start.getDate()+i); const k=iso(d); const inm=d.getMonth()===base.getMonth(); const isT=d.getTime()===today.getTime();
-    cells+=`<div class="cell ${inm?'':'out'}"><div class="dn ${isT?'today':''}">${d.getDate()}</div>${(by[k]||[]).slice(0,3).map(e=>`<button class="cev ${e.k}" data-open="${e.id}" title="${esc(e.title)}">${esc(e.title)}</button>`).join('')}${(by[k]||[]).length>3?`<div class="muted" style="font-size:11px">+${by[k].length-3} more</div>`:''}</div>`; }
+    cells+=`<div class="cell ${inm?'':'out'}"><div class="dn ${isT?'today':''}">${d.getDate()}</div>${(by[k]||[]).slice(0,3).map(e=>`<button class="cev ${e.k}" data-open="${e.id}" title="${esc((e.due?'Bid due: ':'')+e.title)}">${esc(e.title)}</button>`).join('')}${(by[k]||[]).length>3?`<div class="muted" style="font-size:11px">+${by[k].length-3} more</div>`:''}</div>`; }
   const upcoming=ev.filter(e=>parseDate(e.date)>=today).slice(0,14);
   const weekLabel=d=>{ const n=Math.floor((parseDate(d)-today)/dayMs); return n<7?'This week':n<14?'Next week':'Later'; };
   let agenda='', lastG='';
   for (const e of upcoming){ const g=weekLabel(e.date); if(g!==lastG){ agenda+=`<div class="ag">${g}</div>`; lastG=g; }
-    agenda+=`<button class="arow" data-open="${e.id}"><span class="bar2 ${e.k}"></span><span style="flex:1;min-width:0"><span class="muted" style="font-size:12.5px">${esc(fmtDate(e.date))}${e.time?' · '+e.time:''}</span><br><b>${esc(e.title)}</b><br><span class="muted" style="font-size:12px">Source: ${esc(e.src)}</span></span></button>`; }
+    agenda+=`<button class="arow" data-open="${e.id}"><span class="bar2 ${e.k}"></span><span style="flex:1;min-width:0"><span class="muted" style="font-size:12.5px">${esc(fmtDate(e.date))}${e.time?' · '+e.time:''}</span><br><b>${e.due?'Bid due: ':''}${esc(e.title)}</b><br><span class="muted" style="font-size:12px">Source: ${esc(e.src)}</span></span></button>`; }
   const unknown = OPPS().filter(x=>!x.closed && x.days===null && x.stage.accepting && (x.status==='pursuing'||x.saved)).length;
   return `<div class="top"><div><h1>Calendar</h1><div class="sub">Deadlines and key dates for contracts you pursue, save, or that strongly fit. Dates come from SAM.gov or from documents the AI reviewed.</div></div></div>
     <div class="grid2"><div><div class="calh"><button class="btn sm icon" data-calnav="-1" aria-label="Previous month">‹</button><h2>${base.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><button class="btn sm icon" data-calnav="1" aria-label="Next month">›</button><button class="btn sm" data-calnav="0">Today</button></div>
@@ -963,8 +969,8 @@ function glance(x){
       : mag? cell('val','Estimated size', esc(String(mag.text).slice(0,60)), mag.quote?`“${esc(String(mag.quote).slice(0,70))}”`:'Stated in the notice', pv('a'))
       : cell('val','Contract value','<span class="muted">Not published</span>', 'Most solicitations don’t list one', pv('m'))}
     ${cell('sa','Set-aside', esc(x.set_aside && x.set_aside!=='Full & Open' ? x.set_aside : 'None (open to all)'), x.fit.flags.disq?'<span style="color:var(--urgent)">Your profile doesn’t meet it</span>':'', pv('v'))}
-    ${cell('fit','Fit with your profile', `<span class="${x.fit.cls}">${esc(x.fit.label)}</span> <span class="mono muted" style="font-size:13px">${x.score}/100</span>`, 'Profile match, not a chance of winning', pv('c'))}
-    ${cell('stage','Stage', esc(x.stage.label), esc(x.sam_type||''), pv('v'))}
+    ${cell('fit','Profile fit', `<span class="${x.fit.cls}">${esc(x.fit.label)}</span> <span class="mono muted" style="font-size:13px">${x.score}/100</span>`, 'Profile match, not a chance of winning', pv('c'))}
+    ${cell('stage','Stage', esc(x.closed?(x.fit.label==='Appears cancelled'?'Cancelled':'Closed'):x.stage.label), esc(x.closed?(x.days!==null&&x.days<0?'Deadline passed':x.sam_type||''):(x.sam_type&&!x.stage.label.toLowerCase().includes(x.sam_type.toLowerCase())?x.sam_type:'')), pv('v'))}
     ${cell('naics','NAICS', esc(x.naics||'Not listed'), x.psc_code?'PSC '+esc(x.psc_code):'', x.naics?pv('v'):pv('m'))}
     ${cell('posted','Posted', esc(x.sam_posted_date?fmtDate(x.sam_posted_date.slice(0,10)):'Not listed'), x.sam_sol_number?'Solicitation '+esc(x.sam_sol_number):'', x.sam_posted_date?pv('v'):pv('m'))}
   </div>`;
@@ -976,7 +982,7 @@ function needBlock(x){
   let body;
   if(it.loading && !p) body=`<div class="skel" style="height:12px;width:92%;margin-top:6px"></div><div class="skel" style="height:12px;width:78%;margin-top:8px"></div><p class="muted" style="font-size:12.5px;margin:10px 0 0">Reading the notice. The first time takes up to a minute; the result is saved.</p>`;
   else if(p && p.summary) body=`<p class="lead">${esc(p.summary.what||'')}</p>${p.summary.scope?`<p style="margin:8px 0 0">${esc(p.summary.scope)}</p>`:''}${p.summary.where?`<p style="margin:8px 0 0"><b>Site:</b> ${esc(p.summary.where)}</p>`:''}`;
-  else if(desc) body=`<p style="margin:0">${esc(firstSentences(desc))}</p><p class="muted" style="font-size:12.5px;margin:8px 0 0">${it.error?(it.errorStatus===429?esc(it.error):'The AI summary isn’t available right now. '):'No AI summary yet. '}This is the opening of the notice as SAM.gov published it. ${it.error&&it.errorStatus!==429?`<button class="linkbtn" data-reanalyze="${x.id}">Try the summary again</button>`:''}</p>`;
+  else if(desc) body=`<p style="margin:0">${esc(firstSentences(desc))}</p><p class="muted" style="font-size:12.5px;margin:8px 0 0">${it.error?(it.errorStatus===429?esc(it.error)+' ':'The AI summary isn’t available right now. '):'No AI summary yet. '}This is the opening of the notice as SAM.gov published it. ${it.error&&it.errorStatus!==429?`<button class="linkbtn" data-reanalyze="${x.id}">Try the summary again</button>`:''}</p>`;
   else if(n.loading) body=`<div class="skel" style="height:12px;width:80%"></div>`;
   else body=`<p class="muted" style="margin:0">SAM.gov published no description for this notice, so there is nothing to summarize. The title and the fields above are all that’s known. Open the notice on SAM.gov to check its attachments.</p>`;
   const badge = p&&p.summary? pv('a') : desc? pv('v') : pv('m');
@@ -1000,7 +1006,7 @@ function reqBlock(x){
   const it=S.intel[x.id]||{}; const p=it.public; const reqs=(p&&p.requirements)||[]; const nf=new Set((p&&p.not_found)||[]);
   const me=(S.me&&S.me.company)||{};
   const sa = x.set_aside && x.set_aside!=='Full & Open';
-  const rows=[`<div class="rq"><div class="rqk">Set-aside eligibility</div><div class="rqv">${sa?`Reserved for ${esc(x.set_aside)} businesses. ${x.fit.flags.disq?'<b style="color:var(--urgent)">Your profile doesn’t list this certification.</b>':'Your profile lists a matching certification.'}`:'Open to all businesses.'}</div><div>${pv('v')}</div></div>`];
+  const rows=[`<div class="rq"><div class="rqk">Set-aside eligibility</div><div class="rqv">${sa?`Reserved for ${esc(/business/i.test(x.set_aside)?x.set_aside.toLowerCase().replace(/business$/,'businesses'):x.set_aside+' businesses')}. ${x.fit.flags.disq?'<b style="color:var(--urgent)">Your profile doesn’t list this certification.</b>':'Your profile lists a matching certification.'}`:'Open to all businesses.'}</div><div>${pv('v')}</div></div>`];
   for(const [cat,label] of REQ_ROWS){
     const items=reqs.filter(r=>r.category===cat);
     if(items.length) rows.push(`<div class="rq"><div class="rqk">${label}</div><div class="rqv">${items.map(r=>`<div>${esc(r.text)}${r.quote?`<div class="q2">“${esc(r.quote)}”${r.source&&r.source!=='Notice description'?` · ${esc(r.source)}${r.page?', p. '+esc(r.page):''}`:''}</div>`:''}</div>`).join('')}</div><div>${pv('a')}</div></div>`);
@@ -1389,7 +1395,7 @@ function viewCompare(){
   ];
   return head+`<div class="cmpwrap"><table class="cmpt"><thead><tr><th></th>${xs.map(x=>`<th><button class="t" data-open="${x.id}">${esc(x.titleClean)}</button><button class="btn sm quiet icon" data-cmp="${x.id}" aria-label="Remove from compare">${ic('x')}</button></th>`).join('')}</tr></thead>
     <tbody>${rows.map(([l,f])=>`<tr><th scope="row">${l}</th>${xs.map(x=>`<td>${f(x)}</td>`).join('')}</tr>`).join('')}
-    <tr><th scope="row"></th>${xs.map(x=>`<td><div style="display:flex;gap:6px;flex-wrap:wrap">${x.decided?`<span class="tag brand">${esc(x.status)}</span>`:x.stage.accepting&&!x.closed?`<button class="btn sm primary" data-status="pursuing" data-id="${x.id}">Pursue</button><button class="btn sm" data-status="passed" data-id="${x.id}">Pass</button>`:''}<button class="btn sm quiet" data-open="${x.id}">Brief</button></div></td>`).join('')}</tr></tbody></table></div>`;
+    <tr><th scope="row"></th>${xs.map(x=>`<td><div style="display:flex;gap:6px;flex-wrap:wrap">${x.decided?`<span class="tag brand">${esc(x.status[0].toUpperCase()+x.status.slice(1))}</span>`:x.stage.accepting&&!x.closed?`<button class="btn sm primary" data-status="pursuing" data-id="${x.id}">Pursue</button><button class="btn sm" data-status="passed" data-id="${x.id}">Pass</button>`:''}<button class="btn sm quiet" data-open="${x.id}">Brief</button></div></td>`).join('')}</tr></tbody></table></div>`;
 }
 
 /* ---------- Settings ---------- */

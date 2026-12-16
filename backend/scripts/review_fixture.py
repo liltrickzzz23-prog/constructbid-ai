@@ -54,9 +54,11 @@ def prepare():
             us = se.query(User).filter(User.company_id == CID).first()
             if us:
                 tc = TestClient(M.app); h = {"Authorization": "Bearer " + M.ct(us.id, CID)}
+                if os.environ.get("PREVIEW_PASSWORD"): tc.cookies.set("cb_preview", M._hash_pw(os.environ["PREVIEW_PASSWORD"]))
                 for size in ("fit", "any"):
                     r = tc.get("/api/recompetes?size=" + size, headers=h)
-                    print(f"[REVIEWFIX] recompetes {size}: HTTP {r.status_code}, {len((r.json() or {}).get('recompetes') or [])} rows", flush=True)
+                    n_ = len((r.json() or {}).get("recompetes") or []) if r.headers.get("content-type", "").startswith("application/json") else -1
+                    print(f"[REVIEWFIX] recompetes {size}: HTTP {r.status_code}, {n_} rows", flush=True)
         except Exception as e:
             print(f"[REVIEWFIX] recompetes failed: {type(e).__name__}: {str(e)[:160]}", flush=True)
     except Exception as e:
