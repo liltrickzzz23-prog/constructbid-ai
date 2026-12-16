@@ -26,7 +26,7 @@ def c2d(c):
     return{"id":c.id,"name":c.name,"services":c.services or[],"certifications":c.certifications or[],
     "naics":c.naics or[],"bonding_capacity":c.bonding_capacity or 0,"regions":c.regions or[],
     "sam_api_key":c.sam_api_key or"","notify_email":c.notify_email or"","notify_phone":c.notify_phone or"",
-    "notify_enabled":c.notify_enabled or False,"notify_min_score":c.notify_min_score or 75,"digest_frequency":c.digest_frequency or "weekly",
+    "notify_enabled":c.notify_enabled or False,"notify_min_score":75 if c.notify_min_score is None else c.notify_min_score,"digest_frequency":c.digest_frequency or "weekly",
     "plan_status":c.plan_status or"trial","stripe_customer_id":c.stripe_customer_id or"",
     "stripe_subscription_id":c.stripe_subscription_id or"","theme":c.theme or"dark-blue",
     "trial_ends_at":c.trial_ends_at.isoformat() if c.trial_ends_at else None}

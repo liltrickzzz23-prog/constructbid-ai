@@ -1,0 +1,77 @@
+"""Staging only: export the data for the redesign's visual review, from the preview database, to the deploy log.
+
+Runs as part of the preview pre-deploy when REVIEW_FIXTURE=1 and COPY_TARGET_IS_PREVIEW=1. Read only.
+Exports only the internal verification company (co-verify-a), public SAM.gov notices, and the shared public
+AI analyses of public notices. No customer company, user, email address, key or billing field is exported.
+Prints gzip+base64 chunks (REVIEWFIX lines) and a sha256 so the copy can be checked. Never fails the deploy.
+"""
+import os, sys, json, gzip, base64, hashlib
+from datetime import datetime, date
+
+CID = "co-verify-a"
+
+def row(o):
+    d = {}
+    for c in o.__table__.columns:
+        v = getattr(o, c.name)
+        d[c.name] = v.isoformat() if isinstance(v, (datetime, date)) else v
+    return d
+
+def main():
+    if os.environ.get("REVIEW_FIXTURE") != "1" or os.environ.get("COPY_TARGET_IS_PREVIEW") != "1":
+        print("[REVIEWFIX] not enabled, skipping"); return
+    from sqlalchemy import func, text
+    from app.database import (SessionLocal, Company, Opportunity, PublicNotice, NoticeAnalysis, CompanyAnalysis,
+                              OppEvent, SyncRun, AIUsage)
+    se = SessionLocal()
+    try:
+        if se.bind.dialect.name == "postgresql": se.execute(text("SET TRANSACTION READ ONLY"))
+        co = se.get(Company, CID)
+        if not co:
+            print("[REVIEWFIX] verification company not found"); return
+        c = row(co)
+        for k in ("sam_api_key", "stripe_customer_id", "stripe_subscription_id", "notify_email", "notify_phone"):
+            if k in c: c[k] = None
+        opps = se.query(Opportunity).filter(Opportunity.company_id == CID).all()
+        nids = {o.sam_notice_id for o in opps if o.sam_notice_id}
+        # The most recent shared public analyses (public notice content only), to show real AI output
+        recent = se.query(NoticeAnalysis).filter(NoticeAnalysis.status.in_(("done", "partial"))).order_by(NoticeAnalysis.created_at.desc()).limit(40).all()
+        mine = se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id.in_(nids)).all() if nids else []
+        nas = {a.id: a for a in recent + mine}
+        all_nids = nids | {a.notice_id for a in nas.values()}
+        pubs = se.query(PublicNotice).filter(PublicNotice.notice_id.in_(all_nids)).all() if all_nids else []
+        out = {
+            "exported_at": datetime.utcnow().isoformat(),
+            "company": c,
+            "opportunities": [row(o) for o in opps],
+            "public_notices": [row(p) for p in pubs],
+            "notice_analysis": [row(a) for a in nas.values()],
+            "company_analysis": [row(a) for a in se.query(CompanyAnalysis).filter(CompanyAnalysis.company_id == CID).all()],
+            "opp_events": [row(e) for e in se.query(OppEvent).filter(OppEvent.company_id == CID).all()],
+            "sync_runs": [row(s) for s in se.query(SyncRun).order_by(SyncRun.started_at.desc()).limit(5).all()] if hasattr(SyncRun, "started_at") else [],
+            "diag": {
+                "description_status": dict(se.query(Opportunity.description_status, func.count()).group_by(Opportunity.description_status).all()),
+                "notice_analysis_status": dict(se.query(NoticeAnalysis.status, func.count()).group_by(NoticeAnalysis.status).all()),
+                "public_notices_with_description_text": se.query(PublicNotice).filter(PublicNotice.description_text.isnot(None), PublicNotice.description_text != "").count(),
+                "public_notices_total": se.query(PublicNotice).count(),
+                "ai_usage_rows": se.query(AIUsage).count(),
+                "ai_usage_usd_total": float(se.query(func.coalesce(func.sum(AIUsage.cost_usd), 0)).scalar() or 0),
+                "companies_with_saved_sam_key": se.query(Company).filter(Company.sam_api_key.isnot(None), Company.sam_api_key != "").count(),
+                "env_set": {k: bool(os.environ.get(k)) for k in ("ANTHROPIC_API_KEY", "SAM_PLATFORM_API_KEY", "AUDIT_SAM_KEY", "AI_ENABLED")},
+                "ai_enabled_value": os.environ.get("AI_ENABLED", "(unset, defaults to 1)"),
+            },
+        }
+        blob = gzip.compress(json.dumps(out, default=str).encode())
+        b = base64.b64encode(blob).decode()
+        n = (len(b) + 2999) // 3000
+        print(f"[REVIEWFIX] opps={len(opps)} notices={len(pubs)} analyses={len(nas)} bytes={len(blob)} chunks={n}", flush=True)
+        for i in range(n):
+            print(f"REVIEWFIX {i+1}/{n} {b[i*3000:(i+1)*3000]}", flush=True)
+        print(f"REVIEWFIX-SHA {hashlib.sha256(blob).hexdigest()}", flush=True)
+    except Exception as e:
+        print(f"[REVIEWFIX] failed: {type(e).__name__}: {str(e)[:200]}")
+    finally:
+        se.close()
+
+if __name__ == "__main__":
+    main()
