@@ -2292,6 +2292,9 @@ async def lookup_uei(data: UEILookup, request: Request):
                         elif "hubzone" in btl: certs.append("HUBZone")
                         elif "woman owned" in btl: certs.append("WOSB")
                     return {"found": True, "name": name, "uei": uei, "cage": reg.get("cageCode", ""), "state": state, "naics": naics_list, "certifications": list(set(certs)), "regions": [state] if state else []}
+            if r.status_code in (401, 403) or not sam_key:
+                return {"found": False, "unavailable": True, "message": "Automatic lookup from SAM.gov isn't available right now. Enter your details below; nothing else depends on it."}
             return {"found": False, "message": "UEI not found. Check the number."}
-    except Exception as ex:
-        return {"found": False, "message": f"SAM.gov error: {str(ex)[:100]}"}
+    except Exception:
+        # never echo the exception: it can contain the request URL, and the URL carries the key
+        return {"found": False, "unavailable": True, "message": "SAM.gov didn't respond. Enter your details below and try the lookup again later."}
