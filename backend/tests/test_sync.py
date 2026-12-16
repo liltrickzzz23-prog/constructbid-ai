@@ -1092,21 +1092,21 @@ def test_email_practical_fit_matches_the_dashboard_rules():
     from app import email_templates as TPL, fit as FIT
     co = {"id": "co-t2", "name": "Acme", "naics": ["236220"], "services": ["renovation"], "certifications": [], "regions": ["VA"], "bonding_capacity": 1_000_000}
     base = {"naics": "236220", "due_date": (_date.today() + _td(days=30)).isoformat(), "title": "Clinic renovation", "set_aside": "Small Business"}
-    strong = dict(base, id="a", location="VA", value=500_000, score=90, reasons=["✓ NAICS 236220 — exact match", "✓ Small business", "✓ In VA"])
-    noloc = dict(base, id="b", location="", score=92, reasons=["✓ NAICS 236220 — exact match", "✓ Small business"])
+    strong = dict(base, id="a", location="VA", value=500_000, score=90, reasons=["✓ NAICS 236220 — exact match", "✓ Small business", "✓ Partial: renovation, clinic", "✓ In VA"])
+    noloc = dict(base, id="b", location="", score=92, reasons=["✓ NAICS 236220 — exact match", "✓ Small business", "✓ Partial: renovation, clinic"])
     far = dict(base, id="c", location="CA", score=86, reasons=["✓ NAICS 236220 — exact match", "△ CA outside"])
     bond = dict(base, id="d", location="VA", value=3_000_000, score=85, reasons=["✓ NAICS 236220 — exact match", "✗ $3.0M exceeds bonding"])
     sdv = dict(base, id="e", location="VA", set_aside="SDVOSB", score=35, reasons=["⚠ DISQUALIFIED", "✗ SDVOSB required"])
     A = {k: FIT.assess(v, co) for k, v in {"strong": strong, "noloc": noloc, "far": far, "bond": bond, "sdv": sdv}.items()}
     assert A["strong"]["label"] == "Strong fit" and A["strong"]["practical"]
-    assert A["noloc"]["label"] == "Strong technical match" and "the place of performance isn't listed in the SAM.gov notice" in A["noloc"]["check"]
-    assert A["far"]["label"] == "Good match, outside your area" and not A["far"]["practical"]
-    assert A["bond"]["label"] == "Good match, bonding risk" and not A["bond"]["practical"]
+    assert A["noloc"]["label"] == "Worth reviewing" and "the place of performance isn't listed in the SAM.gov notice" in A["noloc"]["check"]
+    assert A["far"]["label"] == "Outside service area" and not A["far"]["practical"]
+    assert A["bond"]["label"] == "Potential blocker" and not A["bond"]["practical"]
     assert A["sdv"]["label"] == "Not eligible"
     assert "confirm you meet the size standard for NAICS 236220" in A["strong"]["check"]
     order = [o["id"] for o in FIT.email_order([far, sdv, noloc, bond, strong], co)]
-    assert order[:2] == ["b", "a"] and order[2:] == ["c", "d"] or order[2:] == ["d", "c"]
-    assert "e" not in order                         # practical first, ineligible never emailed
+    assert order == ["a", "b", "d"]                 # best recommendation first
+    assert "e" not in order and "c" not in order    # not eligible and outside the service area are never emailed
     subj, html, _ = TPL.notification(co, [sdv])
     assert "0 new" in subj or "Clinic" not in html                                       # an ineligible notice produces no card
     s2, h2, t2 = TPL.digest(co, [strong], "Daily Digest", test_preview=True)

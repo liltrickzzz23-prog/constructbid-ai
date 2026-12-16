@@ -545,7 +545,7 @@ async def watchdog(se):
     return h
 
 
-BACKFILL_FIELDS = ("pop_city", "pop_state", "pop_zip", "contacts", "poc_name", "poc_email", "poc_phone", "psc_code", "response_deadline_raw")
+BACKFILL_FIELDS = ("pop_city", "pop_state", "pop_zip", "pop_country", "contacts", "poc_name", "poc_email", "poc_phone", "psc_code", "response_deadline_raw")
 
 def backfill_from_notices(se, company_id=None):
     """Fill blank fields on existing opportunities from their shared public notice: description, place of performance,

@@ -104,18 +104,13 @@ def assess(o, company):
     if not o.get("due_date"): check.append("no response deadline is listed")
 
     sc = int(o.get("score") or 0)
-    unknown = [c for c in check if c.startswith(("the place", "no value", "no response"))]
-    if flags["expired"]: label = "Closed"
-    elif flags["disq"]: label = "Not eligible"
-    elif sc >= 75 and (flags["outside"] or flags["bonding"]): label = "Good match, bonding risk" if flags["bonding"] else "Good match, outside your area"
-    elif sc >= 75 and unknown: label = "Strong technical match"
-    elif sc >= 75: label = "Strong fit"
-    elif sc >= 55: label = "Moderate fit"
-    else: label = "Weak fit"
-    practical = sc >= 75 and not any(flags.values())
-    tone = "good" if label == "Strong fit" else "good_check" if label == "Strong technical match" else "warn" if label in (
-        "Good match, bonding risk", "Good match, outside your area", "Moderate fit") else "muted"
-    return {"label": label, "short": SHORT[label], "tone": tone, "practical": practical, "flags": flags, "score": sc,
+    from app import recommend as REC
+    rec = o.get("rec") or REC.recommend(o, company)
+    label = rec["label"]
+    practical = rec["key"] == "strong"
+    tone = {"strong": "good", "review": "good_check", "watch": "good_check", "blocker": "warn"}.get(rec["key"], "muted")
+    if rec["key"] == "outside" and not any("outside" in w for w in watch): watch.insert(0, rec["headline"][0].lower() + rec["headline"][1:].rstrip("."))
+    return {"label": label, "short": label, "tone": tone, "practical": practical, "flags": flags, "score": sc, "rec": rec,
             "why": why[:3], "watch": watch[:2], "check": check[:3]}
 
 def sentence(parts):
@@ -128,10 +123,10 @@ def as_list(parts):
     return s[0].upper() + s[1:] + "."
 
 def email_order(opps, company):
-    """Practical fits first, then by score. Opportunities that aren't eligible or have closed never go in an email."""
+    """Best recommendation first. Closed, not-eligible and out-of-area opportunities never go in an email."""
     rows = []
     for o in opps:
         a = assess(o, company)
-        if a["flags"]["disq"] or a["flags"]["expired"]: continue
-        rows.append((not a["practical"], -a["score"], o))
+        if a["rec"]["key"] in ("closed", "ineligible", "outside") or (a["rec"]["key"] == "weak" and o.get("reasons")): continue
+        rows.append((a["rec"]["rank"], -a["rec"]["trade"]["score"], o))
     return [o for _, _, o in sorted(rows, key=lambda t: (t[0], t[1]))]

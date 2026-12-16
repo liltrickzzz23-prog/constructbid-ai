@@ -66,7 +66,7 @@ def o2d(o):
     "sam_posted_date":o.sam_posted_date or"","sam_type":o.sam_type or"","sam_link":o.sam_link or"","poc_name":getattr(o,"poc_name","")or"","poc_email":getattr(o,"poc_email","")or"","poc_phone":getattr(o,"poc_phone","")or"",
     "sam_base_type":getattr(o,"sam_base_type",None),"sam_active":getattr(o,"sam_active",None),"sam_archive_date":getattr(o,"sam_archive_date",None),
     "response_deadline_raw":getattr(o,"response_deadline_raw",None),"pop_city":getattr(o,"pop_city",None),"pop_state":getattr(o,"pop_state",None),
-    "pop_zip":getattr(o,"pop_zip",None),"psc_code":getattr(o,"psc_code",None),"resource_links":getattr(o,"resource_links",None) or [],
+    "pop_zip":getattr(o,"pop_zip",None),"pop_country":getattr(o,"pop_country",None),"psc_code":getattr(o,"psc_code",None),"resource_links":getattr(o,"resource_links",None) or [],
     "contacts":getattr(o,"contacts",None) or [],"description_status":getattr(o,"description_status",None),
     "has_description_text":bool(getattr(o,"description_text",None)),"versions":getattr(o,"versions",None) or [],
     "superseded_by":getattr(o,"superseded_by",None),"last_changed_at":(o.last_changed_at.isoformat() if getattr(o,"last_changed_at",None) else None),
@@ -979,7 +979,7 @@ def get_co(request:Request):
     try:
         c=se.query(Company).filter(Company.id==u["company_id"]).first()
         if not c:raise HTTPException(404)
-        d=c2d(c);k=d.pop("sam_api_key","") or "";d["sam_api_key_set"]=bool(k);d["sam_api_key_preview"]=(k[:4]+"…") if k else ""   # the key itself never goes to the browser
+        d=c2d(c);k=d.pop("sam_api_key","") or "";d["sam_api_key_set"]=bool(k)   # the key itself never goes to the browser
         d.pop("stripe_customer_id",None);d.pop("stripe_subscription_id",None)
         d.update(plan_info(c));return d
     finally:se.close()
@@ -1078,8 +1078,10 @@ def list_opps(request:Request):
                     "magnitude":mags[0]["text"] if mags else None,"status":pa.status}
             ca=comps.get(o.id)
             if ca and ca.data:d.setdefault("ai",{}).update(verdict=ca.data.get("verdict"),headline=ca.data.get("headline"))
+            if not d.get("pop_country"):d["pop_country"]=ni.get("country") or ""
+            d["rec"]=REC.recommend(d,cd,pa.data if pa and pa.data else None,ca.data if ca and ca.data else None)
             out.append(d)
-        return sorted(out,key=lambda x:x["score"],reverse=True)
+        return sorted(out,key=REC.sort_key)
     finally:se.close()
 
 @app.post("/api/opportunities")
@@ -1527,15 +1529,62 @@ Write only the proposal section content. No preamble, no meta-commentary."""
 
 # ---------------- Contract intelligence (Phase 2) ----------------
 from app import intel as INTEL
+from app import recommend as REC
 from app.database import NoticeAnalysis,CompanyAnalysis,AIUsage,UserVisit,BidChecklist
 
 def _sam_key_for(cd):
-    return cd.get("sam_api_key") or os.environ.get("SAM_PLATFORM_API_KEY","") or os.environ.get("AUDIT_SAM_KEY","")
+    # The company's own key for its own request, else the platform key. Never another customer's key.
+    return cd.get("sam_api_key") or os.environ.get("SAM_PLATFORM_API_KEY","")
 
-def _intel_payload(opp,pub,comp):
-    return{"opportunity_id":opp.id,"description_status":opp.description_status,
+def _intel_payload(opp,pub,comp,cd=None):
+    rec=None
+    if cd is not None:
+        d=o2d(opp);d.update(score(d,cd));d["stage"]=stage_info(d)
+        rec=REC.recommend(d,cd,pub.data if pub and pub.data else None,comp.data if comp and comp.data else None)
+    return{"opportunity_id":opp.id,"rec":rec,"description_status":opp.description_status,
         "public":({"status":pub.status,"model":pub.model,"created_at":pub.created_at.isoformat() if pub.created_at else None,**(pub.data or {})} if pub else None),
         "company":({"model":comp.model,"created_at":comp.created_at.isoformat() if comp.created_at else None,**(comp.data or {})} if comp else None)}
+
+@app.get("/api/opportunities/{oid}/past-winners")
+async def past_winners(oid:str,request:Request):
+    """Firms that won federal contracts under this NAICS code performed in this state in the last 3 years.
+    From USAspending.gov, which needs no API key. Replaces the SAM.gov entity lookup, which needs the platform key."""
+    u=gu(request);se=SessionLocal()
+    try:
+        o=se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first()
+        if not o:raise HTTPException(404)
+        naics=(o.naics or "").strip();st=((o.pop_state or o.location or "").strip().upper())
+        if not re.fullmatch(r"\d{6}",naics):return{"winners":[],"note":"This notice has no NAICS code to compare against."}
+        ck=f"winners|{naics}|{st if len(st)==2 else 'US'}"
+        cached=se.query(EntityCache).filter(EntityCache.cache_key==ck).first()
+        if cached and cached.fetched_at and (datetime.utcnow()-cached.fetched_at).days<7:return cached.payload
+        today=date.today()
+        filters={"award_type_codes":["A","B","C","D"],"naics_codes":[naics],
+            "time_period":[{"start_date":(today-timedelta(days=1095)).isoformat(),"end_date":today.isoformat(),"date_type":"action_date"}]}
+        if len(st)==2 and st in GEO.STATE_ADJ or st=="DC":filters["place_of_performance_locations"]=[{"country":"USA","state":st}]
+        try:
+            async with httpx.AsyncClient(timeout=25) as c:
+                r=await c.post(USASPENDING_AWARDS,json={"filters":filters,"fields":["Recipient Name","Award Amount","Awarding Agency","Start Date","generated_internal_id"],
+                    "sort":"Award Amount","order":"desc","limit":100,"page":1})
+            if r.status_code!=200:return{"winners":[],"note":"USAspending.gov didn't answer. Try again later."}
+            rows=r.json().get("results") or []
+        except Exception:
+            return{"winners":[],"note":"USAspending.gov didn't answer. Try again later."}
+        agg={}
+        for a in rows:
+            n=(a.get("Recipient Name") or "").strip()
+            if not n or n.upper() in ("MULTIPLE RECIPIENTS","REDACTED DUE TO PII"):continue
+            g=agg.setdefault(n.upper(),{"name":n,"awards":0,"total":0.0,"agencies":set()})
+            g["awards"]+=1;g["total"]+=float(a.get("Award Amount") or 0);g["agencies"].add(a.get("Awarding Agency") or "")
+        top=sorted(agg.values(),key=lambda g:(-g["awards"],-g["total"]))[:8]
+        out={"winners":[{"name":g["name"],"awards":g["awards"],"total":round(g["total"]),"agencies":sorted(x for x in g["agencies"] if x)[:2]} for g in top],
+             "scope":{"naics":naics,"state":st if "place_of_performance_locations" in filters else None,"since":(today-timedelta(days=1095)).isoformat(),"largest_awards_read":len(rows)},
+             "source":"USAspending.gov"}
+        import uuid as uu
+        if cached:cached.payload=out;cached.fetched_at=datetime.utcnow()
+        else:se.add(EntityCache(id=str(uu.uuid4()),cache_key=ck,payload=out,fetched_at=datetime.utcnow()))
+        se.commit();return out
+    finally:se.close()
 
 @app.get("/api/opportunities/{oid}/notice")
 def opp_notice(oid:str,request:Request):
@@ -1563,7 +1612,8 @@ def get_intel(oid:str,request:Request):
         if not o:raise HTTPException(404)
         pub=se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id==o.sam_notice_id).order_by(NoticeAnalysis.created_at.desc()).first() if o.sam_notice_id else None
         comp=se.query(CompanyAnalysis).filter(CompanyAnalysis.company_id==u["company_id"],CompanyAnalysis.opportunity_id==o.id).first()
-        return _intel_payload(o,pub,comp)
+        co_=se.query(Company).filter(Company.id==u["company_id"]).first()
+        return _intel_payload(o,pub,comp,c2d(co_) if co_ else None)
     finally:se.close()
 
 @app.post("/api/opportunities/{oid}/analyze")
@@ -1583,7 +1633,8 @@ async def analyze_opp(oid:str,request:Request,force:Optional[bool]=False):
             se.rollback();raise HTTPException(429,str(e))
         except RuntimeError as e:
             se.rollback();raise HTTPException(502,str(e)[:200])
-        return _intel_payload(o,pub,comp)
+        co_=se.query(Company).filter(Company.id==u["company_id"]).first()
+        return _intel_payload(o,pub,comp,c2d(co_) if co_ else None)
     finally:se.close()
 
 @app.get("/api/today")

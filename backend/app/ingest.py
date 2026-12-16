@@ -183,7 +183,7 @@ def version_entry(o):
 
 UPDATABLE = ("title", "agency", "naics", "location", "due_date", "response_deadline_raw", "set_aside", "scope", "sam_notice_id",
              "sam_posted_date", "sam_type", "sam_base_type", "sam_active", "sam_archive_date", "sam_link", "poc_name", "poc_email",
-             "poc_phone", "contacts", "pop_city", "pop_state", "pop_zip", "psc_code", "resource_links")
+             "poc_phone", "contacts", "pop_city", "pop_state", "pop_zip", "pop_country", "psc_code", "resource_links")
 
 STAGE_RANK = {"award": 4, "solicitation": 3, "combined": 3, "presolicitation": 2, "sources_sought": 1, "rfi": 1}
 def stage_rank(sam_type):

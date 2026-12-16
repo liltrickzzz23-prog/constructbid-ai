@@ -1,0 +1,294 @@
+"""One recommendation per opportunity, used by every screen and every email.
+
+Two separate questions:
+1. Trade match: is this the kind of work the company does? (NAICS code and the company's own trade words.)
+2. Bid suitability: can this company practically bid it? (eligibility, geography, bonding, deadline, stage, and
+   requirements read from the notice text.)
+
+Every reason carries its evidence and where it came from:
+  verified    published by SAM.gov in the notice's fields
+  calculated  worked out from the company's profile against those fields
+  ai          read from the notice text by AI, with a quote that the code found word for word in the source
+  missing     not published, so it has to be checked before bidding
+
+Rules that keep this honest:
+- "Not eligible" only on clear evidence: a set-aside SAM.gov published that the profile does not list, or a notice
+  that is closed. A small-business set-aside never makes a company ineligible here (size depends on revenue we don't have).
+- Missing information never counts against a company; it is listed to verify and keeps a match from being called strong.
+- AI-read requirements count only with a verified quote, and they raise a "potential blocker", never "not eligible".
+- A contract vehicle's total ceiling (an IDIQ, MATOC or BOA) is never treated as the size of one job.
+"""
+import re
+from datetime import date, datetime
+from app import geo as GEO
+
+LABELS = {"strong": "Strong fit", "review": "Worth reviewing", "blocker": "Potential blocker", "outside": "Outside service area",
+          "ineligible": "Not eligible", "watch": "Watch for future solicitation", "weak": "Weak match", "closed": "Closed"}
+TONE = {"strong": "good", "review": "info", "blocker": "warn", "outside": "muted", "ineligible": "bad", "watch": "info", "weak": "muted", "closed": "muted"}
+ORDER = ["strong", "review", "watch", "blocker", "weak", "outside", "ineligible", "closed"]   # list order, best first
+
+COUNTRY = {"ITA": "Italy", "DEU": "Germany", "JPN": "Japan", "KOR": "South Korea", "GBR": "the United Kingdom", "ESP": "Spain", "BEL": "Belgium",
+           "BHR": "Bahrain", "QAT": "Qatar", "KWT": "Kuwait", "TUR": "Turkey", "GRC": "Greece", "PRT": "Portugal", "POL": "Poland",
+           "ROU": "Romania", "HND": "Honduras", "DJI": "Djibouti", "AUS": "Australia", "PHL": "the Philippines", "CUB": "Cuba (Guantanamo Bay)"}
+FOREIGN_WORDS = re.compile(r"\b(italy|germany|japan|okinawa|korea|united kingdom|england|spain|belgium|bahrain|qatar|kuwait|turkey|greece|"
+                           r"portugal|poland|romania|honduras|djibouti|guantanamo)\b", re.I)
+STATE_RE = re.compile(r",\s*([A-Z]{2})\b(?:\s+\d{5})?")
+WATCH_STAGES = {"presolicitation", "sources_sought", "rfi", "special"}
+
+def _money(v):
+    v = float(v or 0)
+    if v >= 1e9: return f"${v/1e9:.1f}B".replace(".0B", "B")
+    if v >= 1e6: return f"${v/1e6:.1f}M".replace(".0M", "M")
+    if v >= 1e3: return f"${v/1e3:.0f}K"
+    return f"${v:,.0f}"
+
+AMT = re.compile(r"\$\s?([\d,]+(?:\.\d+)?)\s*(billion|million|thousand|[bmk])?\b", re.I)
+def amounts(text):
+    out = []
+    for m in AMT.finditer(text or ""):
+        try: n = float(m.group(1).replace(",", ""))
+        except ValueError: continue
+        u = (m.group(2) or "").lower()
+        n *= 1e9 if u in ("billion", "b") else 1e6 if u in ("million", "m") else 1e3 if u in ("thousand", "k") else 1
+        if n >= 1000: out.append(n)
+    return out
+
+def value_info(o, pub=None):
+    """What is known about the money, kept apart by kind. Never turns a vehicle ceiling into a job size."""
+    facts = []
+    if float(o.get("value") or 0) > 0:
+        facts.append({"kind": "listed", "low": float(o["value"]), "high": float(o["value"]), "text": _money(o["value"]) + " listed on SAM.gov", "source": "verified"})
+    title = (o.get("title") or "").lower()
+    vehicle = bool(re.search(r"\b(idiq|matoc|satoc|macc|boa|bpa|basic ordering|multiple[- ]award|indefinite[- ]delivery|task order contract)\b", title))
+    for r in ((pub or {}).get("requirements") or []):
+        if r.get("category") != "magnitude": continue
+        txt = f"{r.get('text') or ''} {r.get('quote') or ''}"; low_t = txt.lower(); amts = amounts(r.get("quote") or "") or amounts(r.get("text") or "")
+        if not amts: continue
+        if re.search(r"guaranteed minimum|minimum guarantee", low_t): continue
+        if re.search(r"individual (task )?order|each (task )?order|per (task )?order|single (task )?order|task orders? (will|shall) (not exceed|range)|any one (task )?order", low_t):
+            kind = "task_order_ceiling"
+        elif re.search(r"aggregate|cumulative|all (\w+ )?(task )?orders|all \w* ?contracts|total,? maximum|contract ceiling|program value|shared capacity|ordering period|over (the|an?) .*years?", low_t):
+            kind = "vehicle_ceiling"
+        elif len(amts) >= 2 and re.search(r"between|range|from .* to|\bto\b|–|-", low_t):
+            kind = "range"
+        elif re.search(r"ceiling|not (to )?exceed|maximum", low_t):
+            kind = "vehicle_ceiling" if vehicle else "estimate"
+        else:
+            kind = "estimate"
+        lo, hi = (min(amts), max(amts)) if kind == "range" else (amts[0], amts[0])
+        facts.append({"kind": kind, "low": lo, "high": hi, "quote": r.get("quote") or "", "source": "ai",
+                      "text": {"range": f"{_money(lo)} to {_money(hi)} estimated", "estimate": f"About {_money(lo)} estimated",
+                               "task_order_ceiling": f"Task orders up to {_money(hi)} each", "vehicle_ceiling": f"{_money(hi)} total ceiling for the whole contract vehicle"}[kind]})
+    order = ["listed", "range", "estimate", "task_order_ceiling", "vehicle_ceiling"]
+    facts.sort(key=lambda f: order.index(f["kind"]))
+    job = next((f for f in facts if f["kind"] in ("listed", "range", "estimate")), None)
+    if job:
+        head = {"kind": job["kind"], "text": job["text"].replace(" listed on SAM.gov", "").replace(" estimated", "").replace("About ", "About "), "source": job["source"],
+                "label": {"listed": "Contract value", "range": "Estimated value range", "estimate": "Estimated value"}[job["kind"]], "low": job["low"], "high": job["high"]}
+    elif facts:
+        f = facts[0]
+        head = {"kind": f["kind"], "text": f["text"], "source": f["source"], "low": None, "high": None,
+                "label": "Task order ceiling" if f["kind"] == "task_order_ceiling" else "Contract vehicle ceiling"}
+    else:
+        head = {"kind": "unknown", "text": "Not published", "source": "missing", "low": None, "high": None, "label": "Estimated value"}
+    if vehicle and head["kind"] in ("vehicle_ceiling", "task_order_ceiling", "unknown"):
+        head["note"] = "This is a contract vehicle: each job is a separate task order, priced when it is issued."
+    return {"head": head, "facts": facts, "vehicle": vehicle}
+
+def deadline_info(o, stage_key, days, pub=None):
+    """Is the date a bid deadline, a response date for a pre-bid notice, or not published?"""
+    if not o.get("due_date"):
+        return {"kind": "none", "label": "Bid deadline", "text": "Not published"}
+    if stage_key in WATCH_STAGES:
+        lbl = {"presolicitation": "Presolicitation response date", "sources_sought": "Sources sought responses due", "rfi": "RFI responses due"}.get(stage_key, "Response date")
+        return {"kind": "response", "label": lbl, "text": o["due_date"], "note": "This is not a bid deadline. Bids are due after the solicitation is posted."}
+    return {"kind": "bid", "label": "Bids due", "text": o["due_date"]}
+
+def trade_match(reasons):
+    naics = kw = 0; naics_txt = kw_txt = ""
+    for r in reasons or []:
+        t = re.sub(r"^[✓◐○△✗⚠]\s*", "", str(r))
+        m = re.match(r"NAICS (\S*) — (exact match|related|same group|outside)", t)
+        if m:
+            naics = {"exact match": 60, "related": 45, "same group": 25, "outside": 0}[m.group(2)]
+            naics_txt = {"exact match": f"NAICS {m.group(1)} is one of your codes", "related": f"NAICS {m.group(1)} is in the same industry as one of your codes",
+                         "same group": f"NAICS {m.group(1)} is only in the same sector as your codes", "outside": f"NAICS {m.group(1) or '(not listed)'} is outside your codes"}[m.group(2)]
+        m = re.match(r"(Strong|Good|Partial|Weak): (.+)", t)
+        if m: kw = {"Strong": 40, "Good": 35, "Partial": 25, "Weak": 12}[m.group(1)]; kw_txt = "Mentions your trade: " + m.group(2)
+        if t.startswith("Only general terms"): kw = 5; kw_txt = "Only general construction words match"
+        if t.startswith("NAICS relevant"): kw = max(kw, 15)
+    s = min(100, naics + kw)
+    return {"score": s, "label": "Strong trade match" if s >= 75 else "Partial trade match" if s >= 50 else "Weak trade match", "naics": naics_txt, "keywords": kw_txt}
+
+def _state_from_ai(pub):
+    """The place named in the AI reading of the notice text: the earliest US state (code or name) or a foreign country."""
+    w = (((pub or {}).get("summary") or {}).get("where") or "")
+    hits = []
+    fm = FOREIGN_WORDS.search(w)
+    if fm: hits.append((fm.start(), None, fm.group(1).title()))
+    for m in STATE_RE.finditer(w):
+        if m.group(1) in GEO.STATE_ADJ or m.group(1) == "DC": hits.append((m.start(), m.group(1), None)); break
+    from app.fit import STATES
+    for code, name in STATES.items():
+        if code in ("DC", "WA") or len(code) != 2: continue
+        m = re.search(r"\b" + re.escape(name) + r"\b", w)
+        if m: hits.append((m.start(), code, None))
+    if re.search(r"\bWashington,? D\.?C\.?\b", w): hits.append((w.find("Washington"), "DC", None))
+    if not hits: return None, None
+    _, st, foreign = min(hits, key=lambda h: h[0])
+    return st, foreign
+
+def _has_cert(certs, key):
+    c = [str(x).upper().replace("(", "").replace(")", "") for x in certs or []]
+    k = key.upper().replace("(", "").replace(")", "")
+    if k == "VOSB": return any("VOSB" in x for x in c)
+    if k == "WOSB": return any("WOSB" in x for x in c)
+    return any(k == x or k in x for x in c)
+
+def required_cert(set_aside):
+    sa = (set_aside or "").upper()
+    for key in ("SDVOSB", "EDWOSB", "WOSB", "HUBZONE", "8(A)", "8A", "VOSB", "ISBEE", "INDIAN"):
+        if key in sa: return {"8A": "8(a)", "8(A)": "8(a)", "HUBZONE": "HUBZone", "ISBEE": "Indian Small Business Economic Enterprise", "INDIAN": "Indian Small Business Economic Enterprise"}.get(key, key)
+    return None
+
+def recommend(o, cd, pub=None, company_ai=None, today=None):
+    """o: the opportunity as the app sends it (o2d plus score reasons and stage). cd: the company profile.
+    pub: the shared AI reading of the notice text (optional). company_ai: the per-company AI review (optional)."""
+    today = today or date.today()
+    ev = []          # evidence: {kind: good|blocker|concern|verify|info, text, source, quote?}
+    def add(kind, text, source, quote=""): ev.append({"kind": kind, "text": text, "source": source, **({"quote": quote} if quote else {})})
+    stage = o.get("stage") or {}
+    if not stage:
+        from app import ingest as ING
+        k_ = ING.stage_key(o.get("sam_type"), o.get("title")); st_ = ING.STAGES[k_]
+        stage = {"key": k_, "label": st_["label"], "means": st_["means"], "accepting": st_["accepting"], "open": None,
+                 "cancelled": bool(re.search(r"\bcancel+ed\b|\bcancellation\b", o.get("title") or "", re.I))}
+    sk = stage.get("key") or ""
+    days = None
+    try:
+        if o.get("due_date"): days = (datetime.strptime(o["due_date"][:10], "%Y-%m-%d").date() - today).days
+    except ValueError: pass
+    reasons = o.get("reasons") or []
+    tm = trade_match(reasons)
+    if tm["naics"]: add("good" if tm["score"] >= 45 and "outside" not in tm["naics"] else "concern", tm["naics"], "calculated")
+    if tm["keywords"]: add("good" if not tm["keywords"].startswith("Only") else "concern", tm["keywords"], "calculated")
+
+    # ---- closed
+    closed = bool(stage.get("cancelled")) or (days is not None and days < 0) or (stage.get("open") is False and stage.get("accepting"))
+    if closed: add("blocker", "Cancelled on SAM.gov" if stage.get("cancelled") else "The response deadline has passed" if days is not None and days < 0 else "SAM.gov shows this notice as inactive", "verified")
+
+    # ---- eligibility (clear evidence only)
+    certs = cd.get("certifications") or []
+    rc = required_cert(o.get("set_aside"))
+    ineligible = False
+    if rc:
+        if _has_cert(certs, rc): add("good", f"Set aside for {rc} businesses, and your profile lists {rc}", "calculated"); add("verify", f"Confirm your {rc} status is current in SAM.gov", "calculated")
+        else: ineligible = True; add("blocker", f"Only {rc} businesses can bid, and your profile doesn't list {rc}. If you hold it, add it to your profile.", "verified")
+    elif re.search(r"small", (o.get("set_aside") or ""), re.I):
+        add("good", "Small business set-aside", "verified"); add("verify", f"Confirm you meet the small business size standard{' for NAICS ' + o['naics'] if o.get('naics') else ''}", "calculated")
+    else:
+        add("info", "No set-aside: open to all businesses, so expect more competition", "verified")
+
+    # ---- geography
+    country = (o.get("pop_country") or "").upper()
+    st = (o.get("pop_state") or o.get("location") or "").strip().upper()
+    geo_src = "verified"; foreign = None
+    if country and country not in GEO.US_CODES: foreign = COUNTRY.get(country, country)
+    if not st and not foreign:
+        ai_st, ai_foreign = _state_from_ai(pub)
+        if ai_foreign: foreign = ai_foreign; geo_src = "ai"
+        elif ai_st: st = ai_st; geo_src = "ai"
+    if foreign: cls = "foreign"
+    else: cls = GEO.geo_class(st, cd)
+    place = GEO_STATE(st)
+    if cls == "foreign": add("blocker", f"The work is in {foreign}, outside the United States", geo_src)
+    elif cls == "in_area": add("good", f"In your service area ({place})" if not GEO.is_nationwide(cd) else f"In {place}; you serve nationwide", geo_src)
+    elif cls == "adjacent": add("concern", f"{place} borders your service area. Make sure you can staff and mobilize there.", geo_src)
+    elif cls == "outside": add("blocker", f"{place} is outside your service area", geo_src)
+    else: add("verify", "Place of performance isn't published. Check the notice for the site.", "missing")
+
+    # ---- money and bonding
+    vi = value_info(o, pub); bond = float(cd.get("bonding_capacity") or 0); h = vi["head"]
+    bonding_blocker = False
+    if bond <= 0: add("verify", "Add your bonding capacity to your profile so jobs can be checked against it", "missing")
+    elif h["kind"] in ("listed", "estimate", "range") and h["low"]:
+        if h["low"] > bond: bonding_blocker = True; add("blocker", f"{h['label']} of {h['text']} is above your {_money(bond)} bonding capacity", h["source"])
+        elif (h["high"] or 0) > bond: add("concern", f"The top of the {h['text']} range is above your {_money(bond)} bonding capacity", h["source"])
+        else: add("good", f"{h['label']} of {h['text']} is within your {_money(bond)} bonding capacity", h["source"])
+    elif h["kind"] == "unknown" and sk not in WATCH_STAGES and not closed:
+        add("verify", "No value is published, so the job size can't be checked against your bonding", "missing")
+    for f in vi["facts"]:
+        if f["kind"] in ("vehicle_ceiling", "task_order_ceiling"): add("info", f["text"] + ". This is not the size of one job.", "ai", f.get("quote", ""))
+    # bonding amounts the notice text requires
+    bond_reqs = [(min(amounts(r.get("quote") or "") or amounts(r.get("text") or "")), r) for r in ((pub or {}).get("requirements") or [])
+                 if r.get("category") == "bonding" and (amounts(r.get("quote") or "") or amounts(r.get("text") or ""))
+                 and not re.search(r"\baggregate\b", (r.get("text") or "").lower())]
+    if bond_reqs and bond > 0:
+        need, r = min(bond_reqs, key=lambda t: t[0])          # the most lenient path the notice offers (e.g. a small business reserve)
+        if need > bond:
+            bonding_blocker = True
+            add("blocker", f"The notice asks for single-project bonding of at least {_money(need)}" + (" (its lowest tier)" if len(bond_reqs) > 1 else "") + f"; your capacity is {_money(bond)}", "ai", r.get("quote", ""))
+        else:
+            add("good", f"The notice's bonding requirement ({_money(need)}) is within your {_money(bond)} capacity", "ai", r.get("quote", ""))
+    for r in ((pub or {}).get("requirements") or []):
+        if r.get("category") == "certifications": add("verify", r.get("text") or "", "ai", r.get("quote", ""))
+    # AI review concerns that the rules above didn't establish stay visible, as items to check, never as a verdict
+    if company_ai and company_ai.get("verdict") == "Probably not a fit" and not bonding_blocker and not ineligible and cls not in ("foreign", "outside"):
+        add("verify", "The AI review raised concerns: " + (company_ai.get("headline") or ""), "ai")
+
+    # ---- deadline and stage
+    dl = deadline_info(o, sk, days, pub)
+    if not closed:
+        if sk in WATCH_STAGES: add("info", stage.get("means") or "Not taking bids yet", "verified")
+        elif days is not None and days <= 2: add("concern", "Due today" if days == 0 else f"Due in {days} day{'s' if days != 1 else ''}, which may not leave time to prepare", "verified")
+        elif days is None and stage.get("accepting"): add("verify", "No response deadline is published", "missing")
+
+    # ---- the one recommendation
+    verify = [e for e in ev if e["kind"] == "verify"]
+    if closed: key = "closed"
+    elif ineligible: key = "ineligible"
+    elif cls in ("foreign", "outside"): key = "outside"
+    elif bonding_blocker: key = "blocker"
+    elif tm["score"] < 50: key = "weak"
+    elif sk in WATCH_STAGES: key = "watch"
+    elif tm["score"] >= 75 and cls == "in_area" and not any(e["kind"] == "concern" for e in ev) and not any(e["source"] == "missing" and ("Place of performance" in e["text"] or "deadline" in e["text"]) for e in verify):
+        key = "strong"
+    else: key = "review"
+    blockers = [e for e in ev if e["kind"] == "blocker"]
+    concerns = [e for e in ev if e["kind"] == "concern"]
+    top = (blockers or concerns or [e for e in verify if e["source"] == "missing"] or [None])[0]
+    goods = [e["text"] for e in ev if e["kind"] == "good"]
+    headline = {
+        "closed": "Closed. Keep it for reference.",
+        "ineligible": top["text"] if top else "Not eligible",
+        "outside": top["text"] if top else "Outside your service area",
+        "blocker": top["text"] if top else "A requirement may rule you out",
+        "watch": "Not taking bids yet. Watch for the solicitation" + (f": {goods[0].lower()}" if goods else "."),
+        "weak": "Little of this matches your trade.",
+        "review": ("; ".join(goods[:2]) or "Some signals match your profile") + (f". Check: {top['text'][0].lower() + top['text'][1:]}" if top else ""),
+        "strong": "; ".join(goods[:2]) or "Matches your trade, area and eligibility",
+    }[key]
+    if key in ("review", "strong") and headline and not headline.endswith("."): headline += "."
+    next_action = {
+        "closed": "Pass, or keep it to track the award.",
+        "ineligible": "Pass, unless your certifications have changed.",
+        "outside": "Pass, unless you can perform the work there.",
+        "blocker": "Resolve the blocker before spending time on this (for bonding, call your surety).",
+        "watch": "Save it. You'll see the solicitation when it's posted.",
+        "weak": "Pass unless the scope is work you do.",
+        "review": "Read the notice and confirm the items to check, then decide.",
+        "strong": "Download the solicitation package from SAM.gov and decide whether to pursue.",
+    }[key]
+    if key == "strong" and days is not None and days <= 7: next_action = f"Decide now: {'due today' if days == 0 else str(days) + ' days left'}. Then download the solicitation package."
+    return {"key": key, "label": LABELS[key], "tone": TONE[key], "rank": ORDER.index(key), "trade": tm, "headline": headline,
+            "blocker": top, "next": next_action, "evidence": ev, "value": vi["head"], "value_facts": vi["facts"], "deadline": dl,
+            "geo": {"class": cls, "state": st or None, "country": foreign, "source": geo_src}}
+
+def GEO_STATE(st):
+    from app.fit import state_name
+    return state_name(st) if st else "the place of performance"
+
+def sort_key(o):
+    r = o.get("rec") or {}
+    d = o.get("due_date") or "9999-12-31"
+    return (r.get("rank", 9), -((r.get("trade") or {}).get("score") or 0), d)

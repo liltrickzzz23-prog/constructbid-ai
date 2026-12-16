@@ -137,6 +137,7 @@ class Opportunity(Base):
     psc_code = Column(String, nullable=True)
     resource_links = Column(JSON, nullable=True)         # attachment URLs listed on the notice
     contacts = Column(JSON, nullable=True)               # every point of contact on the notice
+    pop_country = Column(String, nullable=True)
     description_text = Column(Text, nullable=True)       # fetched description, not the link
     description_status = Column(String, nullable=True)   # fetched / unavailable / error / pending
     versions = Column(JSON, nullable=True)               # history of notices merged into this row
@@ -295,7 +296,7 @@ class Project(Base):
     scope = Column(Text, default="")
 
 ADDED_COLUMNS = {"opportunities": ["sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
-    "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
+    "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","pop_country VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
     "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP"]}
 
 def migrate():

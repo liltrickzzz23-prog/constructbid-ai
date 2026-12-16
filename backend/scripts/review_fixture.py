@@ -66,6 +66,22 @@ def prepare():
     finally:
         se.close()
 
+EXTRA_NAICS = ("238210", "238160", "237310", "561730", "237110", "238990", "236220", "238220", "236118", "238910")
+def extra_notices(se):
+    """Active public notices in other trades, for testing the recommendations against different contractor profiles.
+    Public SAM.gov data only. Descriptions shortened to keep the export small."""
+    from app.database import PublicNotice
+    out = []; today = date.today().isoformat()
+    for n in EXTRA_NAICS:
+        rows = se.query(PublicNotice).filter(PublicNotice.naics == n, PublicNotice.active != "No").order_by(PublicNotice.last_changed_at.desc()).limit(160).all()
+        k = 0
+        for p in rows:
+            d = p.data or {}
+            if (d.get("due_date") or "9999") < today: continue
+            r = row(p); r["description_text"] = (p.description_text or "")[:2500]; out.append(r); k += 1
+            if k >= 70: break
+    return out
+
 def main():
     if os.environ.get("REVIEW_FIXTURE") != "1" or os.environ.get("COPY_TARGET_IS_PREVIEW") != "1":
         print("[REVIEWFIX] not enabled, skipping"); return
@@ -97,6 +113,7 @@ def main():
             "public_notices": [row(p) for p in pubs],
             "notice_analysis": [row(a) for a in nas.values()],
             "company_analysis": [row(a) for a in se.query(CompanyAnalysis).filter(CompanyAnalysis.company_id == CID).all()],
+            "extra_notices": extra_notices(se),
             "entity_cache": [row(e) for e in se.query(EntityCache).filter(EntityCache.cache_key.like("recompete2|236220|238220|%")).all()],
             "opp_events": [row(e) for e in se.query(OppEvent).filter(OppEvent.company_id == CID).all()],
             "sync_runs": [row(s) for s in se.query(SyncRun).order_by(SyncRun.started_at.desc()).limit(5).all()] if hasattr(SyncRun, "started_at") else [],
