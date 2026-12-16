@@ -94,3 +94,10 @@ def test_dashboard_reads_the_link_before_anything_rewrites_the_address(path):
     assert call < first_reset
     assert s.index("const LINK_KEY=") < call and s.index("function captureLink(") < call
     assert "handleDeepLink()" in s and "/api/links/resolve" in s and "Sign in with a different account" in s
+
+def test_my_link_returns_only_own_opportunities(auth, opps, other):
+    cid, _ = opps; oh, _ = other
+    r = client.get("/api/links/mine?opp=lnk-open1", headers=auth)
+    assert r.status_code == 200 and r.json()["url"] == LINKS.opp_link(cid, {"id": "lnk-open1", "sam_notice_id": "NL001", "due_date": r.json()["url"].split("d=")[1].split("&")[0]})
+    assert client.get("/api/links/mine?opp=lnk-open1", headers=oh).status_code == 404
+    assert client.get("/api/links/mine?opp=lnk-open1").status_code == 401
