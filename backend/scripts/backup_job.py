@@ -124,6 +124,12 @@ async def _alert(kind, msg):
 def fail(kind, msg):
     out("FAILED:", msg); asyncio.run(_alert(kind, msg)); sys.exit(1)
 
+def retention_report(s3, bucket):
+    now = datetime.now(timezone.utc)
+    objs = {p: s3.list_objects_v2(Bucket=bucket, Prefix=p).get("Contents", []) for p in ("daily/", "monthly/", "hold/")}
+    out("stored:", {p: len(v) for p, v in objs.items()}, "| cleanup dry run (nothing deleted now): " + ", ".join(
+        f"in {d} days removes {prune(s3, bucket, now + timedelta(days=d), dry=True)}" for d in (0, 34, 36, 401)))
+
 def main():
     mode = (sys.argv[1] if len(sys.argv) > 1 else "").lower()
     src = os.environ.get("BACKUP_SOURCE_URL") or os.environ.get("SOURCE_DATABASE_URL", "")
@@ -181,18 +187,16 @@ def main():
             bad, man = restore_and_verify(decrypt(enc, _pw()), os.environ["RESTORE_DATABASE_URL"])
             if bad: fail("restore_test_failed", f"restore of {newest['Key']} did not match its manifest for {bad}")
             out(f"restore test passed for {newest['Key']} ({age_h:.0f}h old), {len(man['tables'])} tables verified in {time.time()-t0:.0f}s")
+            retention_report(s3, bucket)
         except SystemExit: raise
         except Exception as e:
             fail("restore_test_failed", f"weekly restore test failed: {type(e).__name__}")
         return
     if mode == "retention-check":
-        s3 = _r2(); bucket = _bucket(); now = datetime.now(timezone.utc)
-        objs = {p: s3.list_objects_v2(Bucket=bucket, Prefix=p).get("Contents", []) for p in ("daily/", "monthly/", "hold/")}
-        out("stored:", {p: len(v) for p, v in objs.items()})
-        for days in (0, 34, 36, 401):
-            out(f"cleanup that would run {days} days from now removes {prune(s3, bucket, now + timedelta(days=days), dry=True)} file(s) (nothing deleted now)")
-        return
-    sys.exit("usage: backup | restore | retention-check | demo")
+        retention_report(_r2(), _bucket()); return
+    if mode == "alert-test":
+        fail("backup_monitor_test", "Test of the backup failure alert. No action needed: this confirms a failed backup or restore test reaches you.")
+    sys.exit("usage: backup | restore | retention-check | alert-test | demo")
 
 if __name__ == "__main__":
     main()
