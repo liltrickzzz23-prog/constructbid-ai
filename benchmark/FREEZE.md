@@ -1,6 +1,6 @@
 # Recommendation logic freeze and the next independent test
 
-Frozen on 2026-12-21. Tag: `rec-freeze-2026-12-21`.
+Frozen on 2026-12-21 (branch redesign-phase1, this file's commit). Logic last changed in commit 8ef5db6.
 
 | File | SHA-256 (first 16) |
 |---|---|
