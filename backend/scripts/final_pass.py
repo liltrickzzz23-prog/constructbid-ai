@@ -119,7 +119,7 @@ def migration():
     with psycopg.connect(norm(engine.url.render_as_string(hide_password=False).replace("+psycopg", ""))) as c:
         after = fingerprint(c, "copy after upgrade")
         cols = [r[0] for r in c.execute("SELECT column_name FROM information_schema.columns WHERE table_name='companies'").fetchall()]
-        P("MIGRATION", "schema: companies.certs_confirmed added:", "certs_confirmed" in cols, "| password_resets table:",
+        P("MIGRATION", "schema: companies.certs_confirmed added:", "certs_confirmed" in cols, "| users.session_version:", "session_version" in [r[0] for r in c.execute("SELECT column_name FROM information_schema.columns WHERE table_name='users'").fetchall()], "| coverage_leads:", bool(c.execute("SELECT to_regclass('public.coverage_leads')").fetchone()[0]), "| password_resets table:",
           bool(c.execute("SELECT to_regclass('public.password_resets')").fetchone()[0]))
     P("MIGRATION", "data identical after upgrade:", before == after, [k for k in before if before[k] != after[k]])
     from fastapi.testclient import TestClient
@@ -181,6 +181,9 @@ def migration():
         up = client.put("/api/company", json={"naics": ["238220"], "services": ["HVAC"], "regions": ["VA"], "certifications": [], "bonding_capacity": 1000000, "certs_confirmed": False}, headers=H)
         ob = client.get("/api/onboarding", headers=H)
         pw = client.post("/api/account/password", json={"current_password": "Stagingpass1", "new_password": "Stagingpass2"}, headers=H)
+        old_after = client.get("/api/me", headers=H).status_code           # the pre-change sign-in must stop working
+        H = {"Authorization": "Bearer " + (pw.json().get("token") or "")} if pw.status_code == 200 else H
+        P("MIGRATION", f"after password change: old sign-in {old_after} (expect 401), this device {client.get('/api/me', headers=H).status_code} (expect 200)")
         lg = client.post("/api/login", json={"email": email, "password": "Stagingpass2"})
         fg = client.post("/api/password/forgot", json={"email": email})
         logged = se.query(EmailLog).filter(EmailLog.kind == "password_reset").order_by(EmailLog.created_at.desc()).first()
