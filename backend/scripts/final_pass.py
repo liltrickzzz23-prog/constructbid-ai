@@ -109,6 +109,7 @@ def security():
 def migration():
     os.environ["CUSTOMER_EMAIL_MODE"] = "off"; os.environ["DISABLE_BACKGROUND_JOBS"] = "1"
     for k in ("ADMIN_ALERT_EMAIL", "ALERT_RESEND_API_KEY", "RESEND_API_KEY"): os.environ[k] = ""     # no email of any kind from this run
+    os.environ["RESET_INLINE"] = "1"                 # the reset email attempt is logged before the check reads it (keys are blank: nothing can be sent)
     import psycopg
     from app.database import engine
     with psycopg.connect(norm(engine.url.render_as_string(hide_password=False).replace("+psycopg", ""))) as c:
