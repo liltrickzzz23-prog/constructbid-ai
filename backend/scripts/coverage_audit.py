@@ -69,6 +69,7 @@ def _run(fname, tag):
 def main():
     if os.environ.get("STRIPE_TEST") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("stripe_testmode.py", "STRIPETEST")
     if os.environ.get("STATE_PROBE") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("state_probe.py", "STATEPROBE")
+    if os.environ.get("INTAKE_DEMO") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("intake_demo.py", "INTAKE")
     if os.environ.get("HIST_BACKFILL") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
         try:
             import importlib.util as U

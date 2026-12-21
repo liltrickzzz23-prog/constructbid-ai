@@ -328,6 +328,13 @@ class StripeEvent(Base):
     applied = Column(String, default="")           # the plan status set, "stale", "ignored" or "no_company"
     processed_at = Column(DateTime, default=datetime.utcnow)
 
+class IntakeAddress(Base):
+    """A company's private forwarding address for bid emails (prototype). Only a hash of its secret part is stored."""
+    __tablename__ = "intake_addresses"
+    company_id = Column(String, primary_key=True)
+    token_hash = Column(String, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
 class StagingSetting(Base):
     """Staging-only settings written by the preview pre-deploy (for example the Stripe sandbox's price and webhook
     signing secret). Production never reads or writes it."""

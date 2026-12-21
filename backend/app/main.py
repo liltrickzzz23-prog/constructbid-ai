@@ -3,7 +3,7 @@ ConstructBid AI v8 — Full SaaS with AI chat, onboarding, weekly digest.
 """
 from fastapi import FastAPI,HTTPException,Request,BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse,JSONResponse
 from pydantic import BaseModel
 from typing import Optional
 import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe,hmac,hashlib
@@ -882,6 +882,57 @@ def coverage_demand(request:Request):
                 for s_ in states:pair[f"{t} / {s_}"]+=1
             for s_ in states:st[s_]+=1
         return{"entries":n,"by_trade":tr.most_common(),"by_state":st.most_common(),"by_verdict":lv.most_common(),"top_trade_state":pair.most_common(25)}
+    finally:se.close()
+
+# ---- Forwarded-email intake (prototype; off unless INTAKE_ENABLED=1, which only staging sets)
+INTAKE_DOMAIN=os.environ.get("INTAKE_DOMAIN","intake.constructbid.invalid")
+_INTAKE_HITS={}
+def _intake_on():return os.environ.get("INTAKE_ENABLED")=="1"
+
+@app.post("/api/intake/address")
+def intake_address(request:Request):
+    """Create (or replace) the company's private forwarding address. Shown once; only its hash is kept."""
+    import secrets as _sec
+    from app.database import IntakeAddress
+    if not _intake_on():raise HTTPException(404,"Not available")
+    u=gu(request);tok=_sec.token_urlsafe(9).replace("-","x").replace("_","y").lower()
+    se=SessionLocal()
+    try:
+        row=se.get(IntakeAddress,u["company_id"]) or IntakeAddress(company_id=u["company_id"])
+        row.token_hash=hashlib.sha256(tok.encode()).hexdigest();row.created_at=datetime.utcnow();se.merge(row);se.commit()
+        return{"address":f"in+{tok}@{INTAKE_DOMAIN}","note":"Forward bid emails here from the email address you sign in with. Making a new address turns off the old one."}
+    finally:se.close()
+
+@app.post("/api/intake/inbound")
+async def intake_inbound(request:Request):
+    """What an inbound-email provider would call. Needs the shared provider secret, a known intake address, and a sender
+    who is a user of that company with SPF or DKIM pass. Adds to that company only."""
+    from app import intake as INT
+    from app.database import IntakeAddress
+    if not _intake_on():raise HTTPException(404,"Not available")
+    want=os.environ.get("INTAKE_WEBHOOK_SECRET","")
+    if not want or not hmac.compare_digest(request.headers.get("x-intake-secret",""),want):raise HTTPException(401,"Not allowed")
+    d=await request.json()
+    m=re.search(r"in\+([a-z0-9]{8,40})@",str(d.get("to","")).lower())
+    if not m:raise HTTPException(400,"Unknown address")
+    se=SessionLocal()
+    try:
+        row=se.query(IntakeAddress).filter(IntakeAddress.token_hash==hashlib.sha256(m.group(1).encode()).hexdigest()).first()
+        if not row:raise HTTPException(400,"Unknown address")
+        import time as _t
+        h=[t for t in _INTAKE_HITS.get(row.company_id,[]) if _t.time()-t<86400]
+        if len(h)>=200:raise HTTPException(429,"Too many forwarded emails today")
+        h.append(_t.time());_INTAKE_HITS[row.company_id]=h
+        users=[x.email for x in se.query(User).filter(User.company_id==row.company_id).all()]
+        ok,why=INT.sender_ok(str(d.get("from","")),str(d.get("auth_results","")),users)
+        if not ok:return JSONResponse({"accepted":False,"reason":why},status_code=422)
+        try:raw=base64.b64decode(str(d.get("raw_b64","")),validate=True)
+        except Exception:raise HTTPException(400,"Bad email")
+        try:f=INT.parse(raw)
+        except INT.Rejected as e:return JSONResponse({"accepted":False,"reason":str(e)},status_code=422)
+        oid,what=INT.store(se,row.company_id,f)
+        return{"accepted":True,"result":what,"opportunity_id":oid,"title":f["title"],"deadline":f["deadline"],"deadline_note":f["deadline_note"],
+               "solicitation_number":f["solicitation_number"],"source_link":f["source_link"],"links_dropped":f["links_dropped"],"eligibility":f["eligibility"]}
     finally:se.close()
 
 @app.post("/api/password/forgot")
