@@ -57,6 +57,24 @@ def main():
             demo_ok = (d.status_code, len(d.json()) if d.status_code == 200 and isinstance(d.json(), list) else None)
         bad = TestClient(M.app).get("/preview/start?t=" + t[:-2] + "00").status_code
         P("preview link self-test: locked before", locked, "| link", r.status_code, "| staging after", opened, "| demo account", demo_ok, "| tampered link", bad)
+    if os.environ.get("IMPORT_CHECK") == "1" and os.environ.get("SOURCE_DATABASE_URL"):
+        try:
+            from sqlalchemy import create_engine, text as T
+            src = os.environ["SOURCE_DATABASE_URL"].replace("postgres://", "postgresql+psycopg://", 1).replace("postgresql://", "postgresql+psycopg://", 1)
+            eng = create_engine(src)
+            with eng.connect() as cx:
+                cx.execute(T("SET TRANSACTION READ ONLY"))
+                for r in cx.execute(T("SELECT kind, trigger, status, started_at, finished_at, counts::text FROM sync_runs ORDER BY started_at DESC LIMIT 8")):
+                    P("IMPORT run", r[0], r[1], r[2], r[3], (r[5] or "")[:220])
+                for r in cx.execute(T("SELECT date(first_seen_at) d, count(*) FROM public_notices WHERE first_seen_at > now() - interval '6 days' AND coalesce(source,'') <> 'archive' GROUP BY d ORDER BY d")):
+                    P("IMPORT new notices first seen", r[0], r[1])
+                for r in cx.execute(T("SELECT date(posted_date::date) d, count(*) FROM public_notices WHERE posted_date >= to_char(now() - interval '6 days','YYYY-MM-DD') GROUP BY d ORDER BY d")):
+                    P("IMPORT notices by posted date", r[0], r[1])
+                c = cx.execute(T("SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM companies), (SELECT count(*) FROM opportunities), (SELECT count(*) FROM documents)")).one()
+                P("IMPORT production totals users/companies/opportunities/documents", tuple(c))
+                P("IMPORT plan statuses", [tuple(r) for r in cx.execute(T("SELECT plan_status, count(*) FROM companies GROUP BY plan_status ORDER BY 1"))])
+                P("IMPORT stripe-linked companies", cx.execute(T("SELECT count(*) FROM companies WHERE coalesce(stripe_subscription_id,'') <> ''")).scalar())
+        except Exception as e: P("IMPORT check failed", type(e).__name__, str(e)[:200])
     if os.environ.get("DNS_CHECK") == "1":
         try:
             import dns.resolver
