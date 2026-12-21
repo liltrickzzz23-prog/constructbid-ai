@@ -616,7 +616,7 @@ async def premium_gate(request:Request,call_next):
 # Staging access restriction: when PREVIEW_PASSWORD is set, every request needs HTTP Basic auth.
 import base64 as _b64,secrets as _secrets
 from starlette.responses import Response as _Resp
-PREVIEW_OPEN_PATHS={("POST","/api/webhooks/resend"),("POST","/api/stripe-webhook")}   # signature-checked by the handlers themselves
+PREVIEW_OPEN_PATHS={("POST","/api/webhooks/resend"),("POST","/api/stripe-webhook"),("GET","/preview/start")}   # signature-checked by the handlers themselves
 @app.middleware("http")
 async def preview_gate(request,call_next):
     pw=os.environ.get("PREVIEW_PASSWORD","")
@@ -633,6 +633,46 @@ async def preview_gate(request,call_next):
         resp.set_cookie("cb_preview",_hash_pw(pw),httponly=True,secure=(request.headers.get("x-forwarded-proto",request.url.scheme)=="https"),samesite="lax",max_age=7*86400)
         return resp
     return await call_next(request)
+PREVIEW_DEMO_USER="usr-verify-a"   # the internal verification user of co-verify-a; staging copy only, holds no customer data
+def preview_link_ok(t):
+    """Staging only. A preview link is '<expiry unix>.<sha256 hmac>' signed with PREVIEW_LINK_SECRET. Valid for at most 14 days;
+    removing or changing PREVIEW_LINK_SECRET revokes every link at once. Never valid on production."""
+    key=os.environ.get("PREVIEW_LINK_SECRET","")
+    if len(key)<32 or os.environ.get("COPY_TARGET_IS_PREVIEW")!="1" or not os.environ.get("PREVIEW_PASSWORD"):return False
+    try:exp_s,sig=str(t or "").split(".",1);exp=int(exp_s)
+    except Exception:return False
+    import time as _t
+    now=_t.time()
+    if exp<now or exp>now+14*86400:return False
+    return hmac.compare_digest(hmac.new(key.encode(),f"preview.{exp}".encode(),hashlib.sha256).hexdigest(),sig)
+@app.get("/preview/start",response_class=HTMLResponse)
+def preview_start(request:Request,t:str=""):
+    if not preview_link_ok(t):
+        return HTMLResponse("<p style='font-family:sans-serif;padding:40px'>This preview link is not valid or has expired.</p>",status_code=403)
+    se=SessionLocal()
+    try:
+        u=se.get(User,PREVIEW_DEMO_USER);demo=None
+        if u and u.company_id=="co-verify-a":demo=ct(u.id,u.company_id,getattr(u,"session_version",0) or 0)
+    finally:se.close()
+    demo_js=json.dumps(demo or "")
+    page=f"""<!doctype html><html><head><meta name=viewport content="width=device-width,initial-scale=1"><title>ConstructBid preview</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:520px;margin:48px auto;padding:0 20px;color:#1d1d1f}}a,button{{display:block;width:100%;box-sizing:border-box;margin:12px 0;padding:16px;border-radius:12px;font-size:16px;font-weight:600;text-align:center;text-decoration:none;border:0;cursor:pointer}}
+.p{{background:#c2410c;color:#fff}}.s{{background:#f2f2f2;color:#1d1d1f}}p{{line-height:1.5;color:#555}}</style></head><body>
+<h1 style="font-size:24px">ConstructBid private preview</h1>
+<p>This browser can now open the staging site for 7 days. Staging is a copy of the product with no customer emails and Stripe in test mode, so nothing you do here charges money or reaches customers.</p>
+<button class=p id=fresh>Start as a new contractor</button>
+<p style="font-size:14px;margin-top:-4px">Landing page, free checker, sign up, onboarding and your own dashboard.</p>
+<button class=s id=demo>Open the demo company</button>
+<p style="font-size:14px;margin-top:-4px">A demo general contractor in VA, MD and DC with real public opportunities already matched.</p>
+<script>
+const demo={demo_js};
+document.getElementById('fresh').onclick=()=>{{try{{localStorage.removeItem('cb_token')}}catch(e){{}};location.href='/'}};
+const b=document.getElementById('demo'); if(!demo){{b.disabled=true;b.textContent='Demo company not ready yet'}}
+b.onclick=()=>{{if(!demo)return;try{{localStorage.setItem('cb_token',demo)}}catch(e){{}};location.href='/dashboard'}};
+</script></body></html>"""
+    r=HTMLResponse(page,headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer"})
+    r.set_cookie("cb_preview",_hash_pw(os.environ.get("PREVIEW_PASSWORD","")),httponly=True,secure=True,samesite="lax",max_age=7*86400)
+    return r
 def _hash_pw(pw):
     import hashlib
     return hashlib.sha256(("cb-preview:"+pw+os.environ.get("JWT_SECRET","")).encode()).hexdigest()
