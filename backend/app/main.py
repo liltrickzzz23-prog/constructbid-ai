@@ -1094,7 +1094,7 @@ def recompete_bands(lo,hi):
         out.append((float(a2),None if b2 is None else float(b2)))
     return out
 
-async def _fetch_band(client,naics_list,today,lo,hi):
+async def _fetch_band(client,naics_list,today,lo,hi,states=None):
     amt={"lower_bound":lo}
     if hi is not None:amt["upper_bound"]=hi
     rows=[];complete=True;error=None
@@ -1102,8 +1102,9 @@ async def _fetch_band(client,naics_list,today,lo,hi):
         try:
             r=await client.post(USASPENDING_AWARDS,json={
                 "filters":{"award_type_codes":["A","B","C","D"],"naics_codes":naics_list,"award_amounts":[amt],
-                    "time_period":[{"start_date":(today-timedelta(days=1825)).isoformat(),"end_date":today.isoformat(),"date_type":"action_date"}]},
-                "fields":["Award ID","Recipient Name","Award Amount","Awarding Agency","Awarding Sub Agency","Start Date","End Date","NAICS","generated_internal_id"],
+                    "time_period":[{"start_date":(today-timedelta(days=1825)).isoformat(),"end_date":today.isoformat(),"date_type":"action_date"}],
+                    **({"place_of_performance_locations":[{"country":"USA","state":st} for st in states]} if states else {})},
+                "fields":["Award ID","Recipient Name","Award Amount","Awarding Agency","Awarding Sub Agency","Start Date","End Date","NAICS","generated_internal_id","Place of Performance State Code"],
                 "sort":"Award Amount","order":"desc","limit":RECOMPETE_PAGE_SIZE,"page":page})
         except Exception as ex:
             error=str(ex)[:120];complete=False;break
@@ -1117,7 +1118,7 @@ async def _fetch_band(client,naics_list,today,lo,hi):
     return{"lo":lo,"hi":hi,"rows":rows,"scanned":len(rows),"complete":complete,"error":error}
 
 @app.get("/api/recompetes")
-async def recompetes(request:Request,size:Optional[str]="fit",max_value:Optional[float]=None,min_value:Optional[float]=None,refresh:Optional[bool]=False):
+async def recompetes(request:Request,size:Optional[str]="fit",where:Optional[str]=None,max_value:Optional[float]=None,min_value:Optional[float]=None,refresh:Optional[bool]=False):
     """size: 'fit' (default, up to 3x bonding), 'custom' (min_value/max_value) or 'any' (no limit, for teaming or subcontracting)."""
     u=gu(request);se=SessionLocal()
     try:
@@ -1134,14 +1135,18 @@ async def recompetes(request:Request,size:Optional[str]="fit",max_value:Optional
         if size=="any":hi=None
         elif size=="custom":hi=float(max_value) if max_value and max_value>0 else None
         else:size="fit";hi=recompete_cap(co.bonding_capacity or 0)
-        filters={"size":size,"min_value":lo,"max_value":hi,"naics":naics_used,"naics_left_out":naics_left_out,"invalid_naics":invalid,"window_months":12}
-        ck="recompete2|"+"|".join(sorted(naics_used))+f"|{int(lo)}-{'inf' if hi is None else int(hi)}"
+        my_states=[] if GEO.is_nationwide({"regions":co.regions}) else sorted({r for r in GEO.regions({"regions":co.regions}) if r in FIT.STATES})
+        where=(where or ("area" if my_states else "all")).lower()
+        if where!="area" or not my_states:where="all"
+        states=my_states if where=="area" else []
+        filters={"size":size,"min_value":lo,"max_value":hi,"naics":naics_used,"naics_left_out":naics_left_out,"invalid_naics":invalid,"window_months":12,"where":where,"states":states,"my_states":my_states}
+        ck="recompete3|"+"|".join(sorted(naics_used))+f"|{int(lo)}-{'inf' if hi is None else int(hi)}|"+",".join(states)
         cached=se.query(EntityCache).filter(EntityCache.cache_key==ck).first()
         if cached and not refresh and cached.fetched_at and (datetime.utcnow()-cached.fetched_at).days<7 and isinstance(cached.payload,dict):
             return{**cached.payload,"cached":True,"fetched_at":cached.fetched_at.isoformat()}
         today=datetime.utcnow().date();horizon=today+timedelta(days=365)
         async with httpx.AsyncClient(timeout=25) as c:
-            bands=await asyncio.gather(*[_fetch_band(c,naics_used,today,a,b) for a,b in recompete_bands(lo,hi)])
+            bands=await asyncio.gather(*[_fetch_band(c,naics_used,today,a,b,states) for a,b in recompete_bands(lo,hi)])
         if all(b["error"] and not b["rows"] for b in bands):
             return{"recompetes":[],"filters":filters,"note":"Recompete data is temporarily unavailable from USAspending. Try again shortly.","error":True}
         seen=set();recs=[];bad_dates=0
@@ -1157,12 +1162,13 @@ async def recompetes(request:Request,size:Optional[str]="fit",max_value:Optional
                 try:val=float(a.get("Award Amount") or 0)
                 except:val=0
                 if val<lo or (hi is not None and val>hi):continue
+                if states and (a.get("Place of Performance State Code") or "") not in states:continue
                 if today<=edd<=horizon:
                     n=a.get("NAICS") or {}
                     recs.append({"award_id":a.get("Award ID",""),"incumbent":a.get("Recipient Name",""),
                         "agency":a.get("Awarding Agency",""),"sub_agency":a.get("Awarding Sub Agency",""),"value":val,
                         "start_date":a.get("Start Date",""),"end_date":ed[:10],"days_out":(edd-today).days,
-                        "months_out":round((edd-today).days/30.4,1),"naics":n.get("code","") if isinstance(n,dict) else str(n),
+                        "months_out":round((edd-today).days/30.4,1),"state":a.get("Place of Performance State Code") or "","naics":n.get("code","") if isinstance(n,dict) else str(n),
                         "usaspending_url":f"https://www.usaspending.gov/award/{a['generated_internal_id']}" if a.get("generated_internal_id") else ""})
         recs.sort(key=lambda x:x["end_date"])
         retrieval={"scanned":sum(b["scanned"] for b in bands),"complete":all(b["complete"] for b in bands),
@@ -2139,9 +2145,11 @@ async def webhook(request:Request):
     try:
         if eid and se.get(StripeEvent,eid):return{"received":True,"duplicate":True}
         md=g(d,"metadata",{}) or {}
+        psd=g(g(d,"parent",{}) or {},"subscription_details",{}) or {}   # newer Stripe API versions put an invoice's subscription here
         co=None
-        if g(md,"company_id"):co=se.get(Company,g(md,"company_id"))
-        sid=g(d,"subscription","") if et.startswith(("checkout.","invoice.")) else g(d,"id","") if et.startswith("customer.subscription.") else ""
+        cid_md=g(md,"company_id") or g(g(psd,"metadata",{}) or {},"company_id")
+        if cid_md:co=se.get(Company,cid_md)
+        sid=(g(d,"subscription","") or (g(psd,"subscription","") if et.startswith("invoice.") else "")) if et.startswith(("checkout.","invoice.")) else g(d,"id","") if et.startswith("customer.subscription.") else ""
         if not co and sid:co=se.query(Company).filter(Company.stripe_subscription_id==sid).first()
         cust=g(d,"customer","")
         if not co and cust:co=se.query(Company).filter(Company.stripe_customer_id==cust).first()

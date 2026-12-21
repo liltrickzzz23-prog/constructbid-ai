@@ -1510,23 +1510,23 @@ async function saveEmail(f){
 
 /* ---------- Recompetes ---------- */
 function viewRecompetes(){
-  const size=P.rcSize||'fit'; const key='rc_'+size;
-  if(!P[key] && !P[key+'_err']) pageLoad(key, ()=>api('/api/recompetes?size='+size));
+  const size=P.rcSize||'fit'; const wh=P.rcWhere||''; const key='rc_'+size+'_'+(wh||'d');
+  if(!P[key] && !P[key+'_err']) pageLoad(key, ()=>api('/api/recompetes?size='+size+(wh?'&where='+wh:'')));
   const d=P[key];
   const head=`<div class="top"><div><h1>Recompetes</h1><div class="sub">Federal contracts in your NAICS codes that end in the next 12 months. Agencies usually re-solicit this work, so this is your early warning list.</div></div>
-    <div class="acts"><div class="seg"><button class="${size==='fit'?'on':''}" data-rcsize="fit">Fits my bonding</button><button class="${size==='any'?'on':''}" data-rcsize="any">Any size, for teaming</button></div></div></div>`;
+    <div class="acts"><div class="seg"><button class="${size==='fit'?'on':''}" data-rcsize="fit">Fits my bonding</button><button class="${size==='any'?'on':''}" data-rcsize="any">Any size, for teaming</button></div>${(P[key]&&P[key].filters&&(P[key].filters.my_states||[]).length)?`<div class="seg"><button class="${P[key].filters.where==='area'?'on':''}" data-rcwhere="area">My states</button><button class="${P[key].filters.where==='all'?'on':''}" data-rcwhere="all">All states</button></div>`:''}</div></div>`;
   if(!d) return head+pageErr(key)+pageLoading();
   const rows=(d.recompetes||[]).slice().sort((a,b)=>(a.days_out??9e9)-(b.days_out??9e9));
   const note=d.note?`<div class="note" style="margin-bottom:16px">${esc(d.note)}</div>`:'';
   const f=d.filters||{};
-  const scope=`<p class="muted" style="font-size:12.5px;margin:0 0 14px">Source: USAspending.gov award records${f.naics&&f.naics.length?` for NAICS ${esc(f.naics.join(', '))}`:''}${size==='fit'&&f.max_value?`, award values up to ${moneyL(f.max_value)} based on your bonding capacity`:''}.${d.cached&&d.fetched_at?` Updated ${esc(fmtDay(String(d.fetched_at).slice(0,10)))}.`:''}${f.naics_left_out&&f.naics_left_out.length?` Not searched: ${esc(f.naics_left_out.join(', '))} (first six codes only).`:''}</p>`;
+  const scope=`<p class="muted" style="font-size:12.5px;margin:0 0 14px">Source: USAspending.gov award records${f.naics&&f.naics.length?` for NAICS ${esc(f.naics.join(', '))}`:''}${f.where==='area'&&(f.states||[]).length?`, work performed in ${esc(f.states.join(', '))}`:''}${size==='fit'&&f.max_value?`, award values up to ${moneyL(f.max_value)} based on your bonding capacity`:''}.${d.cached&&d.fetched_at?` Updated ${esc(fmtDay(String(d.fetched_at).slice(0,10)))}.`:''}${f.naics_left_out&&f.naics_left_out.length?` Not searched: ${esc(f.naics_left_out.join(', '))} (first six codes only).`:''}</p>`;
   if(d.error) return head+`<div class="banner">${ic('alert')}${esc(d.note||'Recompete data is temporarily unavailable.')} <button class="linkbtn" data-pagereload="${key}">Try again</button></div>`;
   if(!rows.length) return head+note+scope+`<div class="empty"><h3>No contracts ending soon</h3><p style="margin:0">Nothing in your codes ends in the next 12 months${size==='fit'?' at a size that fits your bonding. Try “Any size” to find teaming partners':''}.</p></div>`;
   const soon=rows.filter(r=>(r.days_out??999)<=180).length;
   const capped=rows.length>=100;
   return head+note+`<div class="facts3 wide"><div><div class="v">${rows.length}${capped?'+':''}</div><div class="s">${capped?'Contracts ending soonest (first 100 shown)':'Contracts ending within 12 months'}</div></div><div><div class="v">${soon}${capped&&soon===rows.length?'+':''}</div><div class="s">Ending within 6 months</div></div><div><div class="v">${moneyL(rows.reduce((t,r)=>t+(+r.value||0),0))}</div><div class="s">Combined award value${capped?' of those shown':''}</div></div></div>`+scope+
     `<div class="tbl" role="table"><div class="tr th" role="row"><div>Contract and agency</div><div>Incumbent</div><div class="num">Award value</div><div>Ends</div><div></div></div>${rows.map(r=>{ const m=r.months_out; const u=(r.days_out??999)<=90;
-      return `<div class="tr" role="row"><div><b>${esc(agencyShort(r.sub_agency||r.agency)||'Agency not listed')}</b><div class="muted" style="font-size:12.5px">${esc(smartCase(r.agency||''))}${r.naics?' · NAICS '+esc(r.naics):''}</div></div>
+      return `<div class="tr" role="row"><div><b>${esc(agencyShort(r.sub_agency||r.agency)||'Agency not listed')}</b><div class="muted" style="font-size:12.5px">${esc(smartCase(r.agency||''))}${r.state?' · '+esc(r.state):''}${r.naics?' · NAICS '+esc(r.naics):''}</div></div>
         <div>${esc(smartCase(r.incumbent||'Not listed'))}</div><div class="num">${r.value?moneyL(r.value):'Not listed'}</div>
         <div><span class="${u?'tag urgent':'tag'}">${esc(fmtDay(r.end_date))}</span><div class="muted" style="font-size:12px;margin-top:2px">${m!=null?(m<1?'under a month':'in about '+Math.round(m)+' month'+(Math.round(m)===1?'':'s')):''}</div></div>
         <div>${r.usaspending_url?`<a href="${esc(r.usaspending_url)}" target="_blank" rel="noopener">Award record</a>`:''}</div></div>`; }).join('')}</div>`;
@@ -1825,6 +1825,7 @@ document.addEventListener('click', async e=>{
   const t=e.target.closest('button,a'); if(!t) return; const d=t.dataset;
   if(d.pagereload){ P[d.pagereload]=null; P[d.pagereload+'_err']=null; render(); return; }
   if(d.rcsize){ P.rcSize=d.rcsize; render(); return; }
+  if(d.rcwhere){ P.rcWhere=d.rcwhere; render(); return; }
   if(d.libtab){ P.libTab=d.libtab; render(); return; }
   if('snipnew' in d){ P.libTab='snips'; P.snipEdit={}; render(); $('#snipForm input[name=title]')?.focus(); return; }
   if('snipcancel' in d){ P.snipEdit=null; render(); return; }

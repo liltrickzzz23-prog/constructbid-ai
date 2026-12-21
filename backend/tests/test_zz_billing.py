@@ -113,3 +113,16 @@ def test_trial_expiry_and_complimentary_access(stripe_mock):
     # a billing event never removes complimentary access
     send(ev("customer.subscription.deleted", {"id": "sub_none", "customer": "cus_none", "metadata": {"company_id": cid}, "status": "canceled"}))
     assert co(cid)[1]["reason"] == "complimentary"
+
+
+def test_invoice_with_new_api_shape_finds_company(stripe_mock):
+    """Newer Stripe API versions carry an invoice's subscription and its metadata under parent.subscription_details."""
+    h, cid = signup()
+    inv = {"object": "invoice", "customer": "cus_new_shape", "parent": {"type": "subscription_details",
+           "subscription_details": {"subscription": "sub_new_shape", "metadata": {"company_id": cid}}}}
+    r = send(ev("invoice.paid", inv)); assert r.status_code == 200 and r.json()["applied"] == "active"
+    se = D.SessionLocal()
+    try: c = se.get(Company, cid); assert c.stripe_subscription_id == "sub_new_shape" and c.stripe_customer_id == "cus_new_shape"
+    finally: se.close()
+    r = send(ev("invoice.payment_failed", {"object": "invoice", "customer": "cus_other", "parent": {"subscription_details": {"subscription": "sub_new_shape"}}}))
+    assert r.json()["applied"] == "past_due"

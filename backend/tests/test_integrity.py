@@ -202,7 +202,7 @@ def test_ask_ai_prompt_forbids_odds(auth, fake_http):
 
 def _award(aid, amount, end):
     return {"Award ID": aid, "Recipient Name": "X", "Award Amount": amount, "generated_internal_id": "CONT_AWD_" + aid,
-            "Awarding Agency": "DoD", "End Date": end, "NAICS": {"code": "238220"}}
+            "Awarding Agency": "DoD", "End Date": end, "NAICS": {"code": "238220"}, "Place of Performance State Code": "VA"}
 
 
 def _band_responder(by_band):
@@ -1098,3 +1098,22 @@ def test_password_change_needs_the_current_password():
     assert client.post("/api/account/password", headers=h, json={"current_password": "first-pass-1", "new_password": "second-pass-2"}).json()["ok"]
     assert client.post("/api/login", json={"email": "pw-change@example.com", "password": "second-pass-2"}).status_code == 200
     assert client.post("/api/login", json={"email": "pw-change@example.com", "password": "first-pass-1"}).status_code == 401
+
+
+def test_recompetes_limited_to_company_states(auth, fake_http):
+    from datetime import date, timedelta
+    soon = (date.today() + timedelta(days=60)).isoformat()
+    sent = []
+    def respond(url, json):
+        sent.append(json["filters"].get("place_of_performance_locations"))
+        far = {**_award("CA1", 300_000, soon), "Place of Performance State Code": "CA"}
+        return FakeResp({"results": [_award("VA1", 300_000, soon), far], "page_metadata": {"hasNext": False}})
+    fake_http.responder = staticmethod(respond)
+    d = client.get("/api/recompetes?refresh=true", headers=auth).json()
+    assert d["filters"]["where"] == "area" and d["filters"]["states"] == ["VA"]
+    assert all(x == [{"country": "USA", "state": "VA"}] for x in sent)
+    assert [x["award_id"] for x in d["recompetes"]] == ["VA1"] and d["recompetes"][0]["state"] == "VA"
+    sent.clear()
+    d = client.get("/api/recompetes?refresh=true&where=all", headers=auth).json()
+    assert d["filters"]["where"] == "all" and all(x is None for x in sent)
+    assert {x["award_id"] for x in d["recompetes"]} == {"VA1", "CA1"}
