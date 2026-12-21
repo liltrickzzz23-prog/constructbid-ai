@@ -18,6 +18,11 @@ from datetime import datetime, timedelta
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 P = lambda *a: print("[STRIPETEST]", *a, flush=True)
 results = []
+def _num(x):
+    from decimal import Decimal
+    if isinstance(x, Decimal): return int(x) if x == int(x) else float(x)
+    return str(x)
+
 def check(name, ok, detail=""):
     results.append((name, bool(ok))); P("PASS" if ok else "FAIL", name, detail)
 
@@ -94,7 +99,7 @@ def main():
             mine = [e for e in evs if e.id not in seen and cust.id in (getattr(e.data.object, "customer", None), getattr(e.data.object, "id", None))]
             out = []
             for e in sorted(mine, key=lambda e: e.created):
-                seen.add(e.id); body = json.dumps(e.to_dict()); t = int(time.time())
+                seen.add(e.id); body = json.dumps(e.to_dict(), default=_num); t = int(time.time())
                 sig = hmac.new(secret.encode(), f"{t}.{body}".encode(), hashlib.sha256).hexdigest()
                 rr = client.post("/api/stripe-webhook", content=body, headers={"stripe-signature": f"t={t},v1={sig}", "content-type": "application/json", **hdr})
                 out.append((e.type, rr.status_code, rr.json().get("applied") if rr.status_code == 200 else None, e, body))
@@ -146,7 +151,7 @@ def main():
         # an older event arriving late can't undo the cancellation
         upd = [e for e in stripe.Event.list(created={"gte": t0}, type="customer.subscription.updated", limit=20).data if getattr(e.data.object, "customer", None) == cust.id]
         if upd:
-            e = min(upd, key=lambda e: e.created); body = json.dumps(e.to_dict())
+            e = min(upd, key=lambda e: e.created); body = json.dumps(e.to_dict(), default=_num)
             s = SessionLocal(); s.query(StripeEvent).filter(StripeEvent.id == e.id).delete(); s.commit(); s.close()   # pretend it never arrived
             t = int(time.time()); sig = hmac.new(secret.encode(), f"{t}.{body}".encode(), hashlib.sha256).hexdigest()
             rr = client.post("/api/stripe-webhook", content=body, headers={"stripe-signature": f"t={t},v1={sig}", "content-type": "application/json", **hdr})
