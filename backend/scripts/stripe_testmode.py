@@ -56,6 +56,11 @@ def main():
         s = SessionLocal()
         try: c = s.get(Company, cid); return c.plan_status, ACCESS.access_state(c, s)["active"]
         finally: s.close()
+    s0 = SessionLocal(); c0 = s0.get(Company, cid); c0.trial_ends_at = datetime.utcnow() - timedelta(days=1); s0.commit(); s0.close()
+    check("expired trial without payment is refused premium features", client.post("/api/ask-ai", headers=tok, json={"question": "x"}).status_code == 402)
+    other = client.post("/api/billing-portal", headers={**hdr, "Authorization": "Bearer not-a-token"})
+    check("billing endpoints refuse a missing or forged sign-in", other.status_code == 401)
+    s0 = SessionLocal(); s0.get(Company, cid).trial_ends_at = datetime.utcnow() + timedelta(days=14); s0.commit(); s0.close()
     clock = stripe.test_helpers.TestClock.create(frozen_time=int(time.time()), name="ConstructBid staging lifecycle")
     t0 = int(time.time()) - 5
     try:
@@ -117,6 +122,17 @@ def main():
         stripe.Subscription.modify(sub.id, default_payment_method=bad.id)
         advance(31); ev = deliver("failed renewal")
         check("failed payment marks past due, access continues with a warning", any(t == "invoice.payment_failed" for t, *_ in ev) and state() == ("past_due", True), str(state()))
+        # Stripe retries the failed invoice on its schedule; a retry that fails again keeps the account past due
+        advance(4); ev = deliver("automatic retry")
+        inv = stripe.Invoice.list(customer=cust.id, status="open", limit=1).data
+        check("payment retry attempted and still past due", bool(inv) and (inv[0].attempt_count or 0) >= 2 and state()[0] == "past_due",
+              f"attempts {inv[0].attempt_count if inv else 0}, {state()}")
+        # the customer fixes their card and the open invoice is paid: access is restored
+        good = stripe.PaymentMethod.attach("pm_card_visa", customer=cust.id)
+        stripe.Customer.modify(cust.id, invoice_settings={"default_payment_method": good.id}); stripe.Subscription.modify(sub.id, default_payment_method=good.id)
+        if inv: stripe.Invoice.pay(inv[0].id, payment_method=good.id)
+        ev = deliver("card fixed, invoice paid")
+        check("access restored after a successful payment", any(t == "invoice.paid" for t, *_ in ev) and state() == ("active", True), str(state()))
         # complimentary access survives billing changes
         s = SessionLocal(); s.add(CompanyAccess(company_id=cid, complimentary=True, note="sandbox test", granted_by="stripe_testmode")); s.commit(); s.close()
         stripe.Subscription.cancel(sub.id); ev = deliver("cancel")
