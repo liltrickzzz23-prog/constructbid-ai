@@ -60,6 +60,24 @@ def coverage_report():
                   "ex": [(e["status"], e["fit"], e["title"][:60], e["place"]) for e in r.get("examples", [])]}))
     finally: se.close()
 
+def segment_grid():
+    """Measured federal supply by trade and state for the launch states: notices in the last 90 days and open now."""
+    from app.database import SessionLocal
+    from app import coverage as COV
+    se = SessionLocal(); P = lambda *a: print("[SEGMENTS]", *a, flush=True)
+    try:
+        procs, meta = COV.get_pool(se, force=True)
+        trades = ["general", "renovation", "hvac", "plumbing", "electrical", "roofing", "paving", "concrete", "sitework", "painting", "fireprot", "abatement", "landscaping"]
+        for st in ["VA", "MD", "DC", "TX", "CA", "FL", "NC"]:
+            row = []
+            for t in trades:
+                r = COV.assess(procs, meta, {"trades": [t], "services": "", "states": [st], "nationwide": False, "certifications": [], "bonding_capacity": None})
+                w = ((r.get("windows") or {}).get("90") or {}); on = r.get("open_now")
+                on = len(on) if isinstance(on, list) else (on.get("count") if isinstance(on, dict) else on)
+                row.append(f"{t}={w.get('relevant', '?')}/{on}")
+            P(st, " ".join(row))
+    finally: se.close()
+
 def _run(fname, tag):
     try:
         import importlib.util as U
@@ -80,6 +98,9 @@ def main():
     if os.environ.get("COV_REPORT") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
         try: coverage_report()
         except Exception as e: print("[COVRPT] failed", type(e).__name__, str(e)[:300])
+    if os.environ.get("COV_SEGMENTS") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
+        try: segment_grid()
+        except Exception as e: print("[SEGMENTS] failed", type(e).__name__, str(e)[:300])
     if os.environ.get("COV_STATS") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
         try: history_stats()
         except Exception as e: print("[COVSTAT] failed", type(e).__name__, str(e)[:200])
