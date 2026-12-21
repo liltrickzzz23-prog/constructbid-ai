@@ -118,7 +118,9 @@ def migration():
     from fastapi.testclient import TestClient
     import app.main as m
     from app import links as LINKS
-    client = TestClient(m.app)
+    import base64 as _b
+    _pw = os.environ.get("PREVIEW_PASSWORD", "")
+    client = TestClient(m.app, headers={"x-preview-auth": _b.b64encode(("check:" + _pw).encode()).decode()} if _pw else {})   # the staging gate; value never printed
     se = SessionLocal(); problems = []; n_users = 0; n_opp = 0; n_link = 0
     try:
         users = se.query(User).filter(~User.company_id.like("co-verify-%")).all()
