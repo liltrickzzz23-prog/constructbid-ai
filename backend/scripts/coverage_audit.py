@@ -7,7 +7,7 @@ the daily import uses, writes nothing to any database, and prints:
 Never fails the deploy.
 """
 import os, sys, json, gzip, base64, hashlib, asyncio, tempfile, collections, re
-from datetime import date
+from datetime import date, timedelta
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # NAICS codes a contractor in each trade would normally list (SBA/NAICS manual).
@@ -38,12 +38,17 @@ def main():
     tot = collections.Counter(); by_trade = collections.Counter(); trade_cov = collections.Counter(); trade_std = collections.Counter()
     naics_c = collections.Counter(); psc_c = collections.Counter(); state_c = collections.Counter(); miss_naics = collections.Counter()
     trade_naics = collections.defaultdict(collections.Counter); fl_land = []; out = []
+    hist = []; hist_from = (date.today() - timedelta(days=120)).isoformat()
     with f:
         for raw in rd:
             r = {mapping[k]: v for k, v in raw.items() if k in mapping and mapping[k]}
             n = SYNC.row_to_notice(r)
             if not n: continue
             tot["rows"] += 1
+            # Historical benchmark export (staging only): every construction notice posted in the last 120 days, open or not
+            if os.environ.get("HIST_EXPORT") == "1" and (n.get("sam_posted_date") or "")[:10] >= hist_from and ING.stage_key(n.get("sam_type"), n.get("title")) != "award" and is_construction(n):
+                hist.append({k: n.get(k) for k in ("sam_notice_id", "title", "agency", "naics", "psc_code", "set_aside", "due_date", "sam_type", "pop_city", "pop_state",
+                                                   "pop_zip", "pop_country", "value", "sam_posted_date", "sam_sol_number", "sam_active")} | {"desc": " ".join((n.get("_description_full") or "").split())[:700]})
             if (n.get("sam_active") or "").lower() == "no": continue
             sk = ING.stage_key(n.get("sam_type"), n.get("title"))
             if sk == "award": continue
@@ -81,6 +86,10 @@ def main():
     size = 60000; parts = [blob[i:i + size] for i in range(0, len(blob), size)]
     for i, p in enumerate(parts): print(f"[COVFIX {i + 1}/{len(parts)}] {p}", flush=True)
     print(f"[COVFIX-SHA] {hashlib.sha256(blob.encode()).hexdigest()} notices={len(out)}", flush=True)
+    if hist:
+        hb = base64.b64encode(gzip.compress(json.dumps(hist).encode())).decode(); hp = [hb[i:i + 60000] for i in range(0, len(hb), 60000)]
+        for i, p in enumerate(hp): print(f"[HISTFIX {i + 1}/{len(hp)}] {p}", flush=True)
+        print(f"[HISTFIX-SHA] {hashlib.sha256(hb.encode()).hexdigest()} notices={len(hist)}", flush=True)
 
 if __name__ == "__main__":
     try: main()

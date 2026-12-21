@@ -359,14 +359,15 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
     awarded = sk == "award" or bool(re.search(r"\baward notice\b", o.get("sam_type") or "", re.I))
     not_open = sk in ("justification", "sale")
     lead_ = (text or "")[:400]
+    sole = bool(re.search(r"\bintent(?:ion)? to (?:award |negotiate |issue )?(?:a )?sole[- ]source|\bnotice of intent to (?:award|negotiate|sole)|\bsole[- ]source (?:intent|justification)\b|\bJOFOC\b|\bbrand name justification\b", (o.get("title") or "") + " " + lead_[:250], re.I))
     text_cancel = bool(re.search(r"\bcancel+ed in its entirety|\bhas been cancel+ed\b|\bis (?:hereby )?cancel+ed\b|\bcancel notice\b|purpose of this (?:amendment|modification) is to cancel\b", lead_, re.I))
     stale = None
     try:
         pd_ = datetime.strptime((o.get("sam_posted_date") or "")[:10], "%Y-%m-%d").date()
         if not o.get("due_date") and (today - pd_).days > 548: stale = pd_.year
     except ValueError: pass
-    closed = awarded or not_open or bool(stage.get("cancelled")) or text_cancel or bool(stale) or (days is not None and days < 0) or (stage.get("open") is False and stage.get("accepting"))
-    if closed: add("blocker", "Already awarded: this is an award notice, not an open opportunity" if awarded else "Not open for bids: this notice explains a purchase made without full competition" if sk == "justification" else "Not open for bids: this is a sale, not a contract" if sk == "sale" else "Cancelled on SAM.gov" if stage.get("cancelled") else "Cancelled: the notice text says this was cancelled" if text_cancel else f"Old notice: posted in {stale} with no response date, so it is very likely no longer active" if stale else "The response deadline has passed" if days is not None and days < 0 else "SAM.gov shows this notice as inactive", "verified")
+    closed = awarded or not_open or sole or bool(stage.get("cancelled")) or text_cancel or bool(stale) or (days is not None and days < 0) or (stage.get("open") is False and stage.get("accepting"))
+    if closed: add("blocker", "Already awarded: this is an award notice, not an open opportunity" if awarded else "Not open for bids: this notice explains a purchase made without full competition" if sk == "justification" else "Not open for bids: this is a sale, not a contract" if sk == "sale" else "Cancelled on SAM.gov" if stage.get("cancelled") else "Not open for bids: the agency intends to award this to one named company" if sole else "Cancelled: the notice text says this was cancelled" if text_cancel else f"Old notice: posted in {stale} with no response date, so it is very likely no longer active" if stale else "The response deadline has passed" if days is not None and days < 0 else "SAM.gov shows this notice as inactive", "verified")
 
     # ---- eligibility: confirmed, to verify, or confirmed not eligible
     certs = cd.get("certifications") or []
@@ -495,7 +496,9 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
     elif cls in ("foreign", "outside"): key = "outside"
     elif tm["score"] < 45: key = "weak"
     elif tm["role"] == "sub": key = "sub"
+    elif holders and not (bonding_blocker or site_blocker or cert_blocker): key = "sub"      # only existing holders can bid as prime
     elif bonding_blocker or site_blocker or cert_blocker or (holders and not closed): key = "blocker"
+    elif sk in WATCH_STAGES and cls != "in_area" and not GEO.is_nationwide(cd): key = "weak"   # an early notice away from your area is not a lead
     elif sk in WATCH_STAGES: key = "watch"
     elif tm["score"] >= 75 and tm["role"] == "prime" and cls == "in_area" and elig["state"] in ("confirmed", "open", "verify") and not any(e["kind"] == "concern" for e in ev) and not any(e["source"] == "missing" and ("Place of performance" in e["text"] or "deadline" in e["text"]) for e in verify):
         key = "strong"
@@ -510,8 +513,9 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
         "outside": top["text"] if top else "Outside your service area",
         "blocker": top["text"] if top else "A requirement may rule you out",
         "watch": "Not taking bids yet." + (f" {goods[0]}." if goods else ""),
-        "weak": (f"Not work you list: the main work is {TR._names(tm['primary'])}." if tm["primary"] else tm["summary"]),
-        "sub": tm["evidence"][1][1] if len(tm["evidence"]) > 1 else tm["summary"],
+        "weak": ("Early notice, not taking bids, and " + ("the place isn't published." if cls == "unknown" else "not in your listed states.")) if sk in WATCH_STAGES and tm["score"] >= 45
+                else (f"Not work you list: the main work is {TR._names(tm['primary'])}." if tm["primary"] else tm["summary"]),
+        "sub": (top["text"] if holders and top else tm["evidence"][1][1] if len(tm["evidence"]) > 1 else tm["summary"]),
         "review": goods[0] if goods else "Some signals match your profile",
         "strong": goods[0] if goods else "Matches your trade, area and eligibility",
     }[key]
@@ -524,8 +528,8 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
                     else f"Confirm whether you hold {rc}. If you don't, pass." if cert_blocker and not bonding_blocker and not site_blocker else "Confirm you registered for or attended the mandatory site visit. If not, ask the contracting officer before spending more time." if site_blocker and not bonding_blocker
                     else "Call your surety about the bonding requirement before spending time on this." if bonding_blocker else "Resolve the blocker before spending time on this."),
         "watch": "Save it. You'll see the solicitation when it's posted.",
-        "weak": "Pass unless the scope is work you do.",
-        "sub": "If you want subcontract work, note the prime contractors who bid and reach out after award.",
+        "weak": "Pass unless you plan to work there." if sk in WATCH_STAGES and tm["score"] >= 45 else "Pass unless the scope is work you do.",
+        "sub": "Only existing contract holders can bid. If you want the work, contact them about subcontracting." if holders else "If you want subcontract work, note the prime contractors who bid and reach out after award.",
         "review": "Read the notice and confirm the items to check, then decide.",
         "strong": "Download the solicitation package from SAM.gov and decide whether to pursue.",
     }[key]

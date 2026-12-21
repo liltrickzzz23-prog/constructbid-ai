@@ -100,6 +100,8 @@ def _covers(company, trade):
 def notice_scope(o, text=""):
     """The notice's main work and the other trades it mentions."""
     title = re.sub(r"^[A-Z0-9]{1,4}\s*--\s*", "", o.get("title") or "")   # drop PSC prefixes like "Z2DA--"
+    # "Demolition and installation" of a system = removing the old equipment, not demolition work
+    title = re.sub(r"(?i)\b(demolition|removal|demo)\s+(and|&)\s+(installation|install|replacement|reinstallation)\b", r"\3", title)
     nt = naics_trade(o.get("naics"))
     def pick(txt):
         t = trades_in(txt)
