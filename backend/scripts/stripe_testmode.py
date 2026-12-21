@@ -67,7 +67,10 @@ def main():
         cust = stripe.Customer.create(email=f"stripe-sandbox-{uid}@example.test", name="Stripe Sandbox Test Co", metadata={"company_id": cid}, test_clock=clock.id)
         s = SessionLocal(); s.get(Company, cid).stripe_customer_id = cust.id; s.commit(); s.close()
         # 1. Checkout: ConstructBid's own endpoint creates a real test-mode Checkout Session
-        r = client.post("/api/create-checkout", headers=tok)
+        try: r = client.post("/api/create-checkout", headers=tok)
+        except Exception as e:
+            check("checkout session created in test mode", False, f"{type(e).__name__}: {str(e)[:200]}"); r = None
+        if r is None: raise RuntimeError("checkout failed; stopping the lifecycle run")
         url = r.json().get("checkout_url", "") if r.status_code == 200 else ""
         cs = stripe.checkout.Session.list(customer=cust.id, limit=1).data
         check("checkout session created in test mode", r.status_code == 200 and url.startswith("https://checkout.stripe.com") and cs and cs[0].livemode is False and cs[0].mode == "subscription",
