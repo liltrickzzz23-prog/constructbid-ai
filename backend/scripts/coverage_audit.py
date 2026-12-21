@@ -87,8 +87,9 @@ def main():
     for i, p in enumerate(parts): print(f"[COVFIX {i + 1}/{len(parts)}] {p}", flush=True)
     print(f"[COVFIX-SHA] {hashlib.sha256(blob.encode()).hexdigest()} notices={len(out)}", flush=True)
     if hist:
-        hb = base64.b64encode(gzip.compress(json.dumps(hist).encode())).decode(); hp = [hb[i:i + 60000] for i in range(0, len(hb), 60000)]
-        for i, p in enumerate(hp): print(f"[HISTFIX {i + 1}/{len(hp)}] {p}", flush=True)
+        import time
+        hb = base64.b64encode(gzip.compress(json.dumps(hist).encode(), 9)).decode(); hp = [hb[i:i + 40000] for i in range(0, len(hb), 40000)]
+        for i, p in enumerate(hp): print(f"[HISTFIX {i + 1}/{len(hp)}] {p}", flush=True); time.sleep(1.5)   # paced, so the log service keeps every line
         print(f"[HISTFIX-SHA] {hashlib.sha256(hb.encode()).hexdigest()} notices={len(hist)}", flush=True)
 
 if __name__ == "__main__":
