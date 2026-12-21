@@ -63,9 +63,21 @@ def test_no_history_gives_waitlist_verdict_and_waitlist_saves_without_email():
     r = client.post("/api/coverage/check", json={"trades": ["hvac"], "states": ["VA"]}).json()
     assert r["rate"] is None and r["verdict"]["level"] == "unknown"
     assert client.post("/api/coverage/waitlist", json={"email": "not-an-email"}).status_code == 400
-    ok = client.post("/api/coverage/waitlist", json={"email": "Prospect@Example.test", "profile": {"trades": ["hvac"]}, "result": {"level": "unknown"}})
-    assert ok.status_code == 200
+    body = {"email": "Prospect@Example.test", "profile": {"trades": ["hvac"], "states": ["VA"]}, "result": {"level": "unknown"}}
+    assert client.post("/api/coverage/waitlist", json=body).status_code == 400                     # no consent, nothing stored
+    ok = client.post("/api/coverage/waitlist", json=body | {"consent": True}); assert ok.status_code == 200
+    again = client.post("/api/coverage/waitlist", json=body | {"consent": True, "profile": {"trades": ["roofing"]}})
+    se = SessionLocal(); rows = se.query(CoverageLead).filter(CoverageLead.email == "prospect@example.test").all()
+    assert len(rows) == 1 and rows[0].profile["trades"] == ["roofing"] and rows[0].consent_at and rows[0].removal_hash   # one entry, updated
+    assert again.json()["removal_code"] not in (rows[0].removal_hash or "")                         # only a hash is stored
+    se.close()
+    bot = client.post("/api/coverage/waitlist", json={"email": "bot@example.test", "consent": True, "website": "http://spam"})
+    se = SessionLocal(); assert bot.status_code == 200 and se.query(CoverageLead).filter(CoverageLead.email == "bot@example.test").count() == 0; se.close()
+    assert client.post("/api/coverage/waitlist/remove", json={"code": "wrong"}).status_code == 200
     se = SessionLocal(); assert se.query(CoverageLead).filter(CoverageLead.email == "prospect@example.test").count() == 1; se.close()
+    client.post("/api/coverage/waitlist/remove", json={"code": again.json()["removal_code"]})
+    se = SessionLocal(); assert se.query(CoverageLead).filter(CoverageLead.email == "prospect@example.test").count() == 0; se.close()
+    assert client.get("/api/admin/coverage-demand").status_code == 401                                # admins only
 
 def test_input_validation():
     assert client.post("/api/coverage/check", json={"states": ["VA"]}).status_code == 400

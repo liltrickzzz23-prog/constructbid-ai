@@ -300,7 +300,8 @@ class Project(Base):
 ADDED_COLUMNS = {"opportunities": ["sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
     "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","pop_country VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
     "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP"],
-    "companies": ["certs_confirmed BOOLEAN"], "users": ["session_version INTEGER DEFAULT 0"]}
+    "companies": ["certs_confirmed BOOLEAN"], "users": ["session_version INTEGER DEFAULT 0"],
+    "coverage_leads": ["consent_at TIMESTAMP", "removal_hash VARCHAR", "updated_at TIMESTAMP"]}
 
 def migrate():
     """Additive only: adds new nullable columns to existing tables. Never drops or rewrites data."""
@@ -335,6 +336,9 @@ class CoverageLead(Base):
     profile = Column(JSON, default=dict)
     result = Column(JSON, default=dict)        # verdict level and monthly numbers at the time
     created_at = Column(DateTime, default=datetime.utcnow)
+    consent_at = Column(DateTime, nullable=True)       # when they ticked the consent box
+    removal_hash = Column(String, nullable=True)       # sha256 of the removal code shown to them once; the code itself is never stored
+    updated_at = Column(DateTime, default=datetime.utcnow)
 
 class PasswordReset(Base):
     """One-time password reset links. Only a SHA-256 of the token is stored; links expire after an hour and work once."""

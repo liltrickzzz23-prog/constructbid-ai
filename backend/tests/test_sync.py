@@ -1268,3 +1268,52 @@ def test_company_save_changes_only_what_is_sent_and_never_returns_the_sam_key(au
     finally:
         se.expire_all(); c = se.get(Company, c.id)
         c.name, c.naics, c.sam_api_key, c.notify_enabled, c.notify_min_score = saved; se.commit(); se.close()
+
+def test_archive_import_is_history_only(auth, tmp_path, monkeypatch):
+    """Archived notices: never matched, emailed or AI-read; existing rows and customer work untouched; awards skipped."""
+    from app import archive as ARCH, coverage as COV
+    from app.database import EmailLog, AIUsage
+    sent = []
+    async def fake_notif(cd, nfy): sent.append(len(nfy))
+    monkeypatch.setattr(m, "send_notif", fake_notif); monkeypatch.setattr(m, "background_jobs_enabled", lambda: True)
+    se = SessionLocal()
+    try:
+        cid = _cid(auth)
+        SYNC.import_extract_file(se, _write_extract(tmp_path, [_row("live1", "LIVE-1", "HVAC Live Notice")]))
+        asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        op = se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.sam_notice_id == "live1").one()
+        op.notes = "call the CO"; op.status = "pursuing"; se.commit()
+        n_opps = se.query(Opportunity).filter(Opportunity.company_id == cid).count()
+        n_mail = se.query(EmailLog).count(); n_ai = se.query(AIUsage).count(); sent.clear()
+        past = (_date.today() - _td(days=40)).isoformat()
+        rows = [_row("live1", "LIVE-1", "HVAC Live Notice (archived copy, changed)", active="No"),   # already stored: must not change
+                _row("arch1", "ARCH-1", "HVAC Chiller Replacement", active="No", due=past + "T14:00:00-05:00"),
+                _row("arch2", "ARCH-2", "HVAC Chiller Replacement", typ="Award Notice", active="No"),          # award: skipped
+                _row("arch3", "ARCH-3", "Boiler Replacement - CANCELLED", active="No")]
+        for r in rows: r["PostedDate"] = (_date.today() - _td(days=60)).isoformat()
+        rows[0]["PostedDate"] = "2026-12-10"
+        path = str(tmp_path / "FY_archived.csv")
+        with open(path, "w", newline="", encoding="cp1252") as f:
+            w = _csv.DictWriter(f, fieldnames=EXTRACT_HEADER); w.writeheader(); [w.writerow(r) for r in rows]
+        c = ARCH.import_file(se, path, _date.today() - _td(days=120))
+        assert c["added"] == 2 and c["awards_skipped"] == 1 and c["already_stored"] == 1
+        again = ARCH.import_file(se, path, _date.today() - _td(days=120))           # running twice adds nothing
+        assert again.get("added", 0) == 0
+        assert se.get(PublicNotice, "live1").data["title"] == "HVAC Live Notice" and se.get(PublicNotice, "live1").active != "No"
+        a1 = se.get(PublicNotice, "arch1"); assert a1.active == "No" and a1.source == "archive" and a1.first_seen_at.date() < _date.today() - _td(days=30)
+        assert se.get(PublicNotice, "arch2") is None
+        # a full match, a recovery match and a reactivation backfill all leave archived notices out
+        asyncio.run(m.run_matching(se, trigger="test", company_ids={cid}))
+        assert se.query(Opportunity).filter(Opportunity.company_id == cid).count() == n_opps
+        assert se.query(Opportunity).filter(Opportunity.sam_notice_id.in_(["arch1", "arch3"])).count() == 0
+        op = se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.sam_notice_id == "live1").one()
+        assert op.notes == "call the CO" and op.status == "pursuing"
+        assert sent == [] and se.query(EmailLog).count() == n_mail and se.query(AIUsage).count() == n_ai
+        # the coverage check sees arch1 as history, not as open now
+        COV._cache["pool"] = None
+        procs, meta = COV.get_pool(se, force=True)
+        r = COV.assess(procs, meta, {"trades": ["hvac"], "states": ["VA"], "certifications": ["SDVOSB"]})
+        assert r["open_now"]["total"] == 1                                            # only the live notice
+        assert meta["archive_from"] is not None
+    finally:
+        se.query(PublicNotice).delete(); se.commit(); se.close()

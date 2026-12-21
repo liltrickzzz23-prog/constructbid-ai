@@ -458,6 +458,11 @@ async def ar_loop():
             if h["hours_since_success"] is None or h["hours_since_success"]>=20:
                 se.close();await SYNC.run_extract_sync("scheduled");se=SessionLocal()
             await run_matching(se,trigger="scheduled")
+            try:                                          # weekly: SAM.gov's archived notices, for history only (never matched or emailed)
+                from app import archive as ARCH
+                go,days=ARCH.due(se)
+                if go:print("[ARCHIVE]",await ARCH.run(se,days))
+            except Exception as e:print(f"[ARCHIVE] {SYNC.redact(e)}")
             for comp in se.query(Company).all():
                 cd=c2d(comp)
                 if cd.get("naics") and check_sub(comp):
@@ -815,20 +820,68 @@ def coverage_check(d:dict,request:Request):
         return out
     finally:se.close()
 
+WAITLIST_PRIVACY=("We keep your email and the answers you entered only to tell you when ConstructBid covers more of your market. "
+    "No marketing emails, never sold or shared. Remove it any time with the code shown after you join.")
+
 @app.post("/api/coverage/waitlist")
 def coverage_waitlist(d:dict,request:Request):
-    """Save a prospect's address and answers so we can tell them when coverage improves. Sends nothing."""
+    """Voluntary waitlist. Needs explicit consent; one entry per email (a repeat updates it); rate limited; a hidden
+    field catches bots. Sends nothing. Returns a removal code once; only its hash is stored."""
+    import hashlib,secrets as _sec
     from app.database import CoverageLead
     if not _cov_ok(_ip(request),limit=10,kind="wait"):raise HTTPException(429,"Too many requests. Try again later.")
-    email=str((d or {}).get("email") or "").strip().lower()[:200]
+    d=d or {}
+    if str(d.get("website") or "").strip():return{"ok":True,"message":"You're on the list."}      # honeypot: bots fill every field
+    if d.get("consent") is not True:raise HTTPException(400,"Tick the box to agree to how we use your email")
+    email=str(d.get("email") or "").strip().lower()[:200]
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}",email):raise HTTPException(400,"Enter a valid email address")
-    prof={k:(d.get("profile") or {}).get(k) for k in ("trades","services","states","nationwide","certifications","bonding_capacity")}
-    res={k:(d.get("result") or {}).get(k) for k in ("level","strong_per_month","open_now")}
+    p=d.get("profile") or {}
+    prof={"trades":[str(x)[:30] for x in (p.get("trades") or [])][:12],"services":str(p.get("services") or "")[:300],
+          "states":[str(x)[:12] for x in (p.get("states") or [])][:60],"nationwide":bool(p.get("nationwide")),
+          "certifications":[str(x)[:20] for x in (p.get("certifications") or [])][:8],"bonding_capacity":str(p.get("bonding_capacity") or "")[:20]}
+    r_=d.get("result") or {}
+    res={"level":str(r_.get("level") or "")[:12],"strong_per_month":r_.get("strong_per_month") if isinstance(r_.get("strong_per_month"),(int,float)) else None,
+         "open_now":r_.get("open_now") if isinstance(r_.get("open_now"),int) else None}
+    code=_sec.token_urlsafe(12);h=hashlib.sha256(code.encode()).hexdigest()
     se=SessionLocal()
     try:
-        if not se.query(CoverageLead).filter(CoverageLead.email==email,CoverageLead.created_at>=datetime.utcnow()-timedelta(days=1)).first():
-            se.add(CoverageLead(id=str(uuid.uuid4()),email=email,profile=prof,result=res));se.commit()
-        return{"ok":True,"message":"You're on the list. We'll only email you about coverage in your market."}
+        row=se.query(CoverageLead).filter(CoverageLead.email==email).first()
+        if row:row.profile=prof;row.result=res;row.consent_at=datetime.utcnow();row.removal_hash=h;row.updated_at=datetime.utcnow()
+        else:se.add(CoverageLead(id=str(uuid.uuid4()),email=email,profile=prof,result=res,consent_at=datetime.utcnow(),removal_hash=h))
+        se.commit()
+        return{"ok":True,"message":"You're on the list. We'll only email you if we start covering more of your market.","removal_code":code}
+    finally:se.close()
+
+@app.post("/api/coverage/waitlist/remove")
+def coverage_waitlist_remove(d:dict,request:Request):
+    """Remove a waitlist entry with the code shown at sign-up. The same answer whether or not it existed."""
+    import hashlib
+    from app.database import CoverageLead
+    if not _cov_ok(_ip(request),limit=20,kind="remove"):raise HTTPException(429,"Too many requests. Try again later.")
+    code=str((d or {}).get("code") or "").strip()[:64]
+    if code:
+        se=SessionLocal()
+        try:
+            se.query(CoverageLead).filter(CoverageLead.removal_hash==hashlib.sha256(code.encode()).hexdigest()).delete();se.commit()
+        finally:se.close()
+    return{"ok":True,"message":"If that code matched an entry, it's been deleted."}
+
+@app.get("/api/admin/coverage-demand")
+def coverage_demand(request:Request):
+    """Admin only: waitlist demand by trade, state and verdict. Counts only, no emails."""
+    from app.database import CoverageLead
+    import collections
+    _require_admin(request);se=SessionLocal()
+    try:
+        tr=collections.Counter();st=collections.Counter();lv=collections.Counter();pair=collections.Counter();n=0
+        for (p,r_) in se.query(CoverageLead.profile,CoverageLead.result).all():
+            n+=1;p=p or {};lv[(r_ or {}).get("level") or "?"]+=1
+            states=["Nationwide"] if p.get("nationwide") else (p.get("states") or ["?"])
+            for t in p.get("trades") or ["?"]:
+                tr[t]+=1
+                for s_ in states:pair[f"{t} / {s_}"]+=1
+            for s_ in states:st[s_]+=1
+        return{"entries":n,"by_trade":tr.most_common(),"by_state":st.most_common(),"by_verdict":lv.most_common(),"top_trade_state":pair.most_common(25)}
     finally:se.close()
 
 @app.post("/api/password/forgot")

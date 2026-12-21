@@ -1778,7 +1778,12 @@ function covResult(r){
     ? `<div class="obnav"><span class="muted" style="font-size:13px">14-day free trial. No card needed.</span><button class="btn primary" data-auth="signup">Start free trial</button></div>`
     : `<form class="covwait" id="covWait"><p style="margin:0"><b>${v.level==='limited'?'Want to wait for more coverage?':'We recommend waiting.'}</b> Leave your email and we'll tell you when we cover more of your market. That's the only email we'll send.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><input name="email" type="email" required autocomplete="email" placeholder="you@company.com" aria-label="Email" style="flex:1 1 220px"><button class="btn primary">Join the list</button></div>
+        <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
+        <label class="chk2"><input type="checkbox" name="consent" required> I agree that ConstructBid may keep my email and these answers to tell me when it covers more of my market.</label>
+        <p class="muted" style="font-size:12.5px;margin:0">No marketing emails. Never sold or shared. You can remove it any time with the code shown after you join.</p>
         <span class="fmsg ok" role="status">${esc(COV.joined)}</span>
+        ${COV.code?`<p style="margin:0;font-size:13px">Your removal code: <b class="mono">${esc(COV.code)}</b>. Save it to delete your entry later.</p>`:''}
+        <p class="muted" style="font-size:12.5px;margin:0"><button type="button" class="linkbtn" data-covremove>Remove my email from the list</button></p>
         ${v.level==='limited'?`<p class="muted" style="font-size:13px;margin:0">Or <button type="button" class="linkbtn" data-auth="signup">start a free trial</button> and judge the leads yourself.</p>`:''}</form>`;
   return `<section class="card obcard" id="covRes" style="margin-top:18px" aria-live="polite">
     <div class="banner ${tone==='good'?'info':''}" style="margin:0;${tone==='good'?'background:var(--good-soft);color:var(--good)':tone==='urgent'?'background:var(--urgent-soft);color:var(--urgent)':''}"><b>${esc(v.title)}</b></div>
@@ -1791,6 +1796,8 @@ function covResult(r){
     ${cta}</section>`;
 }
 
+document.addEventListener('click', async e=>{ if(!e.target.closest('[data-covremove]')) return; const code=prompt('Enter your removal code'); if(!code) return;
+  try{ const d=await api('/api/coverage/waitlist/remove',{method:'POST',body:JSON.stringify({code})}); COV.joined=d.message; COV.code=''; }catch(err){ COV.joined=err.message; } render(); });
 document.addEventListener('click', e=>{ const t=e.target.closest('[data-covstate]'); if(!t) return; const c=t.dataset.covstate; const i=COV.states.indexOf(c); i<0?COV.states.push(c):COV.states.splice(i,1); t.classList.toggle('on',i<0); t.setAttribute('aria-pressed',String(i<0)); });
 document.addEventListener('change', e=>{ const d=e.target.dataset||{};
   if(d.covtrade){ const i=COV.trades.indexOf(d.covtrade); i<0?COV.trades.push(d.covtrade):COV.trades.splice(i,1); e.target.closest('.obopt').classList.toggle('on',e.target.checked); }
@@ -1805,7 +1812,8 @@ document.addEventListener('submit', async e=>{
     catch(err){ COV.err=err.message; }
     COV.busy=false; render(); $('#covRes')?.scrollIntoView({behavior:'smooth',block:'start'}); return; }
   if(e.target.id==='covWait'){ e.preventDefault(); const r=COV.res||{};
-    try{ const d=await api('/api/coverage/waitlist',{method:'POST',body:JSON.stringify({email:new FormData(e.target).get('email'),profile:{trades:COV.trades,services:COV.services,states:COV.states,nationwide:COV.nation,certifications:COV.certs,bonding_capacity:COV.bond},result:{level:r.verdict?.level,strong_per_month:r.rate?.strong_per_month,open_now:r.open_now?.total}})}); COV.joined=d.message; }
+    const fd=new FormData(e.target);
+    try{ const d=await api('/api/coverage/waitlist',{method:'POST',body:JSON.stringify({email:fd.get('email'),consent:fd.get('consent')==='on',website:fd.get('website')||'',profile:{trades:COV.trades,services:COV.services,states:COV.states,nationwide:COV.nation,certifications:COV.certs,bonding_capacity:COV.bond},result:{level:r.verdict?.level,strong_per_month:r.rate?.strong_per_month,open_now:r.open_now?.total}})}); COV.joined=d.message; COV.code=d.removal_code||''; }
     catch(err){ COV.joined=err.message; } render(); $('#covWait')?.scrollIntoView({block:'center'}); }
 });
 

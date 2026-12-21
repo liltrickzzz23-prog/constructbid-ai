@@ -31,64 +31,20 @@ async def fetch(name, path):
                 async for chunk in r.aiter_bytes(1 << 20): f.write(chunk)
     return os.path.getsize(path)
 
-def save(se, rows):
-    """Insert, skipping any notice already stored (another run, or the daily import, may have added it meanwhile)."""
-    from app.database import PublicNotice
-    if se.bind.dialect.name == "postgresql":
-        from sqlalchemy.dialects.postgresql import insert
-        se.execute(insert(PublicNotice).values(rows).on_conflict_do_nothing(index_elements=["notice_id"]))
-    else:
-        for r in rows:
-            if not se.get(PublicNotice, r["notice_id"]): se.add(PublicNotice(**r))
-    se.commit()
-
 def main():
     if os.environ.get("HIST_BACKFILL") != "1" or os.environ.get("COPY_TARGET_IS_PREVIEW") != "1": return
-    from app import sync as SYNC, ingest as ING
-    from app.database import SessionLocal, PublicNotice
-    asyncio.run(list_files())
-    frm = (date.today() - timedelta(days=DAYS)).isoformat()
-    names = [n.strip() for n in os.environ.get("HIST_BACKFILL_FILES", "FY2027_archived_opportunities.csv,FY2026_archived_opportunities.csv").split(",") if n.strip()]
-    se = SessionLocal(); added = collections.Counter(); weeks = collections.Counter()
+    from app import archive as ARCH
+    from app.database import SessionLocal
+    from sqlalchemy import text
+    se = SessionLocal()
     try:
-        have = {nid for (nid,) in se.query(PublicNotice.notice_id).all()}
-        now = datetime.utcnow()
-        for name in names:
-            tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".csv"); tmp.close()
-            try: got = asyncio.run(fetch(name, tmp.name))
-            except Exception as e: got = f"{type(e).__name__}"
-            P("download", name, got)
-            if not isinstance(got, int): os.unlink(tmp.name); continue
-            f, rd, mapping, missing = SYNC._mapped_rows(tmp.name)
-            P("columns", len(rd.fieldnames or []), "missing", missing, "unmapped", [h for h, v in mapping.items() if not v][:12])
-            batch = []
-            with f:
-                for raw in rd:
-                    r = {mapping[k]: v for k, v in raw.items() if k in mapping and mapping[k]}
-                    try: n = SYNC.row_to_notice(r)
-                    except Exception: added["bad_row"] += 1; continue
-                    if not n: added["bad_row"] += 1; continue
-                    added["rows"] += 1
-                    if (n.get("sam_posted_date") or "")[:10] < frm: continue
-                    if ING.stage_key(n.get("sam_type"), n.get("title")) == "award": continue
-                    if not (SYNC.construction_scope(n.get("naics"), n.get("psc_code")) or SYNC.trade_titled(n)): continue
-                    nid = n["sam_notice_id"]
-                    if nid in have: added["already_stored"] += 1; continue
-                    have.add(nid)
-                    desc = " ".join((n.pop("_description_full", None) or "").split())
-                    d = {k: n.get(k) for k in SYNC.HISTORY_FIELDS} | {"hist_desc": desc[:1500], "sam_active": "No"}
-                    batch.append(dict(notice_id=nid, group_key=ING.group_key(n), naics=n.get("naics"), posted_date=n.get("sam_posted_date"),
-                                      response_deadline=n.get("due_date"), active="No", data=d, description_text=None, content_hash="archive",
-                                      source="archive", first_seen_at=now, last_seen_at=now, last_changed_at=now))
-                    added["added"] += 1; added["with_text"] += bool(desc)
-                    weeks[(date.fromisoformat(n["sam_posted_date"][:10]) - timedelta(days=date.fromisoformat(n["sam_posted_date"][:10]).weekday())).isoformat()] += 1
-                    if len(batch) >= 1000: save(se, batch); batch = []
-            if batch: save(se, batch)
-            os.unlink(tmp.name)
-        P("result", dict(added))
-        for w in sorted(weeks): P("week", w, weeks[w])
-    except Exception as e:
-        se.rollback(); P("failed", type(e).__name__, str(e)[:300])
+        size = lambda: se.execute(text("SELECT pg_total_relation_size('public_notices')")).scalar() if se.bind.dialect.name == "postgresql" else 0
+        before = size(); t = datetime.utcnow()
+        c = asyncio.run(ARCH.run(se, DAYS, trigger="staging"))
+        P("result", json.dumps(c), "seconds", round((datetime.utcnow() - t).total_seconds(), 1))
+        P("public_notices size MB before/after", round(before / 1e6, 1), round(size() / 1e6, 1))
+        P("database size MB", round(se.execute(text("SELECT pg_database_size(current_database())")).scalar() / 1e6, 1) if se.bind.dialect.name == "postgresql" else 0)
+    except Exception as e: P("failed", type(e).__name__, str(e)[:300])
     finally: se.close()
 
 if __name__ == "__main__":

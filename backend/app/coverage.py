@@ -58,7 +58,7 @@ def build_pool(se, today=None):
         d["sam_posted_date"] = d.get("sam_posted_date") or posted or ""
         notices.append(d)
     from app.database import PublicNotice as PN
-    fs = se.query(PN.first_seen_at).order_by(PN.first_seen_at).first()
+    fs = se.query(PN.first_seen_at).filter(or_(PN.source.is_(None), PN.source != "archive")).order_by(PN.first_seen_at).first()
     from sqlalchemy import func
     af = se.query(func.min(PN.posted_date)).filter(PN.source == "archive").scalar()
     archive_from = af[:10] if af else None

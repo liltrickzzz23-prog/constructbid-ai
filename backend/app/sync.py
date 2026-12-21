@@ -421,9 +421,10 @@ def candidate_notices(se, cd, since=None, only_open=True, today=None, include_id
         d["description_text"] = pn.description_text
         d.setdefault("sam_notice_id", pn.notice_id)
         out.append(d); got.add(pn.notice_id)
+    from sqlalchemy import or_
     ids = [i for i in (include_ids or []) if i]
     for i in range(0, len(ids), 900):
-        q = se.query(PublicNotice).filter(PublicNotice.notice_id.in_(ids[i:i + 900]))
+        q = se.query(PublicNotice).filter(PublicNotice.notice_id.in_(ids[i:i + 900]), or_(PublicNotice.source.is_(None), PublicNotice.source != "archive"))
         if since: q = q.filter(PublicNotice.last_changed_at >= since)
         for pn in q: _add(pn, False)
     # Notices whose main work (from the title) is a trade the company lists, filed under any construction NAICS or PSC code.
