@@ -249,3 +249,43 @@ def outage_credit(company, user_name, facts):
     text = (f"{strip(hi)}\n\n{strip(opening)}\n\n{strip(fixed)} ConstructBid AI now checks SAM.gov for new contracts every day.\n\n{strip(lead)}\n{tops}\n\n"
             f"Open your dashboard: {dash_url()}\n\n{strip(credit)}\n\nMac Knight\nFounder, ConstructBid AI")
     return subject, html, text
+
+
+def _money(cents):
+    try: return f"${int(cents) / 100:,.0f}" if int(cents) % 100 == 0 else f"${int(cents) / 100:,.2f}"
+    except Exception: return ""
+
+
+def subscription_started(company_name, amount_cents=None, company_id=None):
+    """Acknowledgment after a paid subscription starts: plan terms, renewal and how to cancel (Virginia § 59.1-207.46)."""
+    price = _money(amount_cents) if amount_cents else ""
+    subject = "Your ConstructBid AI subscription is active"
+    terms = (f"Your subscription{(' is ' + price + ' a month and') if price else ''} renews automatically every month until you cancel. "
+             "You can cancel anytime online: sign in, open Settings and choose Manage billing. Cancelling stops future charges and you keep "
+             "access until the end of the month you paid for. New subscribers can ask for a full refund of their first payment within 14 days.")
+    intro = _p(f"Thanks for subscribing. {escape(company_name or 'Your company')} now has full access to ConstructBid AI.") + _p(escape(terms))
+    html = layout("Your subscription is active", intro, "", "Open ConstructBid AI",
+                  "You're receiving this because a subscription started on your ConstructBid AI account. Keep it for your records.",
+                  cta_url=LINKS.settings_link(company_id), preheader="Your plan, renewal and how to cancel", cid=company_id)
+    return subject, html, f"Your ConstructBid AI subscription is active.\n\n{terms}\n\n{LINKS.settings_link(company_id)}"
+
+
+def subscription_cancelled(company_name, access_until=None, company_id=None):
+    subject = "Your ConstructBid AI subscription is cancelled"
+    until = f" You keep access until {escape(access_until)}." if access_until else ""
+    intro = _p(f"Your subscription for {escape(company_name or 'your company')} is cancelled and you won't be charged again.{until}") + \
+            _p("Your company profile and saved work stay in your account if you come back. To delete your account and data, reply to this email.")
+    html = layout("Subscription cancelled", intro, "", "Open ConstructBid AI",
+                  "You're receiving this because the subscription on your ConstructBid AI account was cancelled.",
+                  cta_url=LINKS.settings_link(company_id), preheader="No further charges", cid=company_id)
+    return subject, html, f"Your ConstructBid AI subscription is cancelled and you won't be charged again.{until}"
+
+
+def payment_failed(company_name, company_id=None):
+    subject = "Your ConstructBid AI payment didn't go through"
+    intro = _p(f"We couldn't take this month's payment for {escape(company_name or 'your company')}. Your access continues for now while we retry.") + \
+            _p("To fix it, sign in, open Settings, choose Manage billing and update your card.")
+    html = layout("Payment didn't go through", intro, "", "Update payment method",
+                  "You're receiving this because a payment on your ConstructBid AI subscription failed.",
+                  cta_url=LINKS.settings_link(company_id), preheader="Update your card to keep access", cid=company_id)
+    return subject, html, "We couldn't take this month's payment. Sign in, open Settings, choose Manage billing and update your card."

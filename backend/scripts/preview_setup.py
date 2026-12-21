@@ -11,6 +11,7 @@ def P(*a): print("[PREVIEW]", *a, flush=True)
 def main():
     _setup()
     if os.environ.get("PREVIEW_SEND_LINK") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": send_link()
+    if os.environ.get("FOUNDING_VERIFY") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": founding_verify()
 
 def _setup():
     if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1": P("not staging; skipped"); return
@@ -31,11 +32,13 @@ def _setup():
         if not k.startswith("sk_test_") or not dom: P("Stripe sandbox not configured; subscription screens will say billing is unavailable"); return
         import stripe
         stripe.api_key = k
+        dollars = int(os.environ.get("PLAN_PRICE_USD", "299") or 299)
+        key = f"cb_preview_monthly_{dollars}" if dollars == 299 else f"cb_founding_monthly_{dollars}"
         price = None
-        for pr in stripe.Price.list(lookup_keys=["cb_preview_monthly_299"], limit=1).data: price = pr
+        for pr in stripe.Price.list(lookup_keys=[key], limit=1).data: price = pr
         if not price:
-            prod = stripe.Product.create(name="ConstructBid (staging preview)")
-            price = stripe.Price.create(product=prod.id, unit_amount=29900, currency="usd", recurring={"interval": "month"}, lookup_key="cb_preview_monthly_299")
+            prod = stripe.Product.create(name="ConstructBid (staging preview)" if dollars == 299 else "ConstructBid Founding (sandbox proposal)")
+            price = stripe.Price.create(product=prod.id, unit_amount=dollars * 100, currency="usd", recurring={"interval": "month"}, lookup_key=key)
         if price.livemode: P("refusing: price is live"); return
         url = f"https://{dom}/api/stripe-webhook"
         for ep in stripe.WebhookEndpoint.list(limit=100).auto_paging_iter():
@@ -49,6 +52,73 @@ def _setup():
         P("Stripe sandbox ready: test price", price.unit_amount // 100, price.currency, "per month; webhook endpoint to staging set")
     finally:
         se.close()
+
+def founding_verify():
+    """Sandbox only: the proposed founding plan end to end. Checkout page terms, a real subscription paid with Stripe's
+    test payment method, real webhook delivery, the 14 day first payment refund, cancellation and access. Cleans up."""
+    import time, uuid, stripe
+    from fastapi.testclient import TestClient
+    import app.main as M
+    from app.database import SessionLocal, Company, User, StagingSetting
+    k = os.environ.get("STRIPE_TEST_SECRET_KEY", ""); stripe.api_key = k
+    if not k.startswith("sk_test_"): P("FOUNDING skipped: no sandbox key"); return
+    res = []
+    def ck(name, ok, detail=""): res.append(ok); P("FOUNDING", "PASS" if ok else "FAIL", name, detail)
+    se = SessionLocal(); price = (se.get(StagingSetting, "stripe_test_price") or StagingSetting(value="")).value
+    cid = "co-founding-" + uuid.uuid4().hex[:6]; uid = "u-" + cid
+    se.add(Company(id=cid, name="Founding Plan Test Co", plan_status="trial", notify_enabled=False))
+    se.add(User(id=uid, email=f"{cid}@example.test", password_hash="!", name="Test", company_id=cid)); se.commit(); se.close()
+    pr = stripe.Price.retrieve(price)
+    ck("sandbox price is the proposed founding price", pr.unit_amount == M.advertised_price() * 100 and not pr.livemode and pr.recurring.interval == "month",
+       f"{pr.unit_amount / 100:.0f} USD/{pr.recurring.interval}, site shows {M.advertised_price()}")
+    c = TestClient(M.app, base_url="https://" + os.environ.get("RAILWAY_PUBLIC_DOMAIN", "testserver"))
+    c.cookies.set("cb_preview", M._hash_pw(os.environ.get("PREVIEW_PASSWORD", "")))
+    h = {"Authorization": "Bearer " + M.ct(uid, cid)}
+    land = c.get("/").text
+    ck("landing shows the same price", f"${M.advertised_price()}" in land and ("$299" not in land or M.advertised_price() == 299))
+    r = c.post("/api/create-checkout", headers=h)
+    url = r.json().get("checkout_url", "") if r.status_code == 200 else ""
+    sess = None
+    if url:
+        sid = url.split("/pay/")[1].split("#")[0] if "/pay/" in url else ""
+        sess = stripe.checkout.Session.retrieve(sid) if sid else None
+    msg = ((sess or {}).get("custom_text") or {}).get("submit", {}) or {}
+    msg = msg.get("message", "") if hasattr(msg, "get") else ""
+    ck("checkout session: $ amount, monthly, card only", bool(sess) and sess.amount_total == M.advertised_price() * 100 and sess.mode == "subscription" and list(sess.payment_method_types) == ["card"],
+       f"total {(sess.amount_total if sess else 0) / 100:.0f}")
+    ck("checkout shows renewal, cancellation, refund and Terms", all(x in msg for x in ("renews automatically", "Manage billing", "first payment within", "/terms")), msg[:160])
+    cust = None
+    try:
+        se = SessionLocal(); co = se.get(Company, cid); cust_id = co.stripe_customer_id; se.close()
+        cust = stripe.Customer.retrieve(cust_id)
+        pm = stripe.PaymentMethod.attach("pm_card_visa", customer=cust.id)
+        stripe.Customer.modify(cust.id, invoice_settings={"default_payment_method": pm.id})
+        sub = stripe.Subscription.create(customer=cust.id, items=[{"price": price}], metadata={"company_id": cid})
+        def wait(st):
+            for _ in range(30):
+                time.sleep(5); se = SessionLocal(); v = se.get(Company, cid).plan_status; se.close()
+                if v == st: return True
+            return False
+        ck("paid subscription gives access (real webhook)", wait("active"))
+        ch = stripe.Charge.list(customer=cust.id, limit=1).data
+        ck("first payment charged at the founding price", bool(ch) and ch[0].amount == M.advertised_price() * 100 and ch[0].paid and not ch[0].livemode)
+        rf = stripe.Refund.create(charge=ch[0].id) if ch else None
+        ck("full refund of the first payment", bool(rf) and rf.status in ("succeeded", "pending") and rf.amount == ch[0].amount)
+        stripe.Subscription.cancel(sub.id)
+        ck("cancellation ends access (real webhook)", wait("cancelled"))
+        se = SessionLocal()
+        from app.database import SentItem
+        kinds = sorted(k for (k,) in se.query(SentItem.kind).filter(SentItem.company_id == cid, SentItem.kind.like("billing_%")).all()); se.close()
+        ck("billing confirmation and cancellation emails handled once each", kinds == ["billing_cancelled", "billing_started"], str(kinds))
+        r = c.get("/api/opportunities", headers=h)
+        ck("app still loads for the cancelled company", r.status_code in (200, 402, 403), str(r.status_code))
+    except Exception as e:
+        ck("run", False, type(e).__name__ + " " + str(e)[:200])
+    finally:
+        try:
+            if cust: stripe.Customer.delete(cust.id)
+        except Exception: pass
+    P("FOUNDING SUMMARY", sum(res), "of", len(res), "passed; sandbox customer deleted")
 
 def send_link():
     """PREVIEW_SEND_LINK=1: email a 7-day preview link to Mac's approved test address only. The link and the signing

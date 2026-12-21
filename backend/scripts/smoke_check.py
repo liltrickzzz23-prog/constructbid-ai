@@ -57,6 +57,16 @@ def main():
             demo_ok = (d.status_code, len(d.json()) if d.status_code == 200 and isinstance(d.json(), list) else None)
         bad = TestClient(M.app).get("/preview/start?t=" + t[:-2] + "00").status_code
         P("preview link self-test: locked before", locked, "| link", r.status_code, "| staging after", opened, "| demo account", demo_ok, "| tampered link", bad)
+    if os.environ.get("DNS_CHECK") == "1":
+        try:
+            import dns.resolver
+            r = dns.resolver.Resolver(); r.nameservers = ["8.8.8.8", "1.1.1.1"]
+            for name, t in (("constructbidai.com", "NS"), ("constructbidai.com", "MX"), ("constructbidai.com", "TXT"), ("_dmarc.constructbidai.com", "TXT"),
+                            ("mail.constructbidai.com", "NS"), ("mail.constructbidai.com", "MX"), ("www.constructbidai.com", "CNAME")):
+                try: got = [x.to_text()[:120] for x in r.resolve(name, t)]
+                except Exception as e: got = [type(e).__name__]
+                P("DNS", t, name, got)
+        except Exception as e: P("DNS failed", type(e).__name__)
     P("done")
 
 if __name__ == "__main__":

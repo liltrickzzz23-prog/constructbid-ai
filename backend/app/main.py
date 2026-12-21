@@ -191,6 +191,24 @@ async def send_opportunity_digest(company,opps_list,period_label,test_to=None,te
     if real:_record_sent(cid_,"digest",opps_list[:15],st)
     return st
 
+async def send_billing(company_id,kind,ref,amt=None,until=None):
+    """Transactional billing email to the company's billing contact, once per subscription (or per invoice for failures).
+    Goes through the customer email switch like every other customer email."""
+    se=SessionLocal()
+    try:
+        co=se.get(Company,company_id)
+        if not co or not ref or se.get(SentItem,(company_id,kind,str(ref))):return None
+        u=se.query(User).filter(User.company_id==company_id).order_by(User.created_at.asc() if hasattr(User,"created_at") else User.id).first()
+        to=(co.notify_email or (u.email if u else "") or "").strip();name=co.name
+    finally:se.close()
+    if not to:return None
+    if kind=="billing_started":subj,html,txt=TPL.subscription_started(name,amt,company_id)
+    elif kind=="billing_cancelled":subj,html,txt=TPL.subscription_cancelled(name,until,company_id)
+    else:subj,html,txt=TPL.payment_failed(name,company_id)
+    st=await EMAIL.send_customer(kind,to,subj,html,txt,company_id)
+    _record_sent(company_id,kind,[{"id":str(ref)}],st)
+    return st
+
 async def send_onboarding(company_name,user_name,to,company_id=None,test=False):
     subj,html,txt=TPL.onboarding(company_name,user_name,company_id)
     return await EMAIL.send_customer("onboarding",to,subj,html,txt,company_id,test=test)
@@ -739,6 +757,7 @@ def landing():
     h=_landing_html()
     if h is None:return HTMLResponse('<meta http-equiv="refresh" content="0;url=/dashboard">')
     if legal_pages_on():h=h.replace(LEGAL_FOOTER_OLD,LEGAL_FOOTER_NEW)
+    if advertised_price()!=299:h=h.replace("$299",f"${advertised_price()}")
     return HTMLResponse(h)
 LEGAL_CSS="""<style>.legal{max-width:780px;margin:0 auto;padding:120px 24px 64px;line-height:1.7}.legal h1{font-size:2.2rem;margin:0 0 6px}.legal h2{font-size:1.25rem;margin:36px 0 8px}
 .legal h3{font-size:1.02rem;margin:22px 0 6px}.legal p,.legal li{opacity:.88}.legal ul{padding-left:22px}.legal li{margin:6px 0}.legal a{color:inherit;text-decoration:underline}
@@ -2165,6 +2184,27 @@ def stripe_cfg():
         return k,kv.get("stripe_test_price",""),kv.get("stripe_test_whsec",""),"sandbox"
     return "","","",None
 
+def advertised_price():
+    """The monthly price the site shows. Production shows $299 until a new price is approved; staging can show the
+    proposed founding price with PLAN_PRICE_USD."""
+    try:return int(os.environ.get("PLAN_PRICE_USD","299"))
+    except Exception:return 299
+def checkout_terms(price,sk,base):
+    """Shown on Stripe's checkout page right above the Subscribe button: price, automatic renewal, how to cancel,
+    the refund policy once approved, and the Terms once they are live. Warns if Stripe's price differs from the site's."""
+    amt=None
+    try:
+        pr=stripe.Price.retrieve(price,api_key=sk);amt=(pr.get("unit_amount") if hasattr(pr,"get") else pr.unit_amount)
+    except Exception:pass
+    shown=advertised_price()
+    if amt is not None and int(amt)!=shown*100:print(f"[PRICE-MISMATCH] Stripe price {price} is {int(amt)/100:.2f} but the site shows {shown}",flush=True)
+    dollars=f"${int(amt)/100:,.0f}" if amt is not None and int(amt)%100==0 else (f"${int(amt)/100:,.2f}" if amt is not None else f"${shown}")
+    msg=(f"Your subscription is {dollars} a month and renews automatically every month until you cancel. "
+         "Cancel anytime online in ConstructBid: Settings, Manage billing. You keep access until the end of the month you paid for.")
+    rd=os.environ.get("REFUND_POLICY_DAYS","")
+    if rd.isdigit():msg+=f" New subscribers can request a full refund of their first payment within {int(rd)} days."
+    if legal_pages_on():msg+=f" By subscribing you agree to the Terms of Service at {base}/terms."
+    return msg[:1200]
 @app.post("/api/create-checkout")
 def checkout(request:Request):
     u=gu(request)
@@ -2180,7 +2220,8 @@ def checkout(request:Request):
             cust=stripe.Customer.create(email=us.email,name=co.name,metadata={"company_id":co.id},api_key=sk)
             co.stripe_customer_id=cust.id;se.commit();cust_id=cust.id
         base=str(request.base_url).rstrip("/")
-        sess=stripe.checkout.Session.create(customer=cust_id,allowed_payment_method_types=["card"],line_items=[{"price":price,"quantity":1}],mode="subscription",success_url=f"{base}/dashboard?billing=success",cancel_url=f"{base}/dashboard",metadata={"company_id":co.id},api_key=sk)
+        sess=stripe.checkout.Session.create(customer=cust_id,allowed_payment_method_types=["card"],line_items=[{"price":price,"quantity":1}],mode="subscription",success_url=f"{base}/dashboard?billing=success",cancel_url=f"{base}/dashboard",metadata={"company_id":co.id},
+            subscription_data={"metadata":{"company_id":co.id}},custom_text={"submit":{"message":checkout_terms(price,sk,base)}},api_key=sk)
         return{"checkout_url":sess.url}
     finally:se.close()
 
@@ -2239,6 +2280,19 @@ async def webhook(request:Request):
                 if sid and et!="invoice.payment_failed":co.stripe_subscription_id=sid
                 if cust and not co.stripe_customer_id:co.stripe_customer_id=cust
                 if new=="active" and was!="active" and et=="checkout.session.completed":asyncio.create_task(match_one_company(co.id,"subscribed"))   # fill the dashboard right away, silently
+                if was!=new:
+                    try:
+                        amt=g(d,"amount_total") if et=="checkout.session.completed" else g(d,"amount_paid") if et.startswith("invoice.") else None
+                        if amt is None and et.startswith("customer.subscription."):
+                            it=(g(g(d,"items",{}) or {},"data",[]) or [None])[0]
+                            amt=g(g(it,"price",{}) or {},"unit_amount") if it else None
+                        pe=g(d,"current_period_end") if et.startswith("customer.subscription.") else None
+                        until=datetime.utcfromtimestamp(int(pe)).strftime("%B %-d, %Y") if pe and new=="cancelled" else None
+                        ref=sid or eid
+                        if new=="active" and was in("trial","expired","cancelled",None,""):asyncio.create_task(send_billing(co.id,"billing_started",ref,amt=amt))
+                        elif new=="cancelled":asyncio.create_task(send_billing(co.id,"billing_cancelled",ref,until=until))
+                        elif new=="past_due":asyncio.create_task(send_billing(co.id,"billing_failed",g(d,"id","") or eid))
+                    except Exception as e:print("[BILLING-EMAIL] skipped",type(e).__name__,flush=True)
         se.add(StripeEvent(id=eid or uuid.uuid4().hex,type=et,created=created,company_id=co.id if co else None,applied=applied,processed_at=datetime.utcnow()))
         se.commit()
         if stripe_cfg()[3]=="sandbox":print(f"[STRIPE-WEBHOOK] delivered {et} -> {applied}",flush=True)   # staging sandbox only

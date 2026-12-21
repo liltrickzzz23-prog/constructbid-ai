@@ -126,3 +126,23 @@ def test_invoice_with_new_api_shape_finds_company(stripe_mock):
     finally: se.close()
     r = send(ev("invoice.payment_failed", {"object": "invoice", "customer": "cus_other", "parent": {"subscription_details": {"subscription": "sub_new_shape"}}}))
     assert r.json()["applied"] == "past_due"
+
+
+def test_checkout_shows_price_renewal_cancel_and_refund_terms(stripe_mock, monkeypatch, capsys):
+    monkeypatch.setattr(m.stripe.Price, "retrieve", lambda pid, api_key=None: Obj(unit_amount=9900))
+    monkeypatch.setenv("PLAN_PRICE_USD", "99"); monkeypatch.setenv("REFUND_POLICY_DAYS", "14"); monkeypatch.setenv("COPY_TARGET_IS_PREVIEW", "1")
+    h, cid = signup()
+    r = client.post("/api/create-checkout", headers=h); assert r.status_code == 200
+    k = stripe_mock["sessions"][-1]
+    msg = k["custom_text"]["submit"]["message"]
+    assert "$99 a month" in msg and "renews automatically" in msg and "Manage billing" in msg and "within 14 days" in msg and "/terms" in msg
+    assert k["subscription_data"]["metadata"]["company_id"] == cid and k["allowed_payment_method_types"] == ["card"]
+    assert "[PRICE-MISMATCH]" not in capsys.readouterr().out
+    assert "$99" in client.get("/").text and "$299" not in client.get("/").text
+    monkeypatch.setenv("PLAN_PRICE_USD", "299")
+    client.post("/api/create-checkout", headers=h)
+    assert "[PRICE-MISMATCH]" in capsys.readouterr().out
+    monkeypatch.delenv("REFUND_POLICY_DAYS"); monkeypatch.setenv("COPY_TARGET_IS_PREVIEW", "0")
+    client.post("/api/create-checkout", headers=h)
+    msg = stripe_mock["sessions"][-1]["custom_text"]["submit"]["message"]
+    assert "refund" not in msg and "/terms" not in msg
