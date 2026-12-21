@@ -51,9 +51,15 @@ def main():
     pr = pr[0] if pr else stripe.Price.create(unit_amount=29900, currency="usd", recurring={"interval": "month"}, lookup_key="cb_staging_test_299", product_data={"name": "ConstructBid AI (sandbox test)"})
     rc = stripe.Customer.create(name="repro", metadata={"company_id": "repro"})
     base = dict(customer=rc.id, line_items=[{"price": pr.id, "quantity": 1}], mode="subscription", success_url="https://example.com/s", cancel_url="https://example.com/c", metadata={"company_id": "repro"})
-    for label, extra in (("production call (payment_method_types=['card'])", {"payment_method_types": ["card"]}),
-                         ("fix A: allowed_payment_method_types=['card']", {"allowed_payment_method_types": ["card"]}),
-                         ("fix B: no payment method argument", {})):
+    PROD_API = os.environ.get("PROD_STRIPE_API_VERSION", "2026-11-18.endive")     # what production's stripe 17.1.0 sends
+    cases = []
+    for ver in (PROD_API, None):
+        tag = f"[API {ver}]" if ver else f"[API {stripe.api_version}]"
+        v = {"stripe_version": ver} if ver else {}
+        cases += [(f"{tag} production call (payment_method_types=['card'])", {"payment_method_types": ["card"], **v}),
+                  (f"{tag} fix A: allowed_payment_method_types=['card']", {"allowed_payment_method_types": ["card"], **v}),
+                  (f"{tag} fix B: no payment method argument", dict(v))]
+    for label, extra in cases:
         try:
             cs = stripe.checkout.Session.create(**base, **extra)
             P("REPRO", label, "-> OK", "methods:", list(getattr(cs, "payment_method_types", []) or []), "mode:", cs.mode,
