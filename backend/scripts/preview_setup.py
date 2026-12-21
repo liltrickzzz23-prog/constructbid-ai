@@ -82,8 +82,7 @@ def founding_verify():
     if url:
         sid = url.split("/pay/")[1].split("#")[0] if "/pay/" in url else ""
         sess = stripe.checkout.Session.retrieve(sid) if sid else None
-    msg = ((sess or {}).get("custom_text") or {}).get("submit", {}) or {}
-    msg = msg.get("message", "") if hasattr(msg, "get") else ""
+    msg = getattr(getattr(getattr(sess, "custom_text", None), "submit", None), "message", "") or ""
     ck("checkout session: $ amount, monthly, card only", bool(sess) and sess.amount_total == M.advertised_price() * 100 and sess.mode == "subscription" and list(sess.payment_method_types) == ["card"],
        f"total {(sess.amount_total if sess else 0) / 100:.0f}")
     ck("checkout shows renewal, cancellation, refund and Terms", all(x in msg for x in ("renews automatically", "Manage billing", "first payment within", "/terms")), msg[:160])

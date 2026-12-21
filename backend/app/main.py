@@ -2194,7 +2194,7 @@ def checkout_terms(price,sk,base):
     the refund policy once approved, and the Terms once they are live. Warns if Stripe's price differs from the site's."""
     amt=None
     try:
-        pr=stripe.Price.retrieve(price,api_key=sk);amt=(pr.get("unit_amount") if hasattr(pr,"get") else pr.unit_amount)
+        pr=stripe.Price.retrieve(price,api_key=sk);amt=getattr(pr,"unit_amount",None)
     except Exception:pass
     shown=advertised_price()
     if amt is not None and int(amt)!=shown*100:print(f"[PRICE-MISMATCH] Stripe price {price} is {int(amt)/100:.2f} but the site shows {shown}",flush=True)
