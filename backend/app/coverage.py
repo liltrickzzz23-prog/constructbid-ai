@@ -48,7 +48,6 @@ def build_pool(se, today=None):
                  PublicNotice.description_text, PublicNotice.source).filter(or_(PublicNotice.posted_date >= frm, PublicNotice.active != "No"))
     archive_from = None
     for nid, na, posted, active, d, desc, src in q.yield_per(2000):
-        if src == "archive" and posted: archive_from = min(archive_from or posted[:10], posted[:10])
         d = dict(d or {})
         if not _full(d):
             if (posted or "") >= frm and ((na or "").startswith("23") or na in SYNC.CONSTRUCTION_EXTRA_NAICS): stubs.append((posted or "")[:10])
@@ -60,6 +59,9 @@ def build_pool(se, today=None):
         notices.append(d)
     from app.database import PublicNotice as PN
     fs = se.query(PN.first_seen_at).order_by(PN.first_seen_at).first()
+    from sqlalchemy import func
+    af = se.query(func.min(PN.posted_date)).filter(PN.source == "archive").scalar()
+    archive_from = af[:10] if af else None
     first_stored = fs[0].date() if fs and fs[0] else None
     # group the way production does: same office and number with agreeing titles; the latest notice stands for the group
     by = {}
@@ -164,6 +166,8 @@ def assess(procs, meta, inp, today=None):
         gaps = [(b - a).days for a, b in zip(rel_dates, rel_dates[1:])]
         rate = {"window_days": days, "strong_per_month": round(w["strong"] * 30 / days, 1), "relevant_per_month": round(w["relevant"] * 30 / days, 1),
                 "median_days_between": statistics.median(gaps) if gaps else None}
+    if rate and windows["30"].get("available"):
+        rate["strong_per_month_30d"] = float(windows["30"]["strong"])
     verdict = _verdict(rate, len(open_now), windows)
     ex = sorted(open_now, key=lambda f: (f["now_tier"] != "strong", f["n"].get("due_date") or "9999"))[:3]
     hist = sorted([f for f in found if f["tier"] == "strong" and not f["open_now"]], key=lambda f: f["first"], reverse=True)[:max(0, 4 - len(ex))]
@@ -189,7 +193,7 @@ def _verdict(rate, open_n, windows):
     if not rate:
         return {"level": "unknown", "title": "Not enough history yet to judge your market",
                 "text": "We haven't stored enough past notices to give you a fair monthly number. Join the list and we'll send you the result once we have it."}
-    s = rate["strong_per_month"]
+    s = min(rate["strong_per_month"], rate.get("strong_per_month_30d", rate["strong_per_month"]))   # the more cautious of recent and longer history
     if s >= 4:
         return {"level": "good", "title": "There's steady federal work in your market",
                 "text": "Recent history shows a steady flow of strong matches. That's enough for ConstructBid to be worth trying."}
