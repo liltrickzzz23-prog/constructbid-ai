@@ -514,7 +514,7 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
         "outside": top["text"] if top else "Outside your service area",
         "blocker": top["text"] if top else "A requirement may rule you out",
         "watch": "Not taking bids yet." + (f" {goods[0]}." if goods else ""),
-        "weak": ((top["text"].rstrip(".") + ", and " + ("the place isn't published." if cls == "unknown" else "it isn't in your listed states.")) if (bonding_blocker or site_blocker or cert_blocker) and top and tm["score"] >= 45
+        "weak": (top["text"].rstrip(".") + ", and " + ("the place isn't published." if cls == "unknown" else "it isn't in your listed states.")) if (bonding_blocker or site_blocker or cert_blocker) and top and tm["score"] >= 45
                  else ("Early notice, not taking bids, and " + ("the place isn't published." if cls == "unknown" else "not in your listed states.")) if sk in WATCH_STAGES and tm["score"] >= 45
                 else (f"Not work you list: the main work is {TR._names(tm['primary'])}." if tm["primary"] else tm["summary"]),
         "sub": (top["text"] if holders and top else tm["evidence"][1][1] if len(tm["evidence"]) > 1 else tm["summary"]),
