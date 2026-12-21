@@ -1246,3 +1246,25 @@ def test_switching_emails_on_later_does_not_flood(monkeypatch):
 def test_job_lock_is_harmless_without_postgres():
     lk = SYNC.job_lock("scheduled-loop"); assert lk.acquire() is True; lk.release()
 
+
+
+def test_company_save_changes_only_what_is_sent_and_never_returns_the_sam_key(auth):
+    se = SessionLocal()
+    try:
+        c = se.get(Company, _cid(auth)); saved = (c.name, list(c.naics or []), c.sam_api_key, c.notify_enabled, c.notify_min_score)
+        c.sam_api_key = "SAM-SECRET-123456"; c.notify_enabled = True; c.notify_min_score = 85; se.commit()
+        r = client.put("/api/company", headers=auth, json={"name": c.name, "naics": list(c.naics or [])})
+        assert r.status_code == 200 and "sam_api_key" not in r.json() and r.json()["sam_api_key_set"] is True
+        se.expire_all(); c = se.get(Company, c.id)
+        assert (c.sam_api_key, c.notify_enabled, c.notify_min_score) == ("SAM-SECRET-123456", True, 85)
+        g = client.get("/api/company", headers=auth).json()
+        assert "sam_api_key" not in g and "SECRET" not in str(g) and "stripe_customer_id" not in g and g["sam_api_key_set"]
+        client.put("/api/company", headers=auth, json={"sam_api_key": ""}); se.expire_all()
+        assert se.get(Company, c.id).sam_api_key == "SAM-SECRET-123456"
+        assert client.put("/api/company", headers=auth, json={"digest_frequency": "hourly"}).status_code == 400
+        assert client.put("/api/company", headers=auth, json={"name": "  "}).status_code == 400
+        page = client.get("/dashboard").text
+        assert "SECRET" not in page
+    finally:
+        se.expire_all(); c = se.get(Company, c.id)
+        c.name, c.naics, c.sam_api_key, c.notify_enabled, c.notify_min_score = saved; se.commit(); se.close()

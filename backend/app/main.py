@@ -2261,12 +2261,27 @@ async def award_history(request: Request):
     except Exception as ex:
         return {"results": [], "total": 0, "error": str(ex)[:100]}
 
+# HTTPX info and httpcore debug output can include the full outbound URL.
+# Drop key-bearing request records before any handler can format them.
+import logging as _lookup_logging
+
+def _safe_lookup_log(record):
+    try:
+        return "api_key=" not in record.getMessage().lower()
+    except Exception:
+        return False
+
+for _logger in ("httpx", "httpcore.http11", "httpcore.http2", "httpcore.connection", "httpcore.proxy"):
+    _lookup_logging.getLogger(_logger).addFilter(_safe_lookup_log)
+
 @app.post("/api/lookup-uei")
 async def lookup_uei(data: UEILookup, request: Request):
     gu(request)
     uei = data.uei.strip().upper()
     if not uei or len(uei) < 10:
         raise HTTPException(400, "Enter a valid UEI (12 characters)")
+    unavailable = {"found": False, "unavailable": True,
+                   "message": "Automatic lookup is unavailable. Enter your details manually."}
     try:
         async with httpx.AsyncClient(timeout=20) as c:
             se=SessionLocal()
@@ -2274,6 +2289,8 @@ async def lookup_uei(data: UEILookup, request: Request):
                 comp=se.query(Company).filter(Company.id==gu(request)["company_id"]).first()
                 sam_key=(comp.sam_api_key if comp else "") or env("SAM_ENTITY_API_KEY") or ""
             finally:se.close()
+            if not sam_key:
+                return unavailable
             r = await c.get("https://api.sam.gov/entity-information/v2/entities", params={"ueiSAM": uei, "api_key": sam_key}, headers={"Accept": "application/json"})
             if r.status_code == 200:
                 entities = r.json().get("entityData", [])
@@ -2292,9 +2309,9 @@ async def lookup_uei(data: UEILookup, request: Request):
                         elif "hubzone" in btl: certs.append("HUBZone")
                         elif "woman owned" in btl: certs.append("WOSB")
                     return {"found": True, "name": name, "uei": uei, "cage": reg.get("cageCode", ""), "state": state, "naics": naics_list, "certifications": list(set(certs)), "regions": [state] if state else []}
-            if r.status_code in (401, 403) or not sam_key:
-                return {"found": False, "unavailable": True, "message": "Automatic lookup from SAM.gov isn't available right now. Enter your details below; nothing else depends on it."}
+            if r.status_code not in (200, 404):
+                return unavailable
             return {"found": False, "message": "UEI not found. Check the number."}
     except Exception:
-        # never echo the exception: it can contain the request URL, and the URL carries the key
-        return {"found": False, "unavailable": True, "message": "SAM.gov didn't respond. Enter your details below and try the lookup again later."}
+        # Never forward or log an upstream exception. It can include a key.
+        return unavailable
