@@ -21,11 +21,13 @@ def group(notices):
         else: g.append([n])
     return [grp for gs in by.values() for grp in gs]
 
-def as_opp(n):
+def as_opp(n, today=None):
     o = {"title": n["title"] or "", "naics": n["naics"] or "", "set_aside": n["set_aside"] or "", "due_date": n["due_date"] or "", "location": n["pop_state"] or "",
          "pop_state": n["pop_state"] or "", "pop_city": n["pop_city"] or "", "pop_zip": n["pop_zip"] or "", "pop_country": n["pop_country"] or "", "value": n["value"] or 0,
-         "sam_type": n["sam_type"] or "", "sam_posted_date": n.get("sam_posted_date") or "", "scope": "", "agency": n["agency"] or ""}
-    o["stage"] = M.stage_info(o); return o
+         "sam_type": n["sam_type"] or "", "sam_posted_date": n.get("sam_posted_date") or "", "psc_code": n.get("psc_code") or "", "scope": "", "agency": n["agency"] or ""}
+    o["stage"] = M.stage_info(o)
+    if today: o["stage"]["open"] = ING.is_open(o, today)       # as of the evaluation day, not the day the benchmark runs
+    return o
 
 def tier(r):
     k = r["key"]; g = r["geo"]["class"]
@@ -44,8 +46,8 @@ for pid, cd in P.items():
         prim, _, src = TR.notice_scope({"title": n["title"], "naics": n["naics"]}, "")
         by_trade = (SYNC.construction_scope(n["naics"], n["psc_code"]) or SYNC.trade_titled(n)) and src.startswith("the title") and bool(prim) and TR.title_covers(ct, prim)
         if not (by_naics or by_trade): continue
-        today = datetime.date.fromisoformat((n.get("sam_posted_date") or "2026-12-01")[:10])
-        r = REC.recommend(as_opp(n), cd, text=n["desc"], today=today)
+        today = datetime.date.fromisoformat(os.environ["BENCH_TODAY"]) if os.environ.get("BENCH_TODAY") else datetime.date.fromisoformat((n.get("sam_posted_date") or "2026-12-01")[:10])
+        r = REC.recommend(as_opp(n, today), cd, text=n["desc"], today=today)
         rows.append({"id": n["sam_notice_id"], "versions": len(grp), "title": n["title"], "agency": (n["agency"] or "")[-60:], "naics": n["naics"], "psc": n["psc_code"],
                      "sa": n["set_aside"], "type": n["sam_type"], "posted": (n.get("sam_posted_date") or "")[:10], "due": n["due_date"],
                      "place": f"{n['pop_city'] or ''} {n['pop_state'] or n['pop_country'] or ''}".strip(), "desc": n["desc"][:600],

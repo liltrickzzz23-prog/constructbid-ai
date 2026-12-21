@@ -1,0 +1,149 @@
+# Blind judgments for judging_sheet2.txt (rubric unchanged)
+p01.1 U column repairs, Portsmouth VA
+p01.2 X MATOC task order, place not given
+p01.3 X Mobile district
+p01.4 X Texas
+p01.5 X MATOC vendors only
+p01.6 U place not given
+p01.7 R locker room renovation, Virginia
+p01.8 R AHU replacement, Norfolk
+p01.9 R fan coil unit, Virginia
+p01.10 R AHU pump replacement, Norfolk
+p01.11 X document posting
+p01.12 X California
+p01.13 R roof replacement, NDU DC
+p02.1 X Oregon
+p02.2 X Indiana
+p02.3 X New Jersey
+p02.4 X Indiana
+p03.1 X Albania
+p03.2 X Virginia
+p03.3 X Michigan
+p03.4 X Gabon
+p03.5 X Korea
+p04.1 X Kentucky
+p04.2 X Indiana
+p04.3 X North Dakota
+p04.4 X Virginia
+p04.5 X Montana
+p05.1 X generator and ATS, electrical
+p05.2 R chilled water repairs, Charleston SC
+p05.3 U auditorium and bathroom remodel
+p05.4 R refrigeration repair, CA
+p05.5 R AHU replacement, Norfolk
+p05.6 R HVAC replacement, WA
+p05.7 R HVAC equipment, Dam Neck VA
+p05.8 R HVAC repair, Selfridge MI
+p05.9 X VOSB only
+p05.10 R plumbing and HVAC JOC, Barstow
+p05.11 R HVAC repair, Durham NC
+p05.12 R boiler maintenance, Petaluma CA
+p05.13 U restroom rehabilitation
+p05.14 R radiant heat maintenance, SD
+p05.15 U fire rating and mechanical upgrade
+p05.16 U fire system rehab
+p05.17 R steam service repair, PA
+p05.18 R mechanical BPA, Missouri
+p05.19 R boiler and sump pumps
+p05.20 R AHU pump, Norfolk
+p05.21 X SDVOSB only
+p05.22 R HVAC replacement, Puerto Rico
+p05.23 R propane regulators, NY
+p05.24 X generator and ATS (duplicate of p05.1)
+p05.25 R underground plumbing repair, CA
+p05.26 R HVAC maintenance, Groton CT
+p05.27 X MATOC only, SDVOSB
+p05.28 X SDVOSB only
+p05.29 U building renovation, NV
+p05.30 R plumbing leak repair, AK
+p06.1 X Virginia
+p06.2 X SDVOSB, Louisiana
+p06.3 X Colorado
+p06.4 X Korea
+p07.1 X Ohio
+p07.2 X Ohio
+p07.3 X Kentucky, 8(a)
+p07.4 X SDVOSB
+p07.5 X Ohio
+p08.1 X Mobile district
+p08.2 X California
+p08.3 X MATOC task order
+p08.4 X California
+p08.5 R fire house kitchen repair, Shaw AFB SC
+p08.6 X Wisconsin
+p08.7 X Arizona
+p08.8 U radio tower, Shaw AFB SC
+p08.9 X Arizona
+p09.1 X New York
+p09.2 X Nevada
+p09.3 X New York
+p09.4 X New York
+p09.5 X Kentucky, SDVOSB
+p09.6 X Kentucky
+p09.7 X New York, SDVOSB
+p10.1 X Ohio
+p10.2 X North Carolina
+p10.3 U horizontal construction MATOC, Alabama, small business
+p10.4 X SDVOSB
+p10.5 X Greenland
+p10.6 X Florida
+p11.1 X Missouri
+p11.2 X Kentucky
+p12.1 X Texas
+p12.2 X Tunisia
+p12.3 X MATOC task order
+p12.4 X New York
+p12.5 R SDVOSB MACC, Hawaii
+p12.6 X Virginia
+p12.7 X MATOC, Panama
+p12.8 X Maryland
+p13.1 X MATOC holders, Indiana
+p13.2 X Alabama
+p13.3 X Florida
+p13.4 X New Jersey
+p13.5 X North Carolina
+p14.1 X Colorado
+p14.2 X Florida
+p14.3 X Virginia
+p14.4 X New Mexico
+p15.1 R bridge preservation, Yellowstone
+p15.2 X Indiana
+p15.3 X Oregon
+p15.4 X Kentucky
+p15.5 U road signage, ND
+p15.6 X Kentucky
+p16.1 X Ohio
+p16.2 X Kentucky
+p16.3 X Ohio
+p16.4 X Ohio
+p17.1 X Florida, WOSB
+p17.2 X Michigan
+p17.3 X Texas
+p18.1 X HVAC, not fire protection
+p18.2 X restricted, electrical
+p18.3 X electrical distribution
+p18.4 X HVAC
+p18.5 X California
+p18.6 X Ohio
+p18.7 X holders only
+p18.8 X generator
+p18.9 X HVAC
+p18.10 X SDVOSB, Louisiana
+p19.1 X Georgia
+p19.2 X North Dakota
+p19.3 X Virginia
+p19.4 X SDVOSB
+p19.5 X New Mexico
+p20.1 X Mobile district
+p20.2 X Panama
+p20.3 X SDVOSB, Pennsylvania
+p20.4 X SDVOSB, Hawaii
+p20.5 X Mid-Atlantic
+p20.6 X 8(a) but Virginia
+p20.7 X SDVOSB, North Carolina
+p20.8 R small business MACC, California
+p20.9 X Tunisia
+p21.1 X Pennsylvania, WOSB
+p21.2 X Kentucky
+p21.3 X Indiana
+p21.4 X North Dakota signage

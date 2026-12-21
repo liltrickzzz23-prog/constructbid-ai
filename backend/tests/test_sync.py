@@ -1099,14 +1099,14 @@ def test_email_practical_fit_matches_the_dashboard_rules():
     sdv = dict(base, id="e", location="VA", set_aside="SDVOSB", score=35, reasons=["⚠ DISQUALIFIED", "✗ SDVOSB required"])
     A = {k: FIT.assess(v, co) for k, v in {"strong": strong, "noloc": noloc, "far": far, "bond": bond, "sdv": sdv}.items()}
     assert A["strong"]["label"] == "Strong fit" and A["strong"]["practical"]
-    assert A["noloc"]["label"] == "Worth reviewing: check location" and "the place of performance isn't listed in the SAM.gov notice" in A["noloc"]["check"]
+    assert A["noloc"]["label"] == "Location not stated" and "the place of performance isn't listed in the SAM.gov notice" in A["noloc"]["check"]
     assert A["far"]["label"] == "Outside service area" and not A["far"]["practical"]
     assert A["bond"]["label"] == "Potential blocker" and not A["bond"]["practical"]
     assert A["sdv"]["label"] == "Potential blocker"          # not listed is not proof they lack it
     assert FIT.assess(sdv, dict(co, certs_confirmed=True))["label"] == "Not eligible"
     assert "confirm you meet the size standard for NAICS 236220" in A["strong"]["check"]
     order = [o["id"] for o in FIT.email_order([far, sdv, noloc, bond, strong], co)]
-    assert order == ["a", "b", "d"]                 # best recommendation first
+    assert order == ["a", "d"]                      # best recommendation first; no stated place is never emailed
     assert "e" not in order and "c" not in order    # set-asides the company may not hold and outside the service area are never emailed
     subj, html, _ = TPL.notification(co, [sdv])
     assert "0 new" in subj or "Clinic" not in html                                       # an ineligible notice produces no card

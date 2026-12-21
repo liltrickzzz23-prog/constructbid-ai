@@ -1,0 +1,220 @@
+# Blind judgments, made from judging_sheet.txt only (see RUBRIC.md). Format: item judgment [note]
+p01.1 U prefab restrooms at Philpott Lake, VA; supply-heavy
+p01.2 X Kentucky
+p01.3 R HVAC replacement, Dam Neck, Virginia Beach
+p01.4 X NAVFAC Southeast region
+p01.5 R roof repairs, Fort Meade MD
+p01.6 X Connecticut, SDVOSB
+p01.7 X South Dakota maintenance
+p01.8 X Washington
+p01.9 U place not given
+p01.10 X Kentucky/Tennessee
+p01.11 X Indiana
+p01.12 X holders only
+p01.13 X parking garage, outside trade and size
+p01.14 X MATOC holders only
+p01.15 X secure spaces MATOC, worldwide
+p02.1 X California
+p02.2 X HVAC/plumbing, California
+p02.3 X Florida
+p02.4 X tree clearing
+p02.5 X New York sealcoating
+p02.6 X Virginia facilities O&M
+p02.7 U paving MACC, Southwest states, may include NM
+p02.8 X NAVFAC Southeast
+p02.9 X New York
+p02.10 X Utah
+p03.1 X Germany, railroad vegetation
+p03.2 X snow removal
+p03.3 X West Virginia
+p03.4 X Virginia herbicide
+p03.5 X New Mexico, ISBEE
+p03.6 X snow removal (duplicate of p03.2)
+p03.7 X North Carolina playground mulch
+p03.8 X South Dakota, HUBZone
+p04.1 X NAVFAC Southeast
+p04.2 X North Dakota game preserve
+p04.3 X Arizona
+p04.4 X California soil disposal
+p04.5 X Boston
+p04.6 R water treatment rehab, Warm Springs OR (sources sought)
+p04.7 X Colorado
+p04.8 X Oklahoma
+p04.9 X Minnesota
+p05.1 X prefab restrooms, not mechanical
+p05.2 X Gabon, embassy
+p05.3 R CRAC units, Grand Forks ND
+p05.4 R pump renovation with plumbing, Connecticut
+p05.5 U building renovation incl. HVAC, Hawaii, sources sought
+p05.6 X equipment purchase
+p05.7 R boiler stack, Rome NY
+p05.8 U paint shop addition, GC-led
+p05.9 X portable AC purchase
+p05.10 R HVAC duct repairs, Fresno
+p05.11 R mechanical systems IDIQ, Ohio
+p05.12 X SDVOSB, remodel
+p05.13 U backflow testing service
+p05.14 X SDVOSB only
+p05.15 X SDVOSB only
+p06.1 X alarm equipment, other than full competition
+p06.2 X 8(a) JOC
+p06.3 X VA network in TX/LA region, service
+p06.4 R electrical JOC, Southern California, small business
+p06.5 X Idaho
+p06.6 X Texas
+p06.7 X Texas (duplicate of p06.6)
+p06.8 X Virginia, SDVOSB
+p06.9 X Illinois
+p06.10 R fire alarm upgrade, Tracy CA
+p06.11 U generator maintenance service, CA
+p06.12 X DC
+p07.1 X Virginia
+p07.2 X Montana
+p07.3 X Delaware, SDVOSB
+p07.4 X Maryland
+p07.5 X SDVOSB
+p07.6 X SDVOSB
+p07.7 U Berlin roof, Pittsburgh district (OH or PA)
+p07.8 R roof replacement, Princeton NJ
+p07.9 X SDVOSB
+p07.10 X Mississippi
+p08.1 X power MATOC, worldwide
+p08.2 X material supply
+p08.3 R MACC, Shaw AFB SC
+p08.4 X New York, SDVOSB
+p08.5 X 8(a)
+p08.6 R EHRM infrastructure, Augusta GA (sources sought)
+p08.7 X holders only
+p08.8 X holders only
+p08.9 X Illinois lock and dam
+p08.10 X Japan
+p09.1 X Alaska
+p09.2 X 8(a), Georgia
+p09.3 X Texas, EDWOSB
+p09.4 X California, SDVOSB
+p09.5 X Florida
+p10.1 X Connecticut
+p10.2 U Selma AL bank stabilization, industry day
+p10.3 X Arkansas
+p10.4 X California
+p10.5 U placement areas, Texas, small business set-aside (no certification listed)
+p10.6 X Hawaii
+p10.7 X holders only, Florida
+p10.8 X Oklahoma
+p10.9 X Florida airfield
+p10.10 X HUBZone
+p11.1 X Pennsylvania
+p11.2 U utility excavation, Fermilab IL
+p11.3 X New York
+p11.4 X NAVFAC Southeast
+p11.5 X Pennsylvania equipment rental
+p11.6 U hazardous waste disposal service, Cleveland OH
+p11.7 X New England
+p11.8 X Alaska
+p11.9 X New Mexico
+p11.10 X Arizona, ISBEE
+p12.1 R renovation, VA 459 (Honolulu)
+p12.2 U $5B waterfront MACC, Hawaii
+p12.3 X NAVFAC Southeast
+p12.4 X Nebraska
+p12.5 R munitions facility, Hawaii ANG, small business
+p12.6 X Oregon
+p12.7 X Virginia
+p12.8 X Korea
+p12.9 X North Carolina
+p12.10 X New Mexico
+p12.11 X Idaho
+p12.12 X material supply
+p12.13 R prequalification DB/DBB, Honolulu district
+p13.1 X Louisiana
+p13.2 X New York
+p13.3 X Oklahoma
+p13.4 X Illinois
+p13.5 X Washington
+p13.6 X NAVFAC Southeast
+p13.7 X Oklahoma tree clearing
+p13.8 U Anchorage dredging, not a listed service
+p13.9 R road reconstruction, Chugach NF AK
+p13.10 X South Carolina
+p13.11 X New York
+p14.1 X Delaware, SDVOSB
+p14.2 X California
+p14.3 X Oklahoma
+p14.4 X New York
+p14.5 X VA network TX/LA
+p14.6 X Florida
+p14.7 X New York
+p14.8 X power MATOC, worldwide
+p14.9 X California, SDVOSB
+p15.1 X Michigan
+p15.2 X Washington
+p15.3 X Florida
+p15.4 X New York
+p15.5 X Utah
+p15.6 X Virginia O&M
+p15.7 X holders only, North Carolina
+p15.8 X HVAC JOC
+p15.9 X Southwest states
+p16.1 X SDVOSB but Midwest VA network, railings
+p16.2 X Connecticut
+p16.3 X New York
+p16.4 X Delaware
+p16.5 X New York
+p16.6 X Ohio/Pennsylvania
+p17.1 X Washington paving
+p17.2 X Montana
+p17.3 R 5 miles of fence, Silver City NM
+p17.4 R fence, Ely NV
+p17.5 X New York
+p18.1 X Texas, SDVOSB
+p18.2 X UPS service
+p18.3 X equipment purchase
+p18.4 X Illinois
+p18.5 X New York boiler
+p18.6 X New York piping
+p18.7 X West Virginia inspection
+p18.8 X California
+p18.9 U fire suppression maintenance, place not given
+p18.10 X telecom removal
+p18.11 X Washington HVAC
+p19.1 X Florida, SDVOSB
+p19.2 U place not given
+p19.3 X parts supply, SDVOSB
+p19.4 X Missouri
+p19.5 X Connecticut
+p19.6 X California, SDVOSB
+p19.7 X prefab restrooms, Virginia
+p19.8 X South Dakota
+p19.9 X SDVOSB only
+p19.10 X cancelled
+p19.11 X equipment purchase
+p20.1 X Korea
+p20.2 X Florida
+p20.3 U large barracks OTA, California
+p20.4 X Hawaii
+p20.5 X Japan
+p20.6 X place not given, very large radar program
+p20.7 U water recirculation design-build, Pixley NWR CA
+p20.8 X Hawaii
+p20.9 X Japan
+p20.10 X Maine
+p20.11 X Wisconsin, HUBZone
+p21.1 X launch infrastructure, place not given
+p21.2 X Maryland
+p21.3 X New York
+p21.4 X Southwest states
+p21.5 X Michigan
+p21.6 X Montana
+p21.7 X Oklahoma industry day
+p21.8 X New York
+p22.1 X technical assessment, 8(a)
+p22.2 R mold remediation, Brooklyn (sources sought)
+p22.3 R asbestos abatement, Montrose VAMC
+p22.4 X rodent control
+p22.5 X Diego Garcia
+p22.6 U mold remediation, small business set-aside
+p22.7 U emergency response, small business set-aside
+p22.8 U waste disposal service
+p22.9 X concrete repair
+p22.10 X Diego Garcia (duplicate of p22.5)
+p22.11 X Arizona, ISBEE

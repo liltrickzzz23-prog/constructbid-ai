@@ -1,0 +1,1535 @@
+[
+{
+"pid": "p01",
+"n": 1,
+"id": "7b6d1dbcb1764b3091af9c0695b0e7bc",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p01",
+"n": 2,
+"id": "b001a96ecf174df19c18d4777f3d3428",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p01",
+"n": 3,
+"id": "cab2df52306547a8b699d6b5f8a9f165",
+"tier": "recommended",
+"key": "review"
+},
+{
+"pid": "p01",
+"n": 4,
+"id": "97f560a3543247dc9c81a18982f79372",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p01",
+"n": 5,
+"id": "0f0fcb4090334b969cae4d3c95f669e2",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p01",
+"n": 6,
+"id": "af64aac30933462a938619a6596b072c",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p01",
+"n": 7,
+"id": "aef7161bd3c84afda280b8b24a439d36",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p01",
+"n": 8,
+"id": "437677f94aab4f34a7733c8d9b90ec46",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p01",
+"n": 9,
+"id": "3cba4cde832141a18a1084ca22106abd",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p01",
+"n": 10,
+"id": "0758b004e52c492e9c1451334b9971ca",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p01",
+"n": 11,
+"id": "1ee797b7638048e5ac0af3c04124cc27",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p01",
+"n": 12,
+"id": "b1823a8b0c864b3d96496d007b31a9bd",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p01",
+"n": 13,
+"id": "ace997db6dd4492ab0b7c6884203a3c9",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p01",
+"n": 14,
+"id": "5d74e153bb634381b962cc975476170f",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p01",
+"n": 15,
+"id": "49133e22b45e4ded9ff3bc59b3f5fca8",
+"tier": "not_shown",
+"key": "weak"
+},
+{
+"pid": "p02",
+"n": 1,
+"id": "d629d90bf20f440eaade3cf33890cc0e",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p02",
+"n": 2,
+"id": "1b27c2a6bf724a23b71bcc2efacbb0e6",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p02",
+"n": 3,
+"id": "5260278354404214bc2db0dcea31877c",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p02",
+"n": 4,
+"id": "48d66e2a729f40078d1c73ef3d02847c",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p02",
+"n": 5,
+"id": "999637cf97e94360a28d91e71ed8f7f2",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p02",
+"n": 6,
+"id": "675881e751114984b0fc78875383d5e0",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p02",
+"n": 7,
+"id": "a2342fd9218e4f32b928d83e92bc12ef",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p02",
+"n": 8,
+"id": "97f560a3543247dc9c81a18982f79372",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p02",
+"n": 9,
+"id": "61453a7671364fbcb2c205af916d074d",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p02",
+"n": 10,
+"id": "43abb53e23cc447eb07801807a3d3a6d",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p03",
+"n": 1,
+"id": "5af90658bd4a4c318dd319a873ad9e2a",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p03",
+"n": 2,
+"id": "ad9767dc5c1143828b172f5444cdaa73",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p03",
+"n": 3,
+"id": "740a0ce07bb64f898a0cbfb567da2a5c",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p03",
+"n": 4,
+"id": "0dd83ab70d034718908d89c406f4016a",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p03",
+"n": 5,
+"id": "e20260c5c0f042a2be0d0320f5ea9cf6",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p03",
+"n": 6,
+"id": "4b916a3b814446098a381ad43943a3a7",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p03",
+"n": 7,
+"id": "f453818f6c2948598d06fb0d90192528",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p03",
+"n": 8,
+"id": "cd354938fbd54331a3f22f288a840e16",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p04",
+"n": 1,
+"id": "97f560a3543247dc9c81a18982f79372",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p04",
+"n": 2,
+"id": "f7de909164744a97b48a96bb7bbd4f00",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p04",
+"n": 3,
+"id": "daa9d8176f2a469f8056e8dcb6f7615e",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p04",
+"n": 4,
+"id": "04c1da08b8cf4c7bad879f28ac0ba9ff",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p04",
+"n": 5,
+"id": "1ddd7a590ddf4da69dc2efe35b24f2fc",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p04",
+"n": 6,
+"id": "4f26d9f8a6fc418ca4d57af4ed395742",
+"tier": "speculative",
+"key": "watch"
+},
+{
+"pid": "p04",
+"n": 7,
+"id": "bc345aa9229c4aa99ca91245e13614d9",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p04",
+"n": 8,
+"id": "c6fe94056bb5481b8f76c1ad790fbd4b",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p04",
+"n": 9,
+"id": "db2321112ffc4c62b1e380e7b3c93b10",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p05",
+"n": 1,
+"id": "7b6d1dbcb1764b3091af9c0695b0e7bc",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p05",
+"n": 2,
+"id": "060645809b32499b93c9b6eecb34e715",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p05",
+"n": 3,
+"id": "f2af796b70e54247a71e76f295db8821",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p05",
+"n": 4,
+"id": "0161683af471483e8d777dce2851a770",
+"tier": "not_shown",
+"key": "sub"
+},
+{
+"pid": "p05",
+"n": 5,
+"id": "52904360ec0d415f927c18f8a8442783",
+"tier": "not_shown",
+"key": "sub"
+},
+{
+"pid": "p05",
+"n": 6,
+"id": "b36f004b06094436bd08082be6a9906c",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p05",
+"n": 7,
+"id": "a4209158195e4eaaa69a73f455b90ed4",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p05",
+"n": 8,
+"id": "2758d17181fb46ada0f55694b75ab447",
+"tier": "not_shown",
+"key": "sub"
+},
+{
+"pid": "p05",
+"n": 9,
+"id": "4b40358b69844b7984da2f015255a57b",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p05",
+"n": 10,
+"id": "1e81d120599c4a54a837ac99eb654b62",
+"tier": "speculative",
+"key": "watch"
+},
+{
+"pid": "p05",
+"n": 11,
+"id": "4750ea3d6f304ceb9eb12f259c204ec7",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p05",
+"n": 12,
+"id": "8069bb79f12348318437175e870b93f1",
+"tier": "not_shown",
+"key": "sub"
+},
+{
+"pid": "p05",
+"n": 13,
+"id": "3ff77649f2e248cc983a2e4c5371813b",
+"tier": "speculative",
+"key": "watch"
+},
+{
+"pid": "p05",
+"n": 14,
+"id": "bbabc625d34c4f82a29f397c54309818",
+"tier": "speculative",
+"key": "blocker"
+},
+{
+"pid": "p05",
+"n": 15,
+"id": "b6e1439027c54c42b1fa12b019146874",
+"tier": "speculative",
+"key": "blocker"
+},
+{
+"pid": "p06",
+"n": 1,
+"id": "4cec582295a84868b3eae3ea329c3b8a",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p06",
+"n": 2,
+"id": "9e36b34d0e1d48d494fcd19d70cdcbcf",
+"tier": "speculative",
+"key": "blocker"
+},
+{
+"pid": "p06",
+"n": 3,
+"id": "277eee4c1cd3456485b6721fb2fa3070",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p06",
+"n": 4,
+"id": "5df330e5a7e440ac86908ed950a4cce5",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p06",
+"n": 5,
+"id": "4e81837b4d4a42ff976b76ef2cf127c2",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p06",
+"n": 6,
+"id": "c54c5d6e393d4e97b13454ad802506b6",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p06",
+"n": 7,
+"id": "3ef06651e1774ff3b9984bc37d605fea",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p06",
+"n": 8,
+"id": "52f3e2c1087d4e0cbd971e884baf2445",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p06",
+"n": 9,
+"id": "5cc099a662c74ba1a59532a34d6f03e2",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p06",
+"n": 10,
+"id": "80e66104550e4146a10dd4fd264bf795",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p06",
+"n": 11,
+"id": "c13bfbaac9d2455da93ae9e29cbda29a",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p06",
+"n": 12,
+"id": "dec837e41174454a91aa3e1bc6f7165e",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p07",
+"n": 1,
+"id": "55f85da11327483197d6a343af43e9ff",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p07",
+"n": 2,
+"id": "8736fbcdcc9148d3a797433257173c7b",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p07",
+"n": 3,
+"id": "ba59eb7db0b548eea3cad04a12429364",
+"tier": "not_shown",
+"key": "weak"
+},
+{
+"pid": "p07",
+"n": 4,
+"id": "0f0fcb4090334b969cae4d3c95f669e2",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p07",
+"n": 5,
+"id": "5afe716a38494a6f84b1e84205805f86",
+"tier": "not_shown",
+"key": "weak"
+},
+{
+"pid": "p07",
+"n": 6,
+"id": "3a8978f235d644b0896537e00eef3184",
+"tier": "speculative",
+"key": "blocker"
+},
+{
+"pid": "p07",
+"n": 7,
+"id": "bf7103b783f04bafb1dbb8180d5c1fc3",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p07",
+"n": 8,
+"id": "91e1a83848304f2d84cfe6e95588d9e6",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p07",
+"n": 9,
+"id": "3cf6ce3fed044d0faf74099065bf5282",
+"tier": "speculative",
+"key": "blocker"
+},
+{
+"pid": "p07",
+"n": 10,
+"id": "746f6b48cca54b538deea71db90d3bfa",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p08",
+"n": 1,
+"id": "01ccad543ba04304ae6e32afaa595ad9",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p08",
+"n": 2,
+"id": "c82db86ebc09498b895b3676a7a49cd6",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p08",
+"n": 3,
+"id": "f073f7e2be9d4741a5d240f6d107e35a",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p08",
+"n": 4,
+"id": "d4e8355e94bb4612be70bbf4740e4d35",
+"tier": "not_shown",
+"key": "ineligible"
+},
+{
+"pid": "p08",
+"n": 5,
+"id": "0a451e4ea8eb42678163adf11fd23645",
+"tier": "not_shown",
+"key": "ineligible"
+},
+{
+"pid": "p08",
+"n": 6,
+"id": "88e7d22c96394a378daf56650515847e",
+"tier": "speculative",
+"key": "watch"
+},
+{
+"pid": "p08",
+"n": 7,
+"id": "b1823a8b0c864b3d96496d007b31a9bd",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p08",
+"n": 8,
+"id": "7fc33c01daa74c558323005f1be8eb27",
+"tier": "not_shown",
+"key": "sub"
+},
+{
+"pid": "p08",
+"n": 9,
+"id": "06f5c17bf598488189c38470d5386767",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p08",
+"n": 10,
+"id": "ef85ea140cd74ac58eb67720ab6a6283",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p09",
+"n": 1,
+"id": "844428b88df34dc59a9ef1aee90103ad",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p09",
+"n": 2,
+"id": "b2b2b5cb7be7471790e6724d0ff6ea98",
+"tier": "not_shown",
+"key": "weak"
+},
+{
+"pid": "p09",
+"n": 3,
+"id": "35fa912c4bfb47ecb514108f374bc953",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p09",
+"n": 4,
+"id": "2edc50a509ab45c999089f6fb0a4bb8b",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p09",
+"n": 5,
+"id": "d9deb83ed8f74d0b95622b43ca224e96",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p10",
+"n": 1,
+"id": "bd91cddac9464be99743a88325709e2e",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p10",
+"n": 2,
+"id": "081584549b794df8901be55feefe1285",
+"tier": "speculative",
+"key": "watch"
+},
+{
+"pid": "p10",
+"n": 3,
+"id": "fbebe6a75ec04cdb952bafe6a135d5b4",
+"tier": "not_shown",
+"key": "weak"
+},
+{
+"pid": "p10",
+"n": 4,
+"id": "4187a54cc45b4040b51c83d27278a935",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p10",
+"n": 5,
+"id": "34819b8d845547da88a756dbab64f927",
+"tier": "recommended",
+"key": "review"
+},
+{
+"pid": "p10",
+"n": 6,
+"id": "0c74d47f39154f94a9fcbde1806391d1",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p10",
+"n": 7,
+"id": "c00f37a6924c45a79afdc1b30d1c2de0",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p10",
+"n": 8,
+"id": "336055b3d8ba4499a6820e3eaf13e7c6",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p10",
+"n": 9,
+"id": "513b27dfcbfd468793603001717412ac",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p10",
+"n": 10,
+"id": "abbdb902dfda428883d6753631bb4db2",
+"tier": "not_shown",
+"key": "weak"
+},
+{
+"pid": "p11",
+"n": 1,
+"id": "9d4a8f603c924aed900ff35b4f2bd2a4",
+"tier": "not_shown",
+"key": "weak"
+},
+{
+"pid": "p11",
+"n": 2,
+"id": "2f937010d65c4072b6256ff156d555ba",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p11",
+"n": 3,
+"id": "70e17b8d56924e50990d7143eb9a4947",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p11",
+"n": 4,
+"id": "97f560a3543247dc9c81a18982f79372",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p11",
+"n": 5,
+"id": "0d0814cf12c343cc84de53c389651c1f",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p11",
+"n": 6,
+"id": "fb53a332644a4c8fa983bf28c8643d2d",
+"tier": "speculative",
+"key": "watch"
+},
+{
+"pid": "p11",
+"n": 7,
+"id": "aace384aa93e43d680db80d3f657de99",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p11",
+"n": 8,
+"id": "96811fc5ac8c443f8ee4a9fb754d46d4",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p11",
+"n": 9,
+"id": "cf3e27088625405eb8b8e5e2e1f9bce9",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p11",
+"n": 10,
+"id": "8d3c4d011e0e45e8a25c8fd2d9702807",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p12",
+"n": 1,
+"id": "413fe68a04874ef4b2e556dbcc3853ee",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p12",
+"n": 2,
+"id": "0c74d47f39154f94a9fcbde1806391d1",
+"tier": "recommended",
+"key": "review"
+},
+{
+"pid": "p12",
+"n": 3,
+"id": "97f560a3543247dc9c81a18982f79372",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p12",
+"n": 4,
+"id": "c2115c8e29b04536a507344cd3a5e6e8",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p12",
+"n": 5,
+"id": "94b0689f76d641288a006f058386d926",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p12",
+"n": 6,
+"id": "97b1f58ab4064069bea489c648c002e8",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p12",
+"n": 7,
+"id": "393696a1d69b4e60abc9f0c2f59df66a",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p12",
+"n": 8,
+"id": "95c6b5f9a2a54ffaafd566f8519ff452",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p12",
+"n": 9,
+"id": "456c2901883d456d83299d7898006ed7",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p12",
+"n": 10,
+"id": "8f3da228af8f4a67983c91dbf2dbef9b",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p12",
+"n": 11,
+"id": "299fab9bad854b0786fcc742e3f934d5",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p12",
+"n": 12,
+"id": "c82db86ebc09498b895b3676a7a49cd6",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p12",
+"n": 13,
+"id": "8bbb41ac271f423cbca3d55a1b7e1f71",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p13",
+"n": 1,
+"id": "ac617d43c259400c863c103cba20dab0",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p13",
+"n": 2,
+"id": "2dae4bde50e1409280a068a45cacccea",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p13",
+"n": 3,
+"id": "336055b3d8ba4499a6820e3eaf13e7c6",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p13",
+"n": 4,
+"id": "2f937010d65c4072b6256ff156d555ba",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p13",
+"n": 5,
+"id": "7eb96cd1ae5a4b058439b3a03bafe825",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p13",
+"n": 6,
+"id": "97f560a3543247dc9c81a18982f79372",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p13",
+"n": 7,
+"id": "48d66e2a729f40078d1c73ef3d02847c",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p13",
+"n": 8,
+"id": "1f451fd28a5f4d39a4c9856fddb74d7e",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p13",
+"n": 9,
+"id": "bcf0e86b498f42bfa470dedd2e0dba02",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p13",
+"n": 10,
+"id": "13551b4c8a0846d7905513a5ff63593d",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p13",
+"n": 11,
+"id": "999637cf97e94360a28d91e71ed8f7f2",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p14",
+"n": 1,
+"id": "73d20c0d2824489aa63c3583f1b45d6f",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p14",
+"n": 2,
+"id": "5df330e5a7e440ac86908ed950a4cce5",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p14",
+"n": 3,
+"id": "ce17101799fc40538566c60ed26d4ede",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p14",
+"n": 4,
+"id": "89442717f08347e397d0d648306f8102",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p14",
+"n": 5,
+"id": "277eee4c1cd3456485b6721fb2fa3070",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p14",
+"n": 6,
+"id": "19b03a46d29b4624b4914f080833b135",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p14",
+"n": 7,
+"id": "240e0661a5db4c3ba20be7b9892f61bd",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p14",
+"n": 8,
+"id": "01ccad543ba04304ae6e32afaa595ad9",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p14",
+"n": 9,
+"id": "2205097aa2dc44c68a0bc4fd486f1ed7",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p15",
+"n": 1,
+"id": "7e36ded27d114daeaf8be2f4975e78e9",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p15",
+"n": 2,
+"id": "7eb96cd1ae5a4b058439b3a03bafe825",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p15",
+"n": 3,
+"id": "5260278354404214bc2db0dcea31877c",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p15",
+"n": 4,
+"id": "999637cf97e94360a28d91e71ed8f7f2",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p15",
+"n": 5,
+"id": "43abb53e23cc447eb07801807a3d3a6d",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p15",
+"n": 6,
+"id": "675881e751114984b0fc78875383d5e0",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p15",
+"n": 7,
+"id": "a90aab4ea2b94a5ebf72f56586b28f76",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p15",
+"n": 8,
+"id": "1b27c2a6bf724a23b71bcc2efacbb0e6",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p15",
+"n": 9,
+"id": "a2342fd9218e4f32b928d83e92bc12ef",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p16",
+"n": 1,
+"id": "5afe716a38494a6f84b1e84205805f86",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p16",
+"n": 2,
+"id": "30087dba56074246a15add0eee28202d",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p16",
+"n": 3,
+"id": "3a8978f235d644b0896537e00eef3184",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p16",
+"n": 4,
+"id": "ba59eb7db0b548eea3cad04a12429364",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p16",
+"n": 5,
+"id": "3cf6ce3fed044d0faf74099065bf5282",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p16",
+"n": 6,
+"id": "bf7103b783f04bafb1dbb8180d5c1fc3",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p17",
+"n": 1,
+"id": "7eb96cd1ae5a4b058439b3a03bafe825",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p17",
+"n": 2,
+"id": "8a03529c646d4b72bac081fd391688e1",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p17",
+"n": 3,
+"id": "4b954588a99a4ebf94d91a572d6ff54c",
+"tier": "speculative",
+"key": "watch"
+},
+{
+"pid": "p17",
+"n": 4,
+"id": "e730b26a33964751b4c4b40ac6c539d4",
+"tier": "speculative",
+"key": "watch"
+},
+{
+"pid": "p17",
+"n": 5,
+"id": "622cbdf025bd47a7af367de79b9c53b1",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p18",
+"n": 1,
+"id": "bbabc625d34c4f82a29f397c54309818",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p18",
+"n": 2,
+"id": "725ac3ba7f8847959c2b9ad3ded9ba28",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p18",
+"n": 3,
+"id": "4b40358b69844b7984da2f015255a57b",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p18",
+"n": 4,
+"id": "5cc099a662c74ba1a59532a34d6f03e2",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p18",
+"n": 5,
+"id": "a4209158195e4eaaa69a73f455b90ed4",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p18",
+"n": 6,
+"id": "b3e36f2853ad481db02b7bd351313324",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p18",
+"n": 7,
+"id": "fb2ca24dd6dd4624aeedce9089e2e478",
+"tier": "not_shown",
+"key": "weak"
+},
+{
+"pid": "p18",
+"n": 8,
+"id": "bbaf509cdd1a4be6965e580c4478d27b",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p18",
+"n": 9,
+"id": "e64856e6b8eb477b883483987f9799cf",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p18",
+"n": 10,
+"id": "dec837e41174454a91aa3e1bc6f7165e",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p18",
+"n": 11,
+"id": "437677f94aab4f34a7733c8d9b90ec46",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p19",
+"n": 1,
+"id": "7de022f9a6e943d18127a2487d72ea47",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p19",
+"n": 2,
+"id": "3cba4cde832141a18a1084ca22106abd",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p19",
+"n": 3,
+"id": "c3bd3be3bde544d392440efc0b565bf9",
+"tier": "speculative",
+"key": "blocker"
+},
+{
+"pid": "p19",
+"n": 4,
+"id": "ef1c06c62a344a8e848de242213c8cd1",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p19",
+"n": 5,
+"id": "af64aac30933462a938619a6596b072c",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p19",
+"n": 6,
+"id": "3225773b948d4d3d8e0d01e3b7e45e05",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p19",
+"n": 7,
+"id": "7b6d1dbcb1764b3091af9c0695b0e7bc",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p19",
+"n": 8,
+"id": "aef7161bd3c84afda280b8b24a439d36",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p19",
+"n": 9,
+"id": "bbabc625d34c4f82a29f397c54309818",
+"tier": "speculative",
+"key": "blocker"
+},
+{
+"pid": "p19",
+"n": 10,
+"id": "9529e2787ed84a33a597882cbd98b7b6",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p19",
+"n": 11,
+"id": "b36f004b06094436bd08082be6a9906c",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p20",
+"n": 1,
+"id": "95c6b5f9a2a54ffaafd566f8519ff452",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p20",
+"n": 2,
+"id": "802fd73d3d984e44ad8fd8662b898c96",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p20",
+"n": 3,
+"id": "4645f41b7a154520b35b84802a18cd3a",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p20",
+"n": 4,
+"id": "413fe68a04874ef4b2e556dbcc3853ee",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p20",
+"n": 5,
+"id": "7f6ad01382ee49bd9dcca68f0d6443f8",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p20",
+"n": 6,
+"id": "f6f1f1aa92564110862aedea070640b5",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p20",
+"n": 7,
+"id": "4187a54cc45b4040b51c83d27278a935",
+"tier": "recommended",
+"key": "review"
+},
+{
+"pid": "p20",
+"n": 8,
+"id": "f403b1e2e3934425915530d8b99976ab",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p20",
+"n": 9,
+"id": "ef85ea140cd74ac58eb67720ab6a6283",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p20",
+"n": 10,
+"id": "1cd6ba951c8e4bd5a8df3007a214004e",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p20",
+"n": 11,
+"id": "61273b193d244fbd97a8f0f3c539656a",
+"tier": "not_shown",
+"key": "ineligible"
+},
+{
+"pid": "p21",
+"n": 1,
+"id": "1481036850f645c29e6ce7519b362e55",
+"tier": "not_shown",
+"key": "weak"
+},
+{
+"pid": "p21",
+"n": 2,
+"id": "a8a0f0f3ac8746a3b29c27028199f096",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p21",
+"n": 3,
+"id": "61453a7671364fbcb2c205af916d074d",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p21",
+"n": 4,
+"id": "a2342fd9218e4f32b928d83e92bc12ef",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p21",
+"n": 5,
+"id": "f5e765f4413a4ed5b2f1252663456e78",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p21",
+"n": 6,
+"id": "a313b6d8b24a410ebcd69cbec39c34bd",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p21",
+"n": 7,
+"id": "6b7cc47e159b4ea095693223387adcf9",
+"tier": "not_shown",
+"key": "weak"
+},
+{
+"pid": "p21",
+"n": 8,
+"id": "999637cf97e94360a28d91e71ed8f7f2",
+"tier": "speculative",
+"key": "review"
+},
+{
+"pid": "p22",
+"n": 1,
+"id": "afd7a8198ab44483823e157b628f5620",
+"tier": "speculative",
+"key": "watch"
+},
+{
+"pid": "p22",
+"n": 2,
+"id": "54f80d07726c442281caf5eff73eb2d5",
+"tier": "speculative",
+"key": "watch"
+},
+{
+"pid": "p22",
+"n": 3,
+"id": "c95dcd81879b4a90b11678c8a80b3462",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p22",
+"n": 4,
+"id": "a74f9a21102743f9a6b59df4000827a2",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p22",
+"n": 5,
+"id": "6326817a15be43b5858c2f41a08aa14d",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p22",
+"n": 6,
+"id": "5e5cbb399cc0438a935ff81f32082d93",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p22",
+"n": 7,
+"id": "c179af06d09b405d92258500c97b1778",
+"tier": "recommended",
+"key": "strong"
+},
+{
+"pid": "p22",
+"n": 8,
+"id": "fb53a332644a4c8fa983bf28c8643d2d",
+"tier": "speculative",
+"key": "watch"
+},
+{
+"pid": "p22",
+"n": 9,
+"id": "244a040242d2495f91eca7f685463faa",
+"tier": "recommended",
+"key": "review"
+},
+{
+"pid": "p22",
+"n": 10,
+"id": "8f18eb977ca24a34b724b665ef3688a6",
+"tier": "not_shown",
+"key": "outside"
+},
+{
+"pid": "p22",
+"n": 11,
+"id": "8d3c4d011e0e45e8a25c8fd2d9702807",
+"tier": "speculative",
+"key": "blocker"
+}
+]

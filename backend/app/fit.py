@@ -132,7 +132,7 @@ def email_order(opps, company):
     for o in opps:
         a = assess(o, company)
         r_ = a["rec"]
-        if r_["key"] in ("closed", "ineligible", "outside", "weak", "sub"): continue
+        if r_["key"] in ("closed", "ineligible", "outside", "weak", "sub", "noloc"): continue   # no stated place: never emailed
         if (r_.get("eligibility") or {}).get("state") == "verify" and REC_required(o): continue   # a set-aside the profile doesn't list
         rows.append((a["rec"]["rank"], -a["rec"]["trade"]["score"], o))
     return [o for _, _, o in sorted(rows, key=lambda t: (t[0], t[1]))]

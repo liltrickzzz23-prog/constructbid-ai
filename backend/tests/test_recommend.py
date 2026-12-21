@@ -30,11 +30,11 @@ def test_overseas_work_is_outside_the_service_area_never_a_strong_fit():
 def test_other_states_are_outside_and_neighbors_are_worth_reviewing():
     assert REC.recommend(opp(location="CA", pop_state="CA"), CO)["key"] == "outside"
     r = REC.recommend(opp(location="WV", pop_state="WV"), CO)
-    assert r["key"] == "review" and "borders your service area" in r["blocker"]["text"]
+    assert r["key"] == "outside" and "next to your service area" in r["headline"]
 
 def test_unknown_location_is_flagged_and_keeps_it_from_strong():
     r = REC.recommend(opp(location="", pop_state=""), CO)
-    assert r["key"] == "review" and any("Place of performance isn't published" in e["text"] for e in r["evidence"])
+    assert r["key"] == "noloc" and any("Place of performance isn't published" in e["text"] for e in r["evidence"])
 
 def test_restricted_set_aside_needs_verification_unless_the_certification_list_is_confirmed():
     r = REC.recommend(opp(set_aside="SDVOSB"), CO)          # a missing certification doesn't prove the company lacks it
@@ -97,12 +97,12 @@ def test_mandatory_site_visit_with_closed_registration_is_a_potential_blocker():
 
 def test_place_named_in_the_title_counts_when_sam_gov_left_it_blank():
     r = REC.recommend(opp(title="HVAC renovation, Greensboro, North Carolina", location="", pop_state=""), CO)
-    assert r["key"] == "review" and r["geo"]["state"] == "NC" and r["geo"]["source"] == "title"      # NC borders VA
+    assert r["key"] == "outside" and r["geo"]["state"] == "NC" and r["geo"]["source"] == "title"      # NC borders VA: next to the area is still outside it
     assert "named in the notice title" in r["blocker"]["text"]
     assert REC.recommend(opp(title="HVAC renovation, Texas", location="", pop_state=""), CO)["key"] == "outside"
     assert REC.recommend(opp(location="", pop_state="", pop_zip="22801"), CO)["geo"] == {"class": "in_area", "state": "VA", "country": None, "source": "zip", "states": None}
 
 def test_contracting_office_address_is_never_the_place_of_work():
     r = REC.recommend(opp(location="", pop_state="", agency="Dept of the Air Force.FA5682 31 CONS ITALY"), CO)
-    assert r["geo"]["country"] is None and r["key"] == "review"
+    assert r["geo"]["country"] is None and r["key"] == "noloc"
     assert any("contracting office is overseas" in e["text"] for e in r["evidence"])

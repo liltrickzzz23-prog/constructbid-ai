@@ -36,9 +36,9 @@ def zip_state(z):
     return next((st for a, b, st in ZIP3 if a <= n <= b), None)
 
 LABELS = {"strong": "Strong fit", "review": "Worth reviewing", "blocker": "Potential blocker", "outside": "Outside service area",
-          "ineligible": "Not eligible", "watch": "Watch for future solicitation", "sub": "Subcontract lead", "weak": "Weak match", "closed": "Closed"}
-TONE = {"strong": "good", "review": "info", "blocker": "warn", "outside": "muted", "ineligible": "bad", "watch": "info", "sub": "info", "weak": "muted", "closed": "muted"}
-ORDER = ["strong", "review", "watch", "blocker", "sub", "weak", "outside", "ineligible", "closed"]   # list order, best first
+          "ineligible": "Not eligible", "watch": "Watch for future solicitation", "sub": "Subcontract lead", "weak": "Weak match", "noloc": "Location not stated", "closed": "Closed"}
+TONE = {"strong": "good", "review": "info", "blocker": "warn", "outside": "muted", "ineligible": "bad", "watch": "info", "sub": "info", "weak": "muted", "noloc": "info", "closed": "muted"}
+ORDER = ["strong", "review", "watch", "blocker", "sub", "noloc", "weak", "outside", "ineligible", "closed"]   # list order, best first
 
 COUNTRY = {"ITA": "Italy", "DEU": "Germany", "JPN": "Japan", "KOR": "South Korea", "GBR": "the United Kingdom", "ESP": "Spain", "BEL": "Belgium",
            "BHR": "Bahrain", "QAT": "Qatar", "KWT": "Kuwait", "TUR": "Turkey", "GRC": "Greece", "PRT": "Portugal", "POL": "Poland",
@@ -124,6 +124,8 @@ FOREIGN_BASES = {"kunsan": "South Korea", "osan": "South Korea", "camp humphreys
 BASE_RE = re.compile(r"\b(" + "|".join(re.escape(k) for k in sorted(FOREIGN_BASES, key=len, reverse=True)) + r")\b", re.I)
 HOLDERS_ONLY = re.compile(r"(restricted to|open (only )?to|limited to|only)\s+(the\s+)?(current\s+|existing\s+)?(general\s+)?(mac|macc|matoc|satoc|idiq|ida/iq|joc|contract|bpa|boa)[\w\s/()-]{0,60}?(holders|awardees|contractors|vendors)\b"
                           r"|\b(matoc|macc|satoc|mac|idiq|work[- ]plan|joc)\s+(contractors|vendors|holders|awardees)\s+only\b|\bonly\s+(general\s+)?macc\s+contractors\b"
+                          r"|\b(?:set aside|reserved|restricted|limited|available) (?:exclusively |only )?(?:for|to) [^.]{0,80}?\b(?:contract holders|holders of)\b"
+                          r"|\bthis (?:solicitation|task order|requirement|rfp|fopr) is for [^.]{0,60}?\b(?:mac|macc|matoc|satoc|idiq|joc)s? (?:holders |awardees |contractors )?only\b"
                           r"|\bonly (?:the )?[^.]{0,250}?\b(?:mac|macc|matoc|satoc|idiq)\b[^.]{0,250}?\bcontract (?:numbers?|nos?\.?)\s*[A-Z0-9]{6,}[^.]{0,200}?\b(?:can|may) (?:provide|submit|respond)", re.I)
 STATE_RE = re.compile(r",\s*([A-Z]{2})\b(?:\s+\d{5})?")
 WATCH_STAGES = {"presolicitation", "sources_sought", "rfi", "special"}
@@ -359,8 +361,10 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
     awarded = sk == "award" or bool(re.search(r"\baward notice\b", o.get("sam_type") or "", re.I))
     not_open = sk in ("justification", "sale")
     lead_ = (text or "")[:400]
-    sole = bool(re.search(r"\bintent(?:ion)? to (?:award |negotiate |issue )?(?:a )?sole[- ]source|\bnotice of intent to (?:award|negotiate|sole)|\bsole[- ]source (?:intent|justification)\b|\bJOFOC\b|\bbrand name justification\b", (o.get("title") or "") + " " + lead_[:250], re.I))
-    text_cancel = bool(re.search(r"\bcancel+ed in its entirety|\bhas been cancel+ed\b|\bis (?:hereby )?cancel+ed\b|\bcancel notice\b|purpose of this (?:amendment|modification) is to cancel\b", lead_, re.I))
+    sole = bool(re.search(r"\bintent(?:ion)? to (?:award |negotiate |issue )?(?:a )?sole[- ]source|\bnotice of intent to (?:award|negotiate|sole)|\bsole[- ]source (?:intent|justification)\b|\bJOFOC\b|\bbrand name justification\b|\bother than full and open competition\b|\bon an other[- ]than[- ]full[- ]and[- ]open\b", (o.get("title") or "") + " " + lead_[:400], re.I))
+    text_cancel = bool(re.search(r"\bcancel+ed in its entirety|\bhas been cancel+ed\b|\bis (?:hereby )?cancel+ed\b|\bcancel notice\b|purpose of this (?:amendment|modification) is to cancel\b|\bnotice of cancell?ation\b|\bsolicitation (?:is|has been) cancell?ed\b", lead_, re.I))
+    psc_ = (o.get("psc_code") or o.get("psc") or "").strip()
+    supply = bool(re.match(r"^\d{4}$", psc_)) and not re.search(r"\b(install\w*|replac\w*|repair\w*|renovat\w*|construct\w*|upgrad\w*|maint\w*|rehabilitat\w*|modif\w*|retrofit\w*)\b", o.get("title") or "", re.I)
     stale = None
     try:
         pd_ = datetime.strptime((o.get("sam_posted_date") or "")[:10], "%Y-%m-%d").date()
@@ -494,14 +498,17 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
     if closed: key = "closed"
     elif ineligible: key = "ineligible"
     elif cls in ("foreign", "outside"): key = "outside"
+    elif supply: key = "weak"                                   # buying equipment or supplies, not construction work
     elif tm["score"] < 45: key = "weak"
     elif tm["role"] == "sub": key = "sub"
     elif holders and not (bonding_blocker or site_blocker or cert_blocker): key = "sub"      # only existing holders can bid as prime
     elif (bonding_blocker or site_blocker or cert_blocker) and cls != "in_area" and not GEO.is_nationwide(cd): key = "weak"   # a blocker and not local: not worth a look
     elif bonding_blocker or site_blocker or cert_blocker or (holders and not closed): key = "blocker"
     elif sk in WATCH_STAGES and cls != "in_area" and not GEO.is_nationwide(cd): key = "weak"   # an early notice away from your area is not a lead
+    elif cls == "adjacent" and not GEO.is_nationwide(cd): key = "outside"                    # next to your area is still outside it
+    elif cls == "unknown" and not GEO.is_nationwide(cd) and sk not in WATCH_STAGES: key = "noloc"   # kept apart from local matches
     elif sk in WATCH_STAGES: key = "watch"
-    elif tm["score"] >= 75 and tm["role"] == "prime" and cls == "in_area" and elig["state"] in ("confirmed", "open", "verify") and not any(e["kind"] == "concern" for e in ev) and not any(e["source"] == "missing" and ("Place of performance" in e["text"] or "deadline" in e["text"]) for e in verify):
+    elif tm["score"] >= 75 and tm["role"] == "prime" and cls == "in_area" and not any("from your NAICS code, not your listed services" in t for _, t in tm["evidence"]) and elig["state"] in ("confirmed", "open", "verify") and not any(e["kind"] == "concern" for e in ev) and not any(e["source"] == "missing" and ("Place of performance" in e["text"] or "deadline" in e["text"]) for e in verify):
         key = "strong"
     else: key = "review"
     blockers = [e for e in ev if e["kind"] == "blocker"]
@@ -514,10 +521,11 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
         "outside": top["text"] if top else "Outside your service area",
         "blocker": top["text"] if top else "A requirement may rule you out",
         "watch": "Not taking bids yet." + (f" {goods[0]}." if goods else ""),
-        "weak": (top["text"].rstrip(".") + ", and " + ("the place isn't published." if cls == "unknown" else "it isn't in your listed states.")) if (bonding_blocker or site_blocker or cert_blocker) and top and tm["score"] >= 45
+        "weak": "A purchase of equipment or supplies, not construction work." if supply else (top["text"].rstrip(".") + ", and " + ("the place isn't published." if cls == "unknown" else "it isn't in your listed states.")) if (bonding_blocker or site_blocker or cert_blocker) and top and tm["score"] >= 45
                  else ("Early notice, not taking bids, and " + ("the place isn't published." if cls == "unknown" else "not in your listed states.")) if sk in WATCH_STAGES and tm["score"] >= 45
                 else (f"Not work you list: the main work is {TR._names(tm['primary'])}." if tm["primary"] else tm["summary"]),
         "sub": (top["text"] if holders and top else tm["evidence"][1][1] if len(tm["evidence"]) > 1 else tm["summary"]),
+        "noloc": "The notice doesn't say where the work is. " + (goods[0] + "." if goods else "Check the site before spending time on it."),
         "review": goods[0] if goods else "Some signals match your profile",
         "strong": goods[0] if goods else "Matches your trade, area and eligibility",
     }[key]
@@ -532,13 +540,14 @@ def recommend(o, cd, pub=None, company_ai=None, today=None, text=None):
         "watch": "Save it. You'll see the solicitation when it's posted.",
         "weak": "Pass unless you plan to work there." if sk in WATCH_STAGES and tm["score"] >= 45 else "Pass unless the scope is work you do.",
         "sub": "Only existing contract holders can bid. If you want the work, contact them about subcontracting." if holders else "If you want subcontract work, note the prime contractors who bid and reach out after award.",
+        "noloc": "Open the notice and find the site. If it's in your area, it's worth a look.",
         "review": "Read the notice and confirm the items to check, then decide.",
         "strong": "Download the solicitation package from SAM.gov and decide whether to pursue.",
     }[key]
     if site_note and site_note[0] == "concern" and key in ("review", "strong"): next_action = "Attend the mandatory site visit: " + site_note[1].split(" (")[0].replace("Mandatory site visit on ", "") + ". Then download the solicitation package."
     if key == "strong" and days is not None and days <= 7: next_action = f"Decide now: {'due today' if days == 0 else str(days) + ' days left'}. Then download the solicitation package."
     label = LABELS[key]
-    if key == "review" and cls == "unknown" and not GEO.is_nationwide(cd): label = "Worth reviewing: check location"
+    if key == "outside" and cls == "adjacent": headline = f"{place}{geo_note} is next to your service area, not in it. Add the state to your profile if you work there."
     return {"key": key, "label": label, "tone": TONE[key], "rank": ORDER.index(key), "trade": tm, "headline": headline,
             "blocker": top, "next": next_action, "evidence": ev, "value": vi["head"], "value_facts": vi["facts"], "deadline": dl,
             "geo": {"class": cls, "state": st or None, "country": foreign, "source": geo_src, "states": many or None}, "eligibility": elig}

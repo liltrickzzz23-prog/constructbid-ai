@@ -18,17 +18,17 @@ TRADES = {
                      r"build[- ]?out", r"addition", r"expansion", r"greenhouse"], set()),
     "hvac":        ("HVAC", [r"hvac", r"heating", r"heaters?", r"ventilation", r"air[- ]condition\w*", r"air handl\w*", r"ahu", r"chiller\w*", r"boiler\w*", r"cooling tower\w*", r"duct\w*",
                      r"rooftop unit\w*", r"rtus?", r"heat pump\w*", r"fan coil\w*", r"vav", r"refrigeration", r"steam (line|distribution)", r"exhaust fan\w*", r"bas\b", r"building automation", r"controls upgrade"], set()),
-    "plumbing":    ("plumbing", [r"plumbing", r"plumber", r"domestic water", r"water heater\w*", r"toilet\w*", r"sink\w*", r"lavator\w*", r"restroom\w*", r"backflow", r"sanitary (line|piping)"], set()),
+    "plumbing":    ("plumbing", [r"plumbing", r"plumber", r"domestic water", r"water heater\w*", r"toilet\w*", r"sink\w*", r"lavator\w*", r"(?<!prefabricated )(?<!prefab )restroom\w*", r"backflow", r"sanitary (line|piping)"], set()),
     "mechanical":  ("mechanical (HVAC and plumbing)", [r"mechanical"], {"238220"}),
-    "electrical":  ("electrical", [r"electrical", r"electric", r"lighting", r"wiring", r"switchgear", r"generator\w*", r"transformer\w*", r"power distribution", r"fire alarm\w*",
+    "electrical":  ("electrical", [r"electrical", r"electric", r"lighting", r"wiring", r"switchgear", r"generator\w*", r"transformer\w*", r"power distribution",
                      r"panelboard\w*", r"ups system", r"low voltage", r"mass notification", r"substation\w*", r"ev charg\w*", r"photovoltaic", r"solar"], {"238210", "237130"}),
     "roofing":     ("roofing", [r"roof(?!\s?tops?\b)\w*", r"re-?roof\w*"], {"238160"}),
-    "landscaping": ("landscaping and grounds", [r"landscap\w*", r"grounds maintenance", r"mowing", r"irrigation", r"tree (removal|trimming|planting|work)", r"turf", r"vegetation",
+    "landscaping": ("landscaping and grounds", [r"landscap\w*", r"grounds maintenance", r"mowing", r"irrigation", r"tree (removal|trimming|planting|work|clearing|felling)", r"(powerline|right[- ]of[- ]way) clearing", r"turf", r"vegetation",
                      r"herbicide\w*", r"weed control", r"pesticide\w*", r"brush (clearing|removal)", r"seeding"], {"561730"}),
     "fencing":     ("fencing", [r"fenc\w*"], set()),
     "paving":      ("paving", [r"pav(e|ed|es|ing|ement|ements)", r"asphalt", r"parking lot\w*", r"sealcoat\w*", r"striping", r"taxiway\w*", r"runway\w*", r"airfield rubber"], set()),
     "concrete":    ("concrete", [r"concrete", r"foundation\w*", r"flatwork", r"sidewalk\w*", r"curb\w*", r"slab\w*"], {"238110"}),
-    "sitework":    ("excavation and site work", [r"excavat\w*", r"grading", r"earthwork", r"site prep\w*", r"site work", r"sitework", r"clearing", r"grubbing", r"soil",
+    "sitework":    ("excavation and site work", [r"excavat\w*", r"grading", r"earthwork", r"site prep\w*", r"site work", r"sitework", r"(?<!tree )(?<!powerline )(?<!line )(?<!snow )(?<!vegetation )clearing", r"grubbing", r"soil",
                      r"trench\w*", r"stormwater", r"storm drain\w*", r"site drainage", r"erosion", r"culvert\w*", r"fill\b"], {"238910"}),
     "demolition":  ("demolition", [r"demoli\w*", r"tear[- ]down"], set()),
     "painting":    ("painting and coatings", [r"paint\w*", r"coating\w*", r"wallcovering\w*"], {"238320"}),
@@ -38,7 +38,8 @@ TRADES = {
     "glazing":     ("windows, doors and glazing", [r"window\w*", r"glazing", r"curtain wall\w*", r"storefront\w*", r"door\w*"], {"238150"}),
     "structural":  ("structural steel", [r"structural", r"steel erection", r"steel framing"], {"238120"}),
     "fireprot":    ("fire protection", [r"sprinkler\w*", r"fire suppression", r"fire protection"], set()),
-    "abatement":   ("abatement and remediation", [r"asbestos", r"lead (based )?paint abatement", r"abatement", r"mold", r"remediation", r"hazardous (materials?|waste) (removal|abatement|remediation)"], {"562910", "562211", "562998"}),
+    "firealarm":   ("fire alarm", [r"fire alarm\w*", r"mass notification"], set()),
+    "abatement":   ("abatement and remediation", [r"asbestos", r"lead (based )?paint abatement", r"(?<!rodent )(?<!pest )(?<!weed )(?<!noise )(?<!odor )(?<!bird )abatement", r"mold", r"remediation", r"hazardous (materials?|waste) (removal|abatement|remediation)"], {"562910", "562211", "562998"}),
     "elevator":    ("elevators", [r"elevator\w*", r"escalator\w*"], {"238290"}),
     "roads":       ("roads and bridges", [r"highway\w*", r"bridge\w*", r"road\w*", r"street\w*"], {"237310"}),
     "water":       ("water and sewer lines", [r"water main\w*", r"water lines?", r"water well\w*", r"domestic well\w*", r"sewer\w*", r"water (distribution|treatment)", r"wastewater", r"lift station\w*", r"pump station\w*", r"pipeline\w*"], {"237110", "237120"}),
@@ -49,7 +50,8 @@ NAME = {k: v[0] for k, v in TRADES.items()}
 # A company that lists HVAC or plumbing does "mechanical" work, and the reverse.
 COVERS = {"general": {"general", "renovation", "newbuild"}, "renovation": {"renovation"}, "newbuild": {"newbuild"},
           "mechanical": {"mechanical", "hvac", "plumbing"}, "hvac": {"hvac", "mechanical"}, "plumbing": {"plumbing", "mechanical"},
-          "sitework": {"sitework", "demolition"}, "demolition": {"demolition"}, "roads": {"roads", "paving"}, "paving": {"paving", "roads"}}
+          "sitework": {"sitework", "demolition"}, "demolition": {"demolition"}, "roads": {"roads", "paving"}, "paving": {"paving", "roads"},
+          "electrical": {"electrical", "firealarm"}, "fireprot": {"fireprot", "firealarm"}}   # fire alarm work is done by electrical and fire protection firms
 GENERAL_ONLY = {"construction"}   # "construction" alone in a title next to a trade name doesn't add general work
 BUILDING = {"general", "renovation", "newbuild"}
 RX = {k: re.compile(r"(?<![a-z])(" + "|".join(v[1]) + r")(?![a-z])", re.I) for k, v in TRADES.items()}
