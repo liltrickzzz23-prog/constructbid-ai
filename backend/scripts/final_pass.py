@@ -105,11 +105,11 @@ def migration():
     for k in ("ADMIN_ALERT_EMAIL", "ALERT_RESEND_API_KEY", "RESEND_API_KEY"): os.environ[k] = ""     # no email of any kind from this run
     import psycopg
     from app.database import engine
-    with psycopg.connect(norm(str(engine.url).replace("+psycopg", ""))) as c:
+    with psycopg.connect(norm(engine.url.render_as_string(hide_password=False).replace("+psycopg", ""))) as c:
         before = fingerprint(c, "copy before upgrade")
     from app.database import init_db, SessionLocal, User, Company, Opportunity, Project, Document, SavedSearch, CompanyAccess, EmailLog
     init_db()
-    with psycopg.connect(norm(str(engine.url).replace("+psycopg", ""))) as c:
+    with psycopg.connect(norm(engine.url.render_as_string(hide_password=False).replace("+psycopg", ""))) as c:
         after = fingerprint(c, "copy after upgrade")
         cols = [r[0] for r in c.execute("SELECT column_name FROM information_schema.columns WHERE table_name='companies'").fetchall()]
         P("MIGRATION", "schema: companies.certs_confirmed added:", "certs_confirmed" in cols, "| password_resets table:",

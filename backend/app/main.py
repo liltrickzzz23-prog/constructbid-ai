@@ -381,15 +381,29 @@ async def pregenerate_intel(se,cd,limit=5,min_score=75):
     """Analyze the best unanalyzed open matches ahead of time so the detail panel opens with intelligence ready."""
     from app import intel as _I
     from app.database import CompanyAnalysis as _CA
+    # Selective: only the company's best deterministic matches get paid analysis, a few a day, and never the last
+    # part of the monthly budget (kept for contractors who open a notice themselves). The public reading of a notice
+    # is shared by every company and reused until the notice changes, so it is paid for once.
+    from sqlalchemy import func as _f
+    start=datetime.utcnow().replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+    spent=se.query(_f.coalesce(_f.sum(_I.AIUsage.cost_usd),0)).filter(_I.AIUsage.created_at>=start).scalar() or 0
+    if spent>=_I.MONTHLY_BUDGET*float(os.environ.get("AI_PREGEN_BUDGET_SHARE","0.7")):return 0
+    per_day=int(os.environ.get("AI_PREGEN_PER_DAY","5"))
+    today_n=se.query(_I.AIUsage).filter(_I.AIUsage.company_id==cd["id"],_I.AIUsage.kind=="company_analysis",_I.AIUsage.created_at>=datetime.utcnow()-timedelta(days=1)).count()
+    limit=max(0,min(limit,per_day-today_n))
+    if not limit:return 0
     done={c.opportunity_id for c in se.query(_CA).filter(_CA.company_id==cd["id"]).all()}
     cands=[]
     for o in se.query(Opportunity).filter(Opportunity.company_id==cd["id"],Opportunity.superseded_by.is_(None),Opportunity.status=="new").all():
         if o.id in done:continue
         d=o2d(o);sc=score(d,cd)
-        if sc["score"]<min_score or ING.is_open(d) is False and ING.stage_key(d.get("sam_type"))!="presolicitation":continue
-        cands.append((sc["score"],o,sc))
+        if ING.is_open(d) is False and ING.stage_key(d.get("sam_type"))!="presolicitation":continue
+        try:rec=REC.recommend({**d,"stage":stage_info(d)},cd,text=o.description_text or "")
+        except Exception:continue
+        if rec["key"]=="strong" or (rec["key"]=="review" and (rec.get("geo") or {}).get("class") in("in_area","adjacent")):
+            cands.append((REC.sort_key({"rec":rec,"due_date":d.get("due_date")}),o,sc))
     n=0
-    for _,o,sc in sorted(cands,key=lambda x:-x[0])[:limit]:
+    for _,o,sc in sorted(cands,key=lambda x:x[0])[:limit]:
         try:
             pub=await _I.ensure_public_analysis(se,o,cd.get("sam_api_key") or os.environ.get("SAM_PLATFORM_API_KEY",""))
             if pub.status in("done","partial"):await _I.ensure_company_analysis(se,cd,o,pub,sc)

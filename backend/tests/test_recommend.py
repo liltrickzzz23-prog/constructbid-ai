@@ -100,7 +100,7 @@ def test_place_named_in_the_title_counts_when_sam_gov_left_it_blank():
     assert r["key"] == "review" and r["geo"]["state"] == "NC" and r["geo"]["source"] == "title"      # NC borders VA
     assert "named in the notice title" in r["blocker"]["text"]
     assert REC.recommend(opp(title="HVAC renovation, Texas", location="", pop_state=""), CO)["key"] == "outside"
-    assert REC.recommend(opp(location="", pop_state="", pop_zip="22801"), CO)["geo"] == {"class": "in_area", "state": "VA", "country": None, "source": "zip"}
+    assert REC.recommend(opp(location="", pop_state="", pop_zip="22801"), CO)["geo"] == {"class": "in_area", "state": "VA", "country": None, "source": "zip", "states": None}
 
 def test_contracting_office_address_is_never_the_place_of_work():
     r = REC.recommend(opp(location="", pop_state="", agency="Dept of the Air Force.FA5682 31 CONS ITALY"), CO)
