@@ -724,12 +724,43 @@ def gen_prop(sec,o,c,past):
     return t.get(sec,"Not found.")
 
 # ═══ ROUTES ═══
-@app.get("/",response_class=HTMLResponse)
-def landing():
+def _landing_html():
     for p in[os.path.join(os.path.dirname(__file__),"..","..","landing.html"),os.path.join(os.path.dirname(__file__),"..","landing.html")]:
         if os.path.exists(p):
-            with open(p) as f:return HTMLResponse(f.read())
-    return HTMLResponse('<meta http-equiv="refresh" content="0;url=/dashboard">')
+            with open(p) as f:return f.read()
+    return None
+LEGAL_FOOTER_OLD='<p>© 2026 ConstructBid AI. All rights reserved.</p>'
+LEGAL_FOOTER_NEW='<p>© 2026 ConstructBid AI. All rights reserved. &nbsp;·&nbsp; <a href="/terms" style="color:inherit">Terms of Service</a> &nbsp;·&nbsp; <a href="/privacy" style="color:inherit">Privacy Policy</a></p>'
+def legal_pages_on():
+    """Drafts: shown on staging only, until Mac approves them and LEGAL_PAGES_LIVE=1 is set on production."""
+    return os.environ.get("COPY_TARGET_IS_PREVIEW")=="1" or os.environ.get("LEGAL_PAGES_LIVE")=="1"
+@app.get("/",response_class=HTMLResponse)
+def landing():
+    h=_landing_html()
+    if h is None:return HTMLResponse('<meta http-equiv="refresh" content="0;url=/dashboard">')
+    if legal_pages_on():h=h.replace(LEGAL_FOOTER_OLD,LEGAL_FOOTER_NEW)
+    return HTMLResponse(h)
+LEGAL_CSS="""<style>.legal{max-width:780px;margin:0 auto;padding:120px 24px 64px;line-height:1.7}.legal h1{font-size:2.2rem;margin:0 0 6px}.legal h2{font-size:1.25rem;margin:36px 0 8px}
+.legal h3{font-size:1.02rem;margin:22px 0 6px}.legal p,.legal li{opacity:.88}.legal ul{padding-left:22px}.legal li{margin:6px 0}.legal a{color:inherit;text-decoration:underline}
+.legal-meta{font-size:.9rem;opacity:.7!important;margin-bottom:24px}.ph{background:rgba(255,196,0,.18);border:1px dashed rgba(255,196,0,.7);border-radius:4px;padding:0 4px;font-weight:600}
+.draft-banner{position:fixed;left:0;right:0;bottom:0;z-index:99;background:#7c2d12;color:#fff;text-align:center;padding:10px 16px;font-size:.92rem;font-weight:600}</style>"""
+def _legal_page(name):
+    if not legal_pages_on():raise HTTPException(404,"Not found")
+    land=_landing_html() or "<html><head></head><body><nav></nav><footer></footer></body></html>"
+    head=land.split("</head>",1)[0]
+    nav=land[land.find("<nav"):land.find("</nav>")+6] if "<nav" in land else ""
+    foot=land[land.find("<footer"):land.find("</footer>")+9] if "<footer" in land else ""
+    with open(os.path.join(os.path.dirname(__file__),"..","legal",name+".html")) as f:body=f.read()
+    approved=os.environ.get("LEGAL_PAGES_APPROVED")=="1"
+    banner="" if approved else '<div class="draft-banner">Draft for review. Not yet reviewed by a lawyer and not in effect. Highlighted items still need to be confirmed.</div>'
+    robots="" if approved else '<meta name="robots" content="noindex,nofollow">'
+    title={"terms":"Terms of Service","privacy":"Privacy Policy"}[name]
+    head=re.sub(r"<title>.*?</title>",f"<title>{title} · ConstructBid AI</title>",head,count=1,flags=re.S)
+    return HTMLResponse(head+robots+LEGAL_CSS+"</head><body>"+nav+'<main class="legal">'+body+"</main>"+foot.replace(LEGAL_FOOTER_OLD,LEGAL_FOOTER_NEW)+banner+"</body></html>")
+@app.get("/terms",response_class=HTMLResponse)
+def terms_page():return _legal_page("terms")
+@app.get("/privacy",response_class=HTMLResponse)
+def privacy_page():return _legal_page("privacy")
 
 @app.get("/api/status")
 def status():return{"app":"ConstructBid AI","version":"8.0.0","status":"running"}
@@ -2442,6 +2473,11 @@ async def add_document(request: Request):
     u=gu(request);se=SessionLocal()
     try:
         d=await request.json()
+        fd=str(d.get("file_data","") or "")
+        if len(fd)>14_000_000:raise HTTPException(413,"That file is too large. Upload files up to 10 MB.")
+        ft=str(d.get("file_type","") or "").lower()[:100]
+        if ft and not any(ft.startswith(x) for x in ("application/pdf","image/","text/","application/msword","application/vnd.openxmlformats","application/vnd.ms-excel")):
+            raise HTTPException(415,"Upload a PDF, Word, Excel, text or image file.")
         import uuid as uu
         did=uu.uuid4().hex[:12]
         doc=Document(id=did,company_id=u["company_id"],name=d.get("name","Untitled"),category=d.get("category","other"),notes=d.get("notes",""),file_data=d.get("file_data",""),file_type=d.get("file_type",""))

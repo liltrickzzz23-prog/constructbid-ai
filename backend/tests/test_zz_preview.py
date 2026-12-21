@@ -25,3 +25,26 @@ def test_preview_link(monkeypatch):
     assert TestClient(m.app).get("/preview/start?t=" + good).status_code in (401, 403)
     monkeypatch.setenv("COPY_TARGET_IS_PREVIEW", "1"); monkeypatch.setenv("PREVIEW_LINK_SECRET", "short")
     assert TestClient(m.app).get("/preview/start?t=" + good).status_code == 403
+
+
+def test_document_upload_limits():
+    import uuid
+    c = TestClient(m.app)
+    e = f"docs-{uuid.uuid4().hex[:6]}@example.test"
+    tok = c.post("/api/signup", json={"email": e, "password": "docpass123", "name": "D", "company_name": "Docs Co"}).json()["token"]
+    h = {"Authorization": "Bearer " + tok}
+    assert c.post("/api/documents", headers=h, json={"name": "cap", "file_data": "QUJD", "file_type": "application/pdf"}).json()["ok"]
+    assert c.post("/api/documents", headers=h, json={"name": "big", "file_data": "A" * 14_000_001, "file_type": "application/pdf"}).status_code == 413
+    assert c.post("/api/documents", headers=h, json={"name": "exe", "file_data": "QUJD", "file_type": "application/x-msdownload"}).status_code == 415
+
+
+def test_legal_pages_draft_only(monkeypatch):
+    monkeypatch.delenv("PREVIEW_PASSWORD", raising=False)
+    monkeypatch.setenv("COPY_TARGET_IS_PREVIEW", "0"); monkeypatch.delenv("LEGAL_PAGES_LIVE", raising=False)
+    c = TestClient(m.app)
+    assert c.get("/terms").status_code == 404 and c.get("/privacy").status_code == 404     # production: off until approved
+    assert "/terms" not in c.get("/").text
+    monkeypatch.setenv("COPY_TARGET_IS_PREVIEW", "1")
+    for p, t in (("/terms", "Terms of Service"), ("/privacy", "Privacy Policy")):
+        r = c.get(p); assert r.status_code == 200 and t in r.text and "Draft for review" in r.text and "noindex" in r.text
+    assert 'href="/terms"' in c.get("/").text
