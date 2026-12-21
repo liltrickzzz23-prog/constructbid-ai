@@ -439,7 +439,7 @@ body.panel-open .cmpbar{display:none}
 .dlh{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:6px 0 2px}.nostrong{border:1px solid var(--line);border-radius:12px;background:var(--surf);padding:16px 18px;margin-bottom:14px}.nostrong h3{margin:0 0 6px;font-size:15px}.nostrong ul{margin:6px 0 0;padding-left:18px;font-size:13.5px}.nostrong li{margin:3px 0}
 .ans-i{display:flex;flex-direction:column;gap:2px;text-align:left;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surf);color:var(--text)}
 .ans-i b{font:800 26px/1 var(--font-display)}.ans-i span{font-size:13px;color:var(--muted)}
-button.ans-i:not(:disabled):hover{border-color:var(--line-strong)}.ans-i:disabled{opacity:.7}
+button.ans-i:not(:disabled):hover{border-color:var(--line-strong)}.ans-i:disabled,.ans-i.zero{opacity:.7}.ans-i.zero{cursor:default}
 .ans-i.next{background:var(--text);color:var(--bg);border-color:var(--text)}.ans-i.next span{color:var(--bg);font-size:14px}.ans-i.next .nk{display:flex;gap:6px;align-items:center;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;opacity:.75}
 .picks{display:flex;flex-direction:column;gap:10px}
 .pick-card{background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
@@ -881,7 +881,7 @@ function viewToday(){
   const trackedDue = all.filter(x=>isTracked(x) && wk(x)).map(x=>x.id);
   const recDue = all.filter(x=>!isTracked(x) && bucket(x)==='review' && ['strong','review'].includes(x.rec.key) && wk(x)).map(x=>x.id);
   const submittedIds = all.filter(x=>x.status==='submitted').map(x=>x.id);
-  const tile = (ids, label, one, many) => `<button class="ans-i" ${ids.length?`data-ids="${idSet(ids,label)}"`:'disabled'}><b>${ids.length}</b><span>${ids.length===1?one:many}</span></button>`;
+  const tile = (ids, label, one, many) => ids.length ? `<button class="ans-i" data-ids="${idSet(ids,label)}"><b>${ids.length}</b><span>${ids.length===1?one:many}</span></button>` : `<div class="ans-i zero"><b>0</b><span>${many}</span></div>`;
   const hr = new Date().getHours(); const greet = hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
   const nextStep = !S.loaded ? '' : (!c.strong && picks.length) ? `No strong fits today. Start with the ${picks.length===1?'opportunity':picks.length+' opportunities'} worth reviewing below and check the flagged item on each.` : picks.length ? (picks.length===1?'Review your best match below and pursue or pass on it.':`Review your ${picks.length} best matches below and pursue or pass on each.`) : soon.length ? 'Finish the bids due this week.' : 'Nothing urgent. New matches arrive after the next daily SAM.gov update.';
   const ob = S.onboarding; const obLeft = ob && ob.total ? ob.steps.filter(s=>!s.done) : [];
