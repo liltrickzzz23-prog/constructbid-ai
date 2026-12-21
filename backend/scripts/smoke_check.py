@@ -41,6 +41,22 @@ def main():
         states = sorted({x.get("state") or "?" for x in rows})
         P("recompetes", where, r.status_code, "found", d.get("total_found"), "shown", len(rows), "states", states[:12],
           "error" if d.get("error") else "", (d.get("retrieval") or {}).get("scanned"), (d.get("note") or "")[:120], (d.get("filters") or {}).get("states"))
+    key = os.environ.get("PREVIEW_LINK_SECRET", "")
+    if len(key) >= 32:
+        import hmac, hashlib, re as _re
+        exp = int(time.time()) + 600
+        t = f"{exp}." + hmac.new(key.encode(), f"preview.{exp}".encode(), hashlib.sha256).hexdigest()
+        fresh = TestClient(M.app, base_url="https://" + (os.environ.get("RAILWAY_PUBLIC_DOMAIN") or "testserver"))
+        locked = fresh.get("/dashboard").status_code
+        r = fresh.get("/preview/start?t=" + t)
+        m = _re.search(r'const demo="([^"]+)"', r.text)
+        opened = fresh.get("/dashboard").status_code
+        demo_ok = None
+        if m:
+            d = fresh.get("/api/opportunities", headers={"Authorization": "Bearer " + m.group(1)})
+            demo_ok = (d.status_code, len(d.json()) if d.status_code == 200 and isinstance(d.json(), list) else None)
+        bad = TestClient(M.app).get("/preview/start?t=" + t[:-2] + "00").status_code
+        P("preview link self-test: locked before", locked, "| link", r.status_code, "| staging after", opened, "| demo account", demo_ok, "| tampered link", bad)
     P("done")
 
 if __name__ == "__main__":
