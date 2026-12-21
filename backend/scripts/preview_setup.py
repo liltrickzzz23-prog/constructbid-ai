@@ -9,6 +9,10 @@ from datetime import datetime, timedelta
 def P(*a): print("[PREVIEW]", *a, flush=True)
 
 def main():
+    _setup()
+    if os.environ.get("PREVIEW_SEND_LINK") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": send_link()
+
+def _setup():
     if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1": P("not staging; skipped"); return
     from app.database import init_db, SessionLocal, Company, User, Opportunity, StagingSetting
     init_db(); se = SessionLocal()
@@ -69,5 +73,4 @@ def send_link():
 if __name__ == "__main__":
     try:
         main()
-        if os.environ.get("PREVIEW_SEND_LINK") == "1": send_link()
     except Exception as e: P("ERROR", type(e).__name__, str(e)[:300])
