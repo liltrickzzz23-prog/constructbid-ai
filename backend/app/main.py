@@ -658,6 +658,13 @@ def status():return{"app":"ConstructBid AI","version":"8.0.0","status":"running"
 
 @app.get("/dashboard",response_class=HTMLResponse)
 def dashboard():
+    """The customer dashboard. Serves the redesigned app unless UI_DEFAULT=classic, which is the one-variable rollback.
+    Email links, Stripe return URLs and the home page all point here, so they follow the switch."""
+    if os.environ.get("UI_DEFAULT","redesign").strip().lower()!="classic":return app_ui()
+    return classic_dashboard()
+
+@app.get("/classic",response_class=HTMLResponse)
+def classic_dashboard():
     for p in[os.path.join(os.path.dirname(__file__),"..","..","constructbid-ai-dashboard.html"),os.path.join(os.path.dirname(__file__),"..","constructbid-ai-dashboard.html")]:
         if os.path.exists(p):
             with open(p) as f:return HTMLResponse(f.read())
@@ -723,6 +730,50 @@ def change_password(d:PasswordReq,request:Request):
         if d.new_password==d.current_password:raise HTTPException(400,"The new password is the same as the current one")
         us.password_hash=hp(d.new_password);se.commit()
         return{"ok":True}
+    finally:se.close()
+
+class ForgotReq(BaseModel):
+    email:str
+class ResetReq(BaseModel):
+    token:str;new_password:str
+
+@app.post("/api/password/forgot")
+async def forgot_password(d:ForgotReq):
+    """Email a one-hour, one-time reset link. The answer is the same whether or not the address has an account,
+    and the email goes through the customer-email switch like every other customer email."""
+    import hashlib,secrets
+    from app.database import PasswordReset
+    from app import links as LINKS, email_templates as ET
+    se=SessionLocal()
+    try:
+        us=se.query(User).filter(User.email==(d.email or "").lower().strip()).first()
+        if us:
+            tok=secrets.token_urlsafe(32)
+            se.add(PasswordReset(id=hashlib.sha256(tok.encode()).hexdigest(),user_id=us.id,expires_at=datetime.utcnow()+timedelta(hours=1)));se.commit()
+            url=f"{LINKS.base_url()}/app#reset={tok}"
+            html=ET.layout("Reset your password",f'<p style="margin:0 0 12px">Someone asked to reset the password for {us.email}. The link works once and expires in one hour.</p>',
+                           '<p style="margin:0 0 12px">If you didn\'t ask for this, ignore this email; your password stays the same.</p>',cta_label="Choose a new password",cta_url=url)
+            txt=f"Reset your ConstructBid AI password (works once, expires in one hour): {url}\nIf you didn't ask for this, ignore this email."
+            await EMAIL.send_customer("password_reset",us.email,"Reset your ConstructBid AI password",html,txt,us.company_id)
+        return{"ok":True,"message":"If that email has an account, we've sent a reset link. It expires in one hour."}
+    finally:se.close()
+
+@app.post("/api/password/reset")
+def reset_password(d:ResetReq):
+    import hashlib
+    from app.database import PasswordReset
+    se=SessionLocal()
+    try:
+        pr=se.get(PasswordReset,hashlib.sha256((d.token or "").encode()).hexdigest())
+        if not pr or pr.used_at or pr.expires_at<datetime.utcnow():raise HTTPException(400,"This reset link has expired or was already used. Ask for a new one.")
+        if len(d.new_password)<8:raise HTTPException(400,"Use at least 8 characters for the new password")
+        us=se.get(User,pr.user_id)
+        if not us:raise HTTPException(400,"This reset link has expired or was already used. Ask for a new one.")
+        us.password_hash=hp(d.new_password);pr.used_at=datetime.utcnow()
+        for other in se.query(PasswordReset).filter(PasswordReset.user_id==us.id,PasswordReset.used_at.is_(None)).all():other.used_at=datetime.utcnow()
+        se.commit()
+        co=se.get(Company,us.company_id)
+        return{"token":ct(us.id,us.company_id),"user":{"id":us.id,"email":us.email,"name":us.name,"company_id":us.company_id},"company":{"id":co.id,"name":co.name,"theme":co.theme or"dark-blue",**plan_info(co)} if co else None}
     finally:se.close()
 
 # Onboarding status

@@ -315,6 +315,15 @@ def migrate():
                     c.execute(text(f"ALTER TABLE {table} ADD COLUMN {col}"))
                     print(f"[DB] Added column {table}.{name}")
 
+class PasswordReset(Base):
+    """One-time password reset links. Only a SHA-256 of the token is stored; links expire after an hour and work once."""
+    __tablename__ = "password_resets"
+    id = Column(String, primary_key=True)          # sha256 of the token
+    user_id = Column(String, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
 class EmailLog(Base):
     """Every customer email attempt: sent, suppressed by the customer-email switch, rejected or failed. Recipient masked."""
     __tablename__ = "email_log"

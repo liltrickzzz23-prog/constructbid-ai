@@ -34,7 +34,10 @@ def main():
             other = u and u.company_id != cid
             if other: out(f"refusing: {email} belongs to another company"); continue
             if not u: u = User(id="usr-" + cid[3:], email=email, name="Verification", company_id=cid); se.add(u)
-            u.password_hash = m.hp(pw)
+            # Rehash only when the stored hash doesn't already match VERIFY_PASSWORD, so routine deploys leave it alone.
+            try: ok = bool(u.password_hash) and m.vp(pw, u.password_hash)
+            except Exception: ok = False
+            if not ok: u.password_hash = m.hp(pw)
         se.commit()
         n = se.query(Opportunity).filter(Opportunity.company_id == "co-verify-a").count()
         if n == 0:

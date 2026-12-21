@@ -471,12 +471,13 @@ button.ans-i:not(:disabled):hover{border-color:var(--line-strong)}.ans-i:disable
    and saved list (cb_pinned) with the classic dashboard at /dashboard.
    ====================================================================== */
 const S = { token: localStorage.getItem('cb_token'), me: null, opps: [], loaded: false, err: null,
-  view: (location.hash.replace('#/','').split('?')[0] || 'today'), sel: null, tab: 'review', q: '', due: 'any', sa: 'any', st: 'any', fit: 'mod', rf: 'all', stage: 'any', sort: 'fit', bulk: new Set(),
+  view: (location.hash.startsWith('#reset=') ? 'today' : (location.hash.replace('#/','').split('?')[0] || 'today')), sel: null, tab: 'review', q: '', due: 'any', sa: 'any', st: 'any', fit: 'mod', rf: 'all', stage: 'any', sort: 'fit', bulk: new Set(),
   onboarding: null, today: null, intel: {}, ai: {}, busy: {}, checklists: {}, checklist: {}, notice: {}, firms: {}, cmp: [] };
 
 /* ---------- utilities ---------- */
 const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+if(location.hash.startsWith('#reset=')){ S.resetToken=decodeURIComponent(location.hash.slice(7)); S.auth='reset'; S.token=null; localStorage.removeItem('cb_token'); history.replaceState(null,'',location.pathname); }
 const ICONS = {
   today:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   opps:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
@@ -1302,11 +1303,29 @@ function viewLogin(){
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
     <div class="err" id="loginErr" role="alert"></div>
     <button class="btn primary" style="height:42px">Sign in</button>
+    <p class="muted" style="font-size:13px;margin:0"><button type="button" class="linkbtn" data-auth="forgot">Forgot your password?</button></p>
     <p class="muted" style="font-size:13px;margin:0">New to ConstructBid? <button type="button" class="linkbtn" data-auth="signup">Start a free trial</button></p></form></div>`;
+}
+const LOGO = `<div style="display:flex;gap:10px;align-items:center;font:700 20px var(--font-display)"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div>ConstructBid AI</div>`;
+function viewForgot(){
+  return `<div class="login"><form id="forgotForm">${LOGO}
+    <p class="muted" style="margin:0">Enter the email you sign in with. We'll send a link to choose a new password.</p>
+    <label>Email<input name="email" type="email" autocomplete="email" required></label>
+    <div class="err" id="forgotErr" role="alert"></div><div id="forgotOk" class="banner info" role="status" style="display:none"></div>
+    <button class="btn primary" style="height:42px">Send reset link</button>
+    <p class="muted" style="font-size:13px;margin:0"><button type="button" class="linkbtn" data-auth="login">Back to sign in</button></p></form></div>`;
+}
+function viewReset(){
+  return `<div class="login"><form id="resetForm">${LOGO}
+    <p class="muted" style="margin:0">Choose a new password. Use at least 8 characters.</p>
+    <label>New password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+    <div class="err" id="resetErr" role="alert"></div>
+    <button class="btn primary" style="height:42px">Save password and sign in</button>
+    <p class="muted" style="font-size:13px;margin:0"><button type="button" class="linkbtn" data-auth="forgot">Ask for a new link</button></p></form></div>`;
 }
 function render(){
   const root=$('#root');
-  if(!S.token){ root.innerHTML=S.auth==='signup'?viewSignup():viewLogin(); return; }
+  if(!S.token){ root.innerHTML=S.auth==='signup'?viewSignup():S.auth==='forgot'?viewForgot():S.auth==='reset'?viewReset():viewLogin(); return; }
   if(!S.loaded && !S._loading){ S._loading=true; load(); }
   const views={opps:viewOpps,more:viewMore,today:viewToday,pipe:viewPipeline,cal:viewCalendar,company:viewCompany,recomp:viewRecompetes,field:viewField,insights:viewInsights,library:viewLibrary,compare:viewCompare,settings:viewSettings};
   if(S.view==='onboarding'){ root.innerHTML=viewOnboarding(); return; }
@@ -1372,6 +1391,11 @@ function factIds(i){
 document.addEventListener('change', e=>{ if(e.target.dataset?.pick){ const id=e.target.dataset.pick; e.target.checked?S.bulk.add(id):S.bulk.delete(id); render(); return; } const f=e.target.dataset?.f; if(f){ S[f]=e.target.value; S.onlyIds=null; render(); } if(e.target.dataset?.check!==undefined){ toggleCheck(S.sel, +e.target.dataset.check); } });
 document.addEventListener('input', e=>{ if(e.target.id==='q'){ S.q=e.target.value; S.onlyIds=null; render(); } });
 document.addEventListener('submit', async e=>{
+  if(e.target.id==='forgotForm'){ e.preventDefault(); const f=new FormData(e.target); $('#forgotErr').textContent='';
+    try{ const d=await api('/api/password/forgot',{method:'POST',body:JSON.stringify({email:f.get('email')})}); const ok=$('#forgotOk'); ok.textContent=d.message; ok.style.display='block'; }catch(err){ $('#forgotErr').textContent=err.message; } return; }
+  if(e.target.id==='resetForm'){ e.preventDefault(); const f=new FormData(e.target); $('#resetErr').textContent='';
+    try{ const d=await api('/api/password/reset',{method:'POST',body:JSON.stringify({token:S.resetToken,new_password:f.get('password')})});
+      localStorage.setItem('cb_token',d.token); S.token=d.token; S.auth=null; S.resetToken=null; S.loaded=false; S._loading=false; S.view='today'; history.replaceState(null,'',location.pathname+'#/today'); render(); toast('Password changed. You\'re signed in.'); }catch(err){ $('#resetErr').textContent=err.message; } return; }
   if(e.target.id==='loginForm'){ e.preventDefault(); const f=new FormData(e.target); $('#loginErr').textContent='';
     try{ const r=await fetch('/api/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:f.get('email'),password:f.get('password')})}); const d=await r.json(); if(!r.ok) throw new Error(d.detail||'Sign in failed');
       localStorage.setItem('cb_token',d.token); S.token=d.token; S.loaded=false; S._loading=false; render(); }catch(err){ $('#loginErr').textContent=err.message; } }
@@ -1740,7 +1764,9 @@ document.addEventListener('submit', async e=>{
    /dashboard or /app ?opp=ID&n=NOTICE&c=COMPANY&s=SIG (or ?view=settings&c&s). Kept in this tab's sessionStorage through
    login (shared with the classic dashboard), then checked by the server, which only opens the signed-in company's data. */
 const LINK_KEY='cb_link', LINK_TTL=3600e3; let _linkAsked=false;
-function captureLink(){ const q=new URLSearchParams(location.search); if(!q.get('opp')&&!q.get('view')) return; const p={};
+function captureLink(){ const q=new URLSearchParams(location.search);
+  if(q.get('billing')==='success'){ setTimeout(()=>toast('Thanks. Your subscription is active.'),600); history.replaceState(null,'',location.pathname+location.hash); return; }
+  if(!q.get('opp')&&!q.get('view')) return; const p={};
   ['opp','n','c','s','view','d'].forEach(k=>{ if(q.get(k)) p[k]=q.get(k); });
   try{ sessionStorage.setItem(LINK_KEY, JSON.stringify({p, t:Date.now()})); }catch{}
   history.replaceState(null,'',location.pathname+location.hash); }
