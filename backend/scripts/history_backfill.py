@@ -31,6 +31,17 @@ async def fetch(name, path):
                 async for chunk in r.aiter_bytes(1 << 20): f.write(chunk)
     return os.path.getsize(path)
 
+def save(se, rows):
+    """Insert, skipping any notice already stored (another run, or the daily import, may have added it meanwhile)."""
+    from app.database import PublicNotice
+    if se.bind.dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+        se.execute(insert(PublicNotice).values(rows).on_conflict_do_nothing(index_elements=["notice_id"]))
+    else:
+        for r in rows:
+            if not se.get(PublicNotice, r["notice_id"]): se.add(PublicNotice(**r))
+    se.commit()
+
 def main():
     if os.environ.get("HIST_BACKFILL") != "1" or os.environ.get("COPY_TARGET_IS_PREVIEW") != "1": return
     from app import sync as SYNC, ingest as ING
@@ -66,13 +77,13 @@ def main():
                     have.add(nid)
                     desc = " ".join((n.pop("_description_full", None) or "").split())
                     d = {k: n.get(k) for k in SYNC.HISTORY_FIELDS} | {"hist_desc": desc[:1500], "sam_active": "No"}
-                    batch.append(PublicNotice(notice_id=nid, group_key=ING.group_key(n), naics=n.get("naics"), posted_date=n.get("sam_posted_date"),
-                                              response_deadline=n.get("due_date"), active="No", data=d, description_text=None, content_hash="archive",
-                                              source="archive", first_seen_at=now, last_seen_at=now, last_changed_at=now))
+                    batch.append(dict(notice_id=nid, group_key=ING.group_key(n), naics=n.get("naics"), posted_date=n.get("sam_posted_date"),
+                                      response_deadline=n.get("due_date"), active="No", data=d, description_text=None, content_hash="archive",
+                                      source="archive", first_seen_at=now, last_seen_at=now, last_changed_at=now))
                     added["added"] += 1; added["with_text"] += bool(desc)
                     weeks[(date.fromisoformat(n["sam_posted_date"][:10]) - timedelta(days=date.fromisoformat(n["sam_posted_date"][:10]).weekday())).isoformat()] += 1
-                    if len(batch) >= 1000: se.add_all(batch); se.commit(); batch = []
-            if batch: se.add_all(batch); se.commit()
+                    if len(batch) >= 1000: save(se, batch); batch = []
+            if batch: save(se, batch)
             os.unlink(tmp.name)
         P("result", dict(added))
         for w in sorted(weeks): P("week", w, weeks[w])
