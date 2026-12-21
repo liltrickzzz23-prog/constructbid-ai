@@ -1,6 +1,6 @@
 """Draw the blind judging sample from a run (fixed seed) and write the judging sheet without any ConstructBid output."""
-import json, sys, random
-R = json.load(open(sys.argv[1])); P = json.load(open("benchmark/profiles.json"))
+import json, sys, random, os
+R = json.load(open(sys.argv[1])); P = json.load(open(os.path.join(os.path.dirname(__file__), "profiles.json")))
 rnd = random.Random(20261221); items = []
 for pid, v in R["profiles"].items():
     rows = v["rows"]
@@ -10,9 +10,9 @@ for pid, v in R["profiles"].items():
     pick = [("recommended", r) for r in rec[:6]] + [("speculative", r) for r in rnd.sample(spec, min(4, len(spec)))] + [("not_shown", r) for r in rnd.sample(hid, min(5, len(hid)))]
     rnd.shuffle(pick)
     for i, (t, r) in enumerate(pick): items.append({"pid": pid, "n": i + 1, "id": r["id"], "tier": t, "key": r["key"]})
-json.dump(items, open("benchmark/sample_key.json", "w"), indent=0)
+json.dump(items, open(os.path.join(os.path.dirname(__file__), "sample_key.json"), "w"), indent=0)
 byid = {(pid, r["id"]): r for pid, v in R["profiles"].items() for r in v["rows"]}
-with open("benchmark/judging_sheet.txt", "w") as f:
+with open(os.path.join(os.path.dirname(__file__), "judging_sheet.txt"), "w") as f:
     cur = None
     for it in items:
         if it["pid"] != cur:

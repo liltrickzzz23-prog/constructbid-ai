@@ -4,7 +4,7 @@ latest notice stands for the group). Each procurement is evaluated as of the day
 Tiers: recommended = strong fit, or worth reviewing with the place in the contractor's states; speculative = other
 worth-reviewing, watch and blocker items (the Opportunities list); not shown = subcontract, weak, outside, ineligible, closed."""
 import json, sys, os, re, collections, datetime
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 os.environ.setdefault("DATABASE_URL", "sqlite:////tmp/bench.db")
 import app.main as M
 from app import recommend as REC, trades as TR, sync as SYNC, ingest as ING

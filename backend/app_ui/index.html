@@ -778,6 +778,7 @@ function bucket(x){
   if(['won','lost'].includes(x.status)) return 'done';
   if(x.closed) return 'closed';
   if(['ineligible','outside','weak'].includes(x.rec.key)) return 'notfit';
+  if(x.rec.key==='noloc') return 'checkloc';
   if(x.rec.key==='sub') return 'sub';
   return 'review';
 }
@@ -823,7 +824,7 @@ function oppRow(x){
   </div>`;
 }
 function openReview(all){ return all.filter(x=>bucket(x)==='review'); }
-function counts(all){ const c={review:0,pursuing:0,submitted:0,sub:0,passed:0,notfit:0,closed:0,done:0,saved:0,strong:0,worth:0,watch:0,blocker:0}; for(const x of all){ c[bucket(x)]++; if(x.saved) c.saved++; if(bucket(x)==='review'){ if(x.rec.key==='strong') c.strong++; else if(x.rec.key==='review') c.worth++; else if(x.rec.key==='watch') c.watch++; else if(x.rec.key==='blocker') c.blocker++; } } c.all=all.length; return c; }
+function counts(all){ const c={review:0,pursuing:0,submitted:0,sub:0,checkloc:0,passed:0,notfit:0,closed:0,done:0,saved:0,strong:0,worth:0,watch:0,blocker:0}; for(const x of all){ c[bucket(x)]++; if(x.saved) c.saved++; if(bucket(x)==='review'){ if(x.rec.key==='strong') c.strong++; else if(x.rec.key==='review') c.worth++; else if(x.rec.key==='watch') c.watch++; else if(x.rec.key==='blocker') c.blocker++; } } c.all=all.length; return c; }
 const geoRank = x => ({in_area:0,adjacent:1,unknown:2}[(x.rec.geo||{}).class||'unknown'] ?? 3);
 function bestPicks(all, n=5){
   const c = openReview(all).filter(x=>['strong','review'].includes(x.rec.key) && !x.closed && !(x.days!==null && x.days<=1)).sort((a,b)=>(a.rec.rank-b.rec.rank)||(geoRank(a)-geoRank(b))||((b.rec.trade.score||0)-(a.rec.trade.score||0))||((a.days??999)-(b.days??999)));
@@ -887,7 +888,7 @@ function viewToday(){
       <div class="sect"><h2>${c.strong?'Worth your time':'Worth reviewing (no strong fits today)'}</h2><button class="linkbtn" data-tab="review">See all ${c.review} to review</button></div>
       ${!c.strong && S.opps.length ? noStrong(all,c) : ''}
       ${picks.length? `<div class="picks">${picks.map(pickCard).join('')}</div>` : emptyMatches()}
-      <p class="muted breakdown">Of ${plural(c.all,'match','matches')}: ${c.strong} strong, ${c.worth} worth reviewing, ${c.watch} to watch for the solicitation, ${c.blocker} with a potential blocker. ${c.sub?`${c.sub} possible subcontracting ${c.sub===1?'lead':'leads'} under <button class="linkbtn" data-tab="sub">Subcontract leads</button>. `:''}${c.notfit} outside your area, not eligible or a weak match are kept under <button class="linkbtn" data-tab="notfit">Not a fit</button>.</p>
+      <p class="muted breakdown">Of ${plural(c.all,'match','matches')}: ${c.strong} strong, ${c.worth} worth reviewing, ${c.watch} to watch for the solicitation, ${c.blocker} with a potential blocker. ${c.sub?`${c.sub} possible subcontracting ${c.sub===1?'lead':'leads'} under <button class="linkbtn" data-tab="sub">Subcontract leads</button>. `:''}${c.checkloc?`${c.checkloc} that don't say where the work is are under <button class="linkbtn" data-tab="checkloc">Location not stated</button>. `:''}${c.notfit} outside your area, not eligible or a weak match are kept under <button class="linkbtn" data-tab="notfit">Not a fit</button>.</p>
     </div>
     <div class="stack">
       <section class="card att"><div class="hdr"><h2 style="font-size:16px">Needs attention today</h2><span class="muted" style="font-size:13px">${att.length?plural(Math.min(att.length,5),'item'):''}</span></div>
@@ -908,10 +909,10 @@ function noStrong(all,c){
   const open = all.filter(x=>!x.closed && !x.decided);
   const n = k => open.filter(x=>x.rec.key===k).length;
   const out=n('outside'), weak=n('weak'), inel=n('ineligible'), blk=n('blocker'), watch=n('watch'), sub=n('sub'), worth=n('review');
-  const missingLoc = open.filter(x=>x.rec.key==='review' && (x.rec.evidence||[]).some(e=>/Place of performance isn't published/.test(e.text))).length;
+  const missingLoc = open.filter(x=>x.rec.key==='noloc').length;
   const why=[]; if(out) why.push(`${out} ${out===1?'is':'are'} outside your service area`); if(weak) why.push(`${weak} ${weak===1?'is':'are'} mainly work you don't list`);
   if(blk) why.push(`${blk} ${blk===1?'has':'have'} a possible blocker such as a set-aside you haven't listed or bonding above your capacity`); if(inel) why.push(`${inel} you can't bid on`);
-  if(missingLoc) why.push(`${missingLoc} worth reviewing ${missingLoc===1?'doesn\'t':'don\'t'} publish a location, so ${missingLoc===1?'it':'they'} can't be called strong yet`);
+  if(missingLoc) why.push(`${missingLoc} ${missingLoc===1?'doesn\'t':'don\'t'} say where the work is, so ${missingLoc===1?'it\'s':'they\'re'} kept under Location not stated`);
   const alt=[]; if(worth) alt.push(`<li>${worth} worth reviewing below, each with the one thing to check.</li>`);
   if(sub) alt.push(`<li>${sub} subcontracting ${sub===1?'lead':'leads'} where your trade is part of a larger job. <button class="linkbtn" data-tab="sub">See them</button></li>`);
   if(watch) alt.push(`<li>${watch} coming solicitations to watch. <button class="linkbtn" data-tab="review" data-rf="watch">See them</button></li>`);
@@ -923,7 +924,7 @@ function emptyMatches(){
     <button class="btn" data-tab="review">See everything to review</button></div>`;
 }
 
-const TABS = [['review','To review'],['saved','Saved'],['pursuing','Pursuing'],['submitted','Submitted'],['sub','Subcontract leads'],['passed','Passed'],['notfit','Not a fit'],['closed','Closed'],['all','All']];
+const TABS = [['review','To review'],['saved','Saved'],['pursuing','Pursuing'],['submitted','Submitted'],['sub','Subcontract leads'],['checkloc','Location not stated'],['passed','Passed'],['notfit','Not a fit'],['closed','Closed'],['all','All']];
 const STAGE_FILTERS = [['any','Stage: any'],['open','Open for bids'],['soon','Presolicitation (coming)'],['research','Sources sought and RFIs'],['unknown_deadline','Deadline not published']];
 const RF = [['all','Recommendation: any'],['strong','Strong fit only'],['strong_review','Strong fit and worth reviewing'],['watch','Watch for solicitation'],['blocker','Potential blocker']];
 const FKEYS = ['tab','q','due','sa','st','rf','stage','sort'];
@@ -990,6 +991,7 @@ function viewOpps(){
     ${S.onlyIds?`<div class="banner info">${ic('spark')}${S.onlyLabel?esc(S.onlyLabel)+': '+plural(S.onlyIds.length,'opportunity','opportunities')+'.':'Showing '+plural(S.onlyIds.length,'opportunity','opportunities')+' from Today.'} <button class="linkbtn" data-clearonly>Show all</button></div>`:''}
     <div class="tabs" role="tablist">${TABS.map(([k,l])=>`<button class="tab ${S.tab===k&&!S.onlyIds?'on':''}" role="tab" aria-selected="${S.tab===k}" data-settab="${k}">${l}<span class="c">${S.loaded?tabCount(k):''}</span></button>`).join('')}</div>
     ${S.tab==='sub'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">Your trade is part of the work, but the main work is something you don't list. These suit subcontracting to the prime contractor, not bidding as the prime.</p>`:''}
+    ${S.tab==='checkloc'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">These match your trade, but the notice doesn't say where the work is. Open one to find the site; they're kept apart so they never count as local matches.</p>`:''}
     ${S.tab==='notfit'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">Outside your service area, not eligible under your profile, or little overlap with your trade. Kept here so nothing is hidden.</p>`:''}
     ${filterBar()}
     <div class="tools">
@@ -1006,7 +1008,7 @@ function viewOpps(){
     <div class="rows">${!S.loaded? skeletonRows(4) : list.length? shown.map(oppRow).join('') + (list.length>shown.length?`<button class="btn" data-more style="align-self:center">Show more (${list.length-shown.length} left)</button>`:'') :
       hiddenByFilters? `<div class="empty"><h3>No contracts match these filters</h3><p style="margin:0 0 14px">${filterCount(all,S.tab)} in this tab are hidden by your filters.</p><button class="btn" data-clear>Clear filters</button></div>` :
       S.tab==='review'? emptyMatches() :
-      `<div class="empty"><h3>${{saved:'Nothing saved yet',pursuing:'Nothing in your pipeline yet',passed:'Nothing passed',closed:'Nothing closed',notfit:'Nothing set aside',all:'No opportunities yet'}[S.tab]}</h3><p style="margin:0">${{saved:'Save an opportunity to come back to it later.',pursuing:'When you decide to pursue a contract it shows up here.',passed:'Contracts you pass on stay here in case you change your mind.',closed:'Notices past their deadline or cancelled show here.',notfit:'Opportunities outside your area or eligibility appear here.',all:'Check SAM.gov to find matches.'}[S.tab]}</p></div>`}</div>`;
+      `<div class="empty"><h3>${{saved:'Nothing saved yet',pursuing:'Nothing in your pipeline yet',passed:'Nothing passed',closed:'Nothing closed',notfit:'Nothing set aside',checkloc:'Nothing here',all:'No opportunities yet'}[S.tab]}</h3><p style="margin:0">${{saved:'Save an opportunity to come back to it later.',pursuing:'When you decide to pursue a contract it shows up here.',passed:'Contracts you pass on stay here in case you change your mind.',closed:'Notices past their deadline or cancelled show here.',notfit:'Opportunities outside your area or eligibility appear here.',checkloc:'Matches whose notice doesn\'t say where the work is appear here.',all:'Check SAM.gov to find matches.'}[S.tab]}</p></div>`}</div>`;
 }
 
 /* ---------- Pipeline ---------- */
