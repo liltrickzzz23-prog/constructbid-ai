@@ -23,6 +23,7 @@ class User(Base):
     company_id = Column(String, nullable=False)
     role = Column(String, default="admin")
     created_at = Column(DateTime, default=datetime.utcnow)
+    session_version = Column(Integer, default=0)   # raised on a password reset or change: every older sign-in stops working
 
 class Partner(Base):
     __tablename__ = "partners"
@@ -299,7 +300,7 @@ class Project(Base):
 ADDED_COLUMNS = {"opportunities": ["sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
     "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","pop_country VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
     "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP"],
-    "companies": ["certs_confirmed BOOLEAN"]}
+    "companies": ["certs_confirmed BOOLEAN"], "users": ["session_version INTEGER DEFAULT 0"]}
 
 def migrate():
     """Additive only: adds new nullable columns to existing tables. Never drops or rewrites data."""

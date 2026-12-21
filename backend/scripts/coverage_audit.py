@@ -22,7 +22,30 @@ def is_construction(n):
     na = n.get("naics") or ""; psc = (n.get("psc_code") or "").upper()
     return na.startswith("23") or na in EXTRA_NAICS or psc[:1] in ("Y", "Z") or psc in ("S208", "S207", "S222")
 
+def history_stats():
+    """How much stored history the market coverage checker can use: construction notices by posting week, full record vs pruned stub."""
+    from app.database import SessionLocal, PublicNotice
+    from app import sync as SYNC
+    se = SessionLocal(); P = lambda *a: print("[COVSTAT]", *a, flush=True)
+    try:
+        first = se.query(PublicNotice.first_seen_at).order_by(PublicNotice.first_seen_at).first()
+        P("public_notices total", se.query(PublicNotice).count(), "first stored", first[0] if first else None)
+        frm = (date.today() - timedelta(days=126)).isoformat()
+        wk = collections.defaultdict(collections.Counter)
+        for nid, na, posted, act, d, has_desc in se.query(PublicNotice.notice_id, PublicNotice.naics, PublicNotice.posted_date, PublicNotice.active,
+                                                         PublicNotice.data, PublicNotice.description_text.isnot(None)).filter(PublicNotice.posted_date >= frm).yield_per(2000):
+            d = d or {}; full = "agency" in d
+            if full and not (SYNC.construction_scope(na, d.get("psc_code")) or SYNC.trade_titled(d)): continue
+            if not full and not (na or "").startswith("23"): continue
+            w = (date.fromisoformat(posted[:10]) - date.fromisoformat(frm)).days // 7
+            wk[w]["full" if full else "stub"] += 1; wk[w]["inactive"] += act == "No"; wk[w]["desc"] += bool(has_desc)
+        for w in sorted(wk): P("week", (date.fromisoformat(frm) + timedelta(days=7 * w)).isoformat(), dict(wk[w]))
+    finally: se.close()
+
 def main():
+    if os.environ.get("COV_STATS") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
+        try: history_stats()
+        except Exception as e: print("[COVSTAT] failed", type(e).__name__, str(e)[:200])
     if os.environ.get("COVERAGE_AUDIT") != "1" or os.environ.get("COPY_TARGET_IS_PREVIEW") != "1":
         print("[COVERAGE] skipped"); return
     from app import sync as SYNC, ingest as ING, trades as TR

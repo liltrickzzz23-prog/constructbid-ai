@@ -102,3 +102,31 @@ def test_rate_limits_and_same_answer(monkeypatch):
     m._RESET_IP_HITS.clear()
     for i in range(12): client.post("/api/password/forgot", json={"email": f"x{i}-{uuid.uuid4().hex[:4]}@example.test"})
     assert len(m._RESET_IP_HITS.get("testclient", [])) == 10   # the eleventh and later requests from one IP are dropped
+
+def _login(email, pw):
+    r = client.post("/api/login", json={"email": email, "password": pw}); assert r.status_code == 200, r.text
+    return {"Authorization": "Bearer " + r.json()["token"]}
+
+def test_reset_ends_every_other_session_and_bad_tokens_fail(monkeypatch):
+    monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "off")
+    sent = _simulated_resend(monkeypatch); m._RESET_IP_HITS.clear()
+    email = _signup()
+    laptop = _login(email, "oldpass123"); phone = _login(email, "oldpass123")
+    assert client.get("/api/me", headers=laptop).status_code == 200 and client.get("/api/me", headers=phone).status_code == 200
+    client.post("/api/password/forgot", json={"email": email})
+    tok = re.search(r"#reset=([\w-]+)", sent[-1]["text"]).group(1)
+    assert client.post("/api/password/reset", json={"token": tok[:-2] + "xx", "new_password": "brandnew123"}).status_code == 400   # wrong token
+    r = client.post("/api/password/reset", json={"token": tok, "new_password": "brandnew123"}); assert r.status_code == 200
+    fresh = {"Authorization": "Bearer " + r.json()["token"]}
+    m._SV.clear()
+    assert client.get("/api/me", headers=laptop).status_code == 401 and client.get("/api/me", headers=phone).status_code == 401   # old sessions end
+    assert client.get("/api/me", headers=fresh).status_code == 200
+    assert client.post("/api/login", json={"email": email, "password": "oldpass123"}).status_code == 401
+    assert client.post("/api/password/reset", json={"token": tok, "new_password": "another123"}).status_code == 400      # reused link
+    # changing the password in settings keeps this device signed in and ends the others
+    other = _login(email, "brandnew123")
+    r = client.post("/api/account/password", headers=fresh, json={"current_password": "brandnew123", "new_password": "third12345"})
+    assert r.status_code == 200 and r.json()["token"]
+    m._SV.clear()
+    assert client.get("/api/me", headers={"Authorization": "Bearer " + r.json()["token"]}).status_code == 200
+    assert client.get("/api/me", headers=other).status_code == 401 and client.get("/api/me", headers=fresh).status_code == 401

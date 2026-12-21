@@ -90,13 +90,32 @@ def env(n):
     return""
 def hp(p):return bcrypt.hashpw(p.encode(),bcrypt.gensalt()).decode()
 def vp(p,h):return bcrypt.checkpw(p.encode(),h.encode())
-def ct(u,c):return jwt.encode({"user_id":u,"company_id":c,"exp":datetime.utcnow()+timedelta(days=30)},JWT_SECRET,algorithm="HS256")
+def ct(u,c,sv=0):return jwt.encode({"user_id":u,"company_id":c,"sv":int(sv or 0),"exp":datetime.utcnow()+timedelta(days=30)},JWT_SECRET,algorithm="HS256")
+_SV={}   # user_id -> (session_version, checked_at); a short cache so every request doesn't need a lookup
+def current_sv(uid,fresh=False):
+    import time
+    hit=_SV.get(uid)
+    if hit and not fresh and time.time()-hit[1]<10:return hit[0]
+    se=SessionLocal()
+    try:
+        us=se.get(User,uid);v=(us.session_version or 0) if us else -1
+    finally:se.close()
+    _SV[uid]=(v,time.time())
+    if len(_SV)>20000:_SV.clear()
+    return v
+def end_other_sessions(us):
+    """Every sign-in issued before now stops working (password reset or change). Returns the new version."""
+    us.session_version=(us.session_version or 0)+1;_SV.pop(us.id,None);return us.session_version
 def gu(r):
     a=r.headers.get("Authorization","")
     if not a.startswith("Bearer "):raise HTTPException(401,"Not logged in")
-    try:p=jwt.decode(a[7:],JWT_SECRET,algorithms=["HS256"]);return{"user_id":p["user_id"],"company_id":p["company_id"]}
+    try:p=jwt.decode(a[7:],JWT_SECRET,algorithms=["HS256"])
     except jwt.ExpiredSignatureError:raise HTTPException(401,"Session expired")
     except:raise HTTPException(401,"Invalid token")
+    cur=current_sv(p["user_id"])
+    if cur<0:raise HTTPException(401,"Invalid token")
+    if int(p.get("sv",0))<cur:raise HTTPException(401,"Your password was changed. Sign in again.")
+    return{"user_id":p["user_id"],"company_id":p["company_id"]}
 def check_sub(c):
     """Active access: paid plan, unexpired trial, or admin-granted complimentary access."""
     return ACCESS.has_access(c)
@@ -716,7 +735,7 @@ def login(d:LoginReq):
         if not u or not vp(d.password,u.password_hash):raise HTTPException(401,"Invalid credentials")
         co=se.query(Company).filter(Company.id==u.company_id).first()
         pi=plan_info(co)
-        return{"token":ct(u.id,u.company_id),"user":{"id":u.id,"email":u.email,"name":u.name,"company_id":u.company_id},"company":{"id":co.id,"name":co.name,"theme":co.theme or"dark-blue",**pi} if co else None}
+        return{"token":ct(u.id,u.company_id,u.session_version),"user":{"id":u.id,"email":u.email,"name":u.name,"company_id":u.company_id},"company":{"id":co.id,"name":co.name,"theme":co.theme or"dark-blue",**pi} if co else None}
     finally:se.close()
 
 @app.get("/api/me")
@@ -742,8 +761,8 @@ def change_password(d:PasswordReq,request:Request):
         if not us or not vp(d.current_password,us.password_hash):raise HTTPException(400,"Your current password is not correct")
         if len(d.new_password)<8:raise HTTPException(400,"Use at least 8 characters for the new password")
         if d.new_password==d.current_password:raise HTTPException(400,"The new password is the same as the current one")
-        us.password_hash=hp(d.new_password);se.commit()
-        return{"ok":True}
+        us.password_hash=hp(d.new_password);sv=end_other_sessions(us);se.commit()
+        return{"ok":True,"token":ct(us.id,us.company_id,sv)}     # this device stays signed in; every other sign-in ends
     finally:se.close()
 
 class ForgotReq(BaseModel):
@@ -810,11 +829,11 @@ def reset_password(d:ResetReq):
         if len(d.new_password)<8:raise HTTPException(400,"Use at least 8 characters for the new password")
         us=se.get(User,pr.user_id)
         if not us:raise HTTPException(400,"This reset link has expired or was already used. Ask for a new one.")
-        us.password_hash=hp(d.new_password);pr.used_at=datetime.utcnow()
+        us.password_hash=hp(d.new_password);pr.used_at=datetime.utcnow();sv=end_other_sessions(us)
         for other in se.query(PasswordReset).filter(PasswordReset.user_id==us.id,PasswordReset.used_at.is_(None)).all():other.used_at=datetime.utcnow()
         se.commit()
         co=se.get(Company,us.company_id)
-        return{"token":ct(us.id,us.company_id),"user":{"id":us.id,"email":us.email,"name":us.name,"company_id":us.company_id},"company":{"id":co.id,"name":co.name,"theme":co.theme or"dark-blue",**plan_info(co)} if co else None}
+        return{"token":ct(us.id,us.company_id,sv),"user":{"id":us.id,"email":us.email,"name":us.name,"company_id":us.company_id},"company":{"id":co.id,"name":co.name,"theme":co.theme or"dark-blue",**plan_info(co)} if co else None}
     finally:se.close()
 
 # Onboarding status
@@ -2063,7 +2082,7 @@ async def update_account(request: Request):
             user.email=d["email"]
         if d.get("password"):
             if len(d["password"])<6:raise HTTPException(400,"Password must be 6+ characters")
-            user.password_hash=bcrypt.hashpw(d["password"].encode(),bcrypt.gensalt()).decode()
+            user.password_hash=bcrypt.hashpw(d["password"].encode(),bcrypt.gensalt()).decode();end_other_sessions(user)
         se.commit()
         return{"ok":True}
     finally:se.close()

@@ -1648,7 +1648,7 @@ function viewSettings(){
 function applyTheme(){ const t=localStorage.getItem('cb_app_theme')||'system'; const dark = t==='dark' || (t==='system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.theme=dark?'dark':'light'; }
 async function changePassword(f){
   const m=$('#pwMsg'); m.textContent='Saving…'; m.className='fmsg';
-  try{ await api('/api/account/password',{method:'POST',body:JSON.stringify({current_password:f.current.value,new_password:f.next.value})}); f.reset(); m.textContent='Password changed.'; m.className='fmsg ok'; }
+  try{ const d=await api('/api/account/password',{method:'POST',body:JSON.stringify({current_password:f.current.value,new_password:f.next.value})}); if(d.token){ localStorage.setItem('cb_token',d.token); S.token=d.token; } f.reset(); m.textContent='Password changed. Any other devices were signed out.'; m.className='fmsg ok'; }
   catch(e){ m.textContent=e.message; m.className='fmsg bad'; }
 }
 
