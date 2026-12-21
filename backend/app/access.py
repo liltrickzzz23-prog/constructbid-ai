@@ -38,6 +38,7 @@ def access_state(c, se=None):
         return {"active": True, "reason": "complimentary", "note": ca.note or "", "expires_at": ca.expires_at.isoformat() if ca.expires_at else None}
     s = c.plan_status or "trial"
     if s == "active": return {"active": True, "reason": "paid"}
+    if s == "past_due": return {"active": True, "reason": "past_due"}   # Stripe is retrying the payment; access continues until it gives up
     if s == "trial":
         if c.trial_ends_at and datetime.utcnow() >= c.trial_ends_at:
             return {"active": False, "reason": "trial_expired", "ended_at": c.trial_ends_at.isoformat()}

@@ -1931,36 +1931,52 @@ def portal(request:Request):
         return{"portal_url":p.url}
     finally:se.close()
 
+SUB_STATUS={"active":"active","trialing":"active","past_due":"past_due","unpaid":"expired","canceled":"cancelled","incomplete_expired":"expired","paused":"cancelled"}
+
 @app.post("/api/stripe-webhook")
 async def webhook(request:Request):
+    """Stripe billing events. Only signed events are accepted (no secret configured = every event refused). Each event
+    is applied once (by Stripe event id), and an event older than the last one applied to a company is recorded but
+    not applied, so retries and out-of-order deliveries can't undo a newer state. Complimentary access is separate and
+    never changed here."""
+    from app.database import StripeEvent
     body=await request.body();sig=request.headers.get("stripe-signature","")
-    try:
-        if STRIPE_WEBHOOK_SECRET:event=stripe.Webhook.construct_event(body,sig,STRIPE_WEBHOOK_SECRET)
-        else:event=json.loads(body)
-    except:raise HTTPException(400,"Bad webhook")
-    et=event.get("type","") if isinstance(event,dict) else event.type
-    d=event.get("data",{}).get("object",{}) if isinstance(event,dict) else event.data.object
+    secret=STRIPE_WEBHOOK_SECRET or os.environ.get("STRIPE_WEBHOOK_SECRET","")
+    if not secret:raise HTTPException(503,"Webhook signing secret not configured")
+    try:event=stripe.Webhook.construct_event(body,sig,secret)
+    except Exception:raise HTTPException(400,"Bad webhook")
+    g=(lambda o,k,dflt=None:(o.get(k,dflt) if hasattr(o,"get") else getattr(o,k,dflt)))
+    eid=g(event,"id","");et=g(event,"type","");created=int(g(event,"created",0) or 0)
+    d=g(g(event,"data",{}),"object",{}) or {}
     se=SessionLocal()
     try:
-        if et=="checkout.session.completed":
-            cid=d.get("metadata",{}).get("company_id","")
-            if cid:
-                co=se.query(Company).filter(Company.id==cid).first()
-                if co:
-                    co.plan_status="active";co.stripe_subscription_id=d.get("subscription","");se.commit()
-                    asyncio.create_task(match_one_company(co.id,"subscribed"))   # fill the dashboard right away, silently
-        elif et in("customer.subscription.deleted","customer.subscription.paused"):
-            sid=d.get("id","")
-            if sid:
-                co=se.query(Company).filter(Company.stripe_subscription_id==sid).first()
-                if co:co.plan_status="cancelled";se.commit()
-        elif et=="invoice.payment_failed":
-            cust=d.get("customer","")
-            if cust:
-                co=se.query(Company).filter(Company.stripe_customer_id==cust).first()
-                if co:co.plan_status="expired";se.commit()
+        if eid and se.get(StripeEvent,eid):return{"received":True,"duplicate":True}
+        md=g(d,"metadata",{}) or {}
+        co=None
+        if g(md,"company_id"):co=se.get(Company,g(md,"company_id"))
+        sid=g(d,"subscription","") if et.startswith(("checkout.","invoice.")) else g(d,"id","") if et.startswith("customer.subscription.") else ""
+        if not co and sid:co=se.query(Company).filter(Company.stripe_subscription_id==sid).first()
+        cust=g(d,"customer","")
+        if not co and cust:co=se.query(Company).filter(Company.stripe_customer_id==cust).first()
+        new=None
+        if et=="checkout.session.completed" and g(d,"mode")=="subscription" and g(d,"payment_status") in("paid","no_payment_required"):new="active"
+        elif et in("invoice.paid","invoice.payment_succeeded"):new="active"
+        elif et=="invoice.payment_failed":new="past_due"
+        elif et in("customer.subscription.created","customer.subscription.updated"):new=SUB_STATUS.get(g(d,"status",""))
+        elif et in("customer.subscription.deleted","customer.subscription.paused"):new="cancelled"
+        applied="ignored" if new is None else "no_company" if co is None else new
+        if co is not None and new is not None:
+            last=se.query(StripeEvent).filter(StripeEvent.company_id==co.id,StripeEvent.applied.in_(list(set(SUB_STATUS.values())))).order_by(StripeEvent.created.desc()).first()
+            if last and created<last.created:applied="stale"
+            else:
+                was=co.plan_status;co.plan_status=new
+                if sid and et!="invoice.payment_failed":co.stripe_subscription_id=sid
+                if cust and not co.stripe_customer_id:co.stripe_customer_id=cust
+                if new=="active" and was!="active" and et=="checkout.session.completed":asyncio.create_task(match_one_company(co.id,"subscribed"))   # fill the dashboard right away, silently
+        se.add(StripeEvent(id=eid or uuid.uuid4().hex,type=et,created=created,company_id=co.id if co else None,applied=applied,processed_at=datetime.utcnow()))
+        se.commit()
+        return{"received":True,"applied":applied}
     finally:se.close()
-    return{"received":True}
 
 # Voice
 VP="""Parse spoken company description into JSON. Fix speech errors. Return ONLY JSON:

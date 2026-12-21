@@ -315,6 +315,17 @@ def migrate():
                     c.execute(text(f"ALTER TABLE {table} ADD COLUMN {col}"))
                     print(f"[DB] Added column {table}.{name}")
 
+class StripeEvent(Base):
+    """Every Stripe webhook event applied, by Stripe's event id: a repeated delivery is recognised and skipped, and an
+    event older than the last one applied to the same company does not overwrite a newer billing state."""
+    __tablename__ = "stripe_events"
+    id = Column(String, primary_key=True)          # Stripe event id (evt_...)
+    type = Column(String)
+    created = Column(Integer, default=0)           # Stripe's event timestamp
+    company_id = Column(String, index=True, nullable=True)
+    applied = Column(String, default="")           # the plan status set, "stale", "ignored" or "no_company"
+    processed_at = Column(DateTime, default=datetime.utcnow)
+
 class PasswordReset(Base):
     """One-time password reset links. Only a SHA-256 of the token is stored; links expire after an hour and work once."""
     __tablename__ = "password_resets"

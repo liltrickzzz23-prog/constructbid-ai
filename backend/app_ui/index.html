@@ -748,7 +748,9 @@ function ingestLine(){
 }
 /* Trial ended or subscription lapsed: say plainly what still works and what upgrading brings back. */
 function accessBanner(){
-  const a = S.me && S.me.company && S.me.company.access; if(!a || a.active) return '';
+  const a = S.me && S.me.company && S.me.company.access; if(!a) return '';
+  if(a.active && a.reason==='past_due') return `<div class="banner" role="status" style="justify-content:space-between;flex-wrap:wrap">${ic('alert')}<span style="flex:1;min-width:240px"><b>Your last payment didn't go through.</b> Your access continues while Stripe retries the card. Update your payment method to avoid losing new matches and the AI tools.</span><button class="btn sm primary" data-billing>Update payment</button></div>`;
+  if(a.active) return '';
   const what = a.reason==='trial_expired' ? `Your free trial ended${a.ended_at?' '+fmtDate(a.ended_at.slice(0,10),{month:'short',day:'numeric'}):''}.` : 'Your subscription has ended.';
   return `<div class="banner" role="status" style="justify-content:space-between;flex-wrap:wrap">${ic('alert')}<span style="flex:1;min-width:240px"><b>${esc(what)}</b> Your profile, saved opportunities, notes and statuses are all still here. Subscribe to get new contract matches, alerts and the AI tools again. Your dashboard fills with current matching contracts as soon as you do.</span><button class="btn sm primary" data-upgrade>Subscribe</button></div>`;
 }
@@ -1462,7 +1464,7 @@ function viewCompany(){
       </section>
       <section class="card fcard"><div class="sect"><h2>Email alerts</h2></div><p class="muted" style="margin:0;font-size:13px">${co.notify_enabled?`New-match alerts are on at a fit score of ${co.notify_min_score||75} or higher.`:'New-match alerts are off.'} Digest: ${esc({off:'off',daily:'daily',weekly:'weekly'}[co.digest_frequency||'weekly'])}.</p><button class="btn" data-go="settings">${ic('settings')}Change in Settings</button></section>
       <section class="card fcard"><div class="sect"><h2>Plan</h2></div><p style="margin:0 0 12px">${plan}</p>
-        ${co.plan_status==='active'?`<button class="btn" data-billing>Manage billing</button>`:co.plan_status==='complimentary'?'':`<button class="btn primary" data-upgrade>Subscribe</button>`}</section>
+        ${['active','past_due'].includes(co.plan_status)?`<button class="btn" data-billing>Manage billing</button>`:co.plan_status==='complimentary'?'':`<button class="btn primary" data-upgrade>Subscribe</button>`}</section>
       <section class="card fcard"><div class="sect"><h2>Capability statement</h2></div><p class="muted" style="margin:0 0 12px;font-size:13px">A one-page PDF built from this profile.</p><button class="btn" data-capstmt>${ic('doc')}Download PDF</button></section>
     </div>
   </div>

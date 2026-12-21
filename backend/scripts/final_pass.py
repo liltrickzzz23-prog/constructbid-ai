@@ -99,6 +99,12 @@ def security():
         P("SECURITY", "responses contain 'api_key':", "api_key=" in allb or '"sam_api_key"' in allb,
           "| contain the platform key:", bool(key) and key.lower() in allb, "| key available to compare:", bool(key))
         P("SECURITY", "probe finished at", datetime.utcnow().isoformat()[:19])
+    # Billing configuration in production, read through staging reference variables. Only presence and the key's mode
+    # prefix are printed, never a value.
+    wh = os.environ.get("PROD_STRIPE_WH", ""); sk = os.environ.get("PROD_STRIPE_SK", ""); pr = os.environ.get("PROD_STRIPE_PRICE", "")
+    P("SECURITY", "production Stripe: webhook signing secret set:", bool(wh) and not wh.startswith("${{"), "| secret key mode:",
+      "live" if sk.startswith(("sk_live", "rk_live")) else "test" if sk.startswith(("sk_test", "rk_test")) else "none" if not sk or sk.startswith("${{") else "other",
+      "| price configured:", bool(pr) and not pr.startswith("${{"))
 
 def migration():
     os.environ["CUSTOMER_EMAIL_MODE"] = "off"; os.environ["DISABLE_BACKGROUND_JOBS"] = "1"
