@@ -328,6 +328,13 @@ class StripeEvent(Base):
     applied = Column(String, default="")           # the plan status set, "stale", "ignored" or "no_company"
     processed_at = Column(DateTime, default=datetime.utcnow)
 
+class StagingSetting(Base):
+    """Staging-only settings written by the preview pre-deploy (for example the Stripe sandbox's price and webhook
+    signing secret). Production never reads or writes it."""
+    __tablename__ = "staging_settings"
+    key = Column(String, primary_key=True)
+    value = Column(Text, default="")
+
 class CoverageLead(Base):
     """A prospect who ran the market coverage check and asked to hear back. Nothing is emailed from here."""
     __tablename__ = "coverage_leads"

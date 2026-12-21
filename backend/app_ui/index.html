@@ -1747,19 +1747,18 @@ function viewCheck(){
     return `<div class="obwrap"><div class="muted" role="status">Loading…</div></div>`; }
   const certs=CERTS.filter(([k])=>k!=='Small Business');
   const form=`<form class="card obcard" id="covForm" aria-labelledby="covH">
-    <h2 id="covH">Is there enough federal work for you?</h2>
-    <p class="muted">Tell us what you do and where. We'll run it against the SAM.gov notices we've stored and show you what ConstructBid would actually have found. No account needed.</p>
-    <div class="sect"><h3 style="font-size:15px">Your trades</h3></div>
+    <h2 id="covH">See contracts that match your business</h2>
+    <p class="muted">Tell us what work you do and where. We'll show you real government construction jobs from the last 90 days that fit, what's open right now, and honestly whether ConstructBid is worth it for you. Free, no account, no codes to look up.</p>
+    <div class="sect"><h3 style="font-size:15px">1. What kind of work do you do?</h3></div><p class="muted" style="font-size:12.5px;margin:-6px 0 0">Pick all that apply.</p>
     <div class="obgrid">${COV.opts.trades.map(t=>`<label class="obopt ${COV.trades.includes(t.key)?'on':''}"><input type="checkbox" data-covtrade="${t.key}" ${COV.trades.includes(t.key)?'checked':''}><span><b>${esc(t.label)}</b></span></label>`).join('')}</div>
-    ${field('Other services (optional)',`<input id="covServices" value="${esc(COV.services)}" placeholder="boilers, chillers, tuckpointing">`,'Short words for the work you do, separated by commas.')}
-    <div class="sect"><h3 style="font-size:15px">Where you work</h3></div>
+    ${field('Anything else you do? (optional)',`<input id="covServices" value="${esc(COV.services)}" placeholder="boilers, chillers, tuckpointing">`,'Short words for the work you do, separated by commas.')}
+    <div class="sect"><h3 style="font-size:15px">2. Where can you do the work?</h3></div><p class="muted" style="font-size:12.5px;margin:-6px 0 0">Tap each state you'd travel to.</p>
     <label class="obopt wide ${COV.nation?'on':''}"><input type="checkbox" data-covnation ${COV.nation?'checked':''}><span><b>Nationwide</b><span class="muted">You travel to jobs in any state</span></span></label>
     <div class="stgrid" ${COV.nation?'hidden':''}>${STATE_LIST.map(c=>`<button type="button" class="stchip ${COV.states.includes(c)?'on':''}" data-covstate="${c}" aria-pressed="${COV.states.includes(c)}" title="${esc(STATES[c])}">${c}</button>`).join('')}</div>
-    <div class="sect"><h3 style="font-size:15px">Certifications you hold</h3></div>
+    <div class="sect"><h3 style="font-size:15px">3. Any of these certifications? (optional)</h3></div><p class="muted" style="font-size:12.5px;margin:-6px 0 0">Some jobs are only open to certified businesses. Not sure? Leave these blank.</p>
     <div class="checks">${certs.map(([k,l])=>`<label class="chk2"><input type="checkbox" data-covcert="${esc(k)}" ${COV.certs.includes(k)?'checked':''}> ${esc(l)}</label>`).join('')}</div>
-    <p class="muted" style="font-size:12.5px;margin:0">Set-asides for certifications you don't hold aren't counted.</p>
-    ${field('Single-project bonding capacity (optional)',`<input id="covBond" inputmode="numeric" value="${esc(COV.bond)}" placeholder="2,000,000">`,'Leave blank if bonding doesn\'t apply to your work.')}
-    <div class="obnav"><button type="button" class="btn quiet" data-auth="login">Back to sign in</button><span class="fmsg bad" id="covErr" role="alert">${esc(COV.err)}</span><button class="btn primary" ${COV.busy?'disabled':''}>${COV.busy?'Checking…':'Check my market'}</button></div>
+    ${field('Largest job your bonding covers (optional)',`<input id="covBond" inputmode="numeric" value="${esc(COV.bond)}" placeholder="2,000,000">`,'Leave blank if bonding doesn\'t apply to your work.')}
+    <div class="obnav"><button type="button" class="btn quiet" data-auth="login">Back to sign in</button><span class="fmsg bad" id="covErr" role="alert">${esc(COV.err)}</span><button class="btn primary" ${COV.busy?'disabled':''}>${COV.busy?'Checking…':'Show my matching contracts'}</button></div>
   </form>`;
   return `<div class="obwrap"><div class="obhead">${LOGO.replace(/^<div style="[^"]*">/,'<div style="display:flex;gap:10px;align-items:center">')}</div>${form}${COV.res?covResult(COV.res):''}</div>`;
 }
@@ -1788,6 +1787,7 @@ function covResult(r){
   return `<section class="card obcard" id="covRes" style="margin-top:18px" aria-live="polite">
     <div class="banner ${tone==='good'?'info':''}" style="margin:0;${tone==='good'?'background:var(--good-soft);color:var(--good)':tone==='urgent'?'background:var(--urgent-soft);color:var(--urgent)':''}"><b>${esc(v.title)}</b></div>
     <p style="margin:0">${esc(v.text)}</p>${rate}
+    <p class="muted" style="font-size:13px;margin:0"><b>What this covers:</b> federal government jobs posted on SAM.gov in ${esc((r.profile.states||[]).includes('NATIONWIDE')?'every state':(r.profile.states||[]).join(', '))}. State, city and county jobs aren't included yet, so your real market is bigger than this.</p>
     <div class="sect"><h3 style="font-size:15px">New opportunities in the past</h3><span class="muted" style="font-size:12.5px">History, not currently open</span></div>
     <div class="covgrid">${col('30','Last 30 days')}${col('60','Last 60 days')}${col('90','Last 90 days')}</div>
     <div class="covnow"><div class="n">${r.open_now.total}</div><div><b>Open right now</b><div class="muted" style="font-size:13px">${r.open_now.strong} strong match${r.open_now.strong===1?'':'es'} and ${r.open_now.total-r.open_now.strong} worth reviewing are taking bids today.</div></div></div>

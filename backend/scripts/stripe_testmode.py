@@ -45,6 +45,23 @@ def main():
     M.match_one_company = no_match
     acct = stripe.Account.retrieve()
     P("Stripe account reached with the test key:", bool(getattr(acct, "id", "")))
+    P("stripe-python", stripe.VERSION, "API version", stripe.api_version)
+    # Reproduce production's checkout call (commit 9faaae5) and try the candidate fixes, on a throwaway sandbox customer
+    pr = stripe.Price.list(lookup_keys=["cb_staging_test_299"], limit=1).data
+    pr = pr[0] if pr else stripe.Price.create(unit_amount=29900, currency="usd", recurring={"interval": "month"}, lookup_key="cb_staging_test_299", product_data={"name": "ConstructBid AI (sandbox test)"})
+    rc = stripe.Customer.create(name="repro", metadata={"company_id": "repro"})
+    base = dict(customer=rc.id, line_items=[{"price": pr.id, "quantity": 1}], mode="subscription", success_url="https://example.com/s", cancel_url="https://example.com/c", metadata={"company_id": "repro"})
+    for label, extra in (("production call (payment_method_types=['card'])", {"payment_method_types": ["card"]}),
+                         ("fix A: allowed_payment_method_types=['card']", {"allowed_payment_method_types": ["card"]}),
+                         ("fix B: no payment method argument", {})):
+        try:
+            cs = stripe.checkout.Session.create(**base, **extra)
+            P("REPRO", label, "-> OK", "methods:", list(getattr(cs, "payment_method_types", []) or []), "mode:", cs.mode,
+              "trial in session:", bool(getattr(getattr(cs, "subscription_data", None) or {}, "trial_period_days", None)), "livemode:", cs.livemode)
+            stripe.checkout.Session.expire(cs.id)
+        except stripe.error.StripeError as e:
+            P("REPRO", label, "-> REJECTED", type(e).__name__, "code:", getattr(e, "code", None), "param:", getattr(e, "param", None), "http:", getattr(e, "http_status", None), "message:", (getattr(e, "user_message", None) or str(e))[:220])
+    stripe.Customer.delete(rc.id)
     # price: reuse the sandbox's ConstructBid test price, or make one ($299/month, same as the live price)
     prices = stripe.Price.list(lookup_keys=["cb_staging_test_299"], limit=1).data
     price = prices[0] if prices else stripe.Price.create(unit_amount=29900, currency="usd", recurring={"interval": "month"}, lookup_key="cb_staging_test_299",
@@ -160,12 +177,39 @@ def main():
         check("forged webhook refused", rr.status_code == 400)
         invs = stripe.Invoice.list(customer=cust.id, limit=10).data
         check("no live-mode objects created", all(i.livemode is False for i in invs) and cust.livemode is False, f"{len(invs)} test invoices")
+        live_delivery_setup(stripe, M, price, hdr)
     except Exception as e:
         P("ERROR", type(e).__name__, str(e)[:300])
     finally:
         try: stripe.test_helpers.TestClock.delete(clock.id); P("test clock and its test customer deleted")
         except Exception as e: P("cleanup failed", type(e).__name__)
         P("SUMMARY", sum(ok for _, ok in results), "of", len(results), "passed")
+
+def live_delivery_setup(stripe, M, price, hdr):
+    """Real delivery: a sandbox webhook endpoint pointing at staging, its signing secret saved for the running staging app,
+    and one Stripe-hosted checkout link for a throwaway staging company, to be paid by hand with Stripe's test card."""
+    import uuid
+    from fastapi.testclient import TestClient
+    from app.database import SessionLocal, Company, User, StagingSetting
+    dom = os.environ.get("RAILWAY_PUBLIC_DOMAIN") or os.environ.get("PREVIEW_PUBLIC_DOMAIN")
+    if not dom: P("live delivery skipped: no public domain known"); return
+    url = f"https://{dom}/api/stripe-webhook"
+    for ep in stripe.WebhookEndpoint.list(limit=100).auto_paging_iter():
+        if ep.url == url: stripe.WebhookEndpoint.delete(ep.id)
+    ep = stripe.WebhookEndpoint.create(url=url, description="ConstructBid staging (sandbox)", enabled_events=[
+        "checkout.session.completed", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted",
+        "invoice.paid", "invoice.payment_succeeded", "invoice.payment_failed"])
+    se = SessionLocal()
+    for k, v in (("stripe_test_whsec", ep.secret), ("stripe_test_price", price.id)):
+        row = se.get(StagingSetting, k) or StagingSetting(key=k); row.value = v; se.merge(row)
+    cid = "co-sandbox-checkout-" + uuid.uuid4().hex[:6]; uid = "u-sandbox-checkout-" + uuid.uuid4().hex[:6]
+    se.add(Company(id=cid, name="Sandbox Checkout Test Co", plan_status="trial", trial_ends_at=datetime.utcnow() + timedelta(days=14)))
+    se.add(User(id=uid, email=f"sandbox-checkout-{uid}@example.test", password_hash="!", name="Sandbox", company_id=cid)); se.commit(); se.close()
+    M.STRIPE_SECRET = ""        # use the same staging configuration the running app will use
+    c = TestClient(M.app, base_url=f"https://{dom}")
+    r = c.post("/api/create-checkout", headers={"Authorization": "Bearer " + M.ct(uid, cid), **hdr})
+    P("live delivery: webhook endpoint created for", url, "| events:", len(ep.enabled_events))
+    P("HOSTED-CHECKOUT", cid, r.status_code, r.json().get("checkout_url", r.text[:120]) if r.status_code == 200 else r.text[:160])
 
 if __name__ == "__main__":
     try: main()

@@ -616,7 +616,7 @@ async def premium_gate(request:Request,call_next):
 # Staging access restriction: when PREVIEW_PASSWORD is set, every request needs HTTP Basic auth.
 import base64 as _b64,secrets as _secrets
 from starlette.responses import Response as _Resp
-PREVIEW_OPEN_PATHS={("POST","/api/webhooks/resend")}   # signature-checked by the handler itself
+PREVIEW_OPEN_PATHS={("POST","/api/webhooks/resend"),("POST","/api/stripe-webhook")}   # signature-checked by the handlers themselves
 @app.middleware("http")
 async def preview_gate(request,call_next):
     pw=os.environ.get("PREVIEW_PASSWORD","")
@@ -2023,10 +2023,25 @@ async def test_notif(request:Request):
     return{"status":st,"sent":st=="sent","message":TEST_NOTIFY_MSG.get(st,TEST_NOTIFY_MSG["error"]).replace("{to}",EMAIL.mask(cd.get("notify_email","")))}
 
 # Stripe
+def stripe_cfg():
+    """(secret key, price, webhook signing secret, mode). Production uses its own variables. Staging, which has none,
+    may use the Stripe sandbox: a key that must start with sk_test_, plus a price and signing secret its pre-deploy saved."""
+    if STRIPE_SECRET:return STRIPE_SECRET,STRIPE_PRICE_ID,(STRIPE_WEBHOOK_SECRET or os.environ.get("STRIPE_WEBHOOK_SECRET","")),"configured"
+    k=os.environ.get("STRIPE_TEST_SECRET_KEY","")
+    if os.environ.get("COPY_TARGET_IS_PREVIEW")=="1" and k.startswith("sk_test_"):
+        from app.database import StagingSetting
+        se=SessionLocal()
+        try:kv={r.key:r.value for r in se.query(StagingSetting).all()}
+        except Exception:kv={}
+        finally:se.close()
+        return k,kv.get("stripe_test_price",""),kv.get("stripe_test_whsec",""),"sandbox"
+    return "","","",None
+
 @app.post("/api/create-checkout")
 def checkout(request:Request):
     u=gu(request)
-    if not STRIPE_SECRET or not STRIPE_PRICE_ID:raise HTTPException(500,"Stripe not configured")
+    sk,price,_,_m=stripe_cfg()
+    if not sk or not price:raise HTTPException(500,"Stripe not configured")
     se=SessionLocal()
     try:
         co=se.query(Company).filter(Company.id==u["company_id"]).first()
@@ -2034,10 +2049,10 @@ def checkout(request:Request):
         if not co:raise HTTPException(404)
         if co.stripe_customer_id:cust_id=co.stripe_customer_id
         else:
-            cust=stripe.Customer.create(email=us.email,name=co.name,metadata={"company_id":co.id})
+            cust=stripe.Customer.create(email=us.email,name=co.name,metadata={"company_id":co.id},api_key=sk)
             co.stripe_customer_id=cust.id;se.commit();cust_id=cust.id
         base=str(request.base_url).rstrip("/")
-        sess=stripe.checkout.Session.create(customer=cust_id,line_items=[{"price":STRIPE_PRICE_ID,"quantity":1}],mode="subscription",success_url=f"{base}/dashboard?billing=success",cancel_url=f"{base}/dashboard",metadata={"company_id":co.id})
+        sess=stripe.checkout.Session.create(customer=cust_id,line_items=[{"price":price,"quantity":1}],mode="subscription",success_url=f"{base}/dashboard?billing=success",cancel_url=f"{base}/dashboard",metadata={"company_id":co.id},api_key=sk)
         return{"checkout_url":sess.url}
     finally:se.close()
 
@@ -2048,7 +2063,7 @@ def portal(request:Request):
         co=se.query(Company).filter(Company.id==u["company_id"]).first()
         if not co or not co.stripe_customer_id:raise HTTPException(400,"No billing account")
         base=str(request.base_url).rstrip("/")
-        p=stripe.billing_portal.Session.create(customer=co.stripe_customer_id,return_url=f"{base}/dashboard")
+        p=stripe.billing_portal.Session.create(customer=co.stripe_customer_id,return_url=f"{base}/dashboard",api_key=stripe_cfg()[0] or None)
         return{"portal_url":p.url}
     finally:se.close()
 
@@ -2062,7 +2077,7 @@ async def webhook(request:Request):
     never changed here."""
     from app.database import StripeEvent
     body=await request.body();sig=request.headers.get("stripe-signature","")
-    secret=STRIPE_WEBHOOK_SECRET or os.environ.get("STRIPE_WEBHOOK_SECRET","")
+    secret=stripe_cfg()[2]
     if not secret:raise HTTPException(503,"Webhook signing secret not configured")
     try:event=stripe.Webhook.construct_event(body,sig,secret)
     except Exception:raise HTTPException(400,"Bad webhook")
@@ -2096,6 +2111,7 @@ async def webhook(request:Request):
                 if new=="active" and was!="active" and et=="checkout.session.completed":asyncio.create_task(match_one_company(co.id,"subscribed"))   # fill the dashboard right away, silently
         se.add(StripeEvent(id=eid or uuid.uuid4().hex,type=et,created=created,company_id=co.id if co else None,applied=applied,processed_at=datetime.utcnow()))
         se.commit()
+        if stripe_cfg()[3]=="sandbox":print(f"[STRIPE-WEBHOOK] delivered {et} -> {applied}",flush=True)   # staging sandbox only
         return{"received":True,"applied":applied}
     finally:se.close()
 
