@@ -7,7 +7,7 @@ sqlalchemy
 psycopg[binary]
 bcrypt
 PyJWT
-stripe
+stripe==17.2.0
 reportlab
 resend
 pypdf

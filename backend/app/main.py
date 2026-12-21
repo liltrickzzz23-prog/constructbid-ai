@@ -2103,7 +2103,7 @@ def checkout(request:Request):
             cust=stripe.Customer.create(email=us.email,name=co.name,metadata={"company_id":co.id},api_key=sk)
             co.stripe_customer_id=cust.id;se.commit();cust_id=cust.id
         base=str(request.base_url).rstrip("/")
-        sess=stripe.checkout.Session.create(customer=cust_id,line_items=[{"price":price,"quantity":1}],mode="subscription",success_url=f"{base}/dashboard?billing=success",cancel_url=f"{base}/dashboard",metadata={"company_id":co.id},api_key=sk)
+        sess=stripe.checkout.Session.create(customer=cust_id,allowed_payment_method_types=["card"],line_items=[{"price":price,"quantity":1}],mode="subscription",success_url=f"{base}/dashboard?billing=success",cancel_url=f"{base}/dashboard",metadata={"company_id":co.id},api_key=sk)
         return{"checkout_url":sess.url}
     finally:se.close()
 

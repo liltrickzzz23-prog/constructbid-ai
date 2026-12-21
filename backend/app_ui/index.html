@@ -418,6 +418,7 @@ body.panel-open .cmpbar{display:none}
 .stgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px}
 .stchip{height:36px;border:1px solid var(--line);border-radius:7px;background:var(--surf);font-weight:600;font-size:13px}.stchip.on{background:var(--brand);border-color:var(--brand);color:var(--brand-text)}
 .obnav{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px;padding-top:16px;border-top:1px solid var(--line)}
+@media (max-width:560px){.obnav{flex-wrap:wrap}.obnav .btn.primary{width:100%;justify-content:center;order:3}.obnav .fmsg{order:2;width:100%}}
 .obdone{width:56px;height:56px;border-radius:50%;background:var(--good-soft);color:var(--good);display:inline-flex;align-items:center;justify-content:center;margin-bottom:12px}.obdone svg.i{width:28px;height:28px}
 .login .linkbtn{font-size:13px}
 @media (max-width:860px){.obgrid{grid-template-columns:1fr}.obcard{padding:20px 18px}.hide-sm{display:none}.cmpbar{bottom:calc(76px + env(safe-area-inset-bottom));width:calc(100vw - 24px);justify-content:space-between}}
