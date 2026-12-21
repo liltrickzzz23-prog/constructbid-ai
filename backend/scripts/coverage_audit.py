@@ -59,7 +59,14 @@ def coverage_report():
                   "ex": [(e["status"], e["fit"], e["title"][:60], e["place"]) for e in r.get("examples", [])]}))
     finally: se.close()
 
+def _run(fname, tag):
+    try:
+        import importlib.util as U
+        sp = U.spec_from_file_location(fname[:-3], os.path.join(os.path.dirname(os.path.abspath(__file__)), fname)); m = U.module_from_spec(sp); sp.loader.exec_module(m); m.main()
+    except Exception as e: print(f"[{tag}] failed", type(e).__name__, str(e)[:200])
+
 def main():
+    if os.environ.get("STRIPE_TEST") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("stripe_testmode.py", "STRIPETEST")
     if os.environ.get("HIST_BACKFILL") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
         try:
             import importlib.util as U
