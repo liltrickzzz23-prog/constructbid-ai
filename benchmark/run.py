@@ -8,6 +8,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 os.environ.setdefault("DATABASE_URL", "sqlite:////tmp/bench.db")
 import app.main as M
 from app import recommend as REC, trades as TR, sync as SYNC, ingest as ING
+import hashlib
+FROZEN = {"recommend.py": "c1c14f5662f37174", "trades.py": "356cc69d651a7a15", "geo.py": "eb2dc44b5fb671f8", "ingest.py": "4789373c9fddd742"}
+if os.environ.get("BENCH_ALLOW_UNFROZEN") != "1":
+    for f, h in FROZEN.items():
+        got = hashlib.sha256(open(os.path.join(os.path.dirname(__file__), "..", "backend", "app", f), "rb").read()).hexdigest()[:16]
+        if got != h: sys.exit(f"{f} changed since the 2026-12-21 freeze ({got} != {h}); this run would not be a fair test. See FREEZE.md.")
 P = json.load(open(os.path.join(os.path.dirname(__file__), "profiles.json")))
 N = json.load(open(sys.argv[1]))
 
