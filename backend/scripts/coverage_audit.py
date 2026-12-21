@@ -55,6 +55,7 @@ def coverage_report():
                    "states": [r for r in cd.get("regions") or [] if len(r) == 2], "nationwide": any(len(r) > 2 for r in cd.get("regions") or []),
                    "certifications": cd.get("certifications") or [], "bonding_capacity": cd.get("bonding_capacity")}
             t = time.time(); r = COV.assess(procs, meta, inp)
+            if pid in ("p01", "p20", "p09"): P("FULL", pid, json.dumps(r, default=str))
             P(pid, cd["name"][:45], f"{time.time()-t:.1f}s", json.dumps({"w": r.get("windows"), "rate": r.get("rate"), "open": r.get("open_now"), "v": (r.get("verdict") or {}).get("level"),
                   "ex": [(e["status"], e["fit"], e["title"][:60], e["place"]) for e in r.get("examples", [])]}))
     finally: se.close()

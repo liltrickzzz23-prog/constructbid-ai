@@ -170,7 +170,15 @@ def assess(procs, meta, inp, today=None):
         rate["strong_per_month_30d"] = float(windows["30"]["strong"])
     verdict = _verdict(rate, len(open_now), windows)
     ex = sorted(open_now, key=lambda f: (f["now_tier"] != "strong", f["n"].get("due_date") or "9999"))[:3]
-    hist = sorted([f for f in found if f["tier"] == "strong" and not f["open_now"]], key=lambda f: f["first"], reverse=True)[:max(0, 4 - len(ex))]
+    since = today - timedelta(days=int(best)) if best else today
+    hist = sorted([f for f in found if f["tier"] == "strong" and not f["open_now"] and f["first"] > since], key=lambda f: f["first"], reverse=True)
+    seen_t = set(); picked = []
+    for f in ex + hist:                     # one example per title: repeated notices for similar work aren't separate examples
+        t = _clean_title(f["n"].get("title") or "").lower()[:60]
+        if t in seen_t: continue
+        seen_t.add(t); picked.append(f)
+    ex, hist = [f for f in picked if f["open_now"]][:3], [f for f in picked if not f["open_now"]]
+    hist = hist[:max(0, 4 - len(ex))]
     def card(f):
         n = f["n"]; r = f["r"]
         return {"title": _clean_title(n.get("title") or "")[:140], "agency": (n.get("agency") or "").split(".")[-1].strip()[:80] or (n.get("agency") or "")[:80],
