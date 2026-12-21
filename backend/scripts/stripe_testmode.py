@@ -215,7 +215,53 @@ def live_delivery_setup(stripe, M, price, hdr):
     c = TestClient(M.app, base_url=f"https://{dom}")
     r = c.post("/api/create-checkout", headers={"Authorization": "Bearer " + M.ct(uid, cid), **hdr})
     P("live delivery: webhook endpoint created for", url, "| events:", len(ep.enabled_events))
-    P("HOSTED-CHECKOUT", cid, r.status_code, r.json().get("checkout_url", r.text[:120]) if r.status_code == 200 else r.text[:160])
+    ok = r.status_code == 200 and str(r.json().get("checkout_url", "")).startswith("https://checkout.stripe.com/")
+    P("hosted checkout session created through the app:", ok, "(paying on that page needs a person in a browser; not automated)")
+    live_delivery_run(stripe, cid, price, ep)
+
+def live_delivery_run(stripe, cid, price, ep):
+    """Real Stripe -> staging delivery without a browser: a subscription created through the API with Stripe's official
+    test payment method makes Stripe send real signed events to the staging endpoint. Afterwards everything is removed."""
+    from app.database import SessionLocal, Company, StripeEvent
+    def co():
+        se = SessionLocal(); c = se.get(Company, cid); st = (c.plan_status, c.stripe_subscription_id); se.close(); return st
+    def wait_for(want, secs=150):
+        for _ in range(secs // 5):
+            time.sleep(5)
+            if co()[0] == want: return True
+        return False
+    cust = sub = None
+    try:
+        cust = stripe.Customer.create(name="Sandbox Live Delivery Co", email=f"live-delivery-{cid}@example.test", metadata={"company_id": cid})
+        pm = stripe.PaymentMethod.attach("pm_card_visa", customer=cust.id)
+        stripe.Customer.modify(cust.id, invoice_settings={"default_payment_method": pm.id})
+        sub = stripe.Subscription.create(customer=cust.id, items=[{"price": price.id}], metadata={"company_id": cid})
+        P("LIVE subscription", sub.status, "livemode", sub.livemode)
+        got = wait_for("active")
+        st = co()
+        check("LIVE: real Stripe delivery to staging made the company active", got and st[1] == sub.id, str(st))
+        sub = stripe.Subscription.cancel(sub.id)
+        got = wait_for("cancelled")
+        check("LIVE: real cancellation delivery to staging", got, str(co()))
+        time.sleep(10)
+        evs = [e for e in stripe.Event.list(created={"gte": int(time.time()) - 900}, limit=100).auto_paging_iter()
+               if getattr(e.data.object, "customer", None) == cust.id or getattr(e.data.object, "id", None) == cust.id]
+        pend = [e.type for e in evs if e.pending_webhooks]
+        check("LIVE: Stripe reports no undelivered events for the test customer", not pend, f"{len(evs)} events, pending {pend}")
+        se = SessionLocal(); n = se.query(StripeEvent).filter(StripeEvent.company_id == cid).count(); se.close()
+        check("LIVE: staging recorded the signed events", n >= 2, f"{n} events")
+    except Exception as e:
+        check("LIVE: run", False, type(e).__name__ + " " + str(e)[:200])
+    finally:
+        try:
+            if cust: stripe.Customer.delete(cust.id)
+            stripe.WebhookEndpoint.delete(ep.id)
+            from app.database import StagingSetting
+            se = SessionLocal(); r = se.get(StagingSetting, "stripe_test_whsec")
+            if r: se.delete(r)
+            se.commit(); se.close()
+            P("LIVE cleanup: test customer, its subscription and the sandbox webhook endpoint deleted; signing secret removed")
+        except Exception as e: P("LIVE cleanup failed", type(e).__name__)
 
 if __name__ == "__main__":
     try: main()
