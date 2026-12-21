@@ -38,12 +38,16 @@ def cost_usd(model, tin, tout):
 
 class BudgetExceeded(Exception): pass
 
-def check_budget(se, company_id=None):
-    if os.environ.get("AI_ENABLED", "1") != "1": raise BudgetExceeded("AI features are turned off.")
+def month_spent(se):
+    """This month's AI spend, including reservations for calls still in flight."""
     start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     from sqlalchemy import func
-    spent = se.query(func.coalesce(func.sum(AIUsage.cost_usd), 0)).filter(AIUsage.created_at >= start).scalar() or 0
-    if spent >= MONTHLY_BUDGET: raise BudgetExceeded(f"Monthly AI budget of ${MONTHLY_BUDGET:.0f} reached.")
+    return se.query(func.coalesce(func.sum(AIUsage.cost_usd), 0)).filter(AIUsage.created_at >= start).scalar() or 0
+
+def check_budget(se, company_id=None, extra=0.0):
+    if os.environ.get("AI_ENABLED", "1") != "1": raise BudgetExceeded("AI features are turned off.")
+    spent = month_spent(se)
+    if spent >= MONTHLY_BUDGET or spent + extra > MONTHLY_BUDGET: raise BudgetExceeded(f"Monthly AI budget of ${MONTHLY_BUDGET:.0f} reached.")
     if company_id:
         n = se.query(AIUsage).filter(AIUsage.company_id == company_id, AIUsage.kind == "company_analysis",
                                      AIUsage.created_at >= datetime.utcnow() - timedelta(days=1)).count()
@@ -54,14 +58,75 @@ def log_usage(se, company_id, kind, model, tin, tout):
     se.add(AIUsage(id=uuid.uuid4().hex[:16], company_id=company_id, kind=kind, model=model, input_tokens=tin, output_tokens=tout, cost_usd=c))
     return c
 
-async def call_claude(prompt, model, max_tokens=2000, system=None):
+# ---- Budget guard: every model call in the app goes through ai_post.
+# Before a call, its worst-case cost (prompt size + the full output allowance, at the higher price tier) is reserved
+# as a row in ai_usage, under a lock: an asyncio lock in this process and a Postgres advisory lock across processes.
+# A call is refused if this month's spend plus all reservations plus its own worst case would pass the cap, so
+# simultaneous requests and background jobs cannot overrun it. After the call the row is set to the actual cost;
+# a failed call removes it.
+_BUDGET_LOCK = asyncio.Lock()
+_ADVISORY_KEY = 724001
+
+def worst_cost(model, body):
+    chars = len(json.dumps(body.get("messages", []))) + len(body.get("system") or "")
+    tin = chars // 3 + 50                                     # fewer than 3 characters per token is rare
+    tiers = PRICES.get(model, ((3.0, 15.0), (3.0, 15.0)))
+    pin, pout = max(tiers[0][0], tiers[1][0]), max(tiers[0][1], tiers[1][1])
+    return round(tin / 1e6 * pin + int(body.get("max_tokens", 4096)) / 1e6 * pout, 6)
+
+async def reserve(company_id, kind, model, worst, per_company=False, se_=None):
+    async with _BUDGET_LOCK:
+        se = se_ or SessionLocal()
+        try:
+            if se.bind.dialect.name == "postgresql":
+                from sqlalchemy import text as _t
+                se.execute(_t("SELECT pg_advisory_xact_lock(:k)"), {"k": _ADVISORY_KEY})
+            check_budget(se, company_id if per_company else None, extra=worst)
+            rid = "rsv" + uuid.uuid4().hex[:13]
+            se.add(AIUsage(id=rid, company_id=company_id, kind="reserved:" + kind, model=model, input_tokens=0, output_tokens=0, cost_usd=worst,
+                           created_at=datetime.utcnow()))
+            se.commit()                                       # releases the advisory lock
+            return rid
+        finally:
+            if se_ is None: se.close()
+
+def settle(rid, kind, model, tin, tout, se_=None):
+    se = se_ or SessionLocal()
+    try:
+        row = se.get(AIUsage, rid)
+        if row is not None:
+            if tin is None: se.delete(row)
+            else: row.kind = kind; row.input_tokens = tin; row.output_tokens = tout; row.cost_usd = cost_usd(model, tin, tout)
+            se.commit()
+    finally:
+        if se_ is None: se.close()
+
+class _Resp:
+    def __init__(self, status_code, data, text): self.status_code = status_code; self._d = data; self.text = text
+    def json(self): return self._d
+
+async def ai_post(body, company_id=None, kind="other", timeout=120, per_company=False, se=None):
+    """The only way the app calls the model. Raises BudgetExceeded when the cap would be passed."""
     key = os.environ.get("ANTHROPIC_API_KEY", "")
     if not key: raise RuntimeError("AI not configured")
+    model = body.get("model", "")
+    rid = await reserve(company_id, kind, model, worst_cost(model, body), per_company, se)
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as c:
+            r = await c.post("https://api.anthropic.com/v1/messages",
+                             headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}, json=body)
+        d = r.json() if r.status_code == 200 else {}
+        u = d.get("usage") or {}
+        if r.status_code == 200: settle(rid, kind, model, int(u.get("input_tokens", 0)), int(u.get("output_tokens", 0)), se)
+        else: settle(rid, kind, model, None, None, se)
+        return _Resp(r.status_code, d, (getattr(r, "text", "") or "")[:500])
+    except BaseException:
+        settle(rid, kind, model, None, None, se); raise
+
+async def call_claude(prompt, model, max_tokens=2000, system=None, company_id=None, kind="other", se=None):
     body = {"model": model, "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]}
     if system: body["system"] = system
-    async with httpx.AsyncClient(timeout=120) as c:
-        r = await c.post("https://api.anthropic.com/v1/messages",
-                         headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}, json=body)
+    r = await ai_post(body, company_id, kind, per_company=kind == "company_analysis", se=se)
     if r.status_code != 200: raise RuntimeError(f"AI error {r.status_code}: {r.text[:200]}")
     d = r.json(); u = d.get("usage") or {}
     txt = "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text")
@@ -78,14 +143,14 @@ remove or change any facts. Escape double quotes inside strings. Return only the
 
 {broken}"""
 
-async def call_claude_json(prompt, model, max_tokens=2000):
+async def call_claude_json(prompt, model, max_tokens=2000, company_id=None, kind="other", se=None):
     """Call the model and parse JSON. Real notice text sometimes produces malformed JSON (quotes inside quoted
     contract language); one repair pass fixes the format without changing content. Returns (data, tokens_in, tokens_out)."""
-    txt, tin, tout = await call_claude(prompt, model, max_tokens)
+    txt, tin, tout = await call_claude(prompt, model, max_tokens, company_id=company_id, kind=kind, se=se)
     try:
         return parse_json(txt), tin, tout
     except (ValueError, json.JSONDecodeError):
-        fixed, tin2, tout2 = await call_claude(REPAIR_PROMPT.format(broken=(txt or "")[:30000]), model, max_tokens)
+        fixed, tin2, tout2 = await call_claude(REPAIR_PROMPT.format(broken=(txt or "")[:30000]), model, max_tokens, company_id=company_id, kind=kind, se=se)
         return parse_json(fixed), tin + tin2, tout + tout2
 
 # ---------------- Retrieval ----------------
@@ -296,14 +361,14 @@ async def ensure_public_analysis(se, opp, api_key, force=False):
         if not cached: se.add(na)
         return na
     prompt = PUBLIC_PROMPT.format(fields=notice_fields(opp), sources=sources, cats=json.dumps(REQ_CATEGORIES))
-    raw, tin, tout = await call_claude_json(prompt, PUBLIC_MODEL, 4000)
+    raw, tin, tout = await call_claude_json(prompt, PUBLIC_MODEL, 4000, kind="notice_analysis", se=se)
     data = validate_public(raw, docs, bool(opp.description_text), opp.description_text or "")
     data["documents"] = doc_report; data["description_status"] = opp.description_status
     attachments_known = opp.resource_links is not None   # None: the notice came from the daily file, which has no attachment list
     if not attachments_known:
         data["attachments_note"] = "Attachments on SAM.gov were not reviewed. This summary is based on the notice description only. Open the notice on SAM.gov to check its attachments."
     complete = attachments_known and all(d["status"] == "reviewed" for d in doc_report) and opp.description_status == "fetched"
-    c = log_usage(se, None, "notice_analysis", PUBLIC_MODEL, tin, tout)
+    c = cost_usd(PUBLIC_MODEL, tin, tout)          # already recorded by ai_post
     na = cached or NoticeAnalysis(id=aid, notice_id=opp.sam_notice_id, content_hash=h)
     na.status = "done" if complete else "partial"; na.data = data; na.model = PUBLIC_MODEL
     na.input_tokens = tin; na.output_tokens = tout; na.cost_usd = c; na.created_at = datetime.utcnow()
@@ -361,10 +426,10 @@ async def ensure_company_analysis(se, company, opp, public, score, force=False):
     check_budget(se, cid)
     prompt = PRIVATE_PROMPT.format(profile=json.dumps(profile), score=score.get("score"), reasons="; ".join(score.get("reasons", [])),
                                    public=json.dumps(pub)[:40000] if pub else "No document analysis available. Only the notice fields are known: " + notice_fields(opp))
-    raw, tin, tout = await call_claude_json(prompt, PRIVATE_MODEL, 2000)
+    raw, tin, tout = await call_claude_json(prompt, PRIVATE_MODEL, 2000, company_id=cid, kind="company_analysis", se=se)
     data = scrub_probabilities(raw)
     if data.get("verdict") not in VERDICTS: data["verdict"] = "Possible, with gaps to check"
-    c = log_usage(se, cid, "company_analysis", PRIVATE_MODEL, tin, tout)
+    c = cost_usd(PRIVATE_MODEL, tin, tout)          # already recorded by ai_post
     ca = cached or CompanyAnalysis(id=uuid.uuid4().hex[:16], company_id=cid, opportunity_id=opp.id)
     ca.input_hash = h; ca.data = data; ca.model = PRIVATE_MODEL; ca.input_tokens = tin; ca.output_tokens = tout; ca.cost_usd = c
     ca.created_at = datetime.utcnow()

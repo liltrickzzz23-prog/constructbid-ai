@@ -1,5 +1,6 @@
 """Forgot password: a one-hour, one-time link, the same answer for unknown addresses, and the email switch respected."""
 import os, re, uuid
+os.environ["RESET_INLINE"] = "1"
 from fastapi.testclient import TestClient
 import app.main as m
 from app.database import init_db, SessionLocal, EmailLog, PasswordReset
@@ -38,12 +39,66 @@ def test_unknown_address_gets_the_same_answer_and_no_email(monkeypatch):
     r = client.post("/api/password/forgot", json={"email": "nobody-here@example.test"})
     assert r.status_code == 200 and "If that email has an account" in r.json()["message"] and not called
 
-def test_email_switch_off_suppresses_the_reset_email(monkeypatch):
+class _Resp:
+    status_code = 200
+    def json(self): return {"id": "sim-" + uuid.uuid4().hex[:8]}
+
+def _simulated_resend(monkeypatch):
+    """Simulated delivery: the real send path runs, but the HTTP call to Resend is captured instead of made."""
+    sent = []
+    class FakeClient:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, headers=None, json=None):
+            sent.append({"url": url, "to": json["to"], "subject": json["subject"], "text": json.get("text", "")}); return _Resp()
+    monkeypatch.setattr(m.EMAIL.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setenv("RESEND_API_KEY", "re_simulated")
+    return sent
+
+def _logrow(kind):
+    se = SessionLocal()
+    try: return se.query(EmailLog).filter(EmailLog.kind == kind).order_by(EmailLog.created_at.desc()).first()
+    finally: se.close()
+
+def test_requested_reset_is_delivered_while_customer_email_is_off_and_nothing_else_is(monkeypatch):
     monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "off")
+    sent = _simulated_resend(monkeypatch)
+    m._RESET_IP_HITS.clear()
     email = _signup()
     client.post("/api/password/forgot", json={"email": email})
+    assert len(sent) == 1 and sent[0]["to"] == [email] and _logrow("password_reset").status != "suppressed_off"
+    tok = re.search(r"#reset=([\w-]+)", sent[0]["text"]).group(1)
+    assert client.post("/api/password/reset", json={"token": tok, "new_password": "brandnew123"}).status_code == 200
+    assert client.post("/api/password/reset", json={"token": tok, "new_password": "again12345"}).status_code == 400
+    # any other customer email is still suppressed, even if a caller asks for the exception
+    import asyncio
+    st = asyncio.run(m.EMAIL.send_customer("digest", email, "Digest", "<p>x</p>", "x", requested_reset=True))
+    assert st == "suppressed_off" and len(sent) == 1
+
+def test_kill_switch_and_expiry(monkeypatch):
+    monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "off"); monkeypatch.setenv("RESET_EMAIL_WHEN_OFF", "0")
+    sent = _simulated_resend(monkeypatch); m._RESET_IP_HITS.clear()
+    email = _signup()
+    client.post("/api/password/forgot", json={"email": email})
+    assert not sent and _logrow("password_reset").status == "suppressed_off"
     se = SessionLocal()
     try:
-        row = se.query(EmailLog).filter(EmailLog.kind == "password_reset").order_by(EmailLog.created_at.desc()).first()
-        assert row and row.status == "suppressed_off"
+        u = se.query(m.User).filter(m.User.email == email).first()
+        import hashlib, datetime as dt
+        tok = "expired-" + uuid.uuid4().hex
+        se.add(PasswordReset(id=hashlib.sha256(tok.encode()).hexdigest(), user_id=u.id, expires_at=dt.datetime.utcnow() - dt.timedelta(minutes=1))); se.commit()
     finally: se.close()
+    assert client.post("/api/password/reset", json={"token": tok, "new_password": "brandnew123"}).status_code == 400
+
+def test_rate_limits_and_same_answer(monkeypatch):
+    monkeypatch.setenv("CUSTOMER_EMAIL_MODE", "off")
+    sent = _simulated_resend(monkeypatch); m._RESET_IP_HITS.clear()
+    email = _signup()
+    answers = {client.post("/api/password/forgot", json={"email": email}).json()["message"] for _ in range(5)}
+    answers.add(client.post("/api/password/forgot", json={"email": "nobody-" + uuid.uuid4().hex[:6] + "@example.test"}).json()["message"])
+    assert len(answers) == 1                    # known and unknown addresses get the same answer
+    assert len(sent) == 3                       # at most three links per account per hour
+    m._RESET_IP_HITS.clear()
+    for i in range(12): client.post("/api/password/forgot", json={"email": f"x{i}-{uuid.uuid4().hex[:4]}@example.test"})
+    assert len(m._RESET_IP_HITS.get("testclient", [])) == 10   # the eleventh and later requests from one IP are dropped

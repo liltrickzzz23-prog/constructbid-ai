@@ -35,11 +35,17 @@ def mask(e):
     u, d = e.split("@", 1)
     return (u[:2] + "***@" + d) if u else "***@" + d
 
-def decide(to, test=False):
-    """Returns None to send, or the suppression status."""
+def reset_email_allowed():
+    """Password reset emails the account owner asked for may go out while customer email is off or in test mode.
+    RESET_EMAIL_WHEN_OFF=0 turns this exception off."""
+    return os.environ.get("RESET_EMAIL_WHEN_OFF", "1") == "1"
+
+def decide(to, test=False, requested_reset=False):
+    """Returns None to send, or the suppression status. requested_reset: only the forgot-password endpoint sets it."""
     to = (to or "").strip().lower()
     if not to or "@" not in to: return "no_address"
     if test: return None if to in test_addresses() else "suppressed_not_test_address"
+    if requested_reset and reset_email_allowed(): return None
     m = mode()
     if m == "off": return "suppressed_off"
     if m == "test" and to not in test_addresses(): return "suppressed_not_test_address"
@@ -72,13 +78,13 @@ def unsub_headers(company_id, kind):
     u = unsubscribe_url(company_id, kind)
     return {"List-Unsubscribe": f"<{u}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"} if u else None
 
-async def send_customer(kind, to, subject, html, text=None, company_id=None, test=False, is_test=False, headers=None):
+async def send_customer(kind, to, subject, html, text=None, company_id=None, test=False, is_test=False, headers=None, requested_reset=False):
     """Send (or suppress) one customer email. Returns the logged status.
     test=True: admin test send, approved test addresses only. is_test (implied by test): logged as a test so it never
     counts toward digest or weekly-report scheduling."""
     is_test = bool(is_test or test)
     from app import sync as SYNC
-    status = decide(to, test)
+    status = decide(to, test, requested_reset=requested_reset and kind == "password_reset")
     se = SessionLocal()
     try:
         if status:

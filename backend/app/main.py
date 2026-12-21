@@ -751,26 +751,53 @@ class ForgotReq(BaseModel):
 class ResetReq(BaseModel):
     token:str;new_password:str
 
+_RESET_IP_HITS={}
+def _reset_ip_ok(ip,limit=10,window=3600):
+    """At most `limit` reset requests per address and hour from one IP (in memory; a restart clears it)."""
+    import time
+    now=time.time();h=[t for t in _RESET_IP_HITS.get(ip,[]) if now-t<window]
+    ok=len(h)<limit
+    if ok:h.append(now)
+    _RESET_IP_HITS[ip]=h
+    if len(_RESET_IP_HITS)>5000:
+        for k in list(_RESET_IP_HITS)[:2500]:_RESET_IP_HITS.pop(k,None)
+    return ok
+
 @app.post("/api/password/forgot")
-async def forgot_password(d:ForgotReq):
-    """Email a one-hour, one-time reset link. The answer is the same whether or not the address has an account,
-    and the email goes through the customer-email switch like every other customer email."""
-    import hashlib,secrets
-    from app.database import PasswordReset
-    from app import links as LINKS, email_templates as ET
-    se=SessionLocal()
-    try:
-        us=se.query(User).filter(User.email==(d.email or "").lower().strip()).first()
-        if us:
+async def forgot_password(d:ForgotReq,request:Request):
+    """Email a one-hour, one-time reset link. The answer, and its timing, are the same whether or not the address has
+    an account: the lookup and email happen after the response. Limits: 3 links per account per hour, 10 requests per
+    IP per hour, 60 reset emails per hour in total. Reset emails are the one kind allowed while customer email is off."""
+    ip=(request.headers.get("x-forwarded-for") or (request.client.host if request.client else "") or "?").split(",")[0].strip()
+    msg={"ok":True,"message":"If that email has an account, we've sent a reset link. It expires in one hour."}
+    if not _reset_ip_ok(ip):return msg
+    email=(d.email or "").lower().strip()
+    async def work():
+        import hashlib,secrets
+        from app.database import PasswordReset
+        from app import links as LINKS, email_templates as ET, sync as SYNC
+        se=SessionLocal()
+        try:
+            us=se.query(User).filter(User.email==email).first()
+            if not us:return
+            hour=datetime.utcnow()-timedelta(hours=1)
+            if se.query(PasswordReset).filter(PasswordReset.user_id==us.id,PasswordReset.created_at>=hour).count()>=3:return
+            if se.query(PasswordReset).filter(PasswordReset.created_at>=hour).count()>=60:
+                try:await SYNC.alert(se,"reset_flood","More than 60 password reset requests in the last hour. Reset emails are paused for the rest of the hour.")
+                except Exception:pass
+                return
             tok=secrets.token_urlsafe(32)
-            se.add(PasswordReset(id=hashlib.sha256(tok.encode()).hexdigest(),user_id=us.id,expires_at=datetime.utcnow()+timedelta(hours=1)));se.commit()
+            se.add(PasswordReset(id=hashlib.sha256(tok.encode()).hexdigest(),user_id=us.id,expires_at=datetime.utcnow()+timedelta(hours=1),created_at=datetime.utcnow()));se.commit()
             url=f"{LINKS.base_url()}/app#reset={tok}"
             html=ET.layout("Reset your password",f'<p style="margin:0 0 12px">Someone asked to reset the password for {us.email}. The link works once and expires in one hour.</p>',
                            '<p style="margin:0 0 12px">If you didn\'t ask for this, ignore this email; your password stays the same.</p>',cta_label="Choose a new password",cta_url=url)
             txt=f"Reset your ConstructBid AI password (works once, expires in one hour): {url}\nIf you didn't ask for this, ignore this email."
-            await EMAIL.send_customer("password_reset",us.email,"Reset your ConstructBid AI password",html,txt,us.company_id)
-        return{"ok":True,"message":"If that email has an account, we've sent a reset link. It expires in one hour."}
-    finally:se.close()
+            await EMAIL.send_customer("password_reset",us.email,"Reset your ConstructBid AI password",html,txt,us.company_id,requested_reset=True)
+        except Exception as e:print(f"[RESET] {type(e).__name__}")   # never the address or the token
+        finally:se.close()
+    if os.environ.get("RESET_INLINE")=="1":await work()       # tests
+    else:asyncio.create_task(work())
+    return msg
 
 @app.post("/api/password/reset")
 def reset_password(d:ResetReq):
@@ -1033,9 +1060,7 @@ User question: {req.question}"""
 
     try:
         async with httpx.AsyncClient(timeout=30) as c:
-            r=await c.post("https://api.anthropic.com/v1/messages",
-                headers={"x-api-key":ak,"anthropic-version":"2023-06-01","content-type":"application/json"},
-                json={"model":INTEL.PRIVATE_MODEL,"max_tokens":800,"messages":[{"role":"user","content":prompt}]})
+            r=await INTEL.ai_post({"model":INTEL.PRIVATE_MODEL,"max_tokens":800,"messages":[{"role":"user","content":prompt}]},u["company_id"],"ask_ai")
             if r.status_code==200:
                 txt="".join(b["text"] for b in r.json().get("content",[]) if b.get("type")=="text")
                 return{"answer":txt,"score":sc["score"],"recommendation":sc["recommendation"]}
@@ -1588,9 +1613,7 @@ Write only the proposal section content. No preamble, no meta-commentary."""
 
     try:
         async with httpx.AsyncClient(timeout=45) as client:
-            r=await client.post("https://api.anthropic.com/v1/messages",
-                headers={"x-api-key":ak,"anthropic-version":"2023-06-01","content-type":"application/json"},
-                json={"model":INTEL.PRIVATE_MODEL,"max_tokens":1500,"messages":[{"role":"user","content":prompt}]})
+            r=await INTEL.ai_post({"model":INTEL.PRIVATE_MODEL,"max_tokens":1500,"messages":[{"role":"user","content":prompt}]},u["company_id"],"proposal")
             if r.status_code==200:
                 txt="".join(b["text"] for b in r.json().get("content",[]) if b.get("type")=="text")
                 return{"section":req.section,"content":txt}
@@ -1810,9 +1833,7 @@ Rules:
 Notes:
 {notes}"""
     async with httpx.AsyncClient(timeout=30) as c:
-        r=await c.post("https://api.anthropic.com/v1/messages",
-            headers={"x-api-key":ak,"anthropic-version":"2023-06-01","content-type":"application/json"},
-            json={"model":INTEL.PRIVATE_MODEL,"max_tokens":700,"messages":[{"role":"user","content":prompt}]})
+        r=await INTEL.ai_post({"model":INTEL.PRIVATE_MODEL,"max_tokens":700,"messages":[{"role":"user","content":prompt}]},None,"field_report")
     if r.status_code!=200:return None
     txt="".join(b.get("text","") for b in r.json().get("content",[]) if b.get("type")=="text")
     m=re.search(r"\{.*\}",txt,re.S)
@@ -1952,7 +1973,7 @@ async def voice(data:VoiceIn,request:Request):
     if ak:
         try:
             async with httpx.AsyncClient(timeout=30) as c:
-                r=await c.post("https://api.anthropic.com/v1/messages",headers={"x-api-key":ak,"anthropic-version":"2023-06-01","content-type":"application/json"},json={"model":INTEL.PRIVATE_MODEL,"max_tokens":1000,"messages":[{"role":"user","content":VP+"\n\nTranscript:\n"+data.transcript}]})
+                r=await INTEL.ai_post({"model":INTEL.PRIVATE_MODEL,"max_tokens":1000,"messages":[{"role":"user","content":VP+"\n\nTranscript:\n"+data.transcript}]},None,"voice_profile")
                 if r.status_code==200:
                     txt="".join(b["text"] for b in r.json().get("content",[]) if b.get("type")=="text")
                     txt=re.sub(r'^```(?:json)?\s*','',txt.strip());txt=re.sub(r'\s*```$','',txt)

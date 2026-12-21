@@ -622,7 +622,7 @@ def test_quotes_are_shown_only_when_verbatim_in_their_source():
 def test_malformed_model_json_is_repaired_once(monkeypatch):
     from app import intel as I
     calls = []
-    async def fake(prompt, model, max_tokens=2000, system=None):
+    async def fake(prompt, model, max_tokens=2000, system=None, **kw):
         calls.append(prompt)
         if len(calls) == 1: return '{"what": "Repair the "B" wing roof", "where": "VA"}', 100, 50
         return '{"what": "Repair the \\"B\\" wing roof", "where": "VA"}', 80, 40
@@ -1074,7 +1074,7 @@ def test_public_analysis_uses_the_notice_description_without_a_sam_key(auth, mon
     from app.database import SessionLocal, Opportunity, PublicNotice
     from app import intel as INTEL
     se = SessionLocal(); seen = {}
-    async def fake(prompt, model, max_tokens=2000):
+    async def fake(prompt, model, max_tokens=2000, **kw):
         seen["prompt"] = prompt
         return {"summary": {"what": "Replace two rooftop units.", "where": None, "scope": "", "next_step": ""}, "requirements": [], "key_dates": [], "not_found": []}, 10, 10
     monkeypatch.setattr(INTEL, "call_claude_json", fake)

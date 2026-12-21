@@ -32,3 +32,35 @@ def test_only_good_matches_and_budget_share(monkeypatch):
         assert asyncio.run(m.pregenerate_intel(se, cd, limit=5)) == 0 and seen == []   # the rest of the budget is kept for on-demand use
     finally:
         se.query(AIUsage).filter(AIUsage.model == "x").delete(); se.commit(); se.close()
+
+def test_budget_cannot_be_overrun_by_simultaneous_calls(monkeypatch):
+    """20 calls at once against a cap that fits about 5: the reservations stop the rest, and actual spend stays under the cap."""
+    se = D.SessionLocal()
+    try:
+        se.query(AIUsage).delete(); se.commit()
+    finally: se.close()
+    body = {"model": "claude-sonnet-5-5", "max_tokens": 1000, "messages": [{"role": "user", "content": "x" * 3000}]}
+    worst = I.worst_cost("claude-sonnet-5-5", body)
+    monkeypatch.setattr(I, "MONTHLY_BUDGET", worst * 5.5)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-simulated"); monkeypatch.setenv("AI_ENABLED", "1")
+    class R:
+        status_code = 200; text = ""
+        def json(self): return {"content": [{"type": "text", "text": "{}"}], "usage": {"input_tokens": 1000, "output_tokens": 1000}}
+    class FakeClient:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, *a, **k):
+            await asyncio.sleep(0.05); return R()
+    monkeypatch.setattr(I.httpx, "AsyncClient", FakeClient)
+    async def many():
+        return await asyncio.gather(*[I.ai_post(body, "co-x", "ask_ai") for _ in range(20)], return_exceptions=True)
+    res = asyncio.run(many())
+    ok = [r for r in res if not isinstance(r, Exception)]; refused = [r for r in res if isinstance(r, I.BudgetExceeded)]
+    assert len(ok) == 5 and len(refused) == 15
+    se = D.SessionLocal()
+    try:
+        assert I.month_spent(se) <= I.MONTHLY_BUDGET
+        assert se.query(AIUsage).filter(AIUsage.kind.like("reserved:%")).count() == 0     # every reservation settled
+    finally:
+        se.query(AIUsage).delete(); se.commit(); se.close()
