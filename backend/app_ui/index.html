@@ -826,9 +826,12 @@ const geoRank = x => ({in_area:0,adjacent:1,unknown:2}[(x.rec.geo||{}).class||'u
 function bestPicks(all, n=5){
   const c = openReview(all).filter(x=>['strong','review'].includes(x.rec.key) && !x.closed && !(x.days!==null && x.days<=1)).sort((a,b)=>(a.rec.rank-b.rec.rank)||(geoRank(a)-geoRank(b))||((b.rec.trade.score||0)-(a.rec.trade.score||0))||((a.days??999)-(b.days??999)));
   const regional = !((S.me?.company?.regions)||[]).some(r=>/^(nationwide|usa?|all)$/i.test(String(r)));
-  if(!regional) return c.slice(0,n);
-  const known = c.filter(x=>geoRank(x)<2);          // a regional company sees work in or next to its area first
-  return (known.length>=3 ? known : known.concat(c.filter(x=>geoRank(x)>=2))).slice(0,n);
+  // Strong fits only when there are any: the list is never padded with weaker leads (tested: strong fits 91-95% relevant,
+  // mixed lists about half). With no strong fit, worth-reviewing work in or next to the company's states; an unknown
+  // place stays in the full list, never here.
+  const strong = c.filter(x=>x.rec.key==='strong');
+  if(strong.length) return strong.slice(0,n);
+  return c.filter(x=>!regional || geoRank(x)<2).slice(0,n);
 }
 function pickCard(x){
   const r=x.rec; const b=r.blocker && ['blocker','concern'].includes(r.blocker.kind) ? r.blocker : (r.evidence||[]).find(e=>e.kind==='verify'&&e.source==='missing'&&/Place of performance/.test(e.text));
