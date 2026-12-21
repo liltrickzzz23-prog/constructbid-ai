@@ -72,10 +72,9 @@ def segment_grid():
             row = []
             for t in trades:
                 r = COV.assess(procs, meta, {"trades": [t], "services": "", "states": [st], "nationwide": False, "certifications": [], "bonding_capacity": None})
-                w = ((r.get("windows") or {}).get("90") or {}); on = r.get("open_now")
-                on = len(on) if isinstance(on, list) else (on.get("count") if isinstance(on, dict) else on)
-                row.append(f"{t}={w.get('relevant', '?')}/{on}")
-            P(st, " ".join(row))
+                w = ((r.get("windows") or {}).get("90") or {}); on = (r.get("open_now") or {})
+                row.append(f"{t}={w.get('relevant', 'n/a')}/{on.get('total')}")
+            P(st, "(relevant in last 90 days / open now)", " ".join(row))
     finally: se.close()
 
 def _run(fname, tag):
