@@ -303,13 +303,20 @@ def import_extract_file(se, path, batch=2000, naics_filter=None, deactivate=True
         se.rollback(); raise
     return counts
 
+HISTORY_FIELDS = ("title", "agency", "naics", "psc_code", "set_aside", "due_date", "sam_type", "sam_sol_number", "sam_notice_id", "sam_posted_date",
+                  "sam_active", "pop_city", "pop_state", "pop_zip", "pop_country", "value")
+
 def prune_inactive(se, days=int(os.environ.get("PRUNE_INACTIVE_DAYS", "14"))):
     """Delete central copies of notices inactive for a long time. Company opportunities are separate rows and are never touched."""
     cutoff = datetime.utcnow() - timedelta(days=days)
     n = 0
     for pn in se.query(PublicNotice).filter(PublicNotice.active == "No", PublicNotice.last_changed_at < cutoff, PublicNotice.description_text.isnot(None)).all():
         d = pn.data or {}
-        pn.data = {k: d.get(k) for k in ("title", "due_date", "sam_type", "sam_sol_number", "pop_state", "pop_country")}   # stub: still recognised as archived
+        if construction_scope(d.get("naics") or pn.naics, d.get("psc_code")) or trade_titled(d):
+            # construction work keeps the fields the market coverage check needs, plus the start of its text (a few KB a notice)
+            pn.data = {k: d.get(k) for k in HISTORY_FIELDS} | {"hist_desc": " ".join((pn.description_text or "").split())[:1500]}
+        else:
+            pn.data = {k: d.get(k) for k in ("title", "due_date", "sam_type", "sam_sol_number", "pop_state", "pop_country")}   # stub: still recognised as archived
         pn.description_text = None; n += 1
     se.commit(); return n
 

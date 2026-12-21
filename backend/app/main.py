@@ -705,6 +705,11 @@ def classic_dashboard():
 
 # Auth
 # Redesigned interface (Phase 1). Runs alongside the classic dashboard at /dashboard and uses the same API.
+@app.get("/check",response_class=HTMLResponse)
+def check_page():
+    """Market coverage check for prospects, before sign-up (the redesigned app opens on it)."""
+    return app_ui()
+
 @app.get("/app",response_class=HTMLResponse)
 def app_ui():
     p=os.path.join(os.path.dirname(__file__),"..","app_ui","index.html")
@@ -781,6 +786,50 @@ def _reset_ip_ok(ip,limit=10,window=3600):
     if len(_RESET_IP_HITS)>5000:
         for k in list(_RESET_IP_HITS)[:2500]:_RESET_IP_HITS.pop(k,None)
     return ok
+
+# ---- Market coverage check (public, before sign-up). Read only; uses stored public SAM.gov notices.
+_COV_HITS={}
+def _ip(request):return(request.headers.get("x-forwarded-for") or (request.client.host if request.client else "") or "?").split(",")[0].strip()
+def _cov_ok(ip,limit=30,window=3600,kind="check"):
+    import time
+    k=kind+":"+ip;now=time.time();h=[t for t in _COV_HITS.get(k,[]) if now-t<window];ok=len(h)<limit
+    if ok:h.append(now)
+    _COV_HITS[k]=h
+    if len(_COV_HITS)>5000:_COV_HITS.clear()
+    return ok
+
+@app.get("/api/coverage/options")
+def coverage_options():
+    from app import coverage as COV, fit as FIT
+    return{"trades":COV.TRADE_CHOICES,"certifications":COV.CERT_CHOICES,"states":[{"code":k,"name":v} for k,v in sorted(FIT.STATES.items(),key=lambda x:x[1])]}
+
+@app.post("/api/coverage/check")
+def coverage_check(d:dict,request:Request):
+    from app import coverage as COV
+    if not _cov_ok(_ip(request)):raise HTTPException(429,"Too many checks from this connection. Try again in an hour.")
+    se=SessionLocal()
+    try:
+        procs,meta=COV.get_pool(se)
+        out=COV.assess(procs,meta,d or {})
+        if out.get("error"):raise HTTPException(400,out["error"])
+        return out
+    finally:se.close()
+
+@app.post("/api/coverage/waitlist")
+def coverage_waitlist(d:dict,request:Request):
+    """Save a prospect's address and answers so we can tell them when coverage improves. Sends nothing."""
+    from app.database import CoverageLead
+    if not _cov_ok(_ip(request),limit=10,kind="wait"):raise HTTPException(429,"Too many requests. Try again later.")
+    email=str((d or {}).get("email") or "").strip().lower()[:200]
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}",email):raise HTTPException(400,"Enter a valid email address")
+    prof={k:(d.get("profile") or {}).get(k) for k in ("trades","services","states","nationwide","certifications","bonding_capacity")}
+    res={k:(d.get("result") or {}).get(k) for k in ("level","strong_per_month","open_now")}
+    se=SessionLocal()
+    try:
+        if not se.query(CoverageLead).filter(CoverageLead.email==email,CoverageLead.created_at>=datetime.utcnow()-timedelta(days=1)).first():
+            se.add(CoverageLead(id=str(uuid.uuid4()),email=email,profile=prof,result=res));se.commit()
+        return{"ok":True,"message":"You're on the list. We'll only email you about coverage in your market."}
+    finally:se.close()
 
 @app.post("/api/password/forgot")
 async def forgot_password(d:ForgotReq,request:Request):

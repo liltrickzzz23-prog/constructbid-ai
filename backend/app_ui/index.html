@@ -405,6 +405,16 @@ body.panel-open .cmpbar{display:none}
 .obgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .obopt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:13.5px}
 .obopt input{margin-top:3px;accent-color:var(--brand)}.obopt span{display:flex;flex-direction:column;gap:1px}.obopt.on{border-color:var(--brand);background:var(--brand-soft)}
+.stgrid[hidden]{display:none}
+.covgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.covstat{border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.covstat .n{font:700 28px/1.1 var(--font-display)}.covstat .l{font-weight:600}.covstat .s{font-size:12.5px;color:var(--muted)}
+.covstat.na{background:var(--surf2)}
+.covnow{display:flex;gap:14px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.covnow .n{font:700 28px/1 var(--font-display);min-width:44px;text-align:center}
+.covwait{display:flex;flex-direction:column;gap:10px;margin-top:8px;padding-top:16px;border-top:1px solid var(--line)}
+.covwait input{height:40px;border:1px solid var(--line);border-radius:7px;padding:0 12px;font:inherit;background:var(--surf);color:var(--text)}
+@media (max-width:640px){.covgrid{grid-template-columns:1fr}.obgrid{grid-template-columns:1fr}}
 .stgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px}
 .stchip{height:36px;border:1px solid var(--line);border-radius:7px;background:var(--surf);font-weight:600;font-size:13px}.stchip.on{background:var(--brand);border-color:var(--brand);color:var(--brand-text)}
 .obnav{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px;padding-top:16px;border-top:1px solid var(--line)}
@@ -478,6 +488,7 @@ const S = { token: localStorage.getItem('cb_token'), me: null, opps: [], loaded:
 /* ---------- utilities ---------- */
 const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+if(location.hash==='#check'||location.pathname==='/check'){ S.auth='check'; }
 if(location.hash.startsWith('#reset=')){ S.resetToken=decodeURIComponent(location.hash.slice(7)); S.auth='reset'; S.token=null; localStorage.removeItem('cb_token'); history.replaceState(null,'',location.pathname); }
 const ICONS = {
   today:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -1312,7 +1323,7 @@ function viewLogin(){
     <div class="err" id="loginErr" role="alert"></div>
     <button class="btn primary" style="height:42px">Sign in</button>
     <p class="muted" style="font-size:13px;margin:0"><button type="button" class="linkbtn" data-auth="forgot">Forgot your password?</button></p>
-    <p class="muted" style="font-size:13px;margin:0">New to ConstructBid? <button type="button" class="linkbtn" data-auth="signup">Start a free trial</button></p></form></div>`;
+    <p class="muted" style="font-size:13px;margin:0">New to ConstructBid? <button type="button" class="linkbtn" data-auth="signup">Start a free trial</button> or <button type="button" class="linkbtn" data-auth="check">check your market first</button></p></form></div>`;
 }
 const LOGO = `<div style="display:flex;gap:10px;align-items:center;font:700 20px var(--font-display)"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div>ConstructBid AI</div>`;
 function viewForgot(){
@@ -1333,7 +1344,7 @@ function viewReset(){
 }
 function render(){
   const root=$('#root');
-  if(!S.token){ root.innerHTML=S.auth==='signup'?viewSignup():S.auth==='forgot'?viewForgot():S.auth==='reset'?viewReset():viewLogin(); return; }
+  if(!S.token||S.auth==='check'){ if(S.auth==='check'){ root.innerHTML=viewCheck(); return; } root.innerHTML=S.auth==='signup'?viewSignup():S.auth==='forgot'?viewForgot():S.auth==='reset'?viewReset():viewLogin(); return; }
   if(!S.loaded && !S._loading){ S._loading=true; load(); }
   const views={opps:viewOpps,more:viewMore,today:viewToday,pipe:viewPipeline,cal:viewCalendar,company:viewCompany,recomp:viewRecompetes,field:viewField,insights:viewInsights,library:viewLibrary,compare:viewCompare,settings:viewSettings};
   if(S.view==='onboarding'){ root.innerHTML=viewOnboarding(); return; }
@@ -1725,8 +1736,78 @@ function viewSignup(){
     <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
     <div class="err" id="signupErr" role="alert"></div>
     <button class="btn primary" style="height:42px">Create account</button>
+    <p class="muted" style="font-size:13px;margin:0">Not sure there's enough work for you? <button type="button" class="linkbtn" data-auth="check">Check your market first</button></p>
     <p class="muted" style="font-size:13px;margin:0">Already have an account? <button type="button" class="linkbtn" data-auth="login">Sign in</button></p></form></div>`;
 }
+
+/* ---------- Market coverage check (before sign-up) ---------- */
+const COV={trades:[],states:[],nation:false,certs:[],services:'',bond:'',res:null,busy:false,err:'',opts:null,joined:''};
+function viewCheck(){
+  if(!COV.opts){ api('/api/coverage/options').then(o=>{ COV.opts=o; render(); }).catch(e=>{ COV.err=e.message; COV.opts={trades:[],certifications:[]}; render(); });
+    return `<div class="obwrap"><div class="muted" role="status">Loading…</div></div>`; }
+  const certs=CERTS.filter(([k])=>k!=='Small Business');
+  const form=`<form class="card obcard" id="covForm" aria-labelledby="covH">
+    <h2 id="covH">Is there enough federal work for you?</h2>
+    <p class="muted">Tell us what you do and where. We'll run it against the SAM.gov notices we've stored and show you what ConstructBid would actually have found. No account needed.</p>
+    <div class="sect"><h3 style="font-size:15px">Your trades</h3></div>
+    <div class="obgrid">${COV.opts.trades.map(t=>`<label class="obopt ${COV.trades.includes(t.key)?'on':''}"><input type="checkbox" data-covtrade="${t.key}" ${COV.trades.includes(t.key)?'checked':''}><span><b>${esc(t.label)}</b></span></label>`).join('')}</div>
+    ${field('Other services (optional)',`<input id="covServices" value="${esc(COV.services)}" placeholder="boilers, chillers, tuckpointing">`,'Short words for the work you do, separated by commas.')}
+    <div class="sect"><h3 style="font-size:15px">Where you work</h3></div>
+    <label class="obopt wide ${COV.nation?'on':''}"><input type="checkbox" data-covnation ${COV.nation?'checked':''}><span><b>Nationwide</b><span class="muted">You travel to jobs in any state</span></span></label>
+    <div class="stgrid" ${COV.nation?'hidden':''}>${STATE_LIST.map(c=>`<button type="button" class="stchip ${COV.states.includes(c)?'on':''}" data-covstate="${c}" aria-pressed="${COV.states.includes(c)}" title="${esc(STATES[c])}">${c}</button>`).join('')}</div>
+    <div class="sect"><h3 style="font-size:15px">Certifications you hold</h3></div>
+    <div class="checks">${certs.map(([k,l])=>`<label class="chk2"><input type="checkbox" data-covcert="${esc(k)}" ${COV.certs.includes(k)?'checked':''}> ${esc(l)}</label>`).join('')}</div>
+    <p class="muted" style="font-size:12.5px;margin:0">Set-asides for certifications you don't hold aren't counted.</p>
+    ${field('Single-project bonding capacity (optional)',`<input id="covBond" inputmode="numeric" value="${esc(COV.bond)}" placeholder="2,000,000">`,'Leave blank if bonding doesn\'t apply to your work.')}
+    <div class="obnav"><button type="button" class="btn quiet" data-auth="login">Back to sign in</button><span class="fmsg bad" id="covErr" role="alert">${esc(COV.err)}</span><button class="btn primary" ${COV.busy?'disabled':''}>${COV.busy?'Checking…':'Check my market'}</button></div>
+  </form>`;
+  return `<div class="obwrap"><div class="obhead">${LOGO.replace(/^<div style="[^"]*">/,'<div style="display:flex;gap:10px;align-items:center">')}</div>${form}${COV.res?covResult(COV.res):''}</div>`;
+}
+function covResult(r){
+  const v=r.verdict, tone=v.level==='good'?'good':v.level==='limited'?'warn':'urgent';
+  const w=k=>r.windows[k]; const days=r.data.history_from?Math.round((new Date(r.data.as_of)-new Date(r.data.history_from))/864e5):0;
+  const col=(k,label)=>{ const x=w(k); return x.available?`<div class="covstat"><div class="muted">${label}</div><div class="n">${x.strong}</div><div class="l">strong matches</div><div class="s">${x.review} more worth reviewing · ${x.early} early notices</div></div>`
+    :`<div class="covstat na"><div class="muted">${label}</div><div class="l">Not enough history yet</div><div class="s">We've stored ${x.days_stored} days of complete notices. We won't estimate the rest.</div></div>`; };
+  const rate=r.rate&&r.rate.relevant_per_month>0?`<p style="margin:0">About <b>${r.rate.strong_per_month}</b> strong match${r.rate.strong_per_month===1?'':'es'} and <b>${r.rate.relevant_per_month}</b> relevant opportunities a month, based on the last ${r.rate.window_days} days.${r.rate.median_days_between!=null?` A new relevant one appeared every ${r.rate.median_days_between} day${r.rate.median_days_between===1?'':'s'} (median).`:''}</p>`:'';
+  const ex=r.examples.length?`<div class="sect"><h3 style="font-size:15px">Real examples</h3></div><div class="picks">${r.examples.map(e=>`<div class="pick-card">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${e.status==='open'?`<span class="tag good">Open now${e.due?' · due '+esc(fmtDay(e.due)):''}</span>`:`<span class="tag">From history · closed${e.due?' '+esc(fmtDay(e.due)):''}</span>`}<span class="tag ${e.fit==='strong'?'brand':''}">${e.fit==='strong'?'Strong match':'Worth reviewing'}</span>${e.set_aside?`<span class="tag">${esc(e.set_aside)}</span>`:''}</div>
+      <a class="t" href="${esc(e.sam_url)}" target="_blank" rel="noopener">${esc(e.title)}</a>
+      <div class="muted" style="font-size:13px">${esc(e.agency)}${e.place?' · '+esc(e.place):''} · posted ${esc(fmtDay(e.posted))}</div></div>`).join('')}</div>`
+    :`<p class="muted" style="margin:0">No examples to show: nothing in the stored history was a strong match for this profile.</p>`;
+  const cta = v.level==='good'
+    ? `<div class="obnav"><span class="muted" style="font-size:13px">14-day free trial. No card needed.</span><button class="btn primary" data-auth="signup">Start free trial</button></div>`
+    : `<form class="covwait" id="covWait"><p style="margin:0"><b>${v.level==='limited'?'Want to wait for more coverage?':'We recommend waiting.'}</b> Leave your email and we'll tell you when we cover more of your market. That's the only email we'll send.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><input name="email" type="email" required autocomplete="email" placeholder="you@company.com" aria-label="Email" style="flex:1 1 220px"><button class="btn primary">Join the list</button></div>
+        <span class="fmsg ok" role="status">${esc(COV.joined)}</span>
+        ${v.level==='limited'?`<p class="muted" style="font-size:13px;margin:0">Or <button type="button" class="linkbtn" data-auth="signup">start a free trial</button> and judge the leads yourself.</p>`:''}</form>`;
+  return `<section class="card obcard" id="covRes" style="margin-top:18px" aria-live="polite">
+    <div class="banner ${tone==='good'?'info':''}" style="margin:0;${tone==='good'?'background:var(--good-soft);color:var(--good)':tone==='urgent'?'background:var(--urgent-soft);color:var(--urgent)':''}"><b>${esc(v.title)}</b></div>
+    <p style="margin:0">${esc(v.text)}</p>${rate}
+    <div class="sect"><h3 style="font-size:15px">New opportunities in the past</h3><span class="muted" style="font-size:12.5px">History, not currently open</span></div>
+    <div class="covgrid">${col('30','Last 30 days')}${col('60','Last 60 days')}${col('90','Last 90 days')}</div>
+    <div class="covnow"><div class="n">${r.open_now.total}</div><div><b>Open right now</b><div class="muted" style="font-size:13px">${r.open_now.strong} strong match${r.open_now.strong===1?'':'es'} and ${r.open_now.total-r.open_now.strong} worth reviewing are taking bids today.</div></div></div>
+    ${ex}
+    <p class="muted" style="font-size:12.5px;margin:0">How we count: each procurement counts once, however many amendments or reposts it had. Set-asides you can't bid, task orders only for existing contract holders, sole-source notices, cancelled and awarded notices aren't counted. "Worth reviewing" means work in your area that needs a closer look. Our matching is still being tested, so some strong matches may turn out not to fit. Federal (SAM.gov) notices only, as of ${esc(fmtDay(r.data.as_of))}${days?`; ${days} days of stored history`:''}.</p>
+    ${cta}</section>`;
+}
+
+document.addEventListener('click', e=>{ const t=e.target.closest('[data-covstate]'); if(!t) return; const c=t.dataset.covstate; const i=COV.states.indexOf(c); i<0?COV.states.push(c):COV.states.splice(i,1); t.classList.toggle('on',i<0); t.setAttribute('aria-pressed',String(i<0)); });
+document.addEventListener('change', e=>{ const d=e.target.dataset||{};
+  if(d.covtrade){ const i=COV.trades.indexOf(d.covtrade); i<0?COV.trades.push(d.covtrade):COV.trades.splice(i,1); e.target.closest('.obopt').classList.toggle('on',e.target.checked); }
+  if(d.covcert){ const i=COV.certs.indexOf(d.covcert); i<0?COV.certs.push(d.covcert):COV.certs.splice(i,1); }
+  if('covnation' in d){ COV.nation=e.target.checked; e.target.closest('.obopt').classList.toggle('on',COV.nation); const g=$('#covForm .stgrid'); if(g) g.hidden=COV.nation; } });
+document.addEventListener('submit', async e=>{
+  if(e.target.id==='covForm'){ e.preventDefault(); COV.services=$('#covServices').value; COV.bond=$('#covBond').value; COV.err='';
+    if(!COV.trades.length && !COV.services.trim()){ COV.err='Pick at least one trade.'; render(); return; }
+    if(!COV.nation && !COV.states.length){ COV.err='Pick the states you work in, or choose nationwide.'; render(); return; }
+    COV.busy=true; COV.joined=''; render();
+    try{ COV.res=await api('/api/coverage/check',{method:'POST',body:JSON.stringify({trades:COV.trades,services:COV.services,states:COV.states,nationwide:COV.nation,certifications:COV.certs,bonding_capacity:(COV.bond||'').replace(/[^0-9.]/g,'')})}); }
+    catch(err){ COV.err=err.message; }
+    COV.busy=false; render(); $('#covRes')?.scrollIntoView({behavior:'smooth',block:'start'}); return; }
+  if(e.target.id==='covWait'){ e.preventDefault(); const r=COV.res||{};
+    try{ const d=await api('/api/coverage/waitlist',{method:'POST',body:JSON.stringify({email:new FormData(e.target).get('email'),profile:{trades:COV.trades,services:COV.services,states:COV.states,nationwide:COV.nation,certifications:COV.certs,bonding_capacity:COV.bond},result:{level:r.verdict?.level,strong_per_month:r.rate?.strong_per_month,open_now:r.open_now?.total}})}); COV.joined=d.message; }
+    catch(err){ COV.joined=err.message; } render(); $('#covWait')?.scrollIntoView({block:'center'}); }
+});
 
 /* ---------- Page events ---------- */
 function download(name, blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); }

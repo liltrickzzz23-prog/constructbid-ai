@@ -42,7 +42,32 @@ def history_stats():
         for w in sorted(wk): P("week", (date.fromisoformat(frm) + timedelta(days=7 * w)).isoformat(), dict(wk[w]))
     finally: se.close()
 
+def coverage_report():
+    """Runs the market coverage check on staging's real data for the 22 benchmark profiles."""
+    from app.database import SessionLocal
+    from app import coverage as COV, trades as TR
+    se = SessionLocal(); P = lambda *a: print("[COVRPT]", *a, flush=True)
+    try:
+        import time; t = time.time(); procs, meta = COV.get_pool(se, force=True); P("pool", json.dumps(meta), f"{time.time()-t:.1f}s")
+        prof = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cov_profiles.json")))
+        for pid, cd in prof.items():
+            inp = {"trades": [k for k in TR.company_trades(cd) if k in COV.TRADE_NAICS], "services": ", ".join(cd.get("services") or []),
+                   "states": [r for r in cd.get("regions") or [] if len(r) == 2], "nationwide": any(len(r) > 2 for r in cd.get("regions") or []),
+                   "certifications": cd.get("certifications") or [], "bonding_capacity": cd.get("bonding_capacity")}
+            t = time.time(); r = COV.assess(procs, meta, inp)
+            P(pid, cd["name"][:45], f"{time.time()-t:.1f}s", json.dumps({"w": r.get("windows"), "rate": r.get("rate"), "open": r.get("open_now"), "v": (r.get("verdict") or {}).get("level"),
+                  "ex": [(e["status"], e["fit"], e["title"][:60], e["place"]) for e in r.get("examples", [])]}))
+    finally: se.close()
+
 def main():
+    if os.environ.get("HIST_BACKFILL") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
+        try:
+            import importlib.util as U
+            sp = U.spec_from_file_location("hb", os.path.join(os.path.dirname(os.path.abspath(__file__)), "history_backfill.py")); m = U.module_from_spec(sp); sp.loader.exec_module(m); m.main()
+        except Exception as e: print("[HISTBF] failed", type(e).__name__, str(e)[:200])
+    if os.environ.get("COV_REPORT") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
+        try: coverage_report()
+        except Exception as e: print("[COVRPT] failed", type(e).__name__, str(e)[:300])
     if os.environ.get("COV_STATS") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
         try: history_stats()
         except Exception as e: print("[COVSTAT] failed", type(e).__name__, str(e)[:200])

@@ -327,6 +327,15 @@ class StripeEvent(Base):
     applied = Column(String, default="")           # the plan status set, "stale", "ignored" or "no_company"
     processed_at = Column(DateTime, default=datetime.utcnow)
 
+class CoverageLead(Base):
+    """A prospect who ran the market coverage check and asked to hear back. Nothing is emailed from here."""
+    __tablename__ = "coverage_leads"
+    id = Column(String, primary_key=True)
+    email = Column(String, index=True)
+    profile = Column(JSON, default=dict)
+    result = Column(JSON, default=dict)        # verdict level and monthly numbers at the time
+    created_at = Column(DateTime, default=datetime.utcnow)
+
 class PasswordReset(Base):
     """One-time password reset links. Only a SHA-256 of the token is stored; links expire after an hour and work once."""
     __tablename__ = "password_resets"
