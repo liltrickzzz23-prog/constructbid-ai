@@ -3,232 +3,191 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='80' height='90' x='10' y='5' rx='12' fill='%233b82f6'/><text y='68' x='50' text-anchor='middle' font-size='50' fill='white' font-family='sans-serif' font-weight='bold'>CB</text></svg>">
-<title>ConstructBid AI — Win More Government Contracts with AI | Bid Scoring & Proposal Generator</title>
-<meta name="description" content="AI-powered bid intelligence platform for government contractors. Auto-scans SAM.gov, scores opportunities against your NAICS codes and certifications, generates proposal drafts in seconds. Built for SDVOSB, 8(a), HUBZone, and small business contractors. Free 14-day trial.">
-<meta name="keywords" content="government contracting, SAM.gov, bid scoring, proposal generator, SDVOSB, 8a, HUBZone, small business, federal contracts, construction bidding, AI contracting tool, government contractor software, bid management">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%23EA580C'/><path d='M5 19V9.5l7-4.5 7 4.5V19M9.5 19v-5h5v5' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<title>ConstructBid AI · Federal construction contracts matched to your business</title>
+<meta name="description" content="ConstructBid AI reads SAM.gov's daily update of federal contract notices and shows construction contractors which ones fit their trade, service area, certifications and bonding, with the reasons and the requirements to check. 14-day free trial, no card.">
 <meta name="robots" content="index, follow">
-<meta name="author" content="ConstructBid AI">
 <link rel="canonical" href="https://constructbidai.com/">
-
-<!-- Open Graph (Facebook/LinkedIn) -->
 <meta property="og:type" content="website">
-<meta property="og:title" content="ConstructBid AI — Win More Government Contracts with AI">
-<meta property="og:description" content="AI scans SAM.gov every 6 hours, scores opportunities against your capabilities, and generates proposal drafts. Built for SDVOSB, 8(a), and small business contractors.">
+<meta property="og:title" content="ConstructBid AI · Federal construction contracts matched to your business">
+<meta property="og:description" content="Daily SAM.gov notices matched to your trade, service area, certifications and bonding, with the reasons and the requirements to check before you bid.">
 <meta property="og:url" content="https://constructbidai.com/">
 <meta property="og:site_name" content="ConstructBid AI">
-
-<!-- Twitter -->
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="ConstructBid AI — Win More Government Contracts">
-<meta name="twitter:description" content="AI-powered bid scoring and proposal generation for government contractors. Free 14-day trial.">
-
-<!-- Structured Data (Google Rich Results) -->
 <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "ConstructBid AI",
-  "applicationCategory": "BusinessApplication",
-  "operatingSystem": "Web",
-  "description": "AI-powered bid intelligence platform for government contractors. Auto-scans SAM.gov, scores opportunities, generates proposals.",
-  "offers": {
-    "@type": "Offer",
-    "price": "299",
-    "priceCurrency": "USD",
-    "priceValidUntil": "2027-12-31",
-    "availability": "https://schema.org/InStock"
-  }
-}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ConstructBid AI","applicationCategory":"BusinessApplication","operatingSystem":"Web",
+ "description":"Matches federal construction contract notices from SAM.gov to a contractor's trade, service area, certifications and bonding.",
+ "offers":{"@type":"Offer","price":"$299","priceCurrency":"USD"}}
 </script>
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  "name": "ConstructBid AI",
-  "url": "https://constructbidai.com",
-  "description": "AI-powered government contracting platform"
-}
-</script>
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {"@type": "Question", "name": "What is ConstructBid AI?", "acceptedAnswer": {"@type": "Answer", "text": "ConstructBid AI is an AI-powered platform that helps government contractors find, score, and win federal contracts. It auto-scans SAM.gov, scores opportunities against your NAICS codes and certifications, and generates proposal drafts."}},
-    {"@type": "Question", "name": "Who is ConstructBid AI for?", "acceptedAnswer": {"@type": "Answer", "text": "ConstructBid AI is built for SDVOSB, 8(a), HUBZone, WOSB, and small business contractors bidding on federal government contracts in construction, facilities, and related industries."}},
-    {"@type": "Question", "name": "How much does ConstructBid AI cost?", "acceptedAnswer": {"@type": "Answer", "text": "ConstructBid AI costs $299/month with a free 14-day trial. No credit card required to start. Cancel anytime."}},
-    {"@type": "Question", "name": "Does ConstructBid AI work with SAM.gov?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. ConstructBid AI connects directly to the SAM.gov API and auto-scans for new opportunities every 6 hours, matching them against your company's NAICS codes, certifications, and regions."}}
-  ]
-}
-</script>
-
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#06080d;--surface:#0d1117;--surface2:#151b27;--border:#1c2436;--accent:#22d3ee;--accent2:#3b82f6;--green:#22c55e;--text:#e8ecf1;--dim:#6b7a90;--glow:rgba(34,211,238,.12)}
-*{margin:0;padding:0;box-sizing:border-box}html{scroll-behavior:smooth}body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(--text);overflow-x:hidden}a{color:var(--accent);text-decoration:none}
-body::after{content:'';position:fixed;top:0;left:0;width:100%;height:100%;background:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");pointer-events:none;z-index:9999}
-nav{position:fixed;top:0;width:100%;padding:16px 40px;display:flex;justify-content:space-between;align-items:center;z-index:100;background:rgba(6,8,13,.8);backdrop-filter:blur(20px);border-bottom:1px solid rgba(28,36,54,.5)}
-.nav-logo{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:800;letter-spacing:-.5px}.nav-logo svg{color:var(--accent)}
-.nav-links{display:flex;gap:32px;align-items:center}.nav-links a{color:var(--dim);font-size:14px;font-weight:500;transition:color .2s}.nav-links a:hover{color:var(--text)}
-.btn{padding:11px 24px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;border:none;font-family:inherit;transition:all .2s;display:inline-flex;align-items:center;gap:8px}
-.btn-cta{background:var(--accent);color:#06080d}.btn-cta:hover{background:#06b6d4;transform:translateY(-1px);box-shadow:0 8px 30px rgba(34,211,238,.25)}
-.btn-outline{background:transparent;color:var(--text);border:1px solid var(--border)}.btn-outline:hover{border-color:var(--accent)}
-.btn-large{padding:16px 36px;font-size:16px;border-radius:10px}
-.hero{min-height:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:180px 24px 72px;position:relative}
-.hero::before{content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);width:800px;height:800px;background:radial-gradient(circle,rgba(34,211,238,.08) 0%,rgba(59,130,246,.04) 40%,transparent 70%);pointer-events:none}
-.hero-badge{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:100px;border:1px solid var(--border);background:var(--surface);font-size:13px;color:var(--dim);margin-bottom:32px;animation:fadeUp .8s ease}
-.hero-badge span{color:var(--green);font-weight:600}
-.hero h1{font-size:clamp(40px,6vw,72px);font-weight:800;line-height:1.05;letter-spacing:-2px;max-width:900px;margin-bottom:24px;animation:fadeUp .8s ease .1s both}
-.hero h1 em{font-style:normal;color:var(--accent)}
-.hero p{font-size:clamp(16px,2vw,20px);color:var(--dim);max-width:600px;line-height:1.6;margin-bottom:40px;animation:fadeUp .8s ease .2s both}
-.hero-ctas{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;animation:fadeUp .8s ease .3s both}
-.hero-stats{display:flex;gap:48px;margin-top:64px;animation:fadeUp .8s ease .4s both}
-.hero-stat-num{font-size:36px;font-weight:800;font-family:'DM Mono',monospace;color:var(--accent)}.hero-stat-label{font-size:13px;color:var(--dim);margin-top:4px}
-@keyframes fadeUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
-section{padding:100px 24px}.container{max-width:1100px;margin:0 auto}
-.section-label{font-size:13px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--accent);margin-bottom:16px}
-.section-title{font-size:clamp(28px,4vw,44px);font-weight:800;letter-spacing:-1px;margin-bottom:16px;line-height:1.15}
-.section-sub{font-size:17px;color:var(--dim);max-width:560px;line-height:1.6}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:56px}
-.step{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:36px;position:relative;transition:border-color .3s,transform .3s}
-.step:hover{border-color:rgba(34,211,238,.3);transform:translateY(-4px)}
-.step-num{font-size:64px;font-weight:800;font-family:'DM Mono',monospace;color:var(--surface2);position:absolute;top:20px;right:24px}
-.step-icon{width:48px;height:48px;border-radius:12px;background:var(--glow);border:1px solid rgba(34,211,238,.2);display:flex;align-items:center;justify-content:center;color:var(--accent);margin-bottom:20px}
-.step h3{font-size:20px;font-weight:700;margin-bottom:10px}.step p{font-size:14px;color:var(--dim);line-height:1.6}
-.features{display:grid;grid-template-columns:repeat(2,1fr);gap:20px;margin-top:56px}
-.feature{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:28px;display:flex;gap:16px;transition:border-color .3s}.feature:hover{border-color:rgba(34,211,238,.2)}
-.feature-icon{width:40px;height:40px;border-radius:10px;background:var(--surface2);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:20px}
-.feature h4{font-size:16px;font-weight:700;margin-bottom:6px}.feature p{font-size:13px;color:var(--dim);line-height:1.5}
-.pricing-section{background:var(--surface);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
-.pricing-card{max-width:480px;margin:56px auto 0;background:var(--bg);border:2px solid var(--accent);border-radius:20px;padding:48px;text-align:center;position:relative;overflow:hidden}
-.pricing-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
-.pricing-popular{position:absolute;top:16px;right:16px;background:var(--accent);color:#06080d;font-size:11px;font-weight:700;padding:4px 12px;border-radius:100px;text-transform:uppercase;letter-spacing:1px}
-.pricing-amount{font-size:56px;font-weight:800;font-family:'DM Mono',monospace;margin:20px 0 4px}.pricing-period{font-size:16px;color:var(--dim)}
-.pricing-trial{font-size:14px;color:var(--green);font-weight:600;margin:16px 0 28px}
-.pricing-features{text-align:left;margin-bottom:32px}.pricing-features li{padding:10px 0;border-bottom:1px solid var(--border);font-size:14px;color:var(--dim);display:flex;align-items:center;gap:10px}.pricing-features li::before{content:'✓';color:var(--green);font-weight:700;font-size:16px}
-.proof{display:flex;gap:32px;margin-top:56px;flex-wrap:wrap;justify-content:center}
-.proof-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:28px;max-width:340px;flex:1;min-width:280px}
-.proof-quote{font-size:15px;line-height:1.7;margin-bottom:16px;font-style:italic;color:var(--dim)}.proof-name{font-size:14px;font-weight:700}.proof-title{font-size:12px;color:var(--dim)}
-.cta-section{text-align:center;padding:120px 24px}.cta-section h2{font-size:clamp(32px,5vw,52px);font-weight:800;letter-spacing:-1.5px;margin-bottom:16px}.cta-section p{font-size:18px;color:var(--dim);margin-bottom:40px;max-width:500px;margin-left:auto;margin-right:auto}
-footer{border-top:1px solid var(--border);padding:40px 24px;text-align:center;font-size:13px;color:var(--dim)}
-/* FAQ */
-.faq{margin-top:56px;max-width:700px;margin-left:auto;margin-right:auto}
-.faq-item{border-bottom:1px solid var(--border);padding:20px 0}
-.faq-q{font-size:16px;font-weight:700;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
-.faq-a{font-size:14px;color:var(--dim);line-height:1.7;margin-top:12px;display:none}
-.faq-item.open .faq-a{display:block}
-.faq-item.open .faq-arrow{transform:rotate(180deg)}
-.faq-arrow{transition:transform .2s;color:var(--dim)}
-@media(max-width:768px){nav{padding:14px 20px}.nav-links a:not(.btn){display:none}.steps{grid-template-columns:1fr}.features{grid-template-columns:1fr}.hero-stats{flex-direction:column;gap:24px}}
+:root{--char:#16191E;--char2:#272B33;--orange:#EA580C;--orange-d:#C2410C;--orange-soft:#FBEBE2;--bg:#F4F3EF;--surf:#FFFFFF;--line:#E2E0DA;--text:#15171B;--muted:#5E636B;--good:#17784A;--good-soft:#E7F3EC;--warn:#8A5A00;--warn-soft:#FBF1DC}
+*{margin:0;padding:0;box-sizing:border-box}html{scroll-behavior:smooth}
+body{font:16px/1.6 'Inter',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+a{color:var(--orange-d)}h1,h2,h3,h4{font-family:'Archivo','Inter',sans-serif;letter-spacing:-.015em;line-height:1.15}
+nav{position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 40px;background:var(--char);color:#fff}
+.nav-logo{display:flex;align-items:center;gap:10px;font:700 18px 'Archivo',sans-serif;color:#fff;text-decoration:none}
+.mark{width:30px;height:30px;border-radius:7px;background:var(--orange);display:flex;align-items:center;justify-content:center}.mark svg{width:18px;height:18px}
+.nav-logo .ai{color:var(--orange)}
+.nav-links{display:flex;gap:26px;align-items:center}.nav-links a{color:#C9CDD3;font-size:14px;font-weight:500;text-decoration:none}.nav-links a:hover{color:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 20px;border-radius:8px;font:600 15px 'Inter',sans-serif;text-decoration:none;border:1px solid transparent;cursor:pointer;white-space:nowrap}
+.btn-cta{background:var(--orange);color:#fff}.btn-cta:hover{background:var(--orange-d)}
+.nav-links a.btn-cta{color:#fff}
+.btn-outline{background:transparent;border-color:#CFCCC4;color:var(--text)}.btn-outline:hover{border-color:var(--text)}
+.btn-large{height:52px;padding:0 26px;font-size:16px}
+.hero{background:var(--char);color:#fff;padding:72px 24px 84px}
+.hero .container{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:48px;align-items:center}
+.hero h1{font-size:clamp(34px,5vw,56px);font-weight:800;margin-bottom:20px}
+.hero h1 em{font-style:normal;color:var(--orange)}
+.hero p.lead{font-size:18px;color:#C9CDD3;max-width:560px;margin-bottom:28px}
+.hero-ctas{display:flex;gap:12px;flex-wrap:wrap}.hero .btn-outline{color:#fff;border-color:#4A4F58}.hero .btn-outline:hover{border-color:#fff}
+.hero small{display:block;margin-top:14px;color:#9BA1AA;font-size:14px}
+.sample{background:var(--surf);color:var(--text);border-radius:14px;padding:18px 20px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.sample .lab{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.sample h4{font-size:17px;margin:2px 0 6px}.sample .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 9px;border-radius:5px;background:#F0EEE8;color:var(--muted)}
+.tag.good{background:var(--good-soft);color:var(--good)}.tag.warn{background:var(--warn-soft);color:var(--warn)}.tag.or{background:var(--orange-soft);color:var(--orange-d)}
+.sample ul{list-style:none;font-size:13.5px}.sample li{padding:7px 0;border-top:1px solid var(--line);display:flex;gap:8px}.sample li b{min-width:92px}
+.sample .foot{font-size:12px;color:var(--muted);margin-top:10px}
+section{padding:80px 24px}.container{max-width:1120px;margin:0 auto}
+.label{font-size:12.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--orange-d);margin-bottom:10px}
+.title{font-size:clamp(26px,3.6vw,40px);font-weight:800;margin-bottom:12px}
+.sub{font-size:17px;color:var(--muted);max-width:640px}
+.quote{background:var(--surf);border:1px solid var(--line);border-left:4px solid var(--orange);border-radius:12px;padding:26px 30px;max-width:780px;margin:0 auto}
+.quote p{font-size:17px;margin-bottom:12px}.quote .who{font-size:14px;color:var(--muted)}.quote .who b{color:var(--text)}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:40px}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:26px}
+.num{font:800 14px 'Archivo',sans-serif;color:#fff;background:var(--char);width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+.card h3{font-size:19px;margin-bottom:8px}.card p{font-size:15px;color:var(--muted)}
+.feats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:40px}
+.feat h4{font-size:16px;margin-bottom:6px}.feat p{font-size:14.5px;color:var(--muted)}
+.honest{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:36px}
+.honest ul{list-style:none}.honest li{padding:9px 0;border-top:1px solid var(--line);font-size:15px}
+.honest .no li::before{content:"Not: ";font-weight:700;color:var(--muted)}
+.price{max-width:520px;margin:36px auto 0;text-align:center}
+.amount{font:800 54px 'Archivo',sans-serif;margin:12px 0 0}.per{color:var(--muted)}
+.trial{color:var(--good);font-weight:600;margin:12px 0 22px}
+.price ul{list-style:none;text-align:left;margin:0 0 26px}.price li{padding:9px 0;border-top:1px solid var(--line);font-size:15px}
+.price li::before{content:"✓";color:var(--good);font-weight:700;margin-right:10px}
+.faq{max-width:780px;margin:32px auto 0}
+.faq details{border-bottom:1px solid var(--line);padding:16px 0}.faq summary{font-weight:600;font-size:16px;cursor:pointer;list-style:none;display:flex;justify-content:space-between}
+.faq summary::after{content:"+";color:var(--muted)}.faq details[open] summary::after{content:"−"}.faq p{color:var(--muted);margin-top:10px;font-size:15px}
+.cta{background:var(--char);color:#fff;text-align:center}.cta h2{font-size:clamp(28px,4vw,42px);margin-bottom:12px}.cta p{color:#C9CDD3;margin-bottom:26px}
+footer{background:var(--char);color:#9BA1AA;border-top:1px solid var(--char2);padding:28px 24px;text-align:center;font-size:13px}
+@media(max-width:900px){nav{padding:12px 18px}.nav-links a:not(.btn){display:none}.hero .container,.steps,.feats,.honest{grid-template-columns:1fr}.hero{padding:48px 20px 56px}section{padding:56px 20px}}
 </style>
 </head>
 <body>
 <nav>
-  <div class="nav-logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/></svg>ConstructBid AI</div>
-  <div class="nav-links"><a href="#how">How It Works</a><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a href="/dashboard" class="btn btn-cta">Get Started Free</a></div>
+  <a class="nav-logo" href="/"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></span>ConstructBid <span class="ai">AI</span></a>
+  <div class="nav-links"><a href="#how">How it works</a><a href="#what">What you get</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a href="/app">Sign in</a><a href="/check" class="btn btn-cta">Check your market</a></div>
 </nav>
 
-<div class="hero">
-  <h1>Stop searching for contracts.<br><em>Let AI find them for you.</em></h1>
-  <p>ConstructBid AI scans SAM.gov every 6 hours and scores every opportunity against your NAICS codes, certifications, and region &mdash; so you spend your time on the bids you can actually win. Built for SDVOSB, 8(a), HUBZone, and small business contractors.</p>
-  <div class="hero-ctas"><a href="/dashboard" class="btn btn-cta btn-large">Start Free 14-Day Trial →</a><a href="#how" class="btn btn-outline btn-large">See How It Works</a></div>
-</div>
+<div class="hero"><div class="container">
+  <div>
+    <h1>Federal construction contracts that fit your business, <em>with the reasons.</em></h1>
+    <p class="lead">Every day ConstructBid reads SAM.gov's new federal contract notices and shows which ones match your trade, service area, certifications and bonding. Each match says why it fits and what to check before you bid.</p>
+    <div class="hero-ctas"><a href="/check" class="btn btn-cta btn-large">See what's in your market, free</a><a href="/app#signup" class="btn btn-outline btn-large">Start the 14-day trial</a></div>
+    <small>The market check needs no account. Pick your trade and states and see recent federal notices that fit.</small>
+  </div>
+  <div class="sample" aria-label="Example of a match">
+    <div class="lab">Example match</div>
+    <div class="row"><span class="tag good">Strong fit</span><span class="tag">Small Business set-aside</span><span class="tag or">Due in 6 days</span></div>
+    <h4>Roof replacement, Building 70, Richmond, VA</h4>
+    <ul>
+      <li><b>Why</b><span>Roofing is work you list, and NAICS 238160 is one of your codes.</span></li>
+      <li><b>Check first</b><span>The notice requires a place of business within 120 miles. Eligibility unconfirmed.</span></li>
+      <li><b>Dates</b><span>The site visit and questions deadline have passed.</span></li>
+    </ul>
+    <div class="foot">Illustration based on a real notice. Every line shows where it came from: SAM.gov, the notice text, or your profile.</div>
+  </div>
+</div></div>
 
-<section style="padding:0 0 8px"><div class="container" style="max-width:760px">
-  <div style="background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--green);border-radius:14px;padding:28px 32px">
-    <div style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--green);margin-bottom:14px">From a real contractor</div>
-    <p style="font-size:17px;line-height:1.6;margin-bottom:16px">&ldquo;We found a legitimate opportunity through ConstructBid, submitted a proposal, and that&rsquo;s exactly the kind of real-world validation people want to see.&rdquo;</p>
-    <div style="font-size:13px;color:var(--dim)"><strong style="color:var(--text)">Samuel Amoako-Annor</strong> &middot; Founder, SandsEnterprise LLC<br><span style="font-size:12px">SDVOSB &middot; Facilities, Logistics &amp; Security Support</span></div>
+<section style="padding-bottom:0"><div class="container">
+  <div class="quote">
+    <p>&ldquo;We found a legitimate opportunity through ConstructBid, submitted a proposal, and that&rsquo;s exactly the kind of real-world validation people want to see.&rdquo;</p>
+    <div class="who"><b>Samuel Amoako-Annor</b> · Founder, SandsEnterprise LLC · SDVOSB, facilities, logistics and security support</div>
   </div>
 </div></section>
 
 <section id="how"><div class="container">
-  <div class="section-label">How It Works</div>
-  <div class="section-title">From signup to scored bids in 5 minutes.</div>
-  <div class="section-sub">No integrations. No setup calls. Just tell us who you are.</div>
+  <div class="label">How it works</div>
+  <div class="title">Set up once. Check one list each morning.</div>
   <div class="steps">
-    <div class="step"><div class="step-num">01</div><div class="step-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div><h3>Enter Your Profile</h3><p>Add your NAICS codes, certifications, regions, and bonding. Or just speak it — AI fills everything.</p></div>
-    <div class="step"><div class="step-num">02</div><div class="step-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg></div><h3>Finds & Scores</h3><p>We scan SAM.gov every 6 hours, match opportunities to your capabilities, and score each one 0–100.</p></div>
-    <div class="step"><div class="step-num">03</div><div class="step-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg></div><h3>Generate & Win</h3><p>One-click proposal drafts from your real company data. Track bids, analyze win rates, get alerts.</p></div>
+    <div class="card"><div class="num">1</div><h3>Describe your company</h3><p>Your NAICS codes, the work you do, your states, certifications and bonding capacity. About five minutes.</p></div>
+    <div class="card"><div class="num">2</div><h3>Get matched every day</h3><p>New SAM.gov notices are matched each day. Work outside your trade or area, or that you can't bid, is set aside with the reason.</p></div>
+    <div class="card"><div class="num">3</div><h3>Decide with the facts</h3><p>See the requirements found in the notice, the dates, who has won similar work, and a checklist built from the contract.</p></div>
   </div>
 </div></section>
 
-<section id="features"><div class="container">
-  <div class="section-label">Features</div>
-  <div class="section-title">Everything you need to dominate<br>government contracting.</div>
-  <div class="features">
-    <div class="feature"><div class="feature-icon">🔍</div><div><h4>SAM.gov Auto-Refresh</h4><p>Scans every 6 hours across your NAICS codes. New federal opportunities appear automatically — even overnight.</p></div></div>
-    <div class="feature"><div class="feature-icon">🎯</div><div><h4>Fit Scoring (0 to 100)</h4><p>Every opportunity scored on NAICS match, set-aside eligibility, location, bonding, scope, and timeline. PURSUE, REVIEW, or PASS.</p></div></div>
-    <div class="feature"><div class="feature-icon">📄</div><div><h4>One-Click Proposals</h4><p>Generate executive summaries, technical approaches, past performance, staffing, and compliance sections from your company data.</p></div></div>
-    <div class="feature"><div class="feature-icon">📅</div><div><h4>Bid Calendar</h4><p>Visual monthly calendar with color-coded deadlines. Red, yellow, green dots show urgency at a glance. Never miss a deadline.</p></div></div>
-    <div class="feature"><div class="feature-icon">🏆</div><div><h4>Contract Award History</h4><p>See who won similar contracts, what they bid, and which agencies award the most. Powered by USASpending.gov data.</p></div></div>
-    <div class="feature"><div class="feature-icon">👥</div><div><h4>Multi-User Team Accounts</h4><p>Add team members with separate logins. Everyone sees the same pipeline, proposals, and scored opportunities.</p></div></div>
-    <div class="feature"><div class="feature-icon">💾</div><div><h4>Saved Searches & Alerts</h4><p>Save filter combinations as one-click presets. Get notified when new opportunities match your saved criteria.</p></div></div>
-    <div class="feature"><div class="feature-icon">✅</div><div><h4>Bid/No-Bid Checklist</h4><p>Score each opportunity on 8 criteria for a data-driven go/no-go decision. BID, REVIEW, or NO-BID recommendation.</p></div></div>
-    <div class="feature"><div class="feature-icon">📂</div><div><h4>Document Vault</h4><p>Store capability statements, W-9s, insurance certs, past performance docs. Everything organized and ready for proposals.</p></div></div>
-    <div class="feature"><div class="feature-icon">🤝</div><div><h4>Teaming Partner Directory</h4><p>Track subcontractors with NAICS codes, certifications, and contact info. Find the right partner for every joint bid.</p></div></div>
-    <div class="feature"><div class="feature-icon">⚖️</div><div><h4>Opportunity Comparison</h4><p>Select 2-3 opportunities and compare side-by-side. AI recommends the best pick based on your profile.</p></div></div>
-    <div class="feature"><div class="feature-icon">📋</div><div><h4>Capability Statement PDF</h4><p>Auto-generate a professional one-page capability statement from your profile data. No designer needed.</p></div></div>
-    <div class="feature"><div class="feature-icon">🗺️</div><div><h4>State & Local Support</h4><p>Add state, county, and local opportunities alongside federal bids. Import via CSV. One dashboard for everything.</p></div></div>
-    <div class="feature"><div class="feature-icon">🔔</div><div><h4>Email, SMS & Weekly Digest</h4><p>Real-time alerts for high-scoring bids plus automated Monday morning pipeline summaries.</p></div></div>
-    <div class="feature"><div class="feature-icon">📊</div><div><h4>Win/Loss Analytics</h4><p>Track every bid from discovery to outcome. See your win rate, pipeline value, and trends over time.</p></div></div>
-    <div class="feature"><div class="feature-icon">🎨</div><div><h4>9 Dashboard Themes</h4><p>Dark Blue, Ocean, Rose, Ember, Forest, Midnight Purple, Slate, Dark Green, or Light. Make it yours.</p></div></div>
+<section id="what" style="background:var(--surf);border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div class="container">
+  <div class="label">What you get</div>
+  <div class="title">Built for the bid or no-bid decision.</div>
+  <div class="feats">
+    <div class="feat"><h4>Matches with reasons</h4><p>Strong fits, leads worth a look, and subcontracting leads, each with why it matched and what could rule you out.</p></div>
+    <div class="feat"><h4>Requirements from the notice</h4><p>Bonding minimums, distance rules, site visits and question deadlines, quoted from the notice text so you can check them.</p></div>
+    <div class="feat"><h4>Bid checklists</h4><p>A checklist built from each contract's own dates and requirements, not a generic template.</p></div>
+    <div class="feat"><h4>Calendar</h4><p>Bid deadlines, site visits and question dates for work you pursue, with export to your own calendar.</p></div>
+    <div class="feat"><h4>Recompetes</h4><p>Federal contracts in your codes that end in the next 12 months, from USAspending.gov, with a watch list.</p></div>
+    <div class="feat"><h4>Who has won similar work</h4><p>Firms that won similar-size federal contracts in the same trade and state, from USAspending.gov.</p></div>
+    <div class="feat"><h4>Pipeline</h4><p>Track what you pursue, submit, win and lose, and see your results over time.</p></div>
+    <div class="feat"><h4>Proposal library</h4><p>Keep past performance, safety and management write-ups and your bid documents in one place.</p></div>
+    <div class="feat"><h4>Capability statement</h4><p>A one-page PDF built from your company profile.</p></div>
   </div>
 </div></section>
 
-<section id="pricing" class="pricing-section"><div class="container" style="text-align:center">
-  <div class="section-label">Pricing</div>
-  <div class="section-title">One plan. Everything included.</div>
-  <div class="section-sub" style="margin:0 auto">No feature gates. No per-user fees. No surprises.</div>
-  <div class="pricing-card">
-    <div class="pricing-popular">Most Popular</div>
-    <h3 style="font-size:22px;font-weight:700">Pro Plan</h3>
-    <div class="pricing-amount">$299</div><div class="pricing-period">per month</div>
-    <div class="pricing-trial">✓ Free 14-day trial — no credit card required</div>
-    <ul class="pricing-features">
-      <li>SAM.gov auto-refresh every 6 hours</li><li>AI bid scoring on every opportunity</li>
-      <li>Unlimited proposal generation</li><li>Bid calendar with deadline tracking</li>
-      <li>Contract award history lookup</li><li>Multi-user team accounts</li>
-      <li>Saved searches & custom alerts</li><li>Bid/No-Bid decision checklist</li>
-      <li>Document vault for bid docs</li><li>Teaming partner directory</li>
-      <li>Side-by-side opportunity comparison</li><li>Auto-generated capability statement PDF</li>
-      <li>State & local opportunity support</li><li>Email, SMS & weekly digest alerts</li>
-      <li>Win/loss analytics dashboard</li><li>CSV export & 9 dashboard themes</li>
+<section><div class="container">
+  <div class="label">Straight answers</div>
+  <div class="title">What it does, and what it doesn't.</div>
+  <div class="honest">
+    <div class="card"><h3 style="margin-bottom:8px">It does</h3><ul>
+      <li>Read SAM.gov's federal contract notices every day</li>
+      <li>Show the reason for every recommendation and where each fact came from</li>
+      <li>Say when it can't confirm something, like a distance rule or your size status</li>
+      <li>Keep your company's data in its own workspace</li></ul></div>
+    <div class="card no"><h3 style="margin-bottom:8px">It doesn't</h3><ul class="no">
+      <li>cover state, county or city bids (federal notices on SAM.gov only)</li>
+      <li>submit bids or contact agencies for you</li>
+      <li>read attachments it can't access; you still read the solicitation</li>
+      <li>promise you'll win anything</li></ul></div>
+  </div>
+</div></section>
+
+<section id="pricing" style="background:var(--surf);border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div class="container" style="text-align:center">
+  <div class="label">Pricing</div>
+  <div class="title">One plan.</div>
+  <div class="price card">
+    <div class="amount">$299</div><div class="per">per month</div>
+    <div class="trial">14-day free trial. No card needed to start.</div>
+    <ul>
+      <li>Daily SAM.gov matching for your company</li><li>Recommendations with reasons and sources</li>
+      <li>Contract-specific bid checklists</li><li>Calendar with export</li>
+      <li>Recompetes and award history from USAspending.gov</li><li>Pipeline, proposal library and capability statement</li>
+      <li>Your whole team, no per-user fee</li>
     </ul>
-    <a href="/dashboard" class="btn btn-cta btn-large" style="width:100%;justify-content:center">Start Free Trial →</a>
-    <p style="font-size:12px;color:var(--dim);margin-top:12px">Cancel anytime. No contracts.</p>
-  </div>
-</div></section>
-
-<section><div class="container" style="text-align:center">
-  <div class="section-label">Built For Real Contractors</div>
-  <div class="section-title">The edge your competitors don't have.</div>
-  <div class="proof">
-    <div class="proof-card"><div class="proof-quote">"We used to spend 15 hours a week searching SAM.gov. Now AI does it and tells us exactly what to focus on."</div><div class="proof-name">Government Contractor</div><div class="proof-title">SDVOSB · Cemetery & Facilities</div></div>
-    <div class="proof-card"><div class="proof-quote">"The proposal generator alone is worth it. What took 2 days now takes 30 minutes. We're bidding 3x more."</div><div class="proof-name">Construction Firm Owner</div><div class="proof-title">Small Business · Design-Build</div></div>
-    <div class="proof-card"><div class="proof-quote">"Getting an alert 10 minutes after an SDVOSB opportunity drops? Game changer."</div><div class="proof-name">BD Manager</div><div class="proof-title">8(a) · Federal Construction</div></div>
+    <a href="/check" class="btn btn-cta btn-large" style="width:100%">Check your market first</a>
+    <p style="margin-top:12px;font-size:14px">Cancel anytime from your account.</p>
   </div>
 </div></section>
 
 <section id="faq"><div class="container">
-  <div class="section-label">FAQ</div>
-  <div class="section-title">Common questions</div>
+  <div class="label">FAQ</div>
+  <div class="title" style="text-align:center">Common questions</div>
   <div class="faq">
-    <div class="faq-item" onclick="this.classList.toggle('open')"><div class="faq-q">What is ConstructBid AI?<span class="faq-arrow">▼</span></div><div class="faq-a">ConstructBid AI is an AI platform that helps government contractors find, score, and win federal contracts. It auto-scans SAM.gov every 6 hours, scores opportunities against your NAICS codes, certifications, and regions, and generates proposal drafts from your company data.</div></div>
-    <div class="faq-item" onclick="this.classList.toggle('open')"><div class="faq-q">Who is this for?<span class="faq-arrow">▼</span></div><div class="faq-a">Any government contractor bidding on federal work — especially SDVOSB, 8(a), HUBZone, WOSB, and small business contractors in construction, facilities maintenance, cemetery operations, and related industries.</div></div>
-    <div class="faq-item" onclick="this.classList.toggle('open')"><div class="faq-q">Do I need a SAM.gov API key?<span class="faq-arrow">▼</span></div><div class="faq-a">Yes, but it's free. Create a SAM.gov account, go to your Profile, and request a Public API Key. Takes about 2 minutes. We have step-by-step instructions inside the app.</div></div>
-    <div class="faq-item" onclick="this.classList.toggle('open')"><div class="faq-q">How does the free trial work?<span class="faq-arrow">▼</span></div><div class="faq-a">Sign up with your email — no credit card needed. You get full access to every feature for 14 days. After that, subscribe for $299/month or your data is paused until you subscribe.</div></div>
-    <div class="faq-item" onclick="this.classList.toggle('open')"><div class="faq-q">Can I cancel anytime?<span class="faq-arrow">▼</span></div><div class="faq-a">Yes. No contracts, no cancellation fees. Manage your subscription directly from the dashboard or through Stripe's billing portal.</div></div>
-    <div class="faq-item" onclick="this.classList.toggle('open')"><div class="faq-q">Is my data private?<span class="faq-arrow">▼</span></div><div class="faq-a">Absolutely. Every company gets a completely isolated workspace. Your proposals, scores, strategies, and company data are never shared with or visible to other users.</div></div>
+    <details><summary>Where do the contracts come from?</summary><p>From SAM.gov, the federal government's official contract opportunities site. ConstructBid reads its daily update. It does not cover state or local bids.</p></details>
+    <details><summary>Who is it for?</summary><p>Construction contractors and specialty trades that bid, or want to bid, on federal work: general contractors, HVAC, roofing, electrical, plumbing, paving and similar, including small businesses and SDVOSB, 8(a), HUBZone and WOSB firms.</p></details>
+    <details><summary>How are matches decided?</summary><p>By comparing each notice's work, NAICS code, place of performance and set-aside with your profile, then reading the notice text for requirements such as bonding minimums, distance rules and site visits. Each recommendation shows its reasons. AI is used to summarize notices, and its notes are only shown as confirmed when the quote is found in the notice.</p></details>
+    <details><summary>Do I need a SAM.gov account or API key?</summary><p>No account or key is needed to use ConstructBid. To win federal work you still need an active SAM.gov registration.</p></details>
+    <details><summary>How does the trial work?</summary><p>Sign up with your email. No card is needed. You get 14 days of full access. After that, subscribe to keep getting new matches; your saved work is kept.</p></details>
+    <details><summary>Is my company's information private?</summary><p>Each company has its own workspace; other customers can't see your profile, pipeline or documents. Documents you upload are not sent to an AI service.</p></details>
   </div>
 </div></section>
 
-<div class="cta-section">
-  <h2>Ready to win more<br>government contracts?</h2>
-  <p>Start your free 14-day trial. No credit card. No setup calls. Just results.</p>
-  <a href="/dashboard" class="btn btn-cta btn-large">Get Started Free →</a>
-</div>
+<section class="cta"><div class="container">
+  <h2>See what's out there for your trade.</h2>
+  <p>The market check is free and needs no account.</p>
+  <a href="/check" class="btn btn-cta btn-large">Check your market</a>
+</div></section>
 
 <footer><div class="container"><p>© 2026 ConstructBid AI. All rights reserved.</p></div></footer>
 </body>

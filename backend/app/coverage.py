@@ -187,7 +187,7 @@ def assess(procs, meta, inp, today=None):
                 "headline": r.get("headline") or r.get("label") or "", "set_aside": n.get("set_aside") or "", "sam_url": f"https://sam.gov/opp/{n.get('sam_notice_id')}/view",
                 "versions": f["versions"]}
     return {"profile": {"trades": [TR.NAME[t] for t in trades], "services": cd["services"][len(trades):], "states": cd["regions"], "certifications": cd["certifications"],
-                        "bonding_capacity": cd["bonding_capacity"]},
+                        "bonding_capacity": cd["bonding_capacity"], "naics": cd["naics"], "trade_keys": trades},
             "windows": windows, "rate": rate, "open_now": {"total": len(open_now), "strong": sum(1 for f in open_now if f["now_tier"] == "strong")},
             "verdict": verdict, "examples": [card(f) for f in ex + hist], "data": {"history_from": meta.get("history_from"), "as_of": today.isoformat(),
             "source": "SAM.gov contract opportunities (federal only)"}}

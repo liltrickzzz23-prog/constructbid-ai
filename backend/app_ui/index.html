@@ -1514,7 +1514,9 @@ document.addEventListener('submit', async e=>{
   if(e.target.id==='signupForm'){ e.preventDefault(); const f=new FormData(e.target); $('#signupErr').textContent='';
     try{ if(String(f.get('password')).length<8) throw new Error('Use at least 8 characters for your password');
       const r=await fetch('/api/signup',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:f.get('name'),company_name:f.get('company'),email:f.get('email'),password:f.get('password')})}); const d=await r.json(); if(!r.ok) throw new Error(d.detail==='Email taken'?'That email already has an account. Sign in instead.':(d.detail||'Sign up failed'));
-      localStorage.setItem('cb_token',d.token); S.token=d.token; S.auth=null; S.loaded=false; S._loading=false; S.view='onboarding'; location.hash='#/onboarding'; render(); }catch(err){ $('#signupErr').textContent=err.message; } return; }
+      localStorage.setItem('cb_token',d.token); S.token=d.token;
+      const cp=covToProfile(covSaved()); if(cp&&cp.naics.length){ try{ await api('/api/company',{method:'PUT',body:JSON.stringify(cp)}); localStorage.removeItem('cb_cov'); P.obFromCheck=true; }catch{} }
+      S.auth=null; S.loaded=false; S._loading=false; S.view='onboarding'; location.hash='#/onboarding'; render(); }catch(err){ $('#signupErr').textContent=err.message; } return; }
   if(e.target.id==='saveFilter'){ e.preventDefault(); const n=e.target.n.value.trim(); if(!n) return; const sf=savedFilters().filter(f=>f.name!==n); sf.push({name:n,f:currentFilter()}); localStorage.setItem('cb_filters',JSON.stringify(sf.slice(-8))); P.saveF=false; render(); toast('Saved view “'+n+'”'); return; }
   if(e.target.id==='pwForm'){ e.preventDefault(); changePassword(e.target); return; }
   if(e.target.id==='addOpp'){ e.preventDefault(); addOpp(e.target); return; }
@@ -1797,21 +1799,22 @@ async function changePassword(f){
 /* ---------- Onboarding ---------- */
 const NAICS_COMMON=[['236220','Commercial and institutional building'],['236210','Industrial building'],['236118','Residential remodeling'],['237310','Highway, street and bridge'],['237110','Water and sewer lines'],['237990','Other heavy and civil'],['238220','Plumbing, heating and AC (HVAC)'],['238210','Electrical'],['238160','Roofing'],['238990','All other specialty trades'],['238910','Site preparation'],['238320','Painting and wall covering'],['238310','Drywall and insulation'],['238120','Structural steel'],['238110','Concrete foundation and structure'],['561730','Landscaping'],['562910','Remediation'],['238290','Other building equipment']];
 const STATE_LIST=Object.keys(STATES);
-function obState(){ if(!P.ob){ const co=(P.company&&P.company.co)||{}; P.ob={step:0,name:(co.name&&!/^(my|new) company$/i.test(co.name))?co.name:'',naics:[...(co.naics||[])],services:(co.services||[]).join(', '),regions:[...(co.regions||[])],certs:[...(co.certifications||[])],bonding:co.bonding_capacity?Math.round(co.bonding_capacity).toLocaleString():''}; } return P.ob; }
+function obFirstStep(co){ const named=co.name&&!/^(my|new) company$/i.test(co.name); if(!named) return 0; if(!(co.naics||[]).length) return 1; if(!(co.regions||[]).length) return 2; return 3; }
+function obState(){ if(!P.ob){ const co=(P.company&&P.company.co)||{}; P.ob={step:obFirstStep(co),name:(co.name&&!/^(my|new) company$/i.test(co.name))?co.name:'',naics:[...(co.naics||[])],services:(co.services||[]).join(', '),regions:[...(co.regions||[])],certs:[...(co.certifications||[])],bonding:co.bonding_capacity?Math.round(co.bonding_capacity).toLocaleString():''}; } return P.ob; }
 function viewOnboarding(){
   if(!P.company && !P.company_err){ pageLoad('company', async()=>{ const [co,geo,em,team]=await Promise.all([api('/api/company'),api('/api/settings/geo'),api('/api/settings/email'),api('/api/team').catch(()=>[])]); return {co,geo,em,team}; }); return `<div class="obwrap">${pageLoading()}</div>`; }
   const o=obState(); const steps=['Company','Your work','Where you work','Certifications','Done'];
   const bar=`<ol class="obsteps">${steps.map((l,i)=>`<li class="${i===o.step?'on':i<o.step?'done':''}"><span>${i<o.step?ic('check'):i+1}</span>${l}</li>`).join('')}</ol>`;
-  let body='';
-  if(o.step===0) body=`<h2>What’s your company called?</h2><p class="muted">Use your legal business name as it appears in SAM.gov.</p>${field('Company name',`<input id="obName" value="${esc(o.name)}" placeholder="Smith Mechanical LLC" autocomplete="organization">`)}`;
-  if(o.step===1) body=`<h2>What work do you do?</h2><p class="muted">Pick the NAICS codes you bid under. These decide which SAM.gov notices you see. You can change them any time.</p>
+  let body=P.obFromCheck&&o.step>0?`<div class="banner info" style="margin-bottom:14px">${ic('check')}We filled this in from your market check. Check it and continue.</div>`:'';
+  if(o.step===0) body+=`<h2>What’s your company called?</h2><p class="muted">Use your legal business name as it appears in SAM.gov.</p>${field('Company name',`<input id="obName" value="${esc(o.name)}" placeholder="Smith Mechanical LLC" autocomplete="organization">`)}`;
+  if(o.step===1) body+=`<h2>What work do you do?</h2><p class="muted">Pick the NAICS codes you bid under. These decide which SAM.gov notices you see. You can change them any time.</p>
     <div class="obgrid">${NAICS_COMMON.map(([c,l])=>`<label class="obopt ${o.naics.includes(c)?'on':''}"><input type="checkbox" data-obnaics="${c}" ${o.naics.includes(c)?'checked':''}><span><b>${l}</b><span class="mono muted">${c}</span></span></label>`).join('')}</div>
     ${field('Other NAICS codes',`<input id="obNaicsOther" value="${esc(o.naics.filter(c=>!NAICS_COMMON.some(n=>n[0]===c)).join(', '))}" placeholder="541330, 238350">`,'Six digits each, separated by commas.')}
     ${field('Trade words',`<input id="obServices" value="${esc(o.services)}" placeholder="HVAC, boilers, roofing, renovation">`,'Short words for the work you do. They help rank notices that mention your trade.')}`;
-  if(o.step===2) body=`<h2>Where do you work?</h2><p class="muted">Pick the states you can staff and mobilize to. Nearby states are flagged, not hidden.</p>
+  if(o.step===2) body+=`<h2>Where do you work?</h2><p class="muted">Pick the states you can staff and mobilize to. Nearby states are flagged, not hidden.</p>
     <label class="obopt wide ${o.regions.includes('Nationwide')?'on':''}"><input type="checkbox" data-obnation ${o.regions.includes('Nationwide')?'checked':''}><span><b>Nationwide</b><span class="muted">Show work in every state</span></span></label>
     <div class="stgrid">${STATE_LIST.map(c=>`<button type="button" class="stchip ${o.regions.includes(c)?'on':''}" data-obstate="${c}" aria-pressed="${o.regions.includes(c)}" title="${esc(STATES[c])}">${c}</button>`).join('')}</div>`;
-  if(o.step===3) body=`<h2>Certifications and bonding</h2><p class="muted">Only list certifications you hold and have registered in SAM.gov. They decide which set-asides you’re shown as eligible for.</p>
+  if(o.step===3) body+=`<h2>Certifications and bonding</h2><p class="muted">Only list certifications you hold and have registered in SAM.gov. They decide which set-asides you’re shown as eligible for.</p>
     <div class="checks">${CERTS.map(([k,l])=>`<label class="chk2"><input type="checkbox" data-obcert="${esc(k)}" ${o.certs.includes(k)?'checked':''}> ${esc(l)}</label>`).join('')}</div>
     <label class="chk2" style="margin:10px 0 4px"><input type="checkbox" id="obCertsAll" ${o.certsConfirmed?'checked':''}> This is every certification we hold</label><p class="muted" style="font-size:12.5px;margin:0 0 12px">Leave it unticked if you're not sure. Set-asides you might qualify for are then flagged for you to confirm instead of hidden.</p>
     ${field('Single-project bonding capacity (optional)',`<input id="obBond" inputmode="numeric" value="${esc(o.bonding)}" placeholder="2,000,000">`,'Contracts above it are flagged as a bonding risk. Leave blank if you don’t know.')}`;
@@ -1830,6 +1833,9 @@ async function obNext(){
   if(o.step===0 && !o.name) return msg('Enter your company name');
   if(o.step===1){ const bad=o.naics.filter(n=>!/^\d{6}$/.test(n)); if(bad.length) return msg('NAICS codes are 6 digits: '+bad.join(', ')); if(!o.naics.length) return msg('Pick at least one NAICS code'); }
   if(o.step===2 && !o.regions.length) return msg('Pick at least one state, or Nationwide');
+  // Save as you go, so setup can be finished later or on another device.
+  if(o.step<3){ const part=o.step===0?{name:o.name}:o.step===1?{naics:o.naics,services:csvList(o.services)}:{regions:o.regions};
+    try{ const co=await api('/api/company',{method:'PUT',body:JSON.stringify(part)}); P.company.co={...P.company.co,...co}; if(o.step===0&&S.me&&S.me.company) S.me.company.name=co.name; }catch(e){ return msg(e.message); } }
   if(o.step===3){
     msg(''); const b=$('[data-obnext]'); if(b){ b.disabled=true; b.textContent='Saving…'; }
     try{ const co=await api('/api/company',{method:'PUT',body:JSON.stringify({name:o.name,naics:o.naics,services:csvList(o.services),regions:o.regions,certifications:o.certs,certs_confirmed:!!o.certsConfirmed,bonding_capacity:+String(o.bonding).replace(/[^0-9.]/g,'')||0})});
@@ -1864,7 +1870,9 @@ function viewSignup(){
     <label>Your name<input name="name" autocomplete="name"></label>
     <label>Company name<input name="company" required autocomplete="organization"></label>
     <label>Work email<input name="email" type="email" autocomplete="email" required></label>
-    <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label>Password<span style="display:flex;gap:6px;margin-top:4px"><input id="suPw" name="password" type="password" autocomplete="new-password" minlength="8" required style="margin-top:0;flex:1"><button type="button" class="btn" data-pwtoggle="suPw" aria-pressed="false" aria-label="Show password">Show</button></span><span class="muted" style="font-size:12px;font-weight:400">At least 8 characters.</span></label>
+    ${covSaved()?`<p class="muted" style="font-size:13px;margin:0">Your market check answers (trades, states${(covSaved().certifications||[]).length?', certifications':''}${covSaved().bonding_capacity?', bonding':''}) will be added to your profile.</p>`:''}
+    ${PUB.legal_pages?`<p class="muted" style="font-size:12.5px;margin:0">By creating an account you agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>`:''}
     <div class="err" id="signupErr" role="alert"></div>
     <button class="btn primary" style="height:42px">Create account</button>
     <p class="muted" style="font-size:13px;margin:0">Not sure there's enough work for you? <button type="button" class="linkbtn" data-auth="check">Check your market first</button></p>
@@ -1872,24 +1880,33 @@ function viewSignup(){
 }
 
 /* ---------- Market coverage check (before sign-up) ---------- */
-const COV={trades:[],states:[],nation:false,certs:[],services:'',bond:'',res:null,busy:false,err:'',opts:null,joined:''};
+const COV={trades:[],states:[],nation:false,certs:[],services:'',bond:'',res:null,busy:false,err:'',opts:null,joined:'',stage:1};
+const PUB={price_usd:null,trial_days:14,legal_pages:false};
+fetch('/api/public-config').then(r=>r.ok?r.json():null).then(d=>{ if(d){ Object.assign(PUB,d); if(!S.token) render(); } }).catch(()=>{});
+/* Checker answers carried into the account, so nothing is asked twice. Kept on this device only, cleared once applied. */
+function covSaved(){ try{ return JSON.parse(localStorage.getItem('cb_cov')||'null'); }catch{ return null; } }
+function covToProfile(p){ if(!p) return null; const regions=(p.states||[]).includes('NATIONWIDE')?['Nationwide']:(p.states||[]);
+  return {naics:p.naics||[],services:[...(p.trades||[]),...(p.services||[])],regions,certifications:p.certifications||[],...(p.bonding_capacity?{bonding_capacity:p.bonding_capacity}:{})}; }
 function viewCheck(){
   if(!COV.opts){ api('/api/coverage/options').then(o=>{ COV.opts=o; render(); }).catch(e=>{ COV.err=e.message; COV.opts={trades:[],certifications:[]}; render(); });
     return `<div class="obwrap"><div class="muted" role="status">Loading…</div></div>`; }
-  const certs=CERTS.filter(([k])=>k!=='Small Business');
-  const form=`<form class="card obcard" id="covForm" aria-labelledby="covH">
-    <h2 id="covH">See contracts that match your business</h2>
-    <p class="muted">Tell us what work you do and where. We'll show you real government construction jobs from the last 90 days that fit, what's open right now, and honestly whether ConstructBid is worth it for you. Free, no account, no codes to look up.</p>
-    <div class="sect"><h3 style="font-size:15px">1. What kind of work do you do?</h3></div><p class="muted" style="font-size:12.5px;margin:-6px 0 0">Pick all that apply.</p>
+  const certs=CERTS.filter(([k])=>k!=='Small Business'); const st=COV.stage||1;
+  const bar=`<ol class="obsteps">${['Your work','Where you work','Certifications and bonding'].map((l,i)=>`<li class="${i+1===st&&!COV.res?'on':i+1<st||COV.res?'done':''}"><span>${i+1<st||COV.res?ic('check'):i+1}</span>${l}</li>`).join('')}</ol>`;
+  let body='';
+  if(st===1) body=`<div class="sect"><h3 style="font-size:16px">What kind of work do you do?</h3></div><p class="muted" style="font-size:13px;margin:-6px 0 0">Pick all that apply. No codes to look up.</p>
     <div class="obgrid">${COV.opts.trades.map(t=>`<label class="obopt ${COV.trades.includes(t.key)?'on':''}"><input type="checkbox" data-covtrade="${t.key}" ${COV.trades.includes(t.key)?'checked':''}><span><b>${esc(t.label)}</b></span></label>`).join('')}</div>
-    ${field('Anything else you do? (optional)',`<input id="covServices" value="${esc(COV.services)}" placeholder="boilers, chillers, tuckpointing">`,'Short words for the work you do, separated by commas.')}
-    <div class="sect"><h3 style="font-size:15px">2. Where can you do the work?</h3></div><p class="muted" style="font-size:12.5px;margin:-6px 0 0">Tap each state you'd travel to.</p>
+    ${field('Anything else you do? (optional)',`<input id="covServices" value="${esc(COV.services)}" placeholder="boilers, chillers, tuckpointing">`,'Short words for the work you do, separated by commas.')}`;
+  if(st===2) body=`<div class="sect"><h3 style="font-size:16px">Where can you do the work?</h3></div><p class="muted" style="font-size:13px;margin:-6px 0 0">Tap each state you'd travel to.</p>
     <label class="obopt wide ${COV.nation?'on':''}"><input type="checkbox" data-covnation ${COV.nation?'checked':''}><span><b>Nationwide</b><span class="muted">You travel to jobs in any state</span></span></label>
-    <div class="stgrid" ${COV.nation?'hidden':''}>${STATE_LIST.map(c=>`<button type="button" class="stchip ${COV.states.includes(c)?'on':''}" data-covstate="${c}" aria-pressed="${COV.states.includes(c)}" title="${esc(STATES[c])}">${c}</button>`).join('')}</div>
-    <div class="sect"><h3 style="font-size:15px">3. Any of these certifications? (optional)</h3></div><p class="muted" style="font-size:12.5px;margin:-6px 0 0">Some jobs are only open to certified businesses. Not sure? Leave these blank.</p>
+    <div class="stgrid" ${COV.nation?'hidden':''}>${STATE_LIST.map(c=>`<button type="button" class="stchip ${COV.states.includes(c)?'on':''}" data-covstate="${c}" aria-pressed="${COV.states.includes(c)}" title="${esc(STATES[c])}">${c}</button>`).join('')}</div>`;
+  if(st===3) body=`<div class="sect"><h3 style="font-size:16px">Certifications and bonding (optional)</h3></div><p class="muted" style="font-size:13px;margin:-6px 0 0">Some jobs are only open to certified businesses. Not sure? Leave these blank.</p>
     <div class="checks">${certs.map(([k,l])=>`<label class="chk2"><input type="checkbox" data-covcert="${esc(k)}" ${COV.certs.includes(k)?'checked':''}> ${esc(l)}</label>`).join('')}</div>
-    ${field('Largest job your bonding covers (optional)',`<input id="covBond" inputmode="numeric" value="${esc(COV.bond)}" placeholder="2,000,000">`,'Leave blank if bonding doesn\'t apply to your work.')}
-    <div class="obnav"><button type="button" class="btn quiet" data-auth="login">Back to sign in</button><span class="fmsg bad" id="covErr" role="alert">${esc(COV.err)}</span><button class="btn primary" ${COV.busy?'disabled':''}>${COV.busy?'Checking…':'Show my matching contracts'}</button></div>
+    ${field('Largest job your bonding covers (optional)',`<input id="covBond" inputmode="numeric" value="${esc(COV.bond)}" placeholder="2,000,000">`,'Leave blank if bonding doesn\'t apply to your work.')}`;
+  const form=`<form class="card obcard" id="covForm" aria-labelledby="covH">
+    <h2 id="covH">See federal contracts that match your business</h2>
+    <p class="muted">Three quick questions. We'll show real federal construction jobs from recent months that fit, what's open now, and a straight answer on whether ConstructBid is worth it for you. Free, no account.</p>
+    ${bar}${body}
+    <div class="obnav">${st>1?`<button type="button" class="btn" data-covback>Back</button>`:`<button type="button" class="btn quiet" data-auth="login">Back to sign in</button>`}<span class="fmsg bad" id="covErr" role="alert">${esc(COV.err)}</span><button class="btn primary" ${COV.busy?'disabled':''}>${st<3?'Continue':COV.busy?'Checking…':'Show my matching contracts'}</button></div>
   </form>`;
   return `<div class="obwrap"><div class="obhead">${LOGO.replace(/^<div style="[^"]*">/,'<div style="display:flex;gap:10px;align-items:center">')}</div>${form}${COV.res?covResult(COV.res):''}</div>`;
 }
@@ -1905,7 +1922,7 @@ function covResult(r){
       <div class="muted" style="font-size:13px">${esc(e.agency)}${e.place?' · '+esc(e.place):''} · posted ${esc(fmtDay(e.posted))}</div></div>`).join('')}</div>`
     :`<p class="muted" style="margin:0">No examples to show: nothing in the stored history was a strong match for this profile.</p>`;
   const cta = v.level==='good'
-    ? `<div class="obnav"><span class="muted" style="font-size:13px">14-day free trial. No card needed.</span><button class="btn primary" data-auth="signup">Start free trial</button></div>`
+    ? `<div class="obnav"><span class="muted" style="font-size:13px">${PUB.trial_days}-day free trial. No card needed. Your answers carry over, so you won't be asked again.</span><button class="btn primary" data-auth="signup">Start free trial</button></div>`
     : `<form class="covwait" id="covWait"><p style="margin:0"><b>${v.level==='limited'?'Want to wait for more coverage?':'We recommend waiting.'}</b> Leave your email and we'll tell you when we cover more of your market. That's the only email we'll send.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><input name="email" type="email" required autocomplete="email" placeholder="you@company.com" aria-label="Email" style="flex:1 1 220px"><button class="btn primary">Join the list</button></div>
         <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
@@ -1918,6 +1935,7 @@ function covResult(r){
   return `<section class="card obcard" id="covRes" style="margin-top:18px" aria-live="polite">
     <div class="banner ${tone==='good'?'info':''}" style="margin:0;${tone==='good'?'background:var(--good-soft);color:var(--good)':tone==='urgent'?'background:var(--urgent-soft);color:var(--urgent)':''}"><b>${esc(v.title)}</b></div>
     <p style="margin:0">${esc(v.text)}</p>${rate}
+    ${PUB.price_usd&&r.rate&&r.rate.strong_per_month>0?`<div class="note" style="margin:0"><b>Is it worth $${PUB.price_usd} a month?</b> Only if at least one of these is a job you would bid on and wouldn't have found otherwise. Look at the examples below and judge them yourself. We don't estimate savings or win rates.</div>`:''}
     <p class="muted" style="font-size:13px;margin:0"><b>What this covers:</b> federal government jobs posted on SAM.gov in ${esc((r.profile.states||[]).includes('NATIONWIDE')?'every state':(r.profile.states||[]).join(', '))}. State, city and county jobs aren't included yet, so your real market is bigger than this.</p>
     <div class="sect"><h3 style="font-size:15px">New opportunities in the past</h3><span class="muted" style="font-size:12.5px">History, not currently open</span></div>
     <div class="covgrid">${col('30','Last 30 days')}${col('60','Last 60 days')}${col('90','Last 90 days')}</div>
@@ -1935,12 +1953,13 @@ document.addEventListener('change', e=>{ const d=e.target.dataset||{};
   if(d.covcert){ const i=COV.certs.indexOf(d.covcert); i<0?COV.certs.push(d.covcert):COV.certs.splice(i,1); }
   if('covnation' in d){ COV.nation=e.target.checked; e.target.closest('.obopt').classList.toggle('on',COV.nation); const g=$('#covForm .stgrid'); if(g) g.hidden=COV.nation; } });
 document.addEventListener('submit', async e=>{
-  if(e.target.id==='covForm'){ e.preventDefault(); COV.services=$('#covServices').value; COV.bond=$('#covBond').value; COV.err='';
-    if(!COV.trades.length && !COV.services.trim()){ COV.err='Pick at least one trade.'; render(); return; }
-    if(!COV.nation && !COV.states.length){ COV.err='Pick the states you work in, or choose nationwide.'; render(); return; }
+  if(e.target.id==='covForm'){ e.preventDefault(); if($('#covServices')) COV.services=$('#covServices').value; if($('#covBond')) COV.bond=$('#covBond').value; COV.err='';
+    if((COV.stage||1)===1){ if(!COV.trades.length && !COV.services.trim()){ COV.err='Pick at least one trade.'; render(); return; } COV.stage=2; render(); return; }
+    if(COV.stage===2){ if(!COV.nation && !COV.states.length){ COV.err='Pick the states you work in, or choose nationwide.'; render(); return; } COV.stage=3; render(); return; }
     COV.busy=true; COV.joined=''; render();
     try{ COV.res=await api('/api/coverage/check',{method:'POST',body:JSON.stringify({trades:COV.trades,services:COV.services,states:COV.states,nationwide:COV.nation,certifications:COV.certs,bonding_capacity:(COV.bond||'').replace(/[^0-9.]/g,'')})}); }
     catch(err){ COV.err=err.message; }
+    if(COV.res&&COV.res.profile) try{ localStorage.setItem('cb_cov',JSON.stringify({...COV.res.profile,at:Date.now()})); }catch{}
     COV.busy=false; render(); $('#covRes')?.scrollIntoView({behavior:'smooth',block:'start'}); return; }
   if(e.target.id==='covWait'){ e.preventDefault(); const r=COV.res||{};
     const fd=new FormData(e.target);
@@ -1957,6 +1976,8 @@ document.addEventListener('click', async e=>{
   if(d.cladd!==undefined){ const id=d.id; const sg=(S.clSuggest||{})[id]||[]; const it=sg[+d.cladd]; if(!it) return; S.clSuggest[id]=sg.filter((_,j)=>j!==+d.cladd);
     const items=[...(S.checklist[id]||[]),it]; S.checklist[id]=items; renderPanel(); api(`/api/opportunities/${id}/checklist`,{method:'PUT',body:JSON.stringify({items})}).catch(()=>toast('Could not save checklist')); return; }
   if(d.firmsize){ loadFirms(d.id,d.firmsize); return; }
+  if(d.covback!==undefined){ COV.stage=Math.max(1,(COV.stage||1)-1); COV.err=''; render(); return; }
+  if(d.pwtoggle!==undefined){ const i=$('#'+d.pwtoggle); if(i){ const show=i.type==='password'; i.type=show?'text':'password'; t.textContent=show?'Hide':'Show'; t.setAttribute('aria-pressed',String(show)); } return; }
   if(d.rcsize){ P.rcSize=d.rcsize; render(); return; }
   if(d.rctab){ P.rcTab=d.rctab; render(); return; }
   if(d.rcwatch){ const id=d.rcwatch; const on=(P.rcw||[]).some(w=>w.award_id===id);

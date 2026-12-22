@@ -756,7 +756,7 @@ def gen_prop(sec,o,c,past):
 
 # ═══ ROUTES ═══
 def _landing_html():
-    for p in[os.path.join(os.path.dirname(__file__),"..","..","landing.html"),os.path.join(os.path.dirname(__file__),"..","landing.html")]:
+    for p in[os.path.join(os.path.dirname(__file__),"..","landing.html"),os.path.join(os.path.dirname(__file__),"..","..","landing.html")]:   # backend/landing.html is the deployed page
         if os.path.exists(p):
             with open(p) as f:return f.read()
     return None
@@ -793,6 +793,12 @@ def _legal_page(name):
 def terms_page():return _legal_page("terms")
 @app.get("/privacy",response_class=HTMLResponse)
 def privacy_page():return _legal_page("privacy")
+
+@app.get("/api/public-config")
+def public_config():
+    """What the signed-out pages need to show accurately: the advertised price, the trial length, and whether the
+    Terms and Privacy pages are available (drafts are staging-only until Mac approves them)."""
+    return{"price_usd":advertised_price(),"trial_days":TRIAL_DAYS,"legal_pages":legal_pages_on()}
 
 @app.get("/api/status")
 def status():return{"app":"ConstructBid AI","version":"8.0.0","status":"running"}

@@ -85,3 +85,44 @@ def test_calendar_sorts_by_time_groups_by_calendar_week_and_exports_ics(server):
         assert "DTSTART:20270108T190000Z" in ics and "DTSTART:20270108T160000Z" in ics and "DTSTART;VALUE=DATE:20270108" in ics
         assert "SUMMARY:Bid due: A\\, roof\\; HVAC" in ics
         b.close()
+
+def test_checker_three_steps_then_signup_carries_answers(server):
+    fake = {"profile": {"trades": ["HVAC"], "services": [], "states": ["VA", "MD"], "certifications": ["SDVOSB"], "bonding_capacity": 2000000,
+                        "naics": ["238220"], "trade_keys": ["hvac"]},
+            "windows": {k: {"available": True, "strong": 3, "review": 2, "early": 1} for k in ("30", "60", "90")},
+            "rate": {"strong_per_month": 3.1, "relevant_per_month": 5, "window_days": 90, "median_days_between": 6},
+            "open_now": {"total": 4, "strong": 2}, "verdict": {"level": "good", "title": "Enough work", "text": "x"}, "examples": [],
+            "data": {"history_from": "2026-09-22", "as_of": "2026-12-21", "source": "SAM.gov"}}
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        pg = b.new_page(viewport={"width": 1280, "height": 900})
+        def route(rt):
+            u = rt.request.url
+            if not u.startswith(server): return rt.abort()
+            if u.endswith("/api/coverage/check"): return rt.fulfill(status=200, content_type="application/json", body=json.dumps(fake))
+            if u.endswith("/api/coverage/options"): return rt.fulfill(status=200, content_type="application/json", body=json.dumps({"trades": [{"key": "hvac", "label": "HVAC"}], "certifications": []}))
+            return rt.continue_()
+        pg.route("**/*", route)
+        pg.goto(server + "/check")
+        pg.wait_for_selector("#covForm")
+        pg.click("button.btn.primary")                                   # step 1 with nothing picked: error
+        assert "Pick at least one trade" in pg.inner_text("#covErr")
+        pg.check("[data-covtrade=hvac]"); pg.click("button.btn.primary")
+        pg.wait_for_selector("[data-covstate=VA]"); pg.click("[data-covstate=VA]"); pg.click("[data-covstate=MD]"); pg.click("button.btn.primary")
+        pg.wait_for_selector("#covBond"); pg.click("button.btn.primary")
+        pg.wait_for_selector("#covRes")
+        assert "Is it worth $299 a month?" in pg.inner_text("#covRes")      # the advertised price comes from the server
+        pg.click("#covRes [data-auth=signup]")
+        pg.wait_for_selector("#signupForm")
+        assert "market check answers" in pg.inner_text("#signupForm")
+        pg.click("[data-pwtoggle=suPw]"); assert pg.get_attribute("#suPw", "type") == "text"
+        pg.fill("input[name=company]", "Carry Over Mechanical"); pg.fill("input[name=email]", "carry@example.com"); pg.fill("#suPw", "carry-over-1")
+        pg.click("#signupForm button.btn.primary")
+        pg.wait_for_selector(".obwrap h2", timeout=20000)
+        txt = pg.inner_text(".obwrap")
+        assert "Certifications and bonding" in txt and "from your market check" in txt     # name, work and states are not asked again
+        tok = pg.evaluate("() => localStorage.getItem('cb_token')")
+        co = httpx.get(server + "/api/company", headers={"Authorization": "Bearer " + tok}).json()
+        assert co["naics"] == ["238220"] and co["regions"] == ["VA", "MD"] and co["certifications"] == ["SDVOSB"] and co["bonding_capacity"] == 2000000
+        assert pg.evaluate("() => localStorage.getItem('cb_cov')") is None
+        b.close()
