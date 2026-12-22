@@ -50,6 +50,16 @@ def main():
     P("records", len(opps))
     P("buckets", dict(collections.Counter(ui_bucket(x) for x in opps)))
     P("rec keys (all)", dict(collections.Counter(x["rec"]["key"] for x in opps)))
+    # Before/after the second-stage assessment: frozen_key is what the frozen engine alone said.
+    def before(x): return ((x["rec"].get("assess") or {}).get("frozen_key")) or x["rec"]["key"]
+    def ui_bucket_before(x):
+        y = dict(x); y["rec"] = dict(x["rec"], key=before(x)); return ui_bucket(y)
+    P("BEFORE buckets", dict(collections.Counter(ui_bucket_before(x) for x in opps)))
+    P("AFTER buckets", dict(collections.Counter(ui_bucket(x) for x in opps)))
+    P("assessed", sum(1 for x in opps if x["rec"].get("assess")), "of", len(opps))
+    for x in [x for x in opps if before(x) != x["rec"]["key"] and not x["closed"]][:30]:
+        P("changed:", before(x), "->", x["rec"]["key"], "|", x["title"][:70], "|", (x["rec"].get("blocker") or {}).get("text", "")[:110])
+    P("scope kinds (open)", dict(collections.Counter(((x["rec"].get("assess") or {}).get("scope") or {}).get("kind") for x in opps if not x["closed"])))
     op = [x for x in opps if not x["closed"]]
     P("rec keys (not closed)", dict(collections.Counter(x["rec"]["key"] for x in op)))
     P("fit.practical among not closed", sum(1 for x in op if (x.get("fit") or {}).get("practical")), "| practical & strong", sum(1 for x in op if (x.get("fit") or {}).get("practical") and x["rec"]["key"] == "strong"))
@@ -83,7 +93,13 @@ def main():
                 for k in ("blockers", "gaps", "risks", "checks"):
                     if ca.data.get(k): P("   company", k, json.dumps(ca.data.get(k))[:400])
             rec = next((x["rec"] for x in opps if x["id"] == o.id), None)
-            if rec: P("   rec now", rec["key"], "| blocker", json.dumps(rec.get("blocker"))[:200], "| evidence", json.dumps(rec.get("evidence"))[:400])
+            if rec:
+                P("   rec now", rec["key"], "| blocker", json.dumps(rec.get("blocker"))[:200])
+                P("   headline", rec.get("headline"))
+                for ck in ((rec.get("assess") or {}).get("checks") or []):
+                    P("   check", ck.get("dim"), ck.get("status"), "|", (ck.get("text") or "")[:170])
+            for wtxt in window(t, r"BONDING CAPACITY", 0)[:1]:
+                i = t.find("BONDING CAPACITY"); P("   bonding paragraph:", re.sub(r"\s+", " ", t[i:i + 900]))
     se.close()
 
 if __name__ == "__main__":
