@@ -48,3 +48,29 @@ Atlantic Mechanical & Construction (staging, Dec 21 data), before → after:
 False alarms caught by the probe and fixed with tests: FAR clause text read as sole source; task order wording read as holders-only; a competitive single award ("award to one responsive, responsible offeror") read as sole source; sources-sought wording ("not a request for proposals") read as sole source.
 
 None of this is an accuracy claim. These are rule fixes on development data; the ≥85% / <5% targets will only be measured on the second holdout (notices posted Jan 12 to Feb 1).
+
+## Dec 22 (evening), Phase 1 complete
+
+Mac's three clarifications:
+1. **Distance rules never read as met.** A required distance ("within 120 miles of DSCR") always shows as *Eligibility unconfirmed*: without a business location in the profile; and with a ZIP, because ConstructBid does not measure distance. The DSCR headline now leads with it.
+2. **Open leads broken down.** `buckets.insight_group` sorts every open lead into one group: actionable, uncertain, subcontract, potentially blocked, or in progress. The groups always add up to the open-lead count, and the same groups appear on Insights and Today. "Unconfirmed eligibility" now means a specific requirement the profile can't settle (distance, license or clearance, set-aside or size status, or a bonding minimum with no bonding on file), not missing information. Atlantic Mechanical: 49 open = 11 actionable (8 need an eligibility check first, mostly small business set-asides; a profile answer settles those) + 27 uncertain + 6 subcontract + 4 blocked + 1 in progress.
+3. **Separate frozen evaluation.** `benchmark/HOLDOUT2.md`, `freeze_v2.py` and `run_v2.py`. The original Jan 12 benchmark is untouched. The improved engine must be frozen by Jan 11, 23:59 ET; it is scored on H1 (Dec 22 to Jan 11, side by side with the original engine) and H2 (Jan 12 to Feb 1). Safeguards: the probe checks staging holds no notice from Dec 22 or later (count 0); hashes are checked; out-of-window notices are refused; results are never overwritten; judging is blind; no AI is used.
+
+Other Phase 1 work:
+- **Decision summary:** marked preliminary while the notice is still being read; it says "No blocker found so far. Not checked yet: …" instead of "None", and adds a "Can you bid?" line, seven checks with sources, and a note when the AI reviewer is more cautious.
+- **Next action:** follows the contract's stage, on the server too, so "Decide now" disappears once pursued.
+- **Match labels:** plain labels (Direct, Close, Partial, Weak) replace 100/100.
+- **Calendar:** real Sunday-to-Saturday weeks; same-day items sorted by actual time across time zones (`localeCompare` had put untimed items first); site visit and question dates from the notice text; watched recompete end dates; .ics export, tested in a browser.
+- **Service area:** defaults to "My service area only" (the engine rates neighboring states as outside, so the old default overpromised).
+- **Recompetes:**
+  - 1x single-project bonding instead of 3x
+  - narrow size bands (values now spread: <150K 17, 150-350K 22, 350-750K 12, 750K-1.5M 24, 1.5-3M 25)
+  - real descriptions (100/100)
+  - contract length and type labels; office volume as a quiet note, not a "repeat buyer" tag on 96% of rows
+  - filters by state, NAICS, months and value
+  - a Watch list that also shows on the calendar
+- **Who has won:** similar-size awards by default (2x bonding), any-size option, each firm's largest and most recent award with a link, and the exact number of awards read and whether the search was complete.
+- **Bid checklists:** built from each contract (`app/checklist.py`), with a source and date on every item; AI items are included only if their quote is in the notice; saved lists keep their ticks and are offered new findings.
+- **Profile:** small business answer (with a clear option), business ZIP, aggregate bonding, work types.
+
+Tests: 230 passing, including two headless-browser tests. Frozen hashes unchanged.

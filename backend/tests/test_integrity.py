@@ -1127,7 +1127,7 @@ def test_recompete_descriptions_lengths_and_labels():
     assert m.contract_length("2026-01-01", "2026-10-01") == "9-month contract"
     x = {"description": "IDIQ for roofing", "award_type": "", "length": "5-year contract"}
     assert any("multiple-order" in t for t in m.recurrence_label(x, 1))
-    assert any("Repeat buyer: 3" in t for t in m.recurrence_label({"description": "", "length": ""}, 3))
+    assert m.recurrence_label({"description": "", "length": ""}, 30) == []   # office volume is shown as a note, not a label
     assert m.recurrence_label({"description": "", "length": ""}, 1) == []
 
 def test_recompete_watch_list(auth):

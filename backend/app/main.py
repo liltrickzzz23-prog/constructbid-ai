@@ -1244,7 +1244,6 @@ def recurrence_label(x,n):
     """Honest signals only: the contract's own length, and how many similar contracts the same office has in this list.
     No claim that the work will be re-solicited."""
     parts=[]
-    if n>=2:parts.append(f"Repeat buyer: {n} contracts like this from the same office end in the next 12 months")
     if re.search(r"\b(idiq|indefinite|matoc|satoc|bpa|blanket)\b",(x.get("description") or "")+" "+(x.get("award_type") or ""),re.I):
         parts.append("A multiple-order contract; follow-on work often comes as a new vehicle")
     elif x.get("length") and re.search(r"year",x["length"]):parts.append("Multi-year work, often re-solicited when it ends")
@@ -1342,7 +1341,7 @@ async def recompetes(request:Request,size:Optional[str]="fit",where:Optional[str
         rep=collections.Counter((x["sub_agency"] or x["agency"],x["naics"]) for x in recs)
         for x in recs:
             n=rep[(x["sub_agency"] or x["agency"],x["naics"])]
-            x["recurrence"]=recurrence_label(x,n)
+            x["recurrence"]=recurrence_label(x,n);x["same_office_ending"]=n-1
         retrieval={"scanned":sum(b["scanned"] for b in bands),"complete":all(b["complete"] for b in bands),
             "bands":[{"min":b["lo"],"max":b["hi"],"scanned":b["scanned"],"complete":b["complete"],"error":b["error"]} for b in bands],
             "pages_per_band":RECOMPETE_PAGES,"bad_end_dates":bad_dates}

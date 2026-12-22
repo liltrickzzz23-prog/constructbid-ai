@@ -1623,7 +1623,7 @@ function viewRecompetes(){
   const rowHtml=r=>{ const m=r.months_out; const u=(r.days_out??999)<=90;
     return `<div class="tr rc" role="row"><div><b>${esc(agencyShort(r.sub_agency||r.agency)||'Agency not listed')}</b>${r.description?`<div style="font-size:13px;margin-top:2px">${esc(r.description)}</div>`:'<div class="muted" style="font-size:12.5px">No description in the award record</div>'}
         <div class="muted" style="font-size:12px;margin-top:2px">${esc(smartCase(r.agency||''))}${r.state?' · '+esc(r.state):''}${r.naics?' · NAICS '+esc(r.naics):''}${r.length?' · '+esc(r.length):''}</div>
-        ${(r.recurrence||[]).map(t=>`<span class="tag" style="margin-top:4px">${esc(t)}</span>`).join(' ')}</div>
+        ${(r.recurrence||[]).map(t=>`<span class="tag" style="margin-top:4px">${esc(t)}</span>`).join(' ')}${r.same_office_ending?`<div class="muted" style="font-size:12px;margin-top:3px">This office has ${plural(r.same_office_ending,'other contract','other contracts')} in your codes ending this year.</div>`:''}</div>
       <div>${esc(smartCase(r.incumbent||'Not listed'))}<div class="muted" style="font-size:12px">Current holder</div></div><div class="num">${r.value?moneyL(r.value):'Not listed'}<div class="muted" style="font-size:12px">Total obligated</div></div>
       <div><span class="${u?'tag urgent':'tag'}">${esc(fmtDay(r.end_date))}</span><div class="muted" style="font-size:12px;margin-top:2px">${m!=null?(m<1?'under a month':'in about '+Math.round(m)+' month'+(Math.round(m)===1?'':'s')):''}</div></div>
       <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start">${watchBtn(r)}${r.usaspending_url?`<a href="${esc(r.usaspending_url)}" target="_blank" rel="noopener" style="font-size:12.5px">Award record</a>`:''}</div></div>`; };
@@ -1650,7 +1650,7 @@ function viewRecompetes(){
   if(d.error) return head+`<div class="banner">${ic('alert')}${esc(d.note||'Recompete data is temporarily unavailable.')} <button class="linkbtn" data-pagereload="${key}">Try again</button></div>`;
   if(!(d.recompetes||[]).length) return head+note+scope+`<div class="empty"><h3>No contracts ending soon</h3><p style="margin:0">Nothing in your codes ends in the next 12 months${size==='fit'?' at a size within your bonding. Try “Any size” to find teaming partners':''}.</p></div>`;
   const soon=rows.filter(r=>(r.days_out??999)<=180).length;
-  return head+note+scope+tools+`<div class="facts3 wide"><div><div class="v">${rows.length}</div><div class="s">Contracts shown</div></div><div><div class="v">${soon}</div><div class="s">Ending within 6 months</div></div><div><div class="v">${rows.filter(r=>(r.recurrence||[]).some(t=>t.startsWith('Repeat buyer'))).length}</div><div class="s">From repeat buyers</div></div></div>`
+  return head+note+scope+tools+`<div class="facts3 wide"><div><div class="v">${rows.length}</div><div class="s">Contracts shown</div></div><div><div class="v">${soon}</div><div class="s">Ending within 6 months</div></div><div><div class="v">${rows.filter(r=>(r.recurrence||[]).length).length}</div><div class="s">Multi-year or multiple-order contracts</div></div></div>`
     +(rows.length?`<div class="tbl" role="table">${th}${rows.map(rowHtml).join('')}</div>`:`<div class="empty sm">No contracts match these filters.</div>`);
 }
 
