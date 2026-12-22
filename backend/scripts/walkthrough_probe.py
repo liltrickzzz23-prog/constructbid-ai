@@ -1,0 +1,92 @@
+"""Staging only, read-only: reproduce what Mac saw in his walkthrough (company "Atlantic Mechanical & Construction").
+Prints the profile (no personal data), how every page counts its records, and the notice text and saved analysis
+behind the DSCR Building 70 roof and the NIH MACC examples. Writes nothing. Prints [WALK] lines."""
+import os, sys, re, json, collections
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def P(*a): print("[WALK]", *a, flush=True)
+
+def ui_bucket(x):
+    s = x.get("status") or "new"
+    if s in ("pursuing", "submitted", "passed"): return s
+    if s in ("won", "lost"): return "done"
+    if x.get("closed"): return "closed"
+    k = x["rec"]["key"]
+    if k in ("ineligible", "outside", "weak"): return "notfit"
+    if k == "noloc": return "checkloc"
+    if k == "sub": return "sub"
+    return "review"
+
+def window(text, pat, w=220):
+    out = []
+    for m in re.finditer(pat, text or "", re.I):
+        a = max(0, m.start() - w); b = min(len(text), m.end() + w)
+        out.append(re.sub(r"\s+", " ", text[a:b]))
+        if len(out) >= 3: break
+    return out
+
+def main():
+    if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1": P("not staging"); return
+    from fastapi.testclient import TestClient
+    import app.main as M
+    from app.database import SessionLocal, Company, User, Opportunity, NoticeAnalysis, CompanyAnalysis
+    se = SessionLocal()
+    cos = [c for c in se.query(Company).all() if "atlantic mechanical" in (c.name or "").lower()]
+    if not cos: P("company not found"); return
+    co = cos[-1]; u = se.query(User).filter(User.company_id == co.id).first()
+    cd = M.c2d(co)
+    P("company", co.id, "| trial ends", co.trial_ends_at, "| created", co.created_at if hasattr(co, "created_at") else "")
+    P("profile", json.dumps({k: cd.get(k) for k in ("naics", "services", "regions", "certifications", "bonding_capacity")}))
+    st = se.get(M.CompanySetting, co.id)
+    P("geo scope", M.geo_scope(se, cd), "| saved", bool(st and st.geo_scope), "| default", M.GEO.default_scope(cd))
+    se.close()
+    c = TestClient(M.app, base_url="https://" + (os.environ.get("RAILWAY_PUBLIC_DOMAIN") or "testserver"))
+    c.cookies.set("cb_preview", M._hash_pw(os.environ.get("PREVIEW_PASSWORD", "")))
+    h = {"Authorization": "Bearer " + M.ct(u.id, co.id, getattr(u, "session_version", 0) or 0)}
+    opps = c.get("/api/opportunities", headers=h).json()
+    from datetime import date
+    for x in opps:
+        x["closed"] = (x.get("fit") or {}).get("label") in ("Closed", "Appears cancelled") or (x.get("due_date") and x["due_date"][:10] < date.today().isoformat()) or x["rec"]["key"] == "closed"
+    P("records", len(opps))
+    P("buckets", dict(collections.Counter(ui_bucket(x) for x in opps)))
+    P("rec keys (all)", dict(collections.Counter(x["rec"]["key"] for x in opps)))
+    op = [x for x in opps if not x["closed"]]
+    P("rec keys (not closed)", dict(collections.Counter(x["rec"]["key"] for x in op)))
+    P("fit.practical among not closed", sum(1 for x in op if (x.get("fit") or {}).get("practical")), "| practical & strong", sum(1 for x in op if (x.get("fit") or {}).get("practical") and x["rec"]["key"] == "strong"))
+    P("insights 'where' (not closed, by state)", collections.Counter((x.get("pop_state") or "?") for x in op).most_common(10))
+    rel = [x for x in op if ui_bucket(x) in ("review", "pursuing", "submitted", "sub", "checkloc")]
+    P("relevant open by state", collections.Counter((x.get("pop_state") or "?") for x in rel).most_common(10))
+    P("geo classes among strong", collections.Counter((x["rec"].get("geo") or {}).get("class") for x in op if x["rec"]["key"] == "strong"))
+    strong = [x for x in op if x["rec"]["key"] == "strong" and (x.get("status") or "new") == "new"]
+    for x in strong[:14]:
+        P("strong:", x["title"][:70], "|", x.get("pop_state"), "|", x.get("naics"), "|", x["rec"]["trade"].get("score"), "|", (x["rec"].get("blocker") or {}).get("text", "")[:80])
+    for x in [x for x in opps if re.search(r"rental|rent\b|lease", x["title"] or "", re.I)][:8]:
+        P("rental-like:", x["title"][:80], "|", x["rec"]["key"], "|", x.get("naics"), "| psc", x.get("psc_code"))
+    se = SessionLocal()
+    for pat in (r"DSCR.*(B70|Building 70|BLDG 70)|Building 70 Roof", r"NIH.*(MACC|MULTIPLE.AWARD)"):
+        hits = [o for o in se.query(Opportunity).filter(Opportunity.company_id == co.id).all() if re.search(pat, o.title or "", re.I)]
+        for o in hits[:2]:
+            P("== notice", o.title[:90], "| sol", o.sam_sol_number, "| naics", o.naics, "| type", o.sam_type, "| due", o.response_deadline_raw or o.due_date, "| set-aside", o.set_aside, "| value", o.value)
+            t = o.description_text or ""
+            P("   text length", len(t), "| attachments", len(o.resource_links or []))
+            for lab, pat2 in (("miles", r"\b\d{2,4}[- ]?(mile|mi\.)"), ("site visit", r"site visit|pre-?bid"), ("bond", r"\bbond"), ("naics", r"\b23\d{4}\b"), ("size", r"size standard|small business"),
+                              ("award", r"multiple award|MATOC|MACC|seed project|task order|IDIQ|minimum guarantee|capacity"), ("past perf", r"past performance")):
+                for wtxt in window(t, pat2, 160): P("  ", lab, ":", wtxt[:330])
+            na = se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id == o.sam_notice_id).order_by(NoticeAnalysis.created_at.desc()).first()
+            ca = se.query(CompanyAnalysis).filter(CompanyAnalysis.opportunity_id == o.id, CompanyAnalysis.company_id == co.id).first()
+            if na and na.data:
+                for r in (na.data.get("requirements") or [])[:18]:
+                    P("   AI req", r.get("category"), "|", (r.get("text") or "")[:150], "| quote:", (r.get("quote") or r.get("evidence") or "")[:120])
+                P("   AI attachments reviewed?", json.dumps({k: na.data.get(k) for k in ("attachments_reviewed", "sources", "documents") if k in na.data})[:200])
+            if ca and ca.data:
+                P("   company verdict", ca.data.get("verdict"), "|", (ca.data.get("headline") or "")[:200])
+                for k in ("blockers", "gaps", "risks", "checks"):
+                    if ca.data.get(k): P("   company", k, json.dumps(ca.data.get(k))[:400])
+            rec = next((x["rec"] for x in opps if x["id"] == o.id), None)
+            if rec: P("   rec now", rec["key"], "| blocker", json.dumps(rec.get("blocker"))[:200], "| evidence", json.dumps(rec.get("evidence"))[:400])
+    se.close()
+
+if __name__ == "__main__":
+    try: main()
+    except Exception as e:
+        import traceback; P("ERROR", type(e).__name__, str(e)[:300]); traceback.print_exc()
