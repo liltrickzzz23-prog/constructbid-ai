@@ -1138,7 +1138,7 @@ def test_unsubscribe_one_click_and_confirmation(auth, monkeypatch):
         se.expire_all(); assert se.get(Company, cid).digest_frequency == "off"
         q3 = EO.unsubscribe_url(cid, "weekly").split("?", 1)[1]
         client.post("/email/unsubscribe?" + q3); se.expire_all(); assert se.get(CS, cid).weekly_report is False
-        assert client.get("/api/settings/email", headers=auth).json() == {"weekly_report": False}
+        assert client.get("/api/settings/email", headers=auth).json()["weekly_report"] is False
         assert client.put("/api/settings/email", headers=auth, json={"weekly_report": True}).json()["weekly_report"] is True
         assert EO.unsub_headers(cid, "weekly")["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
         assert EO.unsubscribe_url(cid, "onboarding") is None

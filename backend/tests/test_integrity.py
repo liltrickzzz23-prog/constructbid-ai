@@ -1189,3 +1189,24 @@ def test_document_categories_and_expiry(auth):
     assert docs[b]["category"] == "bonding" and docs[b]["expiry"] == "expired"
     assert client.patch(f"/api/documents/{b}", headers=auth, json={"expires_on": "3/1/27"}).status_code == 400
     assert client.post("/api/documents", headers=auth, json={"name": "x", "file_data": "", "expires_on": "soon"}).status_code == 400
+
+def test_field_report_ai_cannot_add_facts(auth, fake_http):
+    fake_http.responder = staticmethod(lambda url, json: FakeResp({"content": [{"type": "text", "text":
+        '{"work":"Set RTU-2 on the roof","crew":"6 electricians and 2 plumbers on site","issues":"Crane arrived late","safety":null,"weather":"Sunny, 45 degrees","tomorrow":null}'}]}))
+    d = _fr(auth, "Set RTU-2 on the roof. Crane arrived late. Electricians on site.")
+    rep = d["report"]
+    assert "6 electricians" not in rep and "45 degrees" not in rep and "Sunny" not in rep
+    assert "Electricians on site." in rep.split("─── CREW AND SUBS ───")[1].split("───")[0]   # the notes' own words
+    assert "Crane arrived late" in rep and set(d["replaced_sections"]) == {"crew", "weather"}
+    assert "word for word from your notes" in rep
+
+def test_field_report_grounding_allows_rewording():
+    assert m.fr_grounded("Installed ductwork on level 2", "installing ductwork level 2 today")
+    assert not m.fr_grounded("Installed ductwork on level 3", "installing ductwork level 2 today")
+    assert not m.fr_grounded("Inspector approved the framing", "framing continued")
+
+def test_email_delivery_status_and_csv_export(auth):
+    assert client.get("/api/settings/email", headers=auth).json()["delivery"] == "paused"     # CUSTOMER_EMAIL_MODE is off in tests
+    r = client.get("/api/export/opportunities.csv", headers=auth)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    assert r.text.splitlines()[0].startswith("Title,Agency,Solicitation")

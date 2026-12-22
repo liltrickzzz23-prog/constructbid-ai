@@ -1619,7 +1619,7 @@ function viewCompany(){
       <section class="card fcard"><div class="sect"><h2>Where you see contracts</h2></div>
         ${field('Default area', `<select class="sel" id="geoScope" style="width:100%">${(geo.options||[]).map(o=>`<option value="${esc(o.value)}" ${o.value===geo.scope?'selected':''}>${esc(o.label)}</option>`).join('')}</select>`, 'Applies to your opportunity list and email alerts. Fit scores don’t change.')}
       </section>
-      <section class="card fcard"><div class="sect"><h2>Email alerts</h2></div><p class="muted" style="margin:0;font-size:13px">${co.notify_enabled?`New-match alerts are on at a fit score of ${co.notify_min_score||75} or higher.`:'New-match alerts are off.'} Digest: ${esc({off:'off',daily:'daily',weekly:'weekly'}[co.digest_frequency||'weekly'])}.</p><button class="btn" data-go="settings">${ic('settings')}Change in Settings</button></section>
+      <section class="card fcard"><div class="sect"><h2>Email alerts</h2></div><p class="muted" style="margin:0;font-size:13px">${co.notify_enabled?`New-match alerts are on for ${(co.notify_min_score??75)>=75?'strong fits only':'strong fits and opportunities worth reviewing'}.`:'New-match alerts are off.'} Digest: ${esc({off:'off',daily:'daily',weekly:'weekly'}[co.digest_frequency||'weekly'])}.${(P.company.em||{}).delivery==='paused'?' Email delivery hasn\'t started yet.':''}</p><button class="btn" data-go="settings">${ic('settings')}Change in Settings</button></section>
       <section class="card fcard"><div class="sect"><h2>Plan</h2></div><p style="margin:0 0 12px">${plan}</p>
         ${['active','past_due'].includes(co.plan_status)?`<button class="btn" data-billing>Manage billing</button>`:co.plan_status==='complimentary'?'':`<button class="btn primary" data-upgrade>Subscribe</button>`}</section>
       <section class="card fcard"><div class="sect"><h2>Capability statement</h2></div><p class="muted" style="margin:0 0 12px;font-size:13px">A one-page PDF built from this profile.</p><button class="btn" data-capstmt>${ic('doc')}Download PDF</button></section>
@@ -1824,6 +1824,7 @@ function viewSettings(){
   const {co,em}=P.company; const me=S.me?.user||{}; const theme=localStorage.getItem('cb_app_theme')||'system';
   return head+pageErr('company')+`<div class="cgrid">
     <form class="card fcard" id="coEmail"><div class="sect"><h2>Email alerts</h2></div>
+      ${em.delivery==='paused'?`<div class="banner" style="margin:0">${ic('alert')}Email delivery hasn't started yet, so no alerts or digests are being sent. Your choices are saved and apply once it starts.</div>`:''}
       <label class="tgl"><input type="checkbox" name="notify_enabled" ${co.notify_enabled?'checked':''}> <span><b>New-match alerts</b><br><span class="muted" style="font-size:12.5px">At most two emails a day. Each contract is sent once.</span></span></label>
       ${field('Alert me about', `<select class="sel" name="notify_min_score" style="width:100%"><option value="75" ${(co.notify_min_score??75)>=75?'selected':''}>Strong fits only</option><option value="55" ${(co.notify_min_score??75)<75?'selected':''}>Strong fits and opportunities worth reviewing</option></select>`, 'Uses the same recommendation you see on Today. Not-eligible, outside-your-area and closed notices are never emailed.')}
       ${field('Send alerts to', `<input name="notify_email" type="email" value="${esc(co.notify_email||me.email||'')}">`)}
@@ -1840,7 +1841,7 @@ function viewSettings(){
         <div class="factions"><button class="btn">Change password</button><span class="muted fmsg" id="pwMsg"></span></div></form>
       <section class="card fcard"><div class="sect"><h2>Account</h2></div>
         <div style="font-size:13.5px"><b>${esc(me.name||me.email||'')}</b><div class="muted">${esc(me.email||'')}</div></div>
-        <div class="factions"><button class="btn" data-go="company">Company profile and plan</button><button class="btn quiet" data-logout style="color:var(--urgent)">${ic('out')}Log out</button></div></section>
+        <div class="factions"><button class="btn" data-go="company">Company profile and plan</button><button class="btn" data-exportcsv>${ic('doc')}Export opportunities (CSV)</button><button class="btn quiet" data-logout style="color:var(--urgent)">${ic('out')}Log out</button></div></section>
     </div></div>`;
 }
 function applyTheme(){ const t=localStorage.getItem('cb_app_theme')||'system'; const dark = t==='dark' || (t==='system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.theme=dark?'dark':'light'; }
@@ -2030,6 +2031,7 @@ document.addEventListener('click', async e=>{
   if(d.cladd!==undefined){ const id=d.id; const sg=(S.clSuggest||{})[id]||[]; const it=sg[+d.cladd]; if(!it) return; S.clSuggest[id]=sg.filter((_,j)=>j!==+d.cladd);
     const items=[...(S.checklist[id]||[]),it]; S.checklist[id]=items; renderPanel(); api(`/api/opportunities/${id}/checklist`,{method:'PUT',body:JSON.stringify({items})}).catch(()=>toast('Could not save checklist')); return; }
   if(d.firmsize){ loadFirms(d.id,d.firmsize); return; }
+  if(d.exportcsv!==undefined){ try{ const r=await fetch('/api/export/opportunities.csv',{headers:{Authorization:'Bearer '+S.token}}); if(!r.ok) throw new Error('Export failed'); const b=await r.blob(); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='constructbid-opportunities.csv'; document.body.appendChild(a); a.click(); a.remove(); }catch(e){ toast(e.message); } return; }
   if(d.doccancel!==undefined){ P.docDraft=null; render(); return; }
   if(d.docedit!==undefined){ P.docEdit=d.docedit||null; render(); return; }
   if(d.covback!==undefined){ COV.stage=Math.max(1,(COV.stage||1)-1); COV.err=''; render(); return; }

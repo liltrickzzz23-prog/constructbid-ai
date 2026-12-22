@@ -1884,10 +1884,29 @@ async def unsubscribe_post(request:Request,c:str="",k:str="",s:str=""):
     _unsub_apply(c,k)
     return _unsub_page(f"<p style='margin:0'>Done. You won't receive {_UNSUB_LABEL[k]} anymore.</p>")
 
+@app.get("/api/export/opportunities.csv")
+def export_opps(request:Request):
+    """Your opportunity list as a spreadsheet: what each one is, its list, recommendation, dates and your own records."""
+    import csv,io
+    rows=list_opps(request)
+    buf=io.StringIO();w=csv.writer(buf)
+    w.writerow(["Title","Agency","Solicitation","NAICS","Set-aside","Place","Due date","List","Recommendation","Reason","Status","Submitted","Bid amount","Result value","SAM.gov link"])
+    for d in rows:
+        rec=d.get("rec") or {}
+        w.writerow([d.get("title",""),d.get("agency",""),d.get("sam_sol_number",""),d.get("naics",""),d.get("set_aside",""),
+                    ", ".join(x for x in (d.get("pop_city") or "",d.get("pop_state") or d.get("location") or "") if x),d.get("due_date",""),
+                    BUCKETS.LABELS.get(d.get("bucket"),d.get("bucket","")),rec.get("label",""),(rec.get("blocker") or {}).get("text","") or rec.get("headline",""),
+                    d.get("status","new"),d.get("submitted_at",""),d.get("bid_amount") or "",d.get("outcome_value") or "",d.get("sam_link","")])
+    from fastapi.responses import Response
+    return Response(buf.getvalue(),media_type="text/csv",headers={"Content-Disposition":"attachment; filename=constructbid-opportunities.csv"})
+
 @app.get("/api/settings/email")
 def get_email_settings(request:Request):
     u=gu(request);se=SessionLocal()
-    try:cs_=se.get(CompanySetting,u["company_id"]);return{"weekly_report":True if cs_ is None or cs_.weekly_report is None else bool(cs_.weekly_report)}
+    try:
+        from app import email_out as EO
+        cs_=se.get(CompanySetting,u["company_id"])
+        return{"weekly_report":True if cs_ is None or cs_.weekly_report is None else bool(cs_.weekly_report),"delivery":"active" if EO.mode()=="on" else "paused"}
     finally:se.close()
 
 class EmailSettingsReq(BaseModel):
@@ -2268,6 +2287,37 @@ def fr_render(project,date_str,prepared_by,fields,source):
 def fr_fallback_fields(notes):
     return{"work":notes.strip(),"safety":fr_safety_from_notes(notes)}
 
+FR_STOP=set("the a an and or of to in on at for with was were is are be been by from as it this that we our they their had has have not no".split())
+FR_KEYS={"crew":r"\b(crew|workers?|men|guys|laborers?|electricians?|plumbers?|carpenters?|operators?|foreman|sub(contractor)?s?)\b",
+         "issues":r"\b(issue|problem|delay|late|broke|broken|short|missing|waiting|hold|rework|leak|damage)\w*",
+         "weather":r"\b(rain|snow|wind|sun|cloud|cold|hot|heat|freez|storm|weather|degrees?|°)\w*",
+         "tomorrow":r"\b(tomorrow|next|plan|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"}
+def _fr_words(t):return [w for w in re.findall(r"[a-z]+",t.lower()) if len(w)>=4 and w not in FR_STOP]
+def fr_grounded(text,notes):
+    """True when every number in the text is in the notes and most of its words are (allowing light rewording)."""
+    nl=notes.lower()
+    for n in re.findall(r"\d+(?:[.:]\d+)?",text):
+        if n not in nl:return False
+    ws=_fr_words(text)
+    if not ws:return True
+    stems={w[:5] for w in _fr_words(notes)}
+    return sum(1 for w in ws if w[:5] in stems)/len(ws)>=0.7
+def fr_ground(fields,notes):
+    """Deterministic check after the AI: a section that adds facts not in the notes is replaced by the notes' own
+    sentences on that subject (or left as not reported), and the report says so."""
+    out=dict(fields);flagged=[]
+    for k,_ in FR_SECTIONS:
+        v=out.get(k)
+        if not v or v=="No incidents reported" or fr_grounded(v,notes):continue
+        flagged.append(k)
+        pat=FR_KEYS.get(k)
+        own=" ".join(x for x in _sentences(notes) if pat and re.search(pat,x,re.I)) if pat else ""
+        out[k]=own or None
+        if k=="work" and not out[k]:out[k]=notes.strip()
+        if k=="safety":out[k]=fr_safety_from_notes(notes)
+    out["_flagged"]=flagged
+    return out
+
 async def fr_ai_fields(notes,ak):
     prompt=f"""Sort a construction superintendent's daily notes into report sections. Return only JSON with these keys:
 work, crew, issues, safety, weather, tomorrow. Each value is a short plain-English string using only facts in the notes, or null.
@@ -2288,6 +2338,7 @@ Notes:
     try:data=json.loads(m.group(0))
     except Exception:return None
     out={k:(str(data.get(k)).strip() if data.get(k) not in (None,"","null") else None) for k,_ in FR_SECTIONS}
+    out=fr_ground(out,notes)
     # Safety guard: if the notes mention safety words, never let the AI drop them.
     kw=fr_safety_from_notes(notes)
     if kw and not out.get("safety"):out["safety"]=kw
@@ -2297,7 +2348,7 @@ Notes:
 
 @app.post("/api/field-report")
 async def field_report(req:FRReq,request:Request):
-    u=gu(request);today=datetime.now().strftime("%A, %B %d, %Y")
+    u=gu(request);today=datetime.now(BUCKETS.ET).strftime("%A, %B %-d, %Y")
     prepared_by=""
     if SessionLocal:
         se=SessionLocal()
@@ -2313,7 +2364,10 @@ async def field_report(req:FRReq,request:Request):
             if fields:source="AI"
         except Exception as e:print(f"[FIELD REPORT] AI error: {str(e)[:100]}")
     if not fields:fields=fr_fallback_fields(req.notes)
-    return{"report":fr_render(req.project_name,today,prepared_by,fields,source),"sections":{k:(fields.get(k) or None) for k,_ in FR_SECTIONS},"source":source}
+    flagged=fields.pop("_flagged",[]) if isinstance(fields,dict) else []
+    rep=fr_render(req.project_name,today,prepared_by,fields,source)
+    if flagged:rep+=f"\nSections taken word for word from your notes because the AI added details that weren't in them: {', '.join(dict(FR_SECTIONS)[k] for k in flagged)}."
+    return{"report":rep,"sections":{k:(fields.get(k) or None) for k,_ in FR_SECTIONS},"source":source,"replaced_sections":flagged}
 
 @app.get("/api/projects")
 def projects(request:Request):
