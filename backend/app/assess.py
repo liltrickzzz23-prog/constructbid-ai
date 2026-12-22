@@ -361,7 +361,9 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     else: elig = "no_known_barrier"
     out["assess"] = {"version": VERSION, "eligibility": elig, "scope": sc, "checks": checks, "trade_label": trade_label, "must_confirm": [c["text"] for c in must],
                      "preliminary": pub is None, "attachments": {"listed": n_attach, "reviewed": docs_reviewed},
-                     "ai_claims": ai, "bonding": bonds, "frozen_key": key}
+                     "ai_claims": ai, "bonding": bonds, "frozen_key": key,
+                     "dates": [{"kind": "site_visit", "date": v_["date"], "mandatory": v_["mandatory"], "passed": v_["passed"], "quote": v_["quote"][:240]} for v_ in visits]
+                              + [{"kind": "questions", "date": q_["date"], "passed": q_["passed"], "quote": q_["quote"][:240]} for q_ in qs]}
     out["headline"] = decision_line(o, cd, out, sc)
     return out
 

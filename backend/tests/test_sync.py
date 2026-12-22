@@ -334,7 +334,7 @@ def test_archived_notice_is_flagged_not_presented_as_active(tmp_path, auth, monk
 
 def test_geography_setting_defaults_saves_and_classifies(tmp_path, auth):
     g = client.get("/api/settings/geo", headers=auth).json()
-    assert g["default"] == "area_adjacent" and g["scope"] == "area_adjacent" and g["saved"] is False
+    assert g["default"] == "area" and g["scope"] == "area" and g["saved"] is False
     assert [o["value"] for o in g["options"]] == ["area", "area_adjacent", "nationwide", "outside"]
     se = SessionLocal()
     try:

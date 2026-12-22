@@ -66,3 +66,22 @@ def test_panel_keeps_scroll_and_open_sections_on_rerender(server):
         pg.evaluate("() => { document.querySelector('#panel').dataset.sel='other'; renderPanel(); }")
         assert pg.evaluate("() => document.querySelector('#panel .scroll').scrollTop") == 0
         b.close()
+
+def test_calendar_sorts_by_time_groups_by_calendar_week_and_exports_ics(server):
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        pg = b.new_page()
+        pg.route("**/*", lambda rt: rt.continue_() if rt.request.url.startswith(server) else rt.abort())
+        pg.goto(server + "/app")
+        res = pg.evaluate("""() => {
+          const ev=[{date:'2027-01-08',raw:'2027-01-08T14:00:00-05:00',title:'B',id:'2',src:'SAM.gov',due:true},
+                    {date:'2027-01-08',raw:'2027-01-08T10:00:00-06:00',title:'A, roof; HVAC',id:'1',src:'SAM.gov',due:true},
+                    {date:'2027-01-08',raw:'',title:'C',id:'3',src:'Notice text',kind:'site_visit'}];
+          const sorted=[...ev].sort(calCmp).map(e=>e.title);
+          return {sorted, ics: icsFor(ev)}; }""")
+        assert res["sorted"] == ["A, roof; HVAC", "B", "C"]      # 10:00 CT is 16:00 UTC, before 2:00 PM ET (19:00 UTC); untimed last
+        ics = res["ics"]
+        assert ics.startswith("BEGIN:VCALENDAR") and ics.count("BEGIN:VEVENT") == 3
+        assert "DTSTART:20270108T190000Z" in ics and "DTSTART:20270108T160000Z" in ics and "DTSTART;VALUE=DATE:20270108" in ics
+        assert "SUMMARY:Bid due: A\\, roof\\; HVAC" in ics
+        b.close()

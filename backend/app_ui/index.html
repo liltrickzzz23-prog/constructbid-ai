@@ -799,7 +799,7 @@ function bucket(x){
 }
 function fitBlock(x){
   const t=x.rec.trade||{}; const s=t.score||0;
-  return `<div class="fit" title="Trade match: how closely the work matches your NAICS codes and trade words. It is not a chance of winning."><div class="lbl muted" style="font-weight:500;font-size:12px">Trade match <span class="mono" style="color:var(--text);font-weight:600">${s}</span></div><div class="bar"><i style="width:${Math.max(4,s)}%;background:${s>=75?'var(--good)':s>=50?'var(--warn)':'var(--muted)'}"></i></div></div>`;
+  return `<div class="fit" title="Trade match: how closely the work matches your NAICS codes and trade words. It is not a chance of winning."><div class="lbl muted" style="font-weight:500;font-size:12px"><span style="color:var(--text);font-weight:600">${esc(((x.rec.assess||{}).trade_label)||tradeLabel(s))}</span></div><div class="bar"><i style="width:${Math.max(4,s)}%;background:${s>=75?'var(--good)':s>=50?'var(--warn)':'var(--muted)'}"></i></div></div>`;
 }
 function dueKV(x){
   const dl=x.rec.deadline||{}; const resp = dl.kind==='response';
@@ -1044,31 +1044,63 @@ function calEvents(){
   const all=OPPS(); const ev=[];
   for (const x of all){
     if (x.closed && x.status!=='submitted') continue;
-    const care = x.status==='pursuing'||x.status==='submitted'||x.saved||(!x.decided&&x.fit.practical);
+    const care = x.status==='pursuing'||x.status==='submitted'||x.saved||(!x.decided&&x.insight_group==='actionable')||(!x.decided&&x.fit.practical);
     if (!care) continue;
-    if (x.due_date) ev.push({date:x.due_date,time:fmtTime(x.response_deadline_raw),title:x.titleClean,due:x.rec.deadline.kind==='bid',resp:x.rec.deadline.kind==='response',id:x.id,k:x.status==='pursuing'?'brand':(x.days!==null&&x.days<=7?'urgent':'muted'),src:'SAM.gov'});
+    const raw=x.deadline_raw||x.response_deadline_raw||'';
+    if (x.due_date) ev.push({date:x.due_date,time:fmtTime(raw),raw,title:x.titleClean,due:x.rec.deadline.kind==='bid',resp:x.rec.deadline.kind==='response',id:x.id,k:x.status==='pursuing'?'brand':(x.days!==null&&x.days<=7?'urgent':'muted'),src:'SAM.gov'});
+    for (const d of ((x.rec.assess||{}).dates||[])) if(!d.passed) ev.push({date:d.date,time:'',raw:'',title:`${d.kind==='site_visit'?(d.mandatory?'Mandatory site visit':'Site visit'):'Questions due'}: ${x.titleClean}`,id:x.id,k:d.mandatory?'urgent':'muted',src:'Notice text',kind:d.kind});
     const intel=S.intel[x.id]; const kd = intel && intel.public && intel.public.key_dates || [];
     for (const d of kd){ const m=/(\d{4})-(\d{2})-(\d{2})/.exec(d.date)||null; let iso=null;
       if (m) iso=m[0]; else { const t=Date.parse(d.date); if(!isNaN(t)) { const dd=new Date(t); iso=`${dd.getFullYear()}-${String(dd.getMonth()+1).padStart(2,'0')}-${String(dd.getDate()).padStart(2,'0')}`; } }
       if (iso) ev.push({date:iso,time:'',title:`${d.label}: ${x.titleClean}`,id:x.id,k:'muted',src:d.source}); }
   }
-  return ev.sort((a,b)=>a.date.localeCompare(b.date));
+  // Same day: timed items in time order (converted to UTC so mixed time zones compare correctly), then untimed ones.
+  for (const w of (P.rcw||[])) if(w.end_date) ev.push({date:w.end_date,time:'',raw:'',title:`Contract ends (watch for the follow-on): ${agencyShort(w.sub_agency||w.agency)||'Agency'}${w.incumbent?', held by '+smartCase(w.incumbent):''}`,id:'',k:'muted',src:'USAspending.gov',kind:'recompete'});
+  const seenK=new Set();
+  return ev.filter(e=>{ const k=e.id+'|'+e.date+'|'+e.title; if(seenK.has(k)) return false; seenK.add(k); return true; })
+           .sort(calCmp);
+}
+function calCmp(a,b){ const t=e=>{ if(!e.raw) return '\uffff'; const d=new Date(e.raw); return isNaN(d)?'\uffff':d.toISOString(); };
+  const c=(x,y)=>x<y?-1:x>y?1:0; return c(a.date,b.date)||c(t(a),t(b))||a.title.localeCompare(b.title); }
+function icsFor(ev){
+  const esc2=s=>String(s||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ConstructBid AI//Calendar//EN','CALSCALE:GREGORIAN'];
+  for(const e of ev){
+    const d=new Date(e.raw); const timed=e.raw&&!isNaN(d);
+    const day=e.date.replace(/-/g,''); const next=new Date(e.date+'T00:00:00Z'); next.setUTCDate(next.getUTCDate()+1);
+    lines.push('BEGIN:VEVENT',`UID:${e.id}-${day}-${(e.kind||'due')}@constructbidai.com`,`DTSTAMP:${stamp}`,
+      timed?`DTSTART:${d.toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'')}`:`DTSTART;VALUE=DATE:${day}`,
+      timed?`DTEND:${new Date(d.getTime()+30*60000).toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'')}`:`DTEND;VALUE=DATE:${next.toISOString().slice(0,10).replace(/-/g,'')}`,
+      `SUMMARY:${esc2((e.due?'Bid due: ':e.resp?'Response date: ':'')+e.title)}`,`DESCRIPTION:${esc2('Source: '+e.src+'. Check the notice on SAM.gov for the official date and time.')}`,'END:VEVENT');
+  }
+  lines.push('END:VCALENDAR'); return lines.join('\r\n');
+}
+function downloadIcs(){
+  const today=new Date(); today.setHours(0,0,0,0);
+  const ev=calEvents().filter(e=>parseDate(e.date)>=today);
+  const b=new Blob([icsFor(ev)],{type:'text/calendar'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='constructbid-deadlines.ics'; document.body.appendChild(a); a.click(); a.remove();
+  toast(`${plural(ev.length,'date')} exported`);
 }
 function viewCalendar(){
+  if(!P.rcw && !P.rcw_err) pageLoad('rcw', ()=>api('/api/recompetes/watch'));
   const ev=calEvents(); const today=new Date(); today.setHours(0,0,0,0);
   const base=S.calMonth? new Date(S.calMonth) : new Date(today.getFullYear(),today.getMonth(),1);
   const start=new Date(base); start.setDate(1-start.getDay());
   const by={}; ev.forEach(e=>(by[e.date]=by[e.date]||[]).push(e));
   const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   let cells=''; for(let i=0;i<42;i++){ const d=new Date(start); d.setDate(start.getDate()+i); const k=iso(d); const inm=d.getMonth()===base.getMonth(); const isT=d.getTime()===today.getTime();
-    cells+=`<div class="cell ${inm?'':'out'}"><div class="dn ${isT?'today':''}">${d.getDate()}</div>${(by[k]||[]).slice(0,3).map(e=>`<button class="cev ${e.k}" data-open="${e.id}" title="${esc((e.due?'Bid due: ':e.resp?'Response date: ':'')+e.title)}">${esc(e.title)}</button>`).join('')}${(by[k]||[]).length>3?`<div class="muted" style="font-size:11px">+${by[k].length-3} more</div>`:''}</div>`; }
-  const upcoming=ev.filter(e=>parseDate(e.date)>=today).slice(0,14);
-  const weekLabel=d=>{ const n=Math.floor((parseDate(d)-today)/dayMs); return n<7?'This week':n<14?'Next week':'Later'; };
+    cells+=`<div class="cell ${inm?'':'out'}"><div class="dn ${isT?'today':''}">${d.getDate()}</div>${(by[k]||[]).slice(0,3).map(e=>`<button class="cev ${e.k}" ${e.id?`data-open="${e.id}"`:'data-go="recomp"'} title="${esc((e.due?'Bid due: ':e.resp?'Response date: ':'')+e.title)}">${esc(e.title)}</button>`).join('')}${(by[k]||[]).length>3?`<div class="muted" style="font-size:11px">+${by[k].length-3} more</div>`:''}</div>`; }
+  const upcoming=ev.filter(e=>parseDate(e.date)>=today).slice(0,30);
+  // Calendar weeks (Sunday to Saturday), not rolling 7-day windows.
+  const wkStart=new Date(today); wkStart.setDate(today.getDate()-today.getDay());
+  const weekLabel=d=>{ const x=parseDate(d); if(x.getTime()===today.getTime()) return 'Today'; const n=Math.floor((x-wkStart)/dayMs); return n<7?'Later this week':n<14?'Next week':x.getMonth()===today.getMonth()?'Later this month':x.toLocaleDateString('en-US',{month:'long',year:'numeric'}); };
   let agenda='', lastG='';
   for (const e of upcoming){ const g=weekLabel(e.date); if(g!==lastG){ agenda+=`<div class="ag">${g}</div>`; lastG=g; }
-    agenda+=`<button class="arow" data-open="${e.id}"><span class="bar2 ${e.k}"></span><span style="flex:1;min-width:0"><span class="muted" style="font-size:12.5px">${esc(fmtDate(e.date))}${e.time?' · '+e.time:''}</span><br><b>${e.due?'Bid due: ':e.resp?'Response date (not a bid): ':''}${esc(e.title)}</b><br><span class="muted" style="font-size:12px">Source: ${esc(e.src)}</span></span></button>`; }
+    agenda+=`<button class="arow" ${e.id?`data-open="${e.id}"`:'data-go="recomp"'}><span class="bar2 ${e.k}"></span><span style="flex:1;min-width:0"><span class="muted" style="font-size:12.5px">${esc(fmtDate(e.date))}${e.time?' · '+e.time:''}</span><br><b>${e.due?'Bid due: ':e.resp?'Response date (not a bid): ':''}${esc(e.title)}</b><br><span class="muted" style="font-size:12px">Source: ${esc(e.src)}</span></span></button>`; }
   const unknown = OPPS().filter(x=>!x.closed && x.days===null && x.stage.accepting && (x.status==='pursuing'||x.saved)).length;
-  return `<div class="top"><div><h1>Calendar</h1><div class="sub">Deadlines and key dates for contracts you pursue, save, or that strongly fit. Dates come from SAM.gov or from documents the AI reviewed.</div></div></div>
+  return `<div class="top"><div><h1>Calendar</h1><div class="sub">Deadlines and key dates for contracts you pursue, save, or that are actionable. Each date shows where it came from: SAM.gov, the notice text, or documents the AI reviewed.</div></div>
+    <div class="acts"><button class="btn" data-ics>${ic('cal')}Export to your calendar (.ics)</button></div></div>
     <div class="grid2"><div><div class="calh"><button class="btn sm icon" data-calnav="-1" aria-label="Previous month">‹</button><h2>${base.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><button class="btn sm icon" data-calnav="1" aria-label="Next month">›</button><button class="btn sm" data-calnav="0">Today</button></div>
       <div class="calg">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="ch2">${d}</div>`).join('')}${cells}</div></div>
       <section class="card" style="padding:18px 20px"><div class="sect"><h2>Agenda</h2></div>${agenda||'<p class="muted" style="font-size:13px">No upcoming dates.</p>'}
@@ -1128,7 +1160,7 @@ function glance(x){
           return cell('val','Estimated size', esc(mm?mm[0].replace(/\.00\b/g,''):clip(mag.text,64)), esc(clip(mag.text,110)), pv('a')); })()
       : cell('val','Contract value','<span class="muted">Not published</span>', 'Most solicitations don’t list one', pv('m'))}
     ${cell('sa','Set-aside', esc(x.set_aside && x.set_aside!=='Full & Open' ? x.set_aside : 'None (open to all)'), x.fit.flags.disq?'<span style="color:var(--urgent)">Your profile doesn’t meet it</span>':'', pv('v'))}
-    ${cell('fit','Profile fit', `<span class="${x.fit.cls}">${esc(x.fit.label)}</span> <span class="mono muted" style="font-size:13px">${x.score}/100</span>`, (((S.intel[x.id]||{}).company||{}).verdict==='Probably not a fit'?'<span style="color:var(--warn)">The AI review found possible blockers below</span>':'Profile match, not a chance of winning'), pv('c'))}
+    ${cell('fit','Profile fit', `<span class="${x.fit.cls}">${esc(x.fit.label)}</span> <span class="muted" style="font-size:13px">${esc(((x.rec.assess||{}).trade_label)||tradeLabel(x.score||0))}</span>`, (((S.intel[x.id]||{}).company||{}).verdict==='Probably not a fit'?'<span style="color:var(--warn)">The AI review found possible blockers below</span>':'Profile match, not a chance of winning'), pv('c'))}
     ${cell('stage','Stage', esc(x.closed?(x.fit.label==='Appears cancelled'?'Cancelled':'Closed'):x.stage.label), esc(x.closed?(x.days!==null&&x.days<0?'Deadline passed':x.sam_type||''):(x.sam_type&&!x.stage.label.toLowerCase().includes(x.sam_type.toLowerCase())?x.sam_type:'')), pv('v'))}
     ${cell('naics','NAICS', esc(x.naics||'Not listed'), x.psc_code?'PSC '+esc(x.psc_code):'', x.naics?pv('v'):pv('m'))}
     ${cell('posted','Posted', esc(x.sam_posted_date?fmtDate(x.sam_posted_date.slice(0,10)):'Not listed'), x.sam_sol_number?'Solicitation '+esc(x.sam_sol_number):'', x.sam_posted_date?pv('v'):pv('m'))}
@@ -1227,19 +1259,51 @@ function decisionBlock(x){
   const tm=fmtTime(x.response_deadline_raw);
   const dlTxt = x.days===null? 'Not published on SAM.gov' : `${fmtDate(x.due_date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}${tm&&dl.kind==='bid'?' · '+tm:''} (${x.days<0?'passed':x.days===0?'today':plural(x.days,'day')+' left'})`;
   const b=r.blocker;
-  const blk = b && ['blocker','concern'].includes(b.kind) ? [b.text, SRCK[b.source]||'c', b.quote] : [`None found in your profile or the notice text${p&&p.attachments_note?'. Attachments were not reviewed':''}.`, 'c'];
+  const A=r.assess||{}; const checks=A.checks||[];
+  const pending=[]; if(A.preliminary||(!p&&it.loading)) pending.push('the full notice reading'); if(A.attachments&&A.attachments.listed>A.attachments.reviewed) pending.push(plural(A.attachments.listed-A.attachments.reviewed,'attachment'));
+  if(checks.some(c=>c.dim==='info'&&/statement of work|drawings/.test(c.text))) pending.push('the statement of work or drawings');
+  const blk = b && ['blocker','concern'].includes(b.kind) ? [b.text, SRCK[b.source]||'c', b.quote]
+    : pending.length ? [`No blocker found so far. Not checked yet: ${pending.join(', ')}.`, 'c'] : ['No blocker found in your profile or the notice text.', 'c'];
   const urgent = x.days!==null && x.days>=0 && x.days<=7 && dl.kind==='bid';
   const row=(k,val,src,extra='',cls='')=>`<div class="dr ${cls}"><div class="dk">${k}</div><div class="dv">${val}${extra}</div><div>${src?pv(src):''}</div></div>`;
   return `<section class="decision" aria-label="Decision summary">
-    <div class="dhead">${recBadge(r)}<span class="dhl">${esc(r.key==='review'&&b&&['concern','verify'].includes(b.kind)?'Check first: '+b.text:r.headline)}</span></div>
+    <div class="dhead">${recBadge(r)}${A.preliminary||(!p&&it.loading)?`<span class="tag warn" title="Based on SAM.gov fields and the notice text. The full reading isn't finished.">Preliminary</span>`:''}<span class="dhl">${esc(r.headline)}</span></div>
+    ${aiDisagree(x)}
     ${row('The job', esc(what[0]), what[1])}
     ${row('Location', esc(loc[0]), loc[1], '', g.class==='outside'||g.class==='foreign'?'bad':'')}
     ${row(esc(v.label||'Estimated value'), esc(v.kind==='unknown'?'Not published on SAM.gov or in the notice text':v.text), SRCK[v.source]||'m', v.note?`<div class="dn">${esc(v.note)}</div>`:'')}
     ${row(esc(dl.kind==='response'?dl.label:dl.kind==='none'?'Bid deadline':'Bids due'), esc(dlTxt), x.days===null?'m':'v', dl.note?`<div class="dn">${esc(dl.note)}</div>`:'', urgent?'bad':'')}
-    ${row('Biggest blocker', esc(blk[0]), blk[1], blk[2]?`<div class="dn q2">“${esc(blk[2])}”</div>`:'', b&&b.kind==='blocker'?'bad':'')}
-    ${row('Next action', `<b>${esc(r.next)}</b>`, '')}
-    <div class="dfoot"><span class="muted">Trade match ${r.trade.score}/100 · ${esc(r.trade.label)}${r.trade.role==='sub'?' · possible subcontract':r.trade.role==='partial'?' · part of the work':''}. A trade match is not a chance of winning.</span>${it.loading&&!p?'<span class="muted">Reading the notice text…</span>':''}</div>
+    ${row(b&&b.kind==='blocker'?'Blocker':'Blockers', esc(blk[0]), blk[1], blk[2]?`<div class="dn q2">“${esc(blk[2])}”</div>`:'', b&&b.kind==='blocker'?'bad':'')}
+    ${A.eligibility?row('Can you bid?', esc({blocked:'Possibly not. See the blocker above.',unconfirmed:'Unconfirmed. '+((A.must_confirm||[])[0]||'Confirm the requirements below before bidding.'),no_known_barrier:'No known barrier in the notice text. Still confirm against the full solicitation.'}[A.eligibility]), 'c','',A.eligibility==='blocked'?'bad':''):''}
+    ${row('Next action', `<b>${esc(nextAction(x))}</b>`, '')}
+    ${checksBlock(A)}
+    <div class="dfoot"><span class="muted">${esc(A.trade_label||tradeLabel(r.trade.score))} with your work${r.trade.role==='sub'?', possible subcontract':r.trade.role==='partial'?', part of the work':''}. A trade match is not a chance of winning.</span>${it.loading&&!p?'<span class="muted">Reading the notice text…</span>':''}</div>
   </section>`;
+}
+const tradeLabel=s=>s>=90?'Direct match':s>=75?'Close match':s>=45?'Partial match':'Weak match';
+const DIMS=[['trade','Trade'],['scope','Type of work'],['location','Location'],['eligibility','Eligibility'],['size','Size and bonding'],['readiness','Dates'],['info','Information']];
+const ST={ok:['Fine','good'],check:['Confirm','warn'],blocker:['Blocker','urgent'],unknown:['Unknown','']};
+function checksBlock(A){
+  const cs=A.checks||[]; if(!cs.length) return '';
+  const worst=d=>{ const xs=cs.filter(c=>c.dim===d); if(!xs.length) return null; return ['blocker','check','unknown','ok'].find(s=>xs.some(c=>c.status===s)); };
+  return `<details class="ntext" data-k="checks"><summary>${ic('check')}Checks: ${DIMS.map(([d,l])=>{ const w=worst(d); return w?`<span class="tag ${ST[w][1]}" style="margin-left:4px">${l}: ${ST[w][0]}</span>`:''; }).join('')}</summary>
+    <ul class="ul2">${cs.map(c=>`<li><span class="li-t"><b>${esc((DIMS.find(d=>d[0]===c.dim)||[0,c.dim])[1])}, ${esc(ST[c.status][0].toLowerCase())}:</b> ${esc(c.text)}${c.quote?`<span class="li-s q2">“${esc(c.quote)}”</span>`:''}</span>${pv(c.source==='notice_text'?'t':c.source==='verified'?'v':c.source==='missing'?'m':c.source==='ai'?'a':'c')}</li>`).join('')}</ul></details>`;
+}
+function nextAction(x){
+  const cl=S.checklist[x.id]; const left=cl?cl.filter(i=>!i.done).length:null;
+  if(x.status==='pursuing') return x.days!==null&&x.days>=0&&x.days<=3 ? `Due ${x.days===0?'today':'in '+plural(x.days,'day')}. Finish the checklist${left?` (${left} left)`:''} and submit.` : `Work through the bid checklist${left!==null?` (${left} of ${cl.length} left)`:''}, then mark it submitted.`;
+  if(x.status==='submitted') return 'Wait for the award decision, then record won or lost.';
+  if(x.status==='passed') return 'You passed. Move it back to review if anything changes.';
+  if(['won','lost'].includes(x.status)) return 'Result recorded.';
+  if(x.closed) return 'This notice is closed.';
+  return x.rec.next||'Decide whether to pursue.';
+}
+function aiDisagree(x){
+  const c=(S.intel[x.id]||{}).company; if(!c||!c.verdict) return '';
+  const neg=/not a fit|unlikely|poor|no[t]? recommended|pass/i.test(c.verdict); const mid=/possible|gaps|maybe|uncertain/i.test(c.verdict);
+  if(x.rec.key==='strong'&&(neg||mid)) return `<div class="note" style="margin:8px 0 0">The AI reviewer was more cautious: <b>${esc(c.verdict)}</b>. Its notes are below under “Why this recommendation”. The checks here only use facts with a source.</div>`;
+  if(['weak','outside','ineligible'].includes(x.rec.key)&&/strong|good fit|recommend/i.test(c.verdict)&&!neg) return `<div class="note" style="margin:8px 0 0">The AI reviewer was more positive (<b>${esc(c.verdict)}</b>), but a sourced check rules this out. See the checks.</div>`;
+  return '';
 }
 function evidenceBlock(x){
   const ev=x.rec.evidence||[];
@@ -1260,8 +1324,9 @@ function keepView(root, fn){
   const winY=window.scrollY; const a=document.activeElement; const focusId=a&&root.contains(a)?a.id:'';
   fn();
   const now=[root, ...root.querySelectorAll('.scroll,[data-keepscroll]')];
-  now.forEach((el,i)=>{ const k=el.id||el.dataset.keepscroll||('i'+i); const s0=scrollers.find(x=>x.key===k); if(s0) el.scrollTop=s0.top; });
+  // Reopen sections first: reopening after scrolling would shift the view (browser scroll anchoring).
   root.querySelectorAll('details').forEach((d,i)=>{ const k=d.dataset.k||d.querySelector('summary')?.textContent.trim().slice(0,40)||'d'+i; if(opened.includes(k)) d.open=true; });
+  now.forEach((el,i)=>{ const k=el.id||el.dataset.keepscroll||('i'+i); const s0=scrollers.find(x=>x.key===k); if(s0) el.scrollTop=s0.top; });
   if(Math.abs(window.scrollY-winY)>2) window.scrollTo(0,winY);
   if(focusId){ const f=document.getElementById(focusId); if(f&&f!==document.activeElement) f.focus({preventScroll:true}); }
 }
@@ -1402,6 +1467,7 @@ document.addEventListener('click', e=>{
   if(d.status){ setStatus(d.id, d.status, {animate:true}); if(d.status==='pursuing') setTimeout(()=>loadChecklist(d.id),300); return; }
   if(d.ask){ askAI(S.sel, d.ask); return; }
   if(d.reanalyze){ loadIntel(d.reanalyze, true); return; }
+  if(d.ics!==undefined){ downloadIcs(); return; }
   if(d.calnav!==undefined){ const n=+d.calnav; const b=S.calMonth?new Date(S.calMonth):new Date(new Date().getFullYear(),new Date().getMonth(),1); S.calMonth = n===0? null : new Date(b.getFullYear(),b.getMonth()+n,1).toISOString(); render(); return; }
   if('more' in d && t.classList.contains('btn')){ S.limit=(S.limit||60)+60; render(); return; }
   if(t.classList.contains('closeP')){ closePanel(); return; }
@@ -1428,7 +1494,7 @@ function factIds(i){
   if(i===2) return [...new Set([...evIds('updated'),...evIds('stage_changed'),...evIds('deadline_changed')])];
   return all.filter(x=>!x.closed && x.days!==null && x.days<=7 && (x.status==='pursuing'||(!x.decided&&x.fit.practical))).map(x=>x.id);
 }
-document.addEventListener('change', e=>{ if(e.target.dataset?.pick){ const id=e.target.dataset.pick; e.target.checked?S.bulk.add(id):S.bulk.delete(id); render(); return; } const f=e.target.dataset?.f; if(f){ S[f]=e.target.value; S.onlyIds=null; render(); } if(e.target.dataset?.check!==undefined){ toggleCheck(S.sel, +e.target.dataset.check); } });
+document.addEventListener('change', e=>{ if(e.target.dataset?.rcf){ P.rcF={...(P.rcF||{}),[e.target.dataset.rcf]:e.target.value?(isNaN(+e.target.value)?e.target.value:+e.target.value):''}; render(); return; } if(e.target.dataset?.pick){ const id=e.target.dataset.pick; e.target.checked?S.bulk.add(id):S.bulk.delete(id); render(); return; } const f=e.target.dataset?.f; if(f){ S[f]=e.target.value; S.onlyIds=null; render(); } if(e.target.dataset?.check!==undefined){ toggleCheck(S.sel, +e.target.dataset.check); } });
 document.addEventListener('input', e=>{ if(e.target.id==='q'){ S.q=e.target.value; S.onlyIds=null; render(); } });
 document.addEventListener('submit', async e=>{
   if(e.target.id==='forgotForm'){ e.preventDefault(); const f=new FormData(e.target); $('#forgotErr').textContent='';
@@ -1532,24 +1598,45 @@ async function saveEmail(f){
 function viewRecompetes(){
   const size=P.rcSize||'fit'; const wh=P.rcWhere||''; const key='rc_'+size+'_'+(wh||'d');
   if(!P[key] && !P[key+'_err']) pageLoad(key, ()=>api('/api/recompetes?size='+size+(wh?'&where='+wh:'')));
-  const d=P[key];
-  const head=`<div class="top"><div><h1>Recompetes</h1><div class="sub">Federal contracts in your NAICS codes that end in the next 12 months. Agencies usually re-solicit this work, so this is your early warning list.</div></div>
-    <div class="acts"><div class="seg"><button class="${size==='fit'?'on':''}" data-rcsize="fit">Fits my bonding</button><button class="${size==='any'?'on':''}" data-rcsize="any">Any size, for teaming</button></div>${(P[key]&&P[key].filters&&(P[key].filters.my_states||[]).length)?`<div class="seg"><button class="${P[key].filters.where==='area'?'on':''}" data-rcwhere="area">My states</button><button class="${P[key].filters.where==='all'?'on':''}" data-rcwhere="all">All states</button></div>`:''}</div></div>`;
+  if(!P.rcw && !P.rcw_err) pageLoad('rcw', ()=>api('/api/recompetes/watch'));
+  const d=P[key]; const watched=new Set((P.rcw||[]).map(w=>w.award_id)); const tab=P.rcTab||'list';
+  const f0=(d&&d.filters)||{};
+  const head=`<div class="top"><div><h1>Recompetes</h1><div class="sub">Federal contracts in your NAICS codes that end in the next 12 months. Agencies often re-solicit this kind of work, so this is an early warning list, not a list of open bids.</div></div>
+    <div class="acts"><div class="seg"><button class="${size==='fit'?'on':''}" data-rcsize="fit" title="Award values up to your single-project bonding capacity">Fits my bonding</button><button class="${size==='any'?'on':''}" data-rcsize="any">Any size, for teaming</button></div>${(f0.my_states||[]).length?`<div class="seg"><button class="${f0.where==='area'?'on':''}" data-rcwhere="area">My states</button><button class="${f0.where==='all'?'on':''}" data-rcwhere="all">All states</button></div>`:''}</div></div>
+    <div class="tabs"><button class="tab ${tab==='list'?'on':''}" data-rctab="list">Ending soon <span class="c">${d&&d.recompetes?d.recompetes.length:''}</span></button><button class="tab ${tab==='watch'?'on':''}" data-rctab="watch">Watching <span class="c">${P.rcw?P.rcw.length:''}</span></button></div>`;
+  const watchBtn=r=>`<button class="btn sm ${watched.has(r.award_id)?'on':''}" data-rcwatch="${esc(r.award_id)}" aria-pressed="${watched.has(r.award_id)}">${ic(watched.has(r.award_id)?'saved':'save')}${watched.has(r.award_id)?'Watching':'Watch'}</button>`;
+  const rowHtml=r=>{ const m=r.months_out; const u=(r.days_out??999)<=90;
+    return `<div class="tr rc" role="row"><div><b>${esc(agencyShort(r.sub_agency||r.agency)||'Agency not listed')}</b>${r.description?`<div style="font-size:13px;margin-top:2px">${esc(r.description)}</div>`:'<div class="muted" style="font-size:12.5px">No description in the award record</div>'}
+        <div class="muted" style="font-size:12px;margin-top:2px">${esc(smartCase(r.agency||''))}${r.state?' · '+esc(r.state):''}${r.naics?' · NAICS '+esc(r.naics):''}${r.length?' · '+esc(r.length):''}</div>
+        ${(r.recurrence||[]).map(t=>`<span class="tag" style="margin-top:4px">${esc(t)}</span>`).join(' ')}</div>
+      <div>${esc(smartCase(r.incumbent||'Not listed'))}<div class="muted" style="font-size:12px">Current holder</div></div><div class="num">${r.value?moneyL(r.value):'Not listed'}<div class="muted" style="font-size:12px">Total obligated</div></div>
+      <div><span class="${u?'tag urgent':'tag'}">${esc(fmtDay(r.end_date))}</span><div class="muted" style="font-size:12px;margin-top:2px">${m!=null?(m<1?'under a month':'in about '+Math.round(m)+' month'+(Math.round(m)===1?'':'s')):''}</div></div>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start">${watchBtn(r)}${r.usaspending_url?`<a href="${esc(r.usaspending_url)}" target="_blank" rel="noopener" style="font-size:12.5px">Award record</a>`:''}</div></div>`; };
+  const th=`<div class="tr th" role="row"><div>Contract and agency</div><div>Incumbent</div><div class="num">Value</div><div>Ends</div><div></div></div>`;
+  if(tab==='watch'){
+    if(!P.rcw) return head+pageErr('rcw')+pageLoading();
+    const ws=P.rcw.slice().sort((a,b)=>(a.end_date||'').localeCompare(b.end_date||''));
+    const today=new Date().toISOString().slice(0,10);
+    return head+(ws.length?`<p class="muted" style="font-size:12.5px;margin:0 0 12px">Watched contracts also appear on your calendar on their end date. ConstructBid can't tell you when the follow-on is posted until it shows up on SAM.gov; check the agency's forecast too.</p><div class="tbl" role="table">${th}${ws.map(w=>rowHtml({...w,days_out:w.end_date?Math.round((new Date(w.end_date)-new Date(today))/dayMs):null,months_out:w.end_date?Math.round((new Date(w.end_date)-new Date(today))/dayMs)/30.4:null})).join('')}</div>`
+      :`<div class="empty"><h3>Nothing watched yet</h3><p style="margin:0">Use Watch on a contract to keep it here and put its end date on your calendar.</p></div>`);
+  }
   if(!d) return head+pageErr(key)+pageLoading();
-  const rows=(d.recompetes||[]).slice().sort((a,b)=>(a.days_out??9e9)-(b.days_out??9e9));
   const note=d.note?`<div class="note" style="margin-bottom:16px">${esc(d.note)}</div>`:'';
   const f=d.filters||{};
-  const scope=`<p class="muted" style="font-size:12.5px;margin:0 0 14px">Source: USAspending.gov award records${f.naics&&f.naics.length?` for NAICS ${esc(f.naics.join(', '))}`:''}${f.where==='area'&&(f.states||[]).length?`, work performed in ${esc(f.states.join(', '))}`:''}${size==='fit'&&f.max_value?`, award values up to ${moneyL(f.max_value)} based on your bonding capacity`:''}.${d.cached&&d.fetched_at?` Updated ${esc(fmtDay(String(d.fetched_at).slice(0,10)))}.`:''}${f.naics_left_out&&f.naics_left_out.length?` Not searched: ${esc(f.naics_left_out.join(', '))} (first six codes only).`:''}</p>`;
+  const rt=d.retrieval||{};
+  const fs=P.rcF||{}; let rows=(d.recompetes||[]).slice();
+  if(fs.st) rows=rows.filter(r=>r.state===fs.st); if(fs.naics) rows=rows.filter(r=>r.naics===fs.naics); if(fs.m) rows=rows.filter(r=>(r.days_out??999)<=fs.m*30.4); if(fs.min) rows=rows.filter(r=>(+r.value||0)>=fs.min);
+  rows.sort((a,b)=>(a.days_out??9e9)-(b.days_out??9e9));
+  const opts=(vals,cur,k,lab)=>`<select class="sel ${cur?'active':''}" data-rcf="${k}" aria-label="${lab}"><option value="">${lab}: all</option>${vals.map(v=>`<option value="${esc(v[0])}" ${String(cur)===String(v[0])?'selected':''}>${esc(v[1])}</option>`).join('')}</select>`;
+  const states=[...new Set((d.recompetes||[]).map(r=>r.state).filter(Boolean))].sort().map(x=>[x,stateName(x)]);
+  const codes=[...new Set((d.recompetes||[]).map(r=>r.naics).filter(Boolean))].sort().map(x=>[x,x]);
+  const tools=`<div class="tools">${opts(states,fs.st||'','st','State')}${opts(codes,fs.naics||'','naics','NAICS')}${opts([[3,'Within 3 months'],[6,'Within 6 months'],[12,'Within 12 months']],fs.m||'','m','Ends')}${opts([[250000,'$250K+'],[1000000,'$1M+']],fs.min||'','min','Value')}<span class="count">${plural(rows.length,'contract')}</span></div>`;
+  const scope=`<p class="muted" style="font-size:12.5px;margin:0 0 14px">Source: USAspending.gov award records${f.naics&&f.naics.length?` for NAICS ${esc(f.naics.join(', '))}`:''}${f.where==='area'&&(f.states||[]).length?`, work performed in ${esc(f.states.join(', '))}`:''}${size==='fit'&&f.max_value?`, total values up to ${moneyL(f.max_value)}, your single-project bonding capacity`:''}. Values are the total obligated over the contract's life, which can be more than one year of work.${rt.complete===false?` USAspending returns results largest first and we read a limited number per size range, so some contracts may be missing; narrower filters help.`:''}${d.cached&&d.fetched_at?` Updated ${esc(fmtDay(d.fetched_at.slice(0,10)))}.`:''}</p>`;
   if(d.error) return head+`<div class="banner">${ic('alert')}${esc(d.note||'Recompete data is temporarily unavailable.')} <button class="linkbtn" data-pagereload="${key}">Try again</button></div>`;
-  if(!rows.length) return head+note+scope+`<div class="empty"><h3>No contracts ending soon</h3><p style="margin:0">Nothing in your codes ends in the next 12 months${size==='fit'?' at a size that fits your bonding. Try “Any size” to find teaming partners':''}.</p></div>`;
+  if(!(d.recompetes||[]).length) return head+note+scope+`<div class="empty"><h3>No contracts ending soon</h3><p style="margin:0">Nothing in your codes ends in the next 12 months${size==='fit'?' at a size within your bonding. Try “Any size” to find teaming partners':''}.</p></div>`;
   const soon=rows.filter(r=>(r.days_out??999)<=180).length;
-  const capped=rows.length>=100;
-  return head+note+`<div class="facts3 wide"><div><div class="v">${rows.length}${capped?'+':''}</div><div class="s">${capped?'Contracts ending soonest (first 100 shown)':'Contracts ending within 12 months'}</div></div><div><div class="v">${soon}${capped&&soon===rows.length?'+':''}</div><div class="s">Ending within 6 months</div></div><div><div class="v">${moneyL(rows.reduce((t,r)=>t+(+r.value||0),0))}</div><div class="s">Combined award value${capped?' of those shown':''}</div></div></div>`+scope+
-    `<div class="tbl" role="table"><div class="tr th" role="row"><div>Contract and agency</div><div>Incumbent</div><div class="num">Award value</div><div>Ends</div><div></div></div>${rows.map(r=>{ const m=r.months_out; const u=(r.days_out??999)<=90;
-      return `<div class="tr" role="row"><div><b>${esc(agencyShort(r.sub_agency||r.agency)||'Agency not listed')}</b><div class="muted" style="font-size:12.5px">${esc(smartCase(r.agency||''))}${r.state?' · '+esc(r.state):''}${r.naics?' · NAICS '+esc(r.naics):''}</div></div>
-        <div>${esc(smartCase(r.incumbent||'Not listed'))}</div><div class="num">${r.value?moneyL(r.value):'Not listed'}</div>
-        <div><span class="${u?'tag urgent':'tag'}">${esc(fmtDay(r.end_date))}</span><div class="muted" style="font-size:12px;margin-top:2px">${m!=null?(m<1?'under a month':'in about '+Math.round(m)+' month'+(Math.round(m)===1?'':'s')):''}</div></div>
-        <div>${r.usaspending_url?`<a href="${esc(r.usaspending_url)}" target="_blank" rel="noopener">Award record</a>`:''}</div></div>`; }).join('')}</div>`;
+  return head+note+scope+tools+`<div class="facts3 wide"><div><div class="v">${rows.length}</div><div class="s">Contracts shown</div></div><div><div class="v">${soon}</div><div class="s">Ending within 6 months</div></div><div><div class="v">${rows.filter(r=>(r.recurrence||[]).some(t=>t.startsWith('Repeat buyer'))).length}</div><div class="s">From repeat buyers</div></div></div>`
+    +(rows.length?`<div class="tbl" role="table">${th}${rows.map(rowHtml).join('')}</div>`:`<div class="empty sm">No contracts match these filters.</div>`);
 }
 
 /* ---------- Field Reports ---------- */
@@ -1853,6 +1940,12 @@ document.addEventListener('click', async e=>{
   const t=e.target.closest('button,a'); if(!t) return; const d=t.dataset;
   if(d.pagereload){ P[d.pagereload]=null; P[d.pagereload+'_err']=null; render(); return; }
   if(d.rcsize){ P.rcSize=d.rcsize; render(); return; }
+  if(d.rctab){ P.rcTab=d.rctab; render(); return; }
+  if(d.rcwatch){ const id=d.rcwatch; const on=(P.rcw||[]).some(w=>w.award_id===id);
+    const all=Object.keys(P).filter(k=>k.startsWith('rc_')&&P[k]&&P[k].recompetes).flatMap(k=>P[k].recompetes); const rec=all.find(r=>r.award_id===id)||(P.rcw||[]).find(w=>w.award_id===id)||{};
+    (on?api('/api/recompetes/watch/'+encodeURIComponent(id),{method:'DELETE'}):api('/api/recompetes/watch',{method:'POST',body:JSON.stringify({award_id:id,data:rec})}))
+      .then(()=>{ P.rcw=on?(P.rcw||[]).filter(w=>w.award_id!==id):[...(P.rcw||[]),{award_id:id,...rec}]; toast(on?'Stopped watching':'Watching. Its end date is on your calendar.'); render(); }).catch(e=>toast(e.message));
+    return; }
   if(d.rcwhere){ P.rcWhere=d.rcwhere; render(); return; }
   if(d.libtab){ P.libTab=d.libtab; render(); return; }
   if('snipnew' in d){ P.libTab='snips'; P.snipEdit={}; render(); $('#snipForm input[name=title]')?.focus(); return; }

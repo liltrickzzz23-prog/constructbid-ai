@@ -67,6 +67,12 @@ def main():
     P("server summary", json.dumps(c.get("/api/summary", headers=h).json()))
     P("server buckets match probe", all(x.get("bucket") == ui_bucket(x) for x in opps), "| mismatches", [(x["title"][:40], x.get("bucket"), ui_bucket(x)) for x in opps if x.get("bucket") != ui_bucket(x)][:8])
     me = c.get("/api/me", headers=h).json() if c.get("/api/me", headers=h).status_code == 200 else {}
+    rc = c.get("/api/recompetes?refresh=true", headers=h).json()
+    rr = rc.get("recompetes") or []
+    P("recompetes", len(rr), "| cap", (rc.get("filters") or {}).get("max_value"), "| complete", (rc.get("retrieval") or {}).get("complete"), "| note", rc.get("note"))
+    P("recompete values by band", dict(collections.Counter(next(lab for lim, lab in ((150e3, "<150K"), (350e3, "150-350K"), (750e3, "350-750K"), (1.5e6, "750K-1.5M"), (3e6, "1.5-3M"), (9e18, "3M+")) if (x.get("value") or 0) < lim) for x in rr)))
+    P("recompetes with description", sum(1 for x in rr if x.get("description")), "| with recurrence label", sum(1 for x in rr if x.get("recurrence")))
+    for x in rr[:5]: P("  rc:", x.get("end_date"), "|", round(x.get("value") or 0), "|", (x.get("description") or "")[:90], "|", x.get("length"), "|", x.get("recurrence"))
     P("trial shown", json.dumps({k: (me.get("company") or me).get(k) for k in ("plan_status", "trial_days_left", "trial_ends_at")}))
     P("scope kinds (open)", dict(collections.Counter(((x["rec"].get("assess") or {}).get("scope") or {}).get("kind") for x in opps if not x["closed"])))
     op = [x for x in opps if not x["closed"]]

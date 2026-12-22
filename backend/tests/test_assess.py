@@ -128,3 +128,9 @@ def test_distance_rule_never_reads_as_met():
     assert r["assess"]["eligibility"] == "unconfirmed"
     assert "Eligibility unconfirmed" in r["headline"]
     assert not any(c["status"] == "ok" and "miles" in c["text"] for c in r["assess"]["checks"])
+
+def test_next_action_follows_the_company_stage():
+    import app.main as M
+    o = {**DSCR_O, "status": "pursuing", "due_date": "2026-12-28", "_text": DSCR}
+    r = M.rec_for(o, CO)
+    assert "Decide" not in r["next"] and "checklist" in r["next"]

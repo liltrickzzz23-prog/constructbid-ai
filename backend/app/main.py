@@ -6,10 +6,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse,JSONResponse
 from pydantic import BaseModel
 from typing import Optional
-import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe,hmac,hashlib,math
+import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe,hmac,hashlib,math,collections
 import re as _re
 from datetime import datetime,date,timedelta
 from contextlib import asynccontextmanager
+from app.database import WatchedRecompete
 from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,OppEvent,IngestStatus,CompanySync,CompanyAccess,CompanySetting,PublicNotice,EmailLog,OutageCredit,SentItem
 from app import access as ACCESS
 from app import ingest as ING
@@ -48,7 +49,12 @@ async def _email_result(r):
 
 def geo_scope(se,cd):
     st=se.get(CompanySetting,cd.get("id")) if cd.get("id") else None
-    return (st.geo_scope if st and st.geo_scope in GEO.SCOPES else None) or GEO.default_scope(cd)
+    return (st.geo_scope if st and st.geo_scope in GEO.SCOPES else None) or default_scope(cd)
+
+def default_scope(cd):
+    """Companies that list states see those states by default. (The old default added neighboring states, but the
+    recommendation engine rates work in a neighboring state as outside the service area, so the label overpromised.)"""
+    return "nationwide" if GEO.is_nationwide(cd) else "area"
 
 def notice_info(se,ids):
     """Central facts for SAM notices: whether still active on SAM.gov, and place of performance."""
@@ -538,7 +544,7 @@ async def run_matching(se,trigger="scheduled",company_ids=None):
             cs.paused_since=None;cs.last_success_at=now;cs.last_error=None;cs.last_counts=c
             record_ingest(se,comp.id,True,c);se.commit()
             nm=cd.get("notify_min_score",75);sc_=geo_scope(se,cd)
-            nfy=[x for x in nfy if _rec_ok(x,cd,nm) and GEO.visible(sc_ if sc_!="outside" else GEO.default_scope(cd),GEO.geo_class(x.get("pop_state") or x.get("location"),cd,x.get("pop_country","")))]
+            nfy=[x for x in nfy if _rec_ok(x,cd,nm) and GEO.visible(sc_ if sc_!="outside" else default_scope(cd),GEO.geo_class(x.get("pop_state") or x.get("location"),cd,x.get("pop_country","")))]
             if nfy and background_jobs_enabled():await send_notif(cd,nfy)
             totals["companies"]+=1;totals["added"]+=c["added"];totals["updated"]+=c["updated"];totals["backfilled_companies"]+=1 if backfill else 0
         if totals["failed_companies"]:
@@ -581,7 +587,7 @@ async def maybe_send_digest(se,comp,cd):
     if cs_ and cs_.last_backfill_at and cs_.last_backfill_at>lookback:lookback=cs_.last_backfill_at   # backfilled rows never go out in a digest
     for o in se.query(Opportunity).filter(Opportunity.company_id==cid,Opportunity.superseded_by.is_(None),Opportunity.created_at>=lookback).all():
         od=o2d(o);od.update(score(od,cd))
-        if _rec_ok(od,cd,nm) and GEO.visible(scope_ if scope_!="outside" else GEO.default_scope(cd),GEO.geo_class(o.location,cd)):fresh.append(od)
+        if _rec_ok(od,cd,nm) and GEO.visible(scope_ if scope_!="outside" else default_scope(cd),GEO.geo_class(o.location,cd)):fresh.append(od)
     fresh.sort(key=lambda x:x["score"],reverse=True)
     if fresh:await send_opportunity_digest(cd,fresh,"Daily Digest" if freq=="daily" else "Weekly Digest")
     digest_tracker[cid]=str(today)
@@ -1176,10 +1182,14 @@ USASPENDING_AWARDS="https://api.usaspending.gov/api/v2/search/spending_by_award/
 RECOMPETE_DEFAULT_CAP=25_000_000
 RECOMPETE_PAGES=4
 RECOMPETE_PAGE_SIZE=100
-RECOMPETE_BAND_EDGES=[0,1_000_000,5_000_000,25_000_000,100_000_000,None]
+# Narrow bands: within each band results come largest first, so wide bands showed mostly contracts near the band's
+# top (Mac saw values clustered just under each edge). Narrow bands spread the sample across sizes.
+RECOMPETE_BAND_EDGES=[0,150_000,350_000,750_000,1_500_000,3_000_000,6_000_000,12_000_000,25_000_000,50_000_000,100_000_000,None]
 def recompete_cap(bonding,override=None):
+    """'Fits my bonding' means award values up to the company's single-project bonding capacity (1x). A multi-year
+    contract can total more than one project, so the page says what the limit is and offers 'Any size'."""
     if override and override>0:return float(override)
-    if bonding and bonding>0:return float(max(bonding*3,5_000_000))
+    if bonding and bonding>0:return float(bonding)
     return float(RECOMPETE_DEFAULT_CAP)
 def recompete_bands(lo,hi):
     """Split [lo, hi] (hi None = no limit) into the standard size bands."""
@@ -1200,7 +1210,7 @@ async def _fetch_band(client,naics_list,today,lo,hi,states=None):
                 "filters":{"award_type_codes":["A","B","C","D"],"naics_codes":naics_list,"award_amounts":[amt],
                     "time_period":[{"start_date":(today-timedelta(days=1825)).isoformat(),"end_date":today.isoformat(),"date_type":"action_date"}],
                     **({"place_of_performance_locations":[{"country":"USA","state":st} for st in states]} if states else {})},
-                "fields":["Award ID","Recipient Name","Award Amount","Awarding Agency","Awarding Sub Agency","Start Date","End Date","NAICS","generated_internal_id","Place of Performance State Code"],
+                "fields":["Award ID","Recipient Name","Award Amount","Awarding Agency","Awarding Sub Agency","Start Date","End Date","NAICS","generated_internal_id","Place of Performance State Code","Description","Contract Award Type"],
                 "sort":"Award Amount","order":"desc","limit":RECOMPETE_PAGE_SIZE,"page":page})
         except Exception as ex:
             error=str(ex)[:120];complete=False;break
@@ -1212,6 +1222,65 @@ async def _fetch_band(client,naics_list,today,lo,hi,states=None):
         if not more:break
         if page==RECOMPETE_PAGES:complete=False
     return{"lo":lo,"hi":hi,"rows":rows,"scanned":len(rows),"complete":complete,"error":error}
+
+def recompete_description(t):
+    """USAspending descriptions are often all caps with procurement prefixes. Clean, never invent."""
+    t=re.sub(r"\s+"," ",str(t or "")).strip()
+    if not t:return ""
+    t=re.sub(r"^(IGF::\w+::IGF\s*)+","",t,flags=re.I)
+    if t.isupper():t=t.capitalize()
+    return t[:240]
+
+def contract_length(start,end):
+    try:
+        a=datetime.strptime(str(start)[:10],"%Y-%m-%d").date();b=datetime.strptime(str(end)[:10],"%Y-%m-%d").date()
+    except Exception:return ""
+    m=round((b-a).days/30.4)
+    if m<=0:return ""
+    return f"{m}-month contract" if m<24 else f"{round(m/12)}-year contract"
+
+def recurrence_label(x,n):
+    """Honest signals only: the contract's own length, and how many similar contracts the same office has in this list.
+    No claim that the work will be re-solicited."""
+    parts=[]
+    if n>=2:parts.append(f"Repeat buyer: {n} contracts like this from the same office end in the next 12 months")
+    if re.search(r"\b(idiq|indefinite|matoc|satoc|bpa|blanket)\b",(x.get("description") or "")+" "+(x.get("award_type") or ""),re.I):
+        parts.append("A multiple-order contract; follow-on work often comes as a new vehicle")
+    elif x.get("length") and re.search(r"year",x["length"]):parts.append("Multi-year work, often re-solicited when it ends")
+    return parts
+
+@app.get("/api/recompetes/watch")
+def rc_watch_list(request:Request):
+    u=gu(request);se=SessionLocal()
+    try:
+        return[{"award_id":w.award_id,**(w.data or {}),"watched_at":w.created_at.isoformat() if w.created_at else None}
+               for w in se.query(WatchedRecompete).filter(WatchedRecompete.company_id==u["company_id"]).order_by(WatchedRecompete.created_at).all()]
+    finally:se.close()
+
+class RcWatch(BaseModel):
+    award_id:str;data:Optional[dict]=None
+
+@app.post("/api/recompetes/watch")
+def rc_watch_add(w:RcWatch,request:Request):
+    u=gu(request);se=SessionLocal()
+    try:
+        aid=w.award_id.strip()[:80]
+        if not aid:raise HTTPException(400,"Missing award")
+        keep={k:(w.data or {}).get(k) for k in ("incumbent","agency","sub_agency","value","end_date","state","naics","description","usaspending_url")}
+        ex=se.query(WatchedRecompete).filter(WatchedRecompete.company_id==u["company_id"],WatchedRecompete.award_id==aid).first()
+        if not ex:
+            if se.query(WatchedRecompete).filter(WatchedRecompete.company_id==u["company_id"]).count()>=200:raise HTTPException(400,"You can watch up to 200 contracts")
+            se.add(WatchedRecompete(id=uuid.uuid4().hex[:12],company_id=u["company_id"],award_id=aid,data=keep));se.commit()
+        return{"ok":True}
+    finally:se.close()
+
+@app.delete("/api/recompetes/watch/{award_id}")
+def rc_watch_del(award_id:str,request:Request):
+    u=gu(request);se=SessionLocal()
+    try:
+        se.query(WatchedRecompete).filter(WatchedRecompete.company_id==u["company_id"],WatchedRecompete.award_id==award_id).delete();se.commit()
+        return{"ok":True}
+    finally:se.close()
 
 @app.get("/api/recompetes")
 async def recompetes(request:Request,size:Optional[str]="fit",where:Optional[str]=None,max_value:Optional[float]=None,min_value:Optional[float]=None,refresh:Optional[bool]=False):
@@ -1236,7 +1305,7 @@ async def recompetes(request:Request,size:Optional[str]="fit",where:Optional[str
         if where!="area" or not my_states:where="all"
         states=my_states if where=="area" else []
         filters={"size":size,"min_value":lo,"max_value":hi,"naics":naics_used,"naics_left_out":naics_left_out,"invalid_naics":invalid,"window_months":12,"where":where,"states":states,"my_states":my_states}
-        ck="recompete3|"+"|".join(sorted(naics_used))+f"|{int(lo)}-{'inf' if hi is None else int(hi)}|"+",".join(states)
+        ck="recompete4|"+"|".join(sorted(naics_used))+f"|{int(lo)}-{'inf' if hi is None else int(hi)}|"+",".join(states)
         cached=se.query(EntityCache).filter(EntityCache.cache_key==ck).first()
         if cached and not refresh and cached.fetched_at and (datetime.utcnow()-cached.fetched_at).days<7 and isinstance(cached.payload,dict):
             return{**cached.payload,"cached":True,"fetched_at":cached.fetched_at.isoformat()}
@@ -1265,8 +1334,14 @@ async def recompetes(request:Request,size:Optional[str]="fit",where:Optional[str
                         "agency":a.get("Awarding Agency",""),"sub_agency":a.get("Awarding Sub Agency",""),"value":val,
                         "start_date":a.get("Start Date",""),"end_date":ed[:10],"days_out":(edd-today).days,
                         "months_out":round((edd-today).days/30.4,1),"state":a.get("Place of Performance State Code") or "","naics":n.get("code","") if isinstance(n,dict) else str(n),
+                        "description":recompete_description(a.get("Description")),"award_type":a.get("Contract Award Type") or "",
+                        "length":contract_length(a.get("Start Date"),ed[:10]),
                         "usaspending_url":f"https://www.usaspending.gov/award/{a['generated_internal_id']}" if a.get("generated_internal_id") else ""})
         recs.sort(key=lambda x:x["end_date"])
+        rep=collections.Counter((x["sub_agency"] or x["agency"],x["naics"]) for x in recs)
+        for x in recs:
+            n=rep[(x["sub_agency"] or x["agency"],x["naics"])]
+            x["recurrence"]=recurrence_label(x,n)
         retrieval={"scanned":sum(b["scanned"] for b in bands),"complete":all(b["complete"] for b in bands),
             "bands":[{"min":b["lo"],"max":b["hi"],"scanned":b["scanned"],"complete":b["complete"],"error":b["error"]} for b in bands],
             "pages_per_band":RECOMPETE_PAGES,"bad_end_dates":bad_dates}
@@ -1557,7 +1632,7 @@ def get_geo(request:Request):
     try:
         c=se.query(Company).filter(Company.id==u["company_id"]).first();cd=c2d(c) if c else{}
         st=se.get(CompanySetting,u["company_id"])
-        return{"scope":geo_scope(se,cd),"saved":bool(st and st.geo_scope),"default":GEO.default_scope(cd),"nationwide_coverage":GEO.is_nationwide(cd),
+        return{"scope":geo_scope(se,cd),"saved":bool(st and st.geo_scope),"default":default_scope(cd),"nationwide_coverage":GEO.is_nationwide(cd),
                "options":[{"value":k,"label":GEO.SCOPE_LABELS[k]} for k in GEO.SCOPES],"regions":GEO.regions(cd)}
     finally:se.close()
 
@@ -1922,9 +1997,15 @@ def rec_for(d,cd,pub=None,ca=None,text=None):
     followed by the deterministic second-stage assessment (app/assess.py) that reads the notice text for requirements."""
     t=text if text is not None else (d.get("_text") or "")
     r=REC.recommend(d,cd,pub,ca,text=t)
-    try:return ASSESS.assess(d,cd,r,pub=pub,company_ai=ca,text=t)
+    try:r=ASSESS.assess(d,cd,r,pub=pub,company_ai=ca,text=t)
     except Exception as e:
-        print("[ASSESS] skipped",type(e).__name__,str(e)[:120],flush=True);return r
+        print("[ASSESS] skipped",type(e).__name__,str(e)[:120],flush=True)
+    st=d.get("status") or "new"   # the frozen engine doesn't know the company's own stage; "Decide now" is wrong once pursued
+    if st=="pursuing":r["next"]="Work through the bid checklist, then mark it submitted."
+    elif st=="submitted":r["next"]="Wait for the award decision, then record won or lost."
+    elif st=="passed":r["next"]="You passed. Move it back to review if anything changes."
+    elif st in("won","lost"):r["next"]="Result recorded."
+    return r
 from app.database import NoticeAnalysis,CompanyAnalysis,AIUsage,UserVisit,BidChecklist
 
 def _sam_key_for(cd):

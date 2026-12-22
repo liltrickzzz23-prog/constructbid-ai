@@ -69,6 +69,15 @@ class EntityCache(Base):
     payload = Column(JSON, default=list)
     fetched_at = Column(DateTime, default=datetime.utcnow)
 
+class WatchedRecompete(Base):
+    """An expiring contract a company is watching for its re-solicitation."""
+    __tablename__ = "watched_recompetes"
+    id = Column(String, primary_key=True)
+    company_id = Column(String, index=True, nullable=False)
+    award_id = Column(String, nullable=False)
+    data = Column(JSON, default=dict)          # the record as shown when watched (incumbent, agency, value, end date)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
 class SavedSearch(Base):
     __tablename__ = "saved_searches"
     id = Column(String, primary_key=True)

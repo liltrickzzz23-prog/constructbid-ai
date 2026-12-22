@@ -215,15 +215,16 @@ def _band_responder(by_band):
 
 
 def test_recompete_bands():
-    assert m.recompete_bands(0, 6_000_000) == [(0.0, 1_000_000.0), (1_000_000.0, 5_000_000.0), (5_000_000.0, 6_000_000.0)]
+    assert m.recompete_bands(0, 6_000_000) == [(0.0, 150_000.0), (150_000.0, 350_000.0), (350_000.0, 750_000.0), (750_000.0, 1_500_000.0), (1_500_000.0, 3_000_000.0), (3_000_000.0, 6_000_000.0)]
     assert m.recompete_bands(0, None)[-1] == (100_000_000.0, None)
     assert m.recompete_bands(2_000_000, 3_000_000) == [(2_000_000.0, 3_000_000.0)]
 
 
 def test_recompete_cap_rules():
     assert m.recompete_cap(0) == 25_000_000
-    assert m.recompete_cap(1_000_000) == 5_000_000
-    assert m.recompete_cap(10_000_000) == 30_000_000
+    assert m.recompete_cap(1_000_000) == 1_000_000     # 1x single-project bonding, not 3x
+    assert m.recompete_cap(2_000_000) == 2_000_000
+    assert m.recompete_cap(10_000_000) == 10_000_000
 
 
 def test_recompetes_small_contracts_not_crowded_out(auth, fake_http):
@@ -239,17 +240,17 @@ def test_recompetes_small_contracts_not_crowded_out(auth, fake_http):
     d = client.get("/api/recompetes?refresh=true", headers=auth).json()
     ids = [x["award_id"] for x in d["recompetes"]]
     assert "SMALL" in ids
-    assert d["filters"]["size"] == "fit" and d["filters"]["max_value"] == 6_000_000.0
+    assert d["filters"]["size"] == "fit" and d["filters"]["max_value"] == 2_000_000.0
     assert d["retrieval"]["complete"] is False  # bigger bands hit the page limit; UI must say so
     sent = {(c["json"]["filters"]["award_amounts"][0]["lower_bound"], c["json"]["filters"]["award_amounts"][0].get("upper_bound")) for c in fake_http.calls}
-    assert sent == {(0.0, 1_000_000.0), (1_000_000.0, 5_000_000.0), (5_000_000.0, 6_000_000.0)}
+    assert sent == {(0.0, 150_000.0), (150_000.0, 350_000.0), (350_000.0, 750_000.0), (750_000.0, 1_500_000.0), (1_500_000.0, 2_000_000.0)}
 
 
 def test_recompetes_drops_oversized_and_sorts_by_end_date(auth, fake_http):
     from datetime import date, timedelta
     d1 = (date.today() + timedelta(days=30)).isoformat(); d2 = (date.today() + timedelta(days=200)).isoformat()
     def by_band(lo, hi, page):
-        return ([_award("BIG", 216_800_000, d1), _award("B", 3_400_000, d2), _award("A", 800_000, d1)], False) if lo == 0 else ([], False)
+        return ([_award("BIG", 216_800_000, d1), _award("OVER", 3_400_000, d2), _award("B", 1_400_000, d2), _award("A", 800_000, d1)], False) if lo == 0 else ([], False)
     fake_http.responder = _band_responder(by_band)
     d = client.get("/api/recompetes?refresh=true", headers=auth).json()
     assert [x["award_id"] for x in d["recompetes"]] == ["A", "B"]
@@ -1117,3 +1118,23 @@ def test_recompetes_limited_to_company_states(auth, fake_http):
     d = client.get("/api/recompetes?refresh=true&where=all", headers=auth).json()
     assert d["filters"]["where"] == "all" and all(x is None for x in sent)
     assert {x["award_id"] for x in d["recompetes"]} == {"VA1", "CA1"}
+
+
+def test_recompete_descriptions_lengths_and_labels():
+    assert m.recompete_description("IGF::OT::IGF HVAC MAINTENANCE AND REPAIR AT BUILDING 12") == "Hvac maintenance and repair at building 12"
+    assert m.recompete_description("") == ""
+    assert m.contract_length("2022-01-01", "2027-01-01") == "5-year contract"
+    assert m.contract_length("2026-01-01", "2026-10-01") == "9-month contract"
+    x = {"description": "IDIQ for roofing", "award_type": "", "length": "5-year contract"}
+    assert any("multiple-order" in t for t in m.recurrence_label(x, 1))
+    assert any("Repeat buyer: 3" in t for t in m.recurrence_label({"description": "", "length": ""}, 3))
+    assert m.recurrence_label({"description": "", "length": ""}, 1) == []
+
+def test_recompete_watch_list(auth):
+    d = {"incumbent": "Acme", "agency": "VA", "value": 900000, "end_date": "2027-06-30", "secret": "dropped"}
+    assert client.post("/api/recompetes/watch", headers=auth, json={"award_id": "W1", "data": d}).json()["ok"]
+    client.post("/api/recompetes/watch", headers=auth, json={"award_id": "W1", "data": d})
+    w = client.get("/api/recompetes/watch", headers=auth).json()
+    assert [x["award_id"] for x in w] == ["W1"] and w[0]["incumbent"] == "Acme" and "secret" not in w[0]
+    client.delete("/api/recompetes/watch/W1", headers=auth)
+    assert client.get("/api/recompetes/watch", headers=auth).json() == []
