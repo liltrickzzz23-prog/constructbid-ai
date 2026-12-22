@@ -116,6 +116,9 @@ class Company(Base):
     pref_max_value = Column(Float, nullable=True)
     role_pref = Column(String, nullable=True)           # prime / sub / both
     small_business = Column(Boolean, nullable=True)     # the company's own answer: small under its NAICS size standards
+    uei = Column(String, nullable=True)                 # SAM.gov Unique Entity ID, for the capability statement
+    cage_code = Column(String, nullable=True)
+    website = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -320,7 +323,7 @@ class Project(Base):
 ADDED_COLUMNS = {"opportunities": ["sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
     "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","pop_country VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
     "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP","submitted_at VARCHAR","bid_amount FLOAT","submission_ref VARCHAR"],
-    "documents": ["expires_on VARCHAR"], "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN"], "users": ["session_version INTEGER DEFAULT 0"],
+    "documents": ["expires_on VARCHAR"], "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN", "uei VARCHAR", "cage_code VARCHAR", "website VARCHAR"], "users": ["session_version INTEGER DEFAULT 0"],
     "coverage_leads": ["consent_at TIMESTAMP", "removal_hash VARCHAR", "updated_at TIMESTAMP"]}
 
 def migrate():

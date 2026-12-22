@@ -33,7 +33,7 @@ def c2d(c):
     "trial_ends_at":c.trial_ends_at.isoformat() if c.trial_ends_at else None,
     "work_types":getattr(c,"work_types",None) or [],"business_zip":getattr(c,"business_zip",None) or "","aggregate_bonding":getattr(c,"aggregate_bonding",None) or 0,
     "pref_min_value":getattr(c,"pref_min_value",None) or 0,"pref_max_value":getattr(c,"pref_max_value",None) or 0,"role_pref":getattr(c,"role_pref",None) or "",
-    "small_business":getattr(c,"small_business",None)}
+    "small_business":getattr(c,"small_business",None),"uei":getattr(c,"uei",None) or "","cage_code":getattr(c,"cage_code",None) or "","website":getattr(c,"website",None) or ""}
 NOTIFY_FROM=os.environ.get("NOTIFY_FROM","ConstructBid AI <onboarding@resend.dev>")   # notifications@constructbidai.com once the domain is verified
 SUPPORT_EMAIL=os.environ.get("SUPPORT_EMAIL","")                                         # support@constructbidai.com, used as reply-to
 
@@ -731,6 +731,7 @@ class CompanyUpd(BaseModel):
     notify_enabled:Optional[bool]=None;notify_min_score:Optional[int]=None;theme:Optional[str]=None;certs_confirmed:Optional[bool]=None
     work_types:Optional[list[str]]=None;business_zip:Optional[str]=None;aggregate_bonding:Optional[float]=None
     pref_min_value:Optional[float]=None;pref_max_value:Optional[float]=None;role_pref:Optional[str]=None;small_business:Optional[bool]=None;clear_small_business:Optional[bool]=None
+    uei:Optional[str]=None;cage_code:Optional[str]=None;website:Optional[str]=None
 class OppCreate(BaseModel):
     title:str;agency:str;naics:str;location:str;due_date:str;value:float;set_aside:str;scope:str
 class OppUpdate(BaseModel):
@@ -1457,6 +1458,15 @@ def upd_co(data:CompanyUpd,request:Request,bg:BackgroundTasks):
                 v=str(v).strip()[:5]
                 if v and not re.fullmatch(r"\d{5}",v):raise HTTPException(400,"ZIP code must be 5 digits")
             if k=="role_pref" and v not in("","prime","sub","both"):raise HTTPException(400,"Choose prime, sub or both")
+            if k=="uei":
+                v=str(v).strip().upper()
+                if v and not re.fullmatch(r"[A-Z0-9]{12}",v):raise HTTPException(400,"A UEI is 12 letters and numbers")
+            if k=="cage_code":
+                v=str(v).strip().upper()
+                if v and not re.fullmatch(r"[A-Z0-9]{5}",v):raise HTTPException(400,"A CAGE code is 5 letters and numbers")
+            if k=="website":
+                v=str(v).strip()[:200]
+                if v and not re.match(r"^(https?://)?[\w.-]+\.[a-z]{2,}(/.*)?$",v,re.I):raise HTTPException(400,"Enter a website like example.com")
             if k=="clear_small_business":
                 if v:c.small_business=None
                 continue
@@ -2693,98 +2703,87 @@ async def update_account(request: Request):
 
 @app.get("/api/capability-statement")
 async def gen_capability(request: Request):
+    """A one-page capability statement from the company's own profile and library. Nothing is written for them: every
+    line comes from what they entered. The response lists what's missing so they can add it."""
     u=gu(request);se=SessionLocal()
     try:
         co=se.query(Company).filter(Company.id==u["company_id"]).first()
         if not co:raise HTTPException(404,"Company not found")
-        from reportlab.lib.pagesizes import letter
-        from reportlab.pdfgen import canvas
-        from reportlab.lib.colors import HexColor
-        import io,base64
-        buf=io.BytesIO()
-        w,h=letter
-        c=canvas.Canvas(buf,pagesize=letter)
-        # Header bar
-        c.setFillColor(HexColor("#0a0f1a"))
-        c.rect(0,h-100,w,100,fill=1)
-        c.setFillColor(HexColor("#3b82f6"))
-        c.rect(0,h-104,w,4,fill=1)
-        c.setFillColor(HexColor("#ffffff"))
-        c.setFont("Helvetica-Bold",24)
-        c.drawString(50,h-55,co.name or"Company Name")
-        c.setFont("Helvetica",11)
-        c.drawString(50,h-80,"Capability Statement")
-        # Core info section
-        y=h-140
-        c.setFillColor(HexColor("#1a1f2e"))
-        c.setFont("Helvetica-Bold",13)
-        c.drawString(50,y,"Company Overview")
-        y-=5
-        c.setStrokeColor(HexColor("#3b82f6"))
-        c.setLineWidth(2)
-        c.line(50,y,250,y)
-        y-=18
-        c.setFillColor(HexColor("#333333"))
-        c.setFont("Helvetica",10)
-        services=co.services or[]
-        if services:
-            c.drawString(50,y,"Services: "+", ".join(services[:8]))
-            y-=16
-        certs=co.certifications or[]
-        if certs:
-            c.drawString(50,y,"Certifications: "+", ".join(certs))
-            y-=16
-        regions=co.regions or[]
-        if regions:
-            c.drawString(50,y,"Regions: "+", ".join(regions))
-            y-=16
-        if co.bonding_capacity:
-            c.drawString(50,y,"Bonding Capacity: $"+"{:,.0f}".format(co.bonding_capacity))
-            y-=16
-        # NAICS section
-        y-=15
-        c.setFillColor(HexColor("#1a1f2e"))
-        c.setFont("Helvetica-Bold",13)
-        c.drawString(50,y,"NAICS Codes")
-        y-=5
-        c.setStrokeColor(HexColor("#3b82f6"))
-        c.line(50,y,200,y)
-        y-=18
-        c.setFillColor(HexColor("#333333"))
-        c.setFont("Helvetica",10)
-        naics=co.naics or[]
-        for i in range(0,len(naics),4):
-            row="    ".join(naics[i:i+4])
-            c.drawString(50,y,row)
-            y-=15
-        # Contact section
-        y-=15
-        c.setFillColor(HexColor("#1a1f2e"))
-        c.setFont("Helvetica-Bold",13)
-        c.drawString(50,y,"Contact Information")
-        y-=5
-        c.setStrokeColor(HexColor("#3b82f6"))
-        c.line(50,y,250,y)
-        y-=18
-        c.setFillColor(HexColor("#333333"))
-        c.setFont("Helvetica",10)
-        if co.notify_email:
-            c.drawString(50,y,"Email: "+co.notify_email)
-            y-=16
-        if co.notify_phone:
-            c.drawString(50,y,"Phone: "+co.notify_phone)
-            y-=16
-        # Footer
-        c.setFillColor(HexColor("#3b82f6"))
-        c.rect(0,0,w,30,fill=1)
-        c.setFillColor(HexColor("#ffffff"))
-        c.setFont("Helvetica",8)
-        c.drawCentredString(w/2,10,"Generated by ConstructBid AI — constructbidai.com")
-        c.save()
-        pdf_bytes=buf.getvalue()
-        b64=base64.b64encode(pdf_bytes).decode()
-        return{"pdf":b64,"filename":(co.name or"Company")+" Capability Statement.pdf"}
+        snips=se.query(ContentSnippet).filter(ContentSnippet.company_id==co.id).order_by(ContentSnippet.updated_at.desc()).all()
+        return capability_pdf(c2d(co),snips)
     finally:se.close()
+
+def capability_pdf(cd,snips):
+    from reportlab.lib.pagesizes import letter
+    from reportlab.pdfgen import canvas
+    from reportlab.lib.colors import HexColor
+    from reportlab.lib.utils import simpleSplit
+    import io,base64
+    from app import assess as A_
+    buf=io.BytesIO();w,h=letter;c=canvas.Canvas(buf,pagesize=letter)
+    name=(cd.get("name") or "Company").strip()
+    c.setTitle(f"{name} Capability Statement")
+    INK=HexColor("#15171B");MUTED=HexColor("#5E636B");RULE=HexColor("#CFCCC4")
+    c.setFillColor(HexColor("#16191E"));c.rect(0,h-96,w,96,fill=1,stroke=0)
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    fs=22
+    while fs>13 and stringWidth(name[:80],"Helvetica-Bold",fs)>w-96:fs-=1
+    c.setFillColor(HexColor("#FFFFFF"));c.setFont("Helvetica-Bold",fs);c.drawString(48,h-52,name[:80])
+    ids=[x for x in ("Capability Statement",f"UEI {cd['uei']}" if cd.get("uei") else "",f"CAGE {cd['cage_code']}" if cd.get("cage_code") else "") if x]
+    c.setFont("Helvetica",10.5);c.drawString(48,h-74,"  ·  ".join(ids))
+    if cd.get("website"):c.drawRightString(w-48,h-74,cd["website"])
+    y=[h-128]
+    def sect(title):
+        y[0]-=6;c.setFillColor(INK);c.setFont("Helvetica-Bold",12.5);c.drawString(48,y[0],title.upper());y[0]-=6
+        c.setStrokeColor(RULE);c.setLineWidth(1);c.line(48,y[0],w-48,y[0]);y[0]-=15
+    def para(text,size=10,color=INK,indent=0):
+        c.setFillColor(color);c.setFont("Helvetica",size)
+        for ln in simpleSplit(text,"Helvetica",size,w-96-indent):
+            if y[0]<70:return
+            c.drawString(48+indent,y[0],ln);y[0]-=size+4
+    def bullet(text):
+        if y[0]<70:return
+        c.setFillColor(HexColor("#EA580C"));c.circle(52,y[0]+3,1.8,fill=1,stroke=0);para(text,indent=10)
+    cap=next((s_ for s_ in snips if s_.category=="capability"),None)
+    pp=[s_ for s_ in snips if s_.category=="past_performance"][:3]
+    missing=[]
+    sect("Company overview")
+    if cap and (cap.content or "").strip():para(cap.content.strip()[:900])
+    else:missing.append("a company overview (add a Library entry of type Capabilities)")
+    services=cd.get("services") or []
+    sect("Core capabilities")
+    if services:
+        for sv in services[:10]:bullet(str(sv))
+    else:missing.append("the services you perform")
+    naics=cd.get("naics") or []
+    sect("NAICS codes")
+    for n in naics[:10]:bullet(f"{n}  {A_.NAICS_NAMES.get(str(n),'')}".strip())
+    if not naics:missing.append("NAICS codes")
+    certs=cd.get("certifications") or []
+    if certs or cd.get("small_business"):
+        sect("Certifications and status")
+        if cd.get("small_business"):bullet("Small business")
+        for ct in certs:bullet(str(ct))
+    regions=cd.get("regions") or []
+    sect("Service area and capacity")
+    if regions:para("Service area: "+", ".join(regions[:20]))
+    if cd.get("bonding_capacity"):para(f"Bonding capacity: ${cd['bonding_capacity']:,.0f} single project"+(f", ${cd['aggregate_bonding']:,.0f} aggregate" if cd.get("aggregate_bonding") else ""))
+    if pp:
+        sect("Past performance")
+        for e in pp:
+            c.setFillColor(INK);c.setFont("Helvetica-Bold",10);c.drawString(48,y[0],(e.title or "Project")[:90]);y[0]-=14
+            para((e.content or "").strip()[:320],size=9.5,color=MUTED);y[0]-=4
+    else:missing.append("past performance (add Library entries of type Past performance)")
+    sect("Contact")
+    if cd.get("notify_email"):para("Email: "+cd["notify_email"])
+    if cd.get("notify_phone"):para("Phone: "+cd["notify_phone"])
+    if not (cd.get("notify_email") or cd.get("notify_phone")):missing.append("a contact email or phone")
+    if not cd.get("uei"):missing.append("your UEI from SAM.gov")
+    if not cd.get("cage_code"):missing.append("your CAGE code")
+    c.setFillColor(MUTED);c.setFont("Helvetica",7.5);c.drawString(48,28,"Prepared with ConstructBid AI from the company's own profile.")
+    c.save()
+    fn=re.sub(r"[^A-Za-z0-9 ._-]","",name)[:60].strip() or "Company"
+    return{"pdf":base64.b64encode(buf.getvalue()).decode(),"filename":fn+" Capability Statement.pdf","missing":missing}
 
 @app.get("/api/partners")
 async def get_partners(request: Request):

@@ -1228,3 +1228,12 @@ def test_csv_import_validates_dedupes_and_reports(auth):
     again = client.post("/api/opportunities/import", headers=auth, json={"csv": csv_text}).json()
     assert again["added"] == 0 and len(again["duplicates"]) == 3
     assert client.post("/api/opportunities/import", headers=auth, json={"csv": "a,b\n1,2\n"}).status_code == 400
+
+def test_capability_statement_from_own_data(auth):
+    import base64
+    client.put("/api/company", headers=auth, json={"name": "Test Co", "naics": ["238220", "236220"], "services": ["HVAC", "commercial renovation"], "uei": "ab12cd34ef56", "cage_code": "1abc2"})
+    assert client.put("/api/company", headers=auth, json={"uei": "short"}).status_code == 400
+    d = client.get("/api/capability-statement", headers=auth).json()
+    pdf = base64.b64decode(d["pdf"])
+    assert pdf.startswith(b"%PDF") and d["filename"].endswith("Capability Statement.pdf")
+    assert any("past performance" in m for m in d["missing"]) and not any("UEI" in m for m in d["missing"])

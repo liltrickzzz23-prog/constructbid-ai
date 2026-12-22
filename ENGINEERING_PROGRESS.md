@@ -74,3 +74,59 @@ Other Phase 1 work:
 - **Profile:** small business answer (with a clear option), business ZIP, aggregate bonding, work types.
 
 Tests: 230 passing, including two headless-browser tests. Frozen hashes unchanged.
+
+## Dec 22 (night), Phases 2 to 4
+
+**Phase 2 (acquisition and onboarding)**
+- **Landing page:** rebuilt in the app brand: charcoal, orange, warm white, the same building mark.
+  - Removed claims the product doesn't support: "State & Local Support", "every 6 hours", award history showing "what they bid", 0-100 scores, AI best-pick comparison, teaming directory, email alerts (delivery is off).
+  - Added a plain "what it does / doesn't do" section.
+  - The price is still the server's `advertised_price()` ($299 in production, unchanged).
+  - `tests/test_landing_claims.py` fails if any of the removed claims return.
+  - The server now reads `backend/landing.html`, the deployed copy; the root copy is kept identical.
+- **Market checker:** three steps, plus a value test without savings claims ("worth $X a month only if at least one of these is a job you'd bid on and wouldn't have found otherwise").
+- **Answers carried over:** they are applied to the new account right after signup, and setup opens at the first unfinished step (company name already known). Tested end to end in a headless browser.
+- **Signup:** password show/hide (also on sign-in and reset); Terms and Privacy links only where the pages are on (staging); `/api/public-config`.
+- **Save and resume:** each setup step saves to the account, so setup can be finished later or on another device.
+
+**Phase 3 (core workflow)**
+- **Submissions:** each record holds a date, amount and confirmation; the date fills itself in when a bid is marked submitted; the status value is validated.
+- **Pipeline summary:** deadlines within 7 days, next due, bid total, bids without an amount, won value, win rate "N of M decided".
+- **Library inside a contract:** a pursued contract shows matching library entries by plain shared words (no AI; nothing written).
+- **Filters:** Actionable, Uncertain and Potentially blocked on To review.
+
+**Phase 4 (research and account)**
+- **Library documents:**
+  - an upload form replaces the browser prompt
+  - new types: bonding letter and license
+  - expiry dates, with a 30-day warning, a renewal banner and a Today item
+  - editing
+  - uploads are never sent to AI (verified in code: no AI call reads Document or ContentSnippet).
+- **Field reports:** a deterministic check after the AI. Every number and most words in a section must come from the notes, or the section is replaced by the notes' own sentences and the report says which sections were replaced. The date is in Eastern time.
+- **Settings:**
+  - says plainly that email delivery is paused
+  - alert wording uses labels, not "fit score 75"
+  - opportunity CSV export
+- **CSV import:** server-side, columns matched by header name, dates validated, duplicates skipped (solicitation number, or title plus agency), row-by-row report, preview before adding, 500-row limit.
+- **Capability statement:** rebuilt from the company's own data:
+  - NAICS names, wrapped text, long-name fit
+  - optional UEI, CAGE and website (validated), library overview and past performance
+  - a list of what's missing. Checked visually.
+
+**AI cost review** (read-only staging report from the Dec 21 copy of production; `scripts/ai_cost_report.py`, `docs/ai_cost_projection.py`):
+- **Measured:** 4 recorded calls, $0.05 in total.
+  - notice analysis (Haiku, text only) about $0.002 each, about 4.2K in and 3.3K out
+  - company analysis (Sonnet) about $0.023 each
+  - 119 construction notices stored per posting day
+- **Assumptions (not measured):** an analysis that reads attachments costs about $0.015; an Ask-AI question about $0.015; per-customer usage per month is 10/25/60 analyses and 5/20/60 questions (light/typical/heavy); notice analyses are shared across customers.
+- **AI cost per month at typical usage:** about $10 (10 customers), $25 (25), $50 (50), $100 (100), $240 (250), $458 (500), or about $1 per customer.
+- **The $50 cap is reached at about 51 customers.** Raising it is Mac's decision; not changed.
+- **Analyzing every construction notice:** $7.50 a month for text only, about $54 with documents (not enabled; needs approval).
+- **Hosting today:** about $10 to $13 a month (Railway hobby; this period's projection $10.45). Estimated at scale: $30 (50 customers), $60 (100), $120 (250), $220 (500), plus about $20 to $35 for email when delivery is on.
+- **Gross margin** after AI, hosting/email and card fees (2.9% + $0.30): 94 to 97% at every price ($99, $149, $199, $299) and size. At $99 with heavy usage it's still about 93%. This excludes founder time, support, legal, accounting and marketing, which will dominate at these sizes.
+
+**Supply assessment** (benchmark/supply_90d.json, frozen-engine run on 90 days before Dec 21): the median of 22 profiles gets 0.7 strong federal matches a month, and 13 of 22 get fewer than one.
+- Broad trades and regions get plenty (nationwide mechanical 14.7 a month; Mid-Atlantic HVAC/roof 4.7).
+- Narrow trades in thin regions get nearly none.
+- This is the main commercial limit, and it's why the market checker is honest about it.
+- The Gulf Coast marine profile shows 47 open strong vs 0.3 a month new, an anomaly to investigate (likely grouping).
