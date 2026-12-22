@@ -871,6 +871,8 @@ function viewToday(){
   soon.sort((a,b)=>a.days-b.days).forEach(x=>att.push({k:'urgent',i:'clock',a:`${x.titleClean}`,b:`${x.days===0?'Due today':'Due '+fmtDate(x.due_date,{weekday:'long',month:'short',day:'numeric'})}. ${x.status==='pursuing'?'You are pursuing this.':x.saved?'You saved this.':'Strong fit, not decided yet.'}`,open:x.id,btn:x.status==='pursuing'?'Open':'Decide'}));
   changed.forEach(x=>{ const e=ev.find(e=>e.opportunity_id===x.id); att.push({k:'warn',i:'hist',a:x.titleClean,b:e.kind==='deadline_changed'?`Deadline changed to ${fmtDate(e.detail.to)||'not published'}`:e.kind==='stage_changed'?`Moved from ${e.detail.from} to ${e.detail.to}`:'A new notice or amendment was posted',open:x.id,btn:'See change'}); });
   tracked.filter(x=>x.status==='pursuing' && !x.closed && (['blocker','ineligible','outside'].includes(x.rec.key) || (x.rec.evidence||[]).some(e=>e.kind==='blocker'))).forEach(x=>{ const bl=(x.rec.evidence||[]).find(e=>e.kind==='blocker')||x.rec.blocker; const t='Possible problem: '+(bl?bl.text:x.rec.label).replace(/\.$/,'')+'.'; const ex=att.find(a=>a.open===x.id); if(ex){ ex.b+=' '+t; } else att.push({k:'warn',i:'alert',a:x.titleClean,b:'You are pursuing this. '+t,open:x.id,btn:'Review'}); });
+  if(!P.docs && !P.docs_err && S.loaded) pageLoad('docs', ()=>api('/api/documents'));
+  (P.docs||[]).filter(d=>['expired','soon'].includes(d.expiry)).forEach(d=>att.push({k:d.expiry==='expired'?'urgent':'warn',i:'doc',a:d.name,b:`${d.expiry==='expired'?'Expired':'Expires'} ${fmtDate(d.expires_on,{month:'short',day:'numeric'})}. Bids usually ask for a current copy.`,open:'',go:'library'}));
   const dlTracked = all.filter(x=>!x.closed && x.days!==null && x.days>=0 && (['pursuing','submitted'].includes(x.status) || x.saved)).sort((a,b)=>a.days-b.days).slice(0,4);
   const dlRec = all.filter(x=>!x.closed && x.days!==null && x.days>=0 && !(['pursuing','submitted'].includes(x.status) || x.saved) && bucket(x)==='review' && ['strong','review'].includes(x.rec.key) && x.rec.deadline.kind==='bid').sort((a,b)=>a.days-b.days).slice(0,4);
   const dlRow = x => { const u=x.days<=7&&x.rec.deadline.kind==='bid'; const d=parseDate(x.due_date); return `<button class="dl ${u?'u':''}" data-open="${x.id}"><div class="d"><div class="w">${d.toLocaleDateString('en-US',{weekday:'short'})}</div><div class="n">${d.getDate()}</div></div><div style="min-width:0;flex:1"><div class="nm">${esc(x.titleClean)}</div><div class="sub">${x.rec.deadline.kind==='response'?'Response date · ':''}${esc(fmtDate(x.due_date,{month:'short',day:'numeric'}))} · ${x.days===0?'today':plural(x.days,'day')}${x.status==='pursuing'?' · pursuing':x.status==='submitted'?' · submitted':x.saved?' · saved':' · '+esc(x.rec.label.toLowerCase())}</div></div></button>`; };
@@ -909,7 +911,7 @@ function viewToday(){
     </div>
     <div class="stack">
       <section class="card att"><div class="hdr"><h2 style="font-size:16px">Needs attention today</h2><span class="muted" style="font-size:13px">${att.length?plural(Math.min(att.length,5),'item'):''}</span></div>
-        ${att.length? att.slice(0,5).map(a=>`<div class="it"><div class="ico" style="background:var(--${a.k}-soft);color:var(--${a.k})">${ic(a.i)}</div><div class="tx"><b>${esc(a.a)}</b><div>${esc(a.b)}</div></div><button class="btn sm" data-open="${a.open}">${esc(a.btn)}</button></div>`).join('')
+        ${att.length? att.slice(0,5).map(a=>`<div class="it"><div class="ico" style="background:var(--${a.k}-soft);color:var(--${a.k})">${ic(a.i)}</div><div class="tx"><b>${esc(a.a)}</b><div>${esc(a.b)}</div></div><button class="btn sm" ${a.go?`data-go="${a.go}"`:`data-open="${a.open}"`}>${esc(a.btn||(a.go?'Open':'View'))}</button></div>`).join('')
           : `<div class="it"><div class="ico" style="background:var(--good-soft);color:var(--good)">${ic('check')}</div><div class="tx"><b>Nothing urgent</b><div>No bids due this week on work you pursue, saved or strong fits, and no changes on tracked work.</div></div></div>`}</section>
       <section class="card" style="padding:18px 20px 8px"><div class="sect"><h2>Deadlines</h2><button class="linkbtn" data-go="cal">Calendar</button></div>
         <div class="dlh">Contracts you track</div>
@@ -1547,6 +1549,12 @@ document.addEventListener('submit', async e=>{
       const cp=covToProfile(covSaved()); if(cp&&cp.naics.length){ try{ await api('/api/company',{method:'PUT',body:JSON.stringify(cp)}); localStorage.removeItem('cb_cov'); P.obFromCheck=true; }catch{} }
       S.auth=null; S.loaded=false; S._loading=false; S.view='onboarding'; location.hash='#/onboarding'; render(); }catch(err){ $('#signupErr').textContent=err.message; } return; }
   if(e.target.id==='saveFilter'){ e.preventDefault(); const n=e.target.n.value.trim(); if(!n) return; const sf=savedFilters().filter(f=>f.name!==n); sf.push({name:n,f:currentFilter()}); localStorage.setItem('cb_filters',JSON.stringify(sf.slice(-8))); P.saveF=false; render(); toast('Saved view “'+n+'”'); return; }
+  if(e.target.id==='docForm'){ e.preventDefault(); const f=e.target; const dr=P.docDraft; if(!dr) return; const btn=f.querySelector('button.primary'); btn.disabled=true; btn.textContent='Uploading…';
+    try{ const data=await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(dr.file); });
+      await api('/api/documents',{method:'POST',body:JSON.stringify({name:f.name.value.trim()||dr.file.name,category:f.category.value,expires_on:f.expires_on.value||'',notes:f.notes.value,file_data:data,file_type:dr.file.type||'application/octet-stream'})});
+      P.docDraft=null; P.docs=null; toast('Uploaded'); render(); }catch(err){ toast(err.message); btn.disabled=false; btn.textContent='Upload'; } return; }
+  if(e.target.id==='docEditForm'){ e.preventDefault(); const f=e.target;
+    try{ await api('/api/documents/'+encodeURIComponent(f.dataset.id),{method:'PATCH',body:JSON.stringify({name:f.name.value,category:f.category.value,expires_on:f.expires_on.value||''})}); P.docEdit=null; P.docs=null; toast('Saved'); render(); }catch(err){ toast(err.message); } return; }
   if(e.target.id==='subForm'){ e.preventDefault(); const f=e.target; const id=f.dataset.id; const m=$('#subMsg');
     const body={submitted_at:f.at.value||'',bid_amount:+String(f.amt.value).replace(/[^0-9.]/g,'')||0,submission_ref:f.ref.value};
     try{ const o=await api(`/api/opportunities/${id}`,{method:'PUT',body:JSON.stringify(body)}); const i=S.opps.findIndex(x=>x.id===id); if(i>=0) S.opps[i]={...S.opps[i],submitted_at:o.submitted_at,bid_amount:o.bid_amount,submission_ref:o.submission_ref}; if(m){ m.textContent='Saved'; m.className='fmsg ok'; } render(); }
@@ -1569,7 +1577,8 @@ window.addEventListener('hashchange', ()=>{ const v=location.hash.replace('#/','
 const P = {};                                   // per-page state and caches
 const CERTS = [['SDVOSB','Service-disabled veteran-owned (SDVOSB)'],['VOSB','Veteran-owned (VOSB)'],['8(a)','8(a) program'],['HUBZone','HUBZone'],['WOSB','Women-owned (WOSB)'],['EDWOSB','Economically disadvantaged women-owned (EDWOSB)'],['Small Business','Small business']];
 const SNIP_CATS = [['past_performance','Past performance'],['capability','Capabilities'],['management','Management approach'],['safety','Safety program'],['personnel','Key personnel'],['quality','Quality control'],['other','Other']];
-const DOC_CATS = [['capability_statement','Capability statement'],['past_performance','Past performance'],['certification','Certification'],['insurance','Insurance or bonding'],['resume','Resume'],['other','Other']];
+const DOC_CATS = [['capability_statement','Capability statement'],['past_performance','Past performance'],['certification','Certification'],['insurance','Insurance certificate'],['bonding','Bonding letter'],['license','License'],['resume','Resume'],['other','Other']];
+const EXPIRING_CATS=['insurance','bonding','license','certification'];
 const moneyL = v => { v=+v||0; if(v>=999500&&v<1e6) v=1e6; return v>=1e9?'$'+(v/1e9).toFixed(1)+'B':v>=1e6?'$'+(v/1e6).toFixed(1)+'M':v>=1e3?'$'+Math.round(v/1e3)+'K':'$'+Math.round(v).toLocaleString(); };
 const csvList = s => String(s||'').split(/[,\n;]/).map(x=>x.trim()).filter(Boolean);
 const field = (label, input, help='') => `<label class="fld"><span class="fl">${label}</span>${input}${help?`<span class="fh">${help}</span>`:''}</label>`;
@@ -1746,9 +1755,21 @@ function viewLibrary(){
   if(tab==='docs'){
     if(!P.docs) return head+pageErr('docs')+pageLoading();
     const name=c=>(DOC_CATS.find(x=>x[0]===c)||[0,'Other'])[1];
-    return head+pageErr('docs')+(P.docs.length?`<div class="tbl docs" role="table">${P.docs.map(d=>`<div class="tr" role="row"><div><b>${esc(d.name)}</b><div class="muted" style="font-size:12.5px">${esc(name(d.category))}${d.created_at?' · added '+esc(fmtDay(d.created_at.slice(0,10))):''}</div></div><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm" data-docdl="${esc(d.id)}">Download</button><button class="btn sm quiet" data-docdel="${esc(d.id)}">Delete</button></div></div>`).join('')}</div>`
+    const dr=P.docDraft;
+    const draft=dr?`<form class="card fcard" id="docForm" style="margin-bottom:16px"><div class="sect"><h2>Upload ${esc(dr.file.name)}</h2></div>
+      <div class="igrid">${field('Name',`<input name="name" value="${esc(dr.name)}" required>`)}${field('Type',`<select class="sel" name="category" style="width:100%">${DOC_CATS.map(([k,l])=>`<option value="${k}" ${k===dr.category?'selected':''}>${l}</option>`).join('')}</select>`)}
+      ${field('Expires (optional)',`<input name="expires_on" type="date">`,'For insurance certificates, bonding letters, licenses and certifications. You get a reminder 30 days before.')}</div>
+      ${field('Note (optional)',`<input name="notes" placeholder="Covers general liability and auto">`)}
+      <div class="factions"><button class="btn primary">Upload</button><button type="button" class="btn" data-doccancel>Cancel</button><span class="muted" style="font-size:12.5px">Stored for your team only. Never sent to an AI service.</span></div></form>`:'';
+    const exp=d=>d.expiry==='expired'?`<span class="tag urgent">Expired ${esc(fmtDay(d.expires_on))}</span>`:d.expiry==='soon'?`<span class="tag warn">Expires ${esc(fmtDay(d.expires_on))}</span>`:d.expires_on?`<span class="tag">Expires ${esc(fmtDay(d.expires_on))}</span>`:EXPIRING_CATS.includes(d.category)?`<button class="linkbtn" style="font-size:12.5px" data-docedit="${esc(d.id)}">Add expiry date</button>`:'';
+    const ed=P.docEdit;
+    const groups=DOC_CATS.map(([k,l])=>[k,l,P.docs.filter(d=>(d.category||'other')===k)]).filter(g=>g[2].length);
+    const alert=P.docs.filter(d=>['expired','soon'].includes(d.expiry));
+    return head+pageErr('docs')+draft+(alert.length?`<div class="banner">${ic('alert')}${plural(alert.length,'document needs','documents need')} renewing: ${esc(alert.map(d=>d.name).join(', '))}.</div>`:'')
+      +(P.docs.length?groups.map(([k,l,ds])=>`<div class="sect" style="margin-top:14px"><h2 style="font-size:15px">${esc(l)}</h2><span class="muted" style="font-size:12.5px">${ds.length}</span></div><div class="tbl docs" role="table">${ds.map(d=>ed===d.id?`<form class="tr" id="docEditForm" data-id="${esc(d.id)}" style="display:block"><div class="igrid" style="margin:0">${field('Name',`<input name="name" value="${esc(d.name)}">`)}${field('Type',`<select class="sel" name="category" style="width:100%">${DOC_CATS.map(([k2,l2])=>`<option value="${k2}" ${k2===d.category?'selected':''}>${l2}</option>`).join('')}</select>`)}${field('Expires',`<input name="expires_on" type="date" value="${esc(d.expires_on||'')}">`)}</div><div class="factions" style="margin-top:8px"><button class="btn sm primary">Save</button><button type="button" class="btn sm" data-docedit="">Cancel</button></div></form>`
+        :`<div class="tr" role="row"><div><b>${esc(d.name)}</b> ${exp(d)}<div class="muted" style="font-size:12.5px">${esc(name(d.category))}${d.created_at?' · added '+esc(fmtDay(d.created_at.slice(0,10))):''}${d.notes?' · '+esc(d.notes):''}</div></div><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm" data-docdl="${esc(d.id)}">Download</button><button class="btn sm quiet" data-docedit="${esc(d.id)}">Edit</button><button class="btn sm quiet" data-docdel="${esc(d.id)}">Delete</button></div></div>`).join('')}</div>`).join('')
       :`<div class="empty"><h3>No documents yet</h3><p style="margin:0 0 12px">Upload your capability statement, insurance certificate, bonding letter and past performance write-ups so they’re ready when a bid asks for them.</p></div>`)
-      +`<p class="muted" style="font-size:12px;margin-top:12px">Files up to 8 MB. Only people on your team can see them.</p>`;
+      +`<p class="muted" style="font-size:12px;margin-top:12px">Files up to 8 MB. Only people on your team can see them. They are never sent to an AI service.</p>`;
   }
   if(!P.snips) return head+pageErr('snips')+pageLoading();
   const ed=P.snipEdit; const cat=c=>(SNIP_CATS.find(x=>x[0]===c)||[0,'Other'])[1];
@@ -2009,6 +2030,8 @@ document.addEventListener('click', async e=>{
   if(d.cladd!==undefined){ const id=d.id; const sg=(S.clSuggest||{})[id]||[]; const it=sg[+d.cladd]; if(!it) return; S.clSuggest[id]=sg.filter((_,j)=>j!==+d.cladd);
     const items=[...(S.checklist[id]||[]),it]; S.checklist[id]=items; renderPanel(); api(`/api/opportunities/${id}/checklist`,{method:'PUT',body:JSON.stringify({items})}).catch(()=>toast('Could not save checklist')); return; }
   if(d.firmsize){ loadFirms(d.id,d.firmsize); return; }
+  if(d.doccancel!==undefined){ P.docDraft=null; render(); return; }
+  if(d.docedit!==undefined){ P.docEdit=d.docedit||null; render(); return; }
   if(d.covback!==undefined){ COV.stage=Math.max(1,(COV.stage||1)-1); COV.err=''; render(); return; }
   if(d.pwtoggle!==undefined){ const i=$('#'+d.pwtoggle); if(i){ const show=i.type==='password'; i.type=show?'text':'password'; t.textContent=show?'Hide':'Show'; t.setAttribute('aria-pressed',String(show)); } return; }
   if(d.rcsize){ P.rcSize=d.rcsize; render(); return; }
@@ -2037,10 +2060,8 @@ document.addEventListener('click', async e=>{
 document.addEventListener('change', async e=>{
   if(e.target.id==='geoScope'){ try{ await api('/api/settings/geo',{method:'PUT',body:JSON.stringify({scope:e.target.value})}); P.company.geo.scope=e.target.value; toast('Saved. Your list and alerts now use this area.'); S.loaded=false; S._loading=false; }catch(err){ toast(err.message); } return; }
   if(e.target.id==='docUpload'){ const f=e.target.files[0]; if(!f) return; if(f.size>8*1024*1024){ toast('That file is over 8 MB.'); return; }
-    const cat=prompt('What is this document? Type one: capability statement, past performance, certification, insurance, resume, other','other')||'other';
-    const key=(DOC_CATS.find(([k,l])=>l.toLowerCase().startsWith(cat.trim().toLowerCase().slice(0,6)))||['other'])[0];
-    const data=await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(f); });
-    try{ await api('/api/documents',{method:'POST',body:JSON.stringify({name:f.name,category:key,file_data:data,file_type:f.type||'application/octet-stream',notes:''})}); P.docs=null; toast('Uploaded'); render(); }catch(err){ toast(err.message); } }
+    const n=f.name.toLowerCase(); const guess=/insur|coi\b|acord/.test(n)?'insurance':/bond/.test(n)?'bonding':/licen/.test(n)?'license':/capab/.test(n)?'capability_statement':/resume|cv\b/.test(n)?'resume':/past.?perf|cpars|reference/.test(n)?'past_performance':/cert|sdvosb|8a|hubzone|wosb/.test(n)?'certification':'other';
+    P.docDraft={file:f,name:f.name,category:guess}; render(); }
 });
 document.addEventListener('submit', async e=>{
   const f=e.target; if(!['coProfile','coEmail','coInvite','frForm','snipForm'].includes(f.id)) return; e.preventDefault();

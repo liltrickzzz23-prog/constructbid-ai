@@ -50,6 +50,7 @@ class Document(Base):
     file_url = Column(String, default="")
     file_data = Column(Text, default="")
     file_type = Column(String, default="")
+    expires_on = Column(String, nullable=True)   # YYYY-MM-DD: insurance certificates, bonding letters, licenses
     created_at = Column(DateTime, default=datetime.utcnow)
 
 class ContentSnippet(Base):
@@ -319,7 +320,7 @@ class Project(Base):
 ADDED_COLUMNS = {"opportunities": ["sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
     "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","pop_country VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
     "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP","submitted_at VARCHAR","bid_amount FLOAT","submission_ref VARCHAR"],
-    "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN"], "users": ["session_version INTEGER DEFAULT 0"],
+    "documents": ["expires_on VARCHAR"], "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN"], "users": ["session_version INTEGER DEFAULT 0"],
     "coverage_leads": ["consent_at TIMESTAMP", "removal_hash VARCHAR", "updated_at TIMESTAMP"]}
 
 def migrate():

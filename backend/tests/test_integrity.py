@@ -1176,3 +1176,16 @@ def test_submission_recording_and_status_validation(auth):
     assert (d["submitted_at"], d["bid_amount"], d["submission_ref"]) == ("2027-02-27", 1_250_000, "Email confirmation")
     assert client.put(f"/api/opportunities/{o['id']}", headers=auth, json={"submitted_at": "02/27/2027"}).status_code == 400
     assert client.put(f"/api/opportunities/{o['id']}", headers=auth, json={"bid_amount": -5}).status_code == 400
+
+def test_document_categories_and_expiry(auth):
+    from datetime import date, timedelta
+    soon = (date.today() + timedelta(days=10)).isoformat(); past = (date.today() - timedelta(days=3)).isoformat()
+    a = client.post("/api/documents", headers=auth, json={"name": "COI.pdf", "category": "insurance", "file_data": "data:application/pdf;base64,AA==", "file_type": "application/pdf", "expires_on": soon}).json()["id"]
+    b = client.post("/api/documents", headers=auth, json={"name": "Bond.pdf", "category": "made-up", "file_data": "data:application/pdf;base64,AA==", "file_type": "application/pdf"}).json()["id"]
+    docs = {d["id"]: d for d in client.get("/api/documents", headers=auth).json()}
+    assert docs[a]["expiry"] == "soon" and docs[a]["expires_on"] == soon and docs[b]["category"] == "other" and docs[b]["expiry"] is None
+    assert client.patch(f"/api/documents/{b}", headers=auth, json={"category": "bonding", "expires_on": past}).json()["ok"]
+    docs = {d["id"]: d for d in client.get("/api/documents", headers=auth).json()}
+    assert docs[b]["category"] == "bonding" and docs[b]["expiry"] == "expired"
+    assert client.patch(f"/api/documents/{b}", headers=auth, json={"expires_on": "3/1/27"}).status_code == 400
+    assert client.post("/api/documents", headers=auth, json={"name": "x", "file_data": "", "expires_on": "soon"}).status_code == 400

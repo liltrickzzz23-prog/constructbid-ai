@@ -2698,7 +2698,14 @@ async def get_documents(request: Request):
     u=gu(request);se=SessionLocal()
     try:
         docs=se.query(Document).filter(Document.company_id==u["company_id"]).order_by(Document.created_at.desc()).all()
-        return [{"id":d.id,"name":d.name,"category":d.category,"notes":d.notes,"file_type":d.file_type,"created_at":d.created_at.isoformat() if d.created_at else ""} for d in docs]
+        today=BUCKETS.today_et()
+        def st(d):
+            e=getattr(d,"expires_on",None)
+            if not e:return None
+            if e<today:return "expired"
+            return "soon" if e<=(date.fromisoformat(today)+timedelta(days=30)).isoformat() else "ok"
+        return [{"id":d.id,"name":d.name,"category":d.category,"notes":d.notes,"file_type":d.file_type,"created_at":d.created_at.isoformat() if d.created_at else "",
+                 "expires_on":getattr(d,"expires_on",None) or "","expiry":st(d)} for d in docs]
     finally:se.close()
 
 @app.post("/api/documents")
@@ -2713,9 +2720,34 @@ async def add_document(request: Request):
             raise HTTPException(415,"Upload a PDF, Word, Excel, text or image file.")
         import uuid as uu
         did=uu.uuid4().hex[:12]
-        doc=Document(id=did,company_id=u["company_id"],name=d.get("name","Untitled"),category=d.get("category","other"),notes=d.get("notes",""),file_data=d.get("file_data",""),file_type=d.get("file_type",""))
+        cat=d.get("category","other") if d.get("category") in DOC_CATEGORIES else "other"
+        exp=str(d.get("expires_on") or "").strip()
+        if exp and not re.fullmatch(r"\d{4}-\d{2}-\d{2}",exp):raise HTTPException(400,"Expiry date must be YYYY-MM-DD")
+        doc=Document(id=did,company_id=u["company_id"],name=str(d.get("name") or "Untitled")[:200],category=cat,notes=str(d.get("notes") or "")[:1000],file_data=d.get("file_data",""),file_type=d.get("file_type",""),expires_on=exp or None)
         se.add(doc);se.commit()
         return{"ok":True,"id":did}
+    finally:se.close()
+
+DOC_CATEGORIES=("capability_statement","past_performance","certification","insurance","bonding","license","resume","other")
+
+@app.patch("/api/documents/{did}")
+async def edit_document(did:str,request:Request):
+    """Change a document's name, category, expiry date or note. The file itself is unchanged."""
+    u=gu(request);se=SessionLocal()
+    try:
+        doc=se.query(Document).filter(Document.id==did,Document.company_id==u["company_id"]).first()
+        if not doc:raise HTTPException(404)
+        d=await request.json()
+        if "name" in d and str(d["name"]).strip():doc.name=str(d["name"]).strip()[:200]
+        if "category" in d:
+            if d["category"] not in DOC_CATEGORIES:raise HTTPException(400,"Unknown category")
+            doc.category=d["category"]
+        if "expires_on" in d:
+            e=str(d["expires_on"] or "").strip()
+            if e and not re.fullmatch(r"\d{4}-\d{2}-\d{2}",e):raise HTTPException(400,"Expiry date must be YYYY-MM-DD")
+            doc.expires_on=e or None
+        if "notes" in d:doc.notes=str(d["notes"] or "")[:1000]
+        se.commit();return{"ok":True}
     finally:se.close()
 
 @app.get("/api/documents/{did}")
