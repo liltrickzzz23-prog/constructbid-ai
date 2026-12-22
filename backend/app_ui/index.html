@@ -697,7 +697,7 @@ async function setStatus(id, status, opts={}){
   const row=document.querySelector(`[data-row="${id}"]`);
   if(row && opts.animate && S.view==='opps'){ row.classList.add('leaving'); await new Promise(r=>setTimeout(r,200)); }
   render(); if(S.sel===id) renderPanel();
-  try{ await api('/api/opportunities/'+id,{method:'PUT',body:JSON.stringify({status})}); }
+  try{ const r=await api('/api/opportunities/'+id,{method:'PUT',body:JSON.stringify({status})}); if(r&&r.submitted_at!==undefined){ o.submitted_at=r.submitted_at; o.bid_amount=r.bid_amount; o.submission_ref=r.submission_ref; if(S.sel===id) renderPanel(); } }
   catch(e){ o.status=prev; render(); if(S.sel===id) renderPanel(); toast('Could not save: '+e.message); return; }
   const words={pursuing:'Moved to Pursuing',passed:'Passed',new:'Moved back to review',submitted:'Marked submitted',won:'Marked won',lost:'Marked lost'};
   if(!opts.silent) toast(words[status]||'Updated', status!=='new'? ()=>setStatus(id, prev, {silent:true}) : null);
@@ -1556,7 +1556,7 @@ document.addEventListener('submit', async e=>{
   if(e.target.id==='docEditForm'){ e.preventDefault(); const f=e.target;
     try{ await api('/api/documents/'+encodeURIComponent(f.dataset.id),{method:'PATCH',body:JSON.stringify({name:f.name.value,category:f.category.value,expires_on:f.expires_on.value||''})}); P.docEdit=null; P.docs=null; toast('Saved'); render(); }catch(err){ toast(err.message); } return; }
   if(e.target.id==='subForm'){ e.preventDefault(); const f=e.target; const id=f.dataset.id; const m=$('#subMsg');
-    const body={submitted_at:f.at.value||'',bid_amount:+String(f.amt.value).replace(/[^0-9.]/g,'')||0,submission_ref:f.ref.value};
+    const body={bid_amount:+String(f.amt.value).replace(/[^0-9.]/g,'')||0,submission_ref:f.ref.value}; if(f.at.value) body.submitted_at=f.at.value;   // an empty field never clears the recorded date
     try{ const o=await api(`/api/opportunities/${id}`,{method:'PUT',body:JSON.stringify(body)}); const i=S.opps.findIndex(x=>x.id===id); if(i>=0) S.opps[i]={...S.opps[i],submitted_at:o.submitted_at,bid_amount:o.bid_amount,submission_ref:o.submission_ref}; if(m){ m.textContent='Saved'; m.className='fmsg ok'; } render(); }
     catch(err){ if(m){ m.textContent=err.message; m.className='fmsg bad'; } } return; }
   if(e.target.id==='pwForm'){ e.preventDefault(); changePassword(e.target); return; }
