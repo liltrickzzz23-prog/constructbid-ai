@@ -113,3 +113,8 @@ def test_competitive_single_award_is_not_sole_source():
     t = "This is a full and open, competitive acquisition. The government intends to award to one (1) responsive, responsible offeror."
     assert A.flags(t) == []
     assert [x["kind"] for x in A.flags("The agency intends to award on a sole source basis to Acme LLC.")] == ["sole_source"]
+
+def test_sources_sought_market_research_is_not_sole_source():
+    t = ("This notice is for market research purposes only and is not a request for proposals (RFP) and does not constitute a "
+         "solicitation nor does it restrict the Government as to the ultimate acquisition approach.")
+    assert A.flags(t) == []

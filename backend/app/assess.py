@@ -197,9 +197,9 @@ def flags(text):
     find("license", r"\b(licen[cs]ed|licen[cs]e)\b[^.]{0,40}\b(state|commonwealth|county|city|district) of\b|\bcontractor'?s licen[cs]e\b", "A contractor license is mentioned")
     # Sole source needs sole-source wording. "Intends to award to one responsive, responsible offeror" is a competitive
     # single award, so competitive wording in the same sentence rules it out.
-    for m in re.finditer(r"\b(sole[- ]source|only one responsible source|notice of intent to (award|sole source)|not a request for (quotes|quotations|proposals|offers))\b", text, re.I):
+    for m in re.finditer(r"\b(sole[- ]source|only one responsible source|notice of intent to (award|sole source))\b", text, re.I):
         sent = _sentence(text, m.start(), m.end())
-        if BOILERPLATE.search(sent) or re.search(r"\b(competitive|full and open|offerors?\b|responsive|lowest price|best value)", sent, re.I) and not re.search(r"not a request|intends? to (negotiate|award)[^.]{0,80}sole", sent, re.I):
+        if BOILERPLATE.search(sent) or re.search(r"\b(competitive|full and open|offerors?\b|responsive|lowest price|best value)", sent, re.I) and not re.search(r"notice of intent|intends? to (negotiate|award)[^.]{0,80}sole", sent, re.I):
             continue
         f.append({"kind": "sole_source", "text": "Notice of intent to award to one company (sole source)", "quote": sent[:320]}); break
     find("holders", r"\b(this (solicitation|requirement|rfq|rfp|request|acquisition|opportunity)|competition|offers?|quotes?|proposals?)\b[^.]{0,40}\b(restricted to|open only to|limited to|only from)\b[^.]{0,60}\b(existing|current|incumbent|contract|idiq|matoc|satoc|macc|schedule|gsa|bpa)\b[^.]{0,30}\b(holders|awardees)\b",
