@@ -1901,10 +1901,24 @@ async function obNext(){
 }
 
 /* ---------- Manual add ---------- */
+function importBox(){
+  const im=P.imp||{};
+  return `<section class="card fcard" style="margin-bottom:16px"><div class="sect"><h2>Import from a spreadsheet</h2><button type="button" class="btn sm quiet icon" data-impclose aria-label="Close">${ic('x')}</button></div>
+    <p class="muted" style="margin:0;font-size:13px">A CSV with a header row. Columns are matched by name: Title (or Project), Agency (or Owner), Solicitation number, Due date, Location, NAICS, Value, Set-aside, Description. Up to 500 rows. Rows already in your list are skipped.</p>
+    <label class="btn" style="align-self:flex-start">${ic('doc')}Choose CSV file<input type="file" id="impFile" accept=".csv,text/csv" hidden></label>
+    ${im.busy?'<div class="skel" style="height:12px;width:50%"></div>':''}${im.err?`<div class="fmsg bad">${esc(im.err)}</div>`:''}
+    ${im.res?`<div class="note"><b>${im.res.dry_run?`Ready to add ${plural(im.res.added,'opportunity','opportunities')}`:`Added ${plural(im.res.added,'opportunity','opportunities')}`}</b> from ${plural(im.res.rows,'row')} in ${esc(im.name||'the file')}.
+        ${im.res.duplicates.length?`<br>${plural(im.res.duplicates.length,'row')} already in your list, skipped (rows ${im.res.duplicates.slice(0,10).map(x=>x.row).join(', ')}${im.res.duplicates.length>10?'…':''}).`:''}
+        ${im.res.errors.length?`<br>${plural(im.res.errors.length,'row')} not added: ${esc(im.res.errors.slice(0,6).map(x=>'row '+x.row+', '+x.error).join('; '))}${im.res.errors.length>6?'…':''}.`:''}
+        <br><span class="muted">Columns used: ${esc(Object.entries(im.res.columns).map(([k,v])=>v).join(', '))}.</span>
+        ${im.res.dry_run&&im.res.preview.length?`<ul class="ul2" style="margin-top:8px">${im.res.preview.map(x=>`<li><span class="li-t"><b>${esc(x.title)}</b>${x.agency?' · '+esc(x.agency):''}${x.due_date?' · due '+esc(fmtDay(x.due_date)):''}${x.location?' · '+esc(x.location):''}</span></li>`).join('')}</ul>`:''}</div>
+      ${im.res.dry_run&&im.res.added?`<div class="factions"><button class="btn primary" data-impgo>Add ${plural(im.res.added,'opportunity','opportunities')}</button><button class="btn" data-impclose>Cancel</button></div>`:''}`:''}</section>`;
+}
 function addForm(){
+  if(P.impOpen) return importBox();
   if(!P.addOpen) return '';
   return `<form class="card fcard" id="addOpp" style="margin-bottom:16px"><div class="sect"><h2>Add an opportunity</h2><button type="button" class="btn sm quiet icon" data-addclose aria-label="Close">${ic('x')}</button></div>
-    <p class="muted" style="margin:0;font-size:13px">For work you found outside SAM.gov: a state, city or private bid. It’s scored against your profile like any other.</p>
+    <p class="muted" style="margin:0;font-size:13px">For work you found outside SAM.gov: a state, city or private bid. It’s scored against your profile like any other. Have a list? <button type="button" class="linkbtn" data-impopen>Import a CSV instead</button></p>
     <div class="igrid">${field('Title',`<input name="title" required placeholder="Roof replacement, Building 12">`)}${field('Agency or owner',`<input name="agency" placeholder="City of Richmond">`)}${field('Response due',`<input name="due_date" type="date">`)}
       ${field('State',`<input name="location" maxlength="2" placeholder="VA">`)}${field('Value, if known',`<input name="value" inputmode="numeric" placeholder="450,000">`)}${field('NAICS',`<input name="naics" placeholder="238160">`)}</div>
     ${field('Scope',`<textarea name="scope" rows="3" placeholder="What the work is"></textarea>`)}
@@ -2032,6 +2046,10 @@ document.addEventListener('click', async e=>{
     const items=[...(S.checklist[id]||[]),it]; S.checklist[id]=items; renderPanel(); api(`/api/opportunities/${id}/checklist`,{method:'PUT',body:JSON.stringify({items})}).catch(()=>toast('Could not save checklist')); return; }
   if(d.firmsize){ loadFirms(d.id,d.firmsize); return; }
   if(d.exportcsv!==undefined){ try{ const r=await fetch('/api/export/opportunities.csv',{headers:{Authorization:'Bearer '+S.token}}); if(!r.ok) throw new Error('Export failed'); const b=await r.blob(); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='constructbid-opportunities.csv'; document.body.appendChild(a); a.click(); a.remove(); }catch(e){ toast(e.message); } return; }
+  if(d.impopen!==undefined){ P.impOpen=true; P.addOpen=false; P.imp={}; render(); return; }
+  if(d.impclose!==undefined){ P.impOpen=false; P.imp={}; render(); return; }
+  if(d.impgo!==undefined){ const im=P.imp; im.busy=true; render();
+    try{ im.res=await api('/api/opportunities/import',{method:'POST',body:JSON.stringify({csv:im.text})}); im.busy=false; S.loaded=false; S._loading=false; toast(`Added ${plural(im.res.added,'opportunity','opportunities')}`); render(); }catch(e){ im.busy=false; im.err=e.message; render(); } return; }
   if(d.doccancel!==undefined){ P.docDraft=null; render(); return; }
   if(d.docedit!==undefined){ P.docEdit=d.docedit||null; render(); return; }
   if(d.covback!==undefined){ COV.stage=Math.max(1,(COV.stage||1)-1); COV.err=''; render(); return; }
@@ -2061,6 +2079,9 @@ document.addEventListener('click', async e=>{
 });
 document.addEventListener('change', async e=>{
   if(e.target.id==='geoScope'){ try{ await api('/api/settings/geo',{method:'PUT',body:JSON.stringify({scope:e.target.value})}); P.company.geo.scope=e.target.value; toast('Saved. Your list and alerts now use this area.'); S.loaded=false; S._loading=false; }catch(err){ toast(err.message); } return; }
+  if(e.target.id==='impFile'){ const f=e.target.files[0]; if(!f) return; if(f.size>2*1024*1024){ toast('That file is over 2 MB.'); return; }
+    P.imp={name:f.name,busy:true}; render(); const text=await f.text(); P.imp.text=text;
+    try{ P.imp.res=await api('/api/opportunities/import',{method:'POST',body:JSON.stringify({csv:text,dry_run:true})}); }catch(err){ P.imp.err=err.message; } P.imp.busy=false; render(); return; }
   if(e.target.id==='docUpload'){ const f=e.target.files[0]; if(!f) return; if(f.size>8*1024*1024){ toast('That file is over 8 MB.'); return; }
     const n=f.name.toLowerCase(); const guess=/insur|coi\b|acord/.test(n)?'insurance':/bond/.test(n)?'bonding':/licen/.test(n)?'license':/capab/.test(n)?'capability_statement':/resume|cv\b/.test(n)?'resume':/past.?perf|cpars|reference/.test(n)?'past_performance':/cert|sdvosb|8a|hubzone|wosb/.test(n)?'certification':'other';
     P.docDraft={file:f,name:f.name,category:guess}; render(); }

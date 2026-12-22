@@ -1210,3 +1210,21 @@ def test_email_delivery_status_and_csv_export(auth):
     r = client.get("/api/export/opportunities.csv", headers=auth)
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
     assert r.text.splitlines()[0].startswith("Title,Agency,Solicitation")
+
+def test_csv_import_validates_dedupes_and_reports(auth):
+    csv_text = ("Bid Number,Project,Owner,Closing Date,State,Estimated Value\n"
+                "IFB-1,Roof Replacement Station 4,City of Richmond,01/30/2027,VA,\"$450,000\"\n"
+                "IFB-1,Roof Replacement Station 4 (repost),City of Richmond,01/30/2027,VA,\n"
+                ",HVAC Upgrade Library,Henrico County,soon,VA,\n"
+                ",,Nobody,2027-02-01,VA,\n"
+                ",Paving Lot B,Chesterfield County,2027-02-15,VA,\n")
+    d = client.post("/api/opportunities/import", headers=auth, json={"csv": csv_text, "dry_run": True}).json()
+    assert d["dry_run"] and d["added"] == 2 and d["columns"]["title"] == "Project" and d["columns"]["due_date"] == "Closing Date"
+    assert [x["row"] for x in d["duplicates"]] == [3]
+    assert {x["row"]: x["error"] for x in d["errors"]} == {4: 'couldn\'t read the date "soon"', 5: "no title"}
+    before = len(client.get("/api/opportunities", headers=auth).json())
+    d = client.post("/api/opportunities/import", headers=auth, json={"csv": csv_text}).json()
+    assert d["added"] == 2 and len(client.get("/api/opportunities", headers=auth).json()) == before + 2
+    again = client.post("/api/opportunities/import", headers=auth, json={"csv": csv_text}).json()
+    assert again["added"] == 0 and len(again["duplicates"]) == 3
+    assert client.post("/api/opportunities/import", headers=auth, json={"csv": "a,b\n1,2\n"}).status_code == 400

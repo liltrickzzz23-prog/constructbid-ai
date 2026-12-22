@@ -1566,6 +1566,75 @@ def create_opp(data:OppCreate,request:Request):
         return{**o2d(o),**score(o2d(o),c2d(c) if c else{})}
     finally:se.close()
 
+IMPORT_COLS={"title":("title","name","project","opportunity","bid title","solicitation title","description of work"),
+             "agency":("agency","owner","buyer","department","issuing agency","organization"),
+             "sol":("solicitation","solicitation number","sol","bid number","rfp number","ifb number","number","reference"),
+             "due_date":("due","due date","deadline","closing date","close date","bid date","response date","opening date"),
+             "location":("location","state","place","place of performance","city","county"),
+             "naics":("naics","naics code"),"value":("value","estimate","estimated value","amount","budget"),
+             "set_aside":("set-aside","set aside","setaside","certification"),"scope":("scope","description","details","notes","summary")}
+def _import_date(v):
+    v=(v or "").strip()
+    if not v:return "",None
+    for fmt in("%Y-%m-%d","%m/%d/%Y","%m/%d/%y","%B %d, %Y","%b %d, %Y","%m-%d-%Y"):
+        try:return datetime.strptime(v.split("T")[0].split(" ")[0] if fmt in("%Y-%m-%d","%m/%d/%Y","%m/%d/%y","%m-%d-%Y") else v,fmt).date().isoformat(),None
+        except Exception:pass
+    return "",f"couldn't read the date \"{v[:30]}\""
+def parse_import(text):
+    """Rows from a CSV the contractor already has (a state or local bid list, a GC's list). Columns are matched by
+    their header names; nothing is guessed from position. Returns (rows, header mapping)."""
+    import csv,io
+    rd=csv.reader(io.StringIO(text.lstrip("\ufeff")))
+    hdr=next(rd,None) or []
+    norm=[re.sub(r"\s+"," ",h.strip().lower()) for h in hdr]
+    mp={}
+    for k,names in IMPORT_COLS.items():
+        for i,h in enumerate(norm):
+            if h in names and k not in mp:mp[k]=i
+    rows=[]
+    for n,r in enumerate(rd,start=2):
+        if not any(c.strip() for c in r):continue
+        g=lambda k:(r[mp[k]].strip() if k in mp and mp[k]<len(r) else "")
+        rows.append({"row":n,**{k:g(k) for k in IMPORT_COLS}})
+        if len(rows)>=500:break
+    return rows,{k:hdr[i] for k,i in mp.items()}
+
+class ImportReq(BaseModel):
+    csv:str;dry_run:Optional[bool]=False
+
+@app.post("/api/opportunities/import")
+def import_opps(req:ImportReq,request:Request):
+    """Add opportunities from a CSV. Each row is checked; rows already in the list (same solicitation number, or same
+    title and agency) are skipped, and every skipped or rejected row is reported with its row number."""
+    u=gu(request)
+    if len(req.csv)>2_000_000:raise HTTPException(413,"That file is too large. Import up to 500 rows at a time.")
+    rows,mp=parse_import(req.csv)
+    if "title" not in mp:raise HTTPException(400,"No title column found. Name one column Title (or Project, or Opportunity).")
+    se=SessionLocal()
+    try:
+        have=se.query(Opportunity.title,Opportunity.agency,Opportunity.sam_sol_number).filter(Opportunity.company_id==u["company_id"]).all()
+        keyset={("sol",(x.sam_sol_number or "").strip().lower()) for x in have if x.sam_sol_number}|{("ta",(x.title or "").strip().lower(),(x.agency or "").strip().lower()) for x in have}
+        out={"added":0,"duplicates":[],"errors":[],"columns":mp,"rows":len(rows),"preview":[]}
+        for r in rows:
+            if not r["title"]:out["errors"].append({"row":r["row"],"error":"no title"});continue
+            due,err=_import_date(r["due_date"])
+            if err:out["errors"].append({"row":r["row"],"error":err});continue
+            k1=("sol",r["sol"].lower()) if r["sol"] else None;k2=("ta",r["title"].lower(),r["agency"].lower())
+            if (k1 and k1 in keyset) or k2 in keyset:out["duplicates"].append({"row":r["row"],"title":r["title"][:80]});continue
+            try:val=float(re.sub(r"[^0-9.]","",r["value"]) or 0)
+            except Exception:val=0.0
+            naics=r["naics"] if re.fullmatch(r"\d{6}",r["naics"] or "") else ""
+            if len(out["preview"])<5:out["preview"].append({"row":r["row"],"title":r["title"][:120],"agency":r["agency"][:80],"due_date":due,"location":r["location"][:60]})
+            if not req.dry_run:
+                se.add(Opportunity(id=f"opp-{uuid.uuid4().hex[:8]}",company_id=u["company_id"],title=r["title"][:300],agency=r["agency"][:200],naics=naics,
+                                   location=r["location"][:100],due_date=due,value=val,set_aside=r["set_aside"][:60],scope=r["scope"][:4000],source="csv",sam_sol_number=r["sol"][:80] or None))
+            if k1:keyset.add(k1)
+            keyset.add(k2);out["added"]+=1
+        if not req.dry_run:se.commit()
+        out["dry_run"]=bool(req.dry_run)
+        return out
+    finally:se.close()
+
 @app.put("/api/opportunities/{oid}")
 def update_opp(oid:str,data:OppUpdate,request:Request):
     u=gu(request);se=SessionLocal()
