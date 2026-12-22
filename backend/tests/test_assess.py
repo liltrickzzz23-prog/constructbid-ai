@@ -25,7 +25,8 @@ def test_dscr_roof_requirements_found_with_their_sentences():
     a = r["assess"]
     assert r["key"] == "strong"                                  # trade, place and set-aside fit: the label stays, with checks attached
     texts = " | ".join(c["text"] for c in a["checks"])
-    assert "within 120 miles of DSCR" in texts and "Required" in texts
+    assert "within 120 miles of DSCR" in texts and "Eligibility unconfirmed" in texts and "isn't in your profile" in texts
+    assert r["assess"]["eligibility"] == "unconfirmed"
     assert "site visit was Dec 3" in texts and "doesn't say attendance was required" in texts
     assert "questions deadline (Dec 8) has passed" in texts
     assert "probably a typo" in texts and "238160" in texts       # 238150 in the text, but it names Roofing Contractors
@@ -118,3 +119,12 @@ def test_sources_sought_market_research_is_not_sole_source():
     t = ("This notice is for market research purposes only and is not a request for proposals (RFP) and does not constitute a "
          "solicitation nor does it restrict the Government as to the ultimate acquisition approach.")
     assert A.flags(t) == []
+
+
+def test_distance_rule_never_reads_as_met():
+    r = A.assess(DSCR_O, dict(CO, business_zip="22801"), dict(REC_STRONG), pub={"requirements": [], "documents": []}, text=DSCR, today=TODAY)
+    t = next(c["text"] for c in r["assess"]["checks"] if "120 miles" in c["text"])
+    assert t.startswith("Eligibility unconfirmed") and "22801" in t and "confirm it yourself" in t
+    assert r["assess"]["eligibility"] == "unconfirmed"
+    assert "Eligibility unconfirmed" in r["headline"]
+    assert not any(c["status"] == "ok" and "miles" in c["text"] for c in r["assess"]["checks"])

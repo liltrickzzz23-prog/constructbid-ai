@@ -31,6 +31,10 @@ def main():
     import app.main as M
     from app.database import SessionLocal, Company, User, Opportunity, NoticeAnalysis, CompanyAnalysis
     se = SessionLocal()
+    # Holdout guard (benchmark/HOLDOUT2.md): development data must stop before Dec 22, 2026.
+    late = se.query(Opportunity).filter(Opportunity.sam_posted_date >= "2026-12-22").count()
+    P("holdout guard: notices posted on or after 2026-12-22 in staging:", late)
+    if late: P("STOP: staging holds holdout-period notices; development must not read them."); se.close(); return
     cos = [c for c in se.query(Company).all() if "atlantic mechanical" in (c.name or "").lower()]
     if not cos: P("company not found"); return
     co = cos[-1]; u = se.query(User).filter(User.company_id == co.id).first()

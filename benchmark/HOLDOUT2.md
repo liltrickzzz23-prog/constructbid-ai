@@ -1,0 +1,63 @@
+# Separate frozen evaluation for the improved recommendation engine
+
+The original benchmark stays exactly as frozen on 2026-12-21 (FREEZE.md). Its Jan 12 holdout results are scored with
+`run.py` and the frozen four files, and are stored under their own names. Nothing below changes, re-scores or
+overwrites them.
+
+## What "improved engine" means
+
+The improved engine is the frozen engine (recommend.py, trades.py, geo.py, ingest.py, unchanged) plus two new layers:
+
+- `backend/app/assess.py` reads the notice text after the frozen recommendation. It can only lower a
+  recommendation (to weak, review or blocker), never raise one.
+- `backend/app/buckets.py` decides which list each record goes in.
+
+Each improved result keeps the frozen engine's answer (`assess.frozen_key`), so both engines are scored on the same
+notices with the same judgments.
+
+## Freeze
+
+| | |
+|---|---|
+| Freeze deadline | **2027-01-11, 23:59 Eastern**, before any holdout 1 notice or result is opened |
+| How | `python benchmark/freeze_v2.py` writes `FREEZE_V2.json` (time, commit, SHA-256 of all six files). It refuses after the deadline, refuses a second freeze, and refuses if any of the four original files differs from FREEZE.md. |
+| Enforced by | `run_v2.py` refuses to score unless all six files match `FREEZE_V2.json` and the freeze is dated on or before Jan 11 |
+
+Until the freeze, assess.py and buckets.py may still change, but only on development data (below).
+
+## Evaluation windows
+
+| Window | Notices first posted | Scores | Purpose |
+|---|---|---|---|
+| H1 | 2026-12-22 to 2027-01-11 | Original engine with `run.py` (the Jan 12 results, kept as they are). Improved engine with `run_v2.py ... H1`, written to new files ending `_v2`. | Same untouched notices, same judgments, both engines side by side. |
+| H2 | 2027-01-12 to 2027-02-01 | Improved engine only, `run_v2.py ... H2` | A second untouched test, so a single good or bad window doesn't decide it. |
+
+Any fix found by looking at H1 or H2 results goes into a new version, and that version is measured on the next window
+(Feb 2 to Feb 22). It is never re-scored on the window that suggested the fix.
+
+## Safeguards against holdout contamination
+
+1. **Development data stops before Dec 22.** All development uses the staging copy taken Dec 21. Its background
+   imports are off, and `scripts/walkthrough_probe.py` checks that it holds no notice posted on or after Dec 22,
+   stopping if it finds one. The unit tests use notices posted before Dec 22.
+2. **No looking at holdout output.** Nobody opens notices posted Dec 22 or later, or ConstructBid's labels on them,
+   for development. Production keeps importing for customers, but the development tools read only staging.
+3. **Hashes are checked before scoring.** Changing any engine file after the freeze makes `run_v2.py` refuse to run.
+4. **Window check.** `run_v2.py` refuses any notice posted outside the named window.
+5. **Nothing is overwritten.** `run_v2.py` writes only new files and refuses existing names. The original run files,
+   judgments and notices are never written by it.
+6. **Blind judging.** The independent reviewer judges each notice against the profile without seeing either
+   engine's label (RUBRIC.md, unchanged). Both engines are scored against the same judgments.
+7. **No AI in the test.** The assessment runs with `pub=None`, so the test measures the deterministic engine, and no
+   paid AI analysis is spent on it.
+
+## What gets reported for the improved engine
+
+These are the same measures as FREEZE.md, side by side with the original engine on H1:
+- strong-fit precision (target at least 85%)
+- clearly-incorrect rate (target under 5%)
+- the same measures per trade, with "too few to judge" below 10 strong fits
+- misses
+- how many records the assessment changed, and whether each change was right by the independent judgment
+
+No accuracy claim is made for the improved engine until these numbers exist.

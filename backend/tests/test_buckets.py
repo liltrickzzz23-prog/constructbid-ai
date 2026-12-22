@@ -29,3 +29,14 @@ def test_insights_open_count_excludes_not_a_fit_and_closed():
 def test_status_overrides_base_bucket():
     d = {"rec": rec("weak"), "due_date": "2027-01-02", "status": "passed"}
     assert B.base_bucket(d, T) == "notfit" and B.bucket(d, T) == "passed"
+
+def test_open_lead_groups_add_up_to_relevant_open():
+    items = ITEMS + [
+        {"rec": {"key": "blocker"}, "due_date": "2027-01-08"},
+        {"rec": {"key": "strong", "assess": {"eligibility": "unconfirmed"}}, "due_date": "2027-01-08"},
+        {"rec": {"key": "strong"}, "due_date": "2027-01-08", "stage": {"accepting": False}},
+    ]
+    s = B.summary(items, T)
+    assert sum(s["open_groups"].values()) == s["relevant_open"]
+    assert s["open_groups"] == {"actionable": 3, "uncertain": 2, "subcontract": 1, "blocked": 1, "in_progress": 1}
+    assert s["actionable_needs_eligibility_check"] == 1

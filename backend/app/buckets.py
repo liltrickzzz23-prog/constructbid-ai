@@ -43,6 +43,31 @@ def bucket(d, today=None):
     if s in ("won", "lost"): return "done"
     return base_bucket(d, today)
 
+GROUPS = {
+    "actionable": "Actionable: taking bids, fits your work, no known blocker",
+    "uncertain": "Uncertain: not taking bids yet, place not stated, or too little information",
+    "subcontract": "Subcontract leads: better pursued under a prime",
+    "blocked": "Potentially blocked: a requirement you may not meet",
+    "in_progress": "In progress: pursuing or submitted",
+}
+
+def insight_group(d, today=None):
+    """Which kind of open lead this is, or None if it isn't an open lead (not a fit, closed, passed, done)."""
+    b = bucket(d, today)
+    if b in ("pursuing", "submitted"): return "in_progress"
+    if b == "sub": return "subcontract"
+    if b == "checkloc": return "uncertain"
+    if b != "review": return None
+    rec = d.get("rec") or {}; a = rec.get("assess") or {}
+    k = rec.get("key")
+    if k == "blocker" or a.get("eligibility") == "blocked": return "blocked"
+    accepting = (d.get("stage") or {}).get("accepting")
+    if k in ("strong", "review") and accepting is not False: return "actionable"
+    return "uncertain"
+
+def needs_eligibility_check(d):
+    return ((d.get("rec") or {}).get("assess") or {}).get("eligibility") == "unconfirmed"
+
 def summary(items, today=None):
     """Counts by list, plus the recommendation mix inside To review. Every count on every page comes from here."""
     out = {k: 0 for k in LABELS}
@@ -55,4 +80,11 @@ def summary(items, today=None):
     out["all"] = len(items)
     out["relevant_open"] = sum(out[k] for k in RELEVANT)
     out["to_review_mix"] = mix
+    g = {k: 0 for k in GROUPS}; ac_check = 0
+    for d in items:
+        k = insight_group(d, today)
+        if k: g[k] += 1
+        if k == "actionable" and needs_eligibility_check(d): ac_check += 1
+    out["open_groups"] = g
+    out["actionable_needs_eligibility_check"] = ac_check
     return out

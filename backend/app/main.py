@@ -1460,7 +1460,7 @@ def list_opps(request:Request):
             if ca and ca.data:d.setdefault("ai",{}).update(verdict=ca.data.get("verdict"),headline=ca.data.get("headline"))
             if not d.get("pop_country"):d["pop_country"]=ni.get("country") or ""
             d["rec"]=rec_for(d,cd,pa.data if pa and pa.data else None,ca.data if ca and ca.data else None,text=o.description_text or "")
-            d["base_bucket"]=BUCKETS.base_bucket(d);d["bucket"]=BUCKETS.bucket(d)
+            d["base_bucket"]=BUCKETS.base_bucket(d);d["bucket"]=BUCKETS.bucket(d);d["insight_group"]=BUCKETS.insight_group(d)
             d.pop("_text",None);out.append(d)
         return sorted(out,key=REC.sort_key)
     finally:se.close()

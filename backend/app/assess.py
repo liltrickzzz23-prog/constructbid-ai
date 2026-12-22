@@ -261,9 +261,16 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     gc = g.get("class")
     add("location", {"in_area": "ok", "adjacent": "check", "unknown": "unknown"}.get(gc, "blocker"),
         {"in_area": "In your service area", "adjacent": "Next to your service area, not in it", "unknown": "Place of performance not stated"}.get(gc, "Outside your service area"), "verified" if g.get("source") in ("sam", "verified") else "calculated")
+    bzip = (cd.get("business_zip") or "").strip()
     for d in dist:
-        add("location", "check" if d["mandatory"] else "unknown",
-            f"{'Required' if d['mandatory'] else 'Mentioned'}: a place of business within {d['miles']} miles of {d['of']}. Confirm yours qualifies.", "notice_text", d["quote"])
+        if not d["mandatory"]:
+            add("location", "unknown", f"Mentioned: a place of business within {d['miles']} miles of {d['of']}. Check whether it is a requirement.", "notice_text", d["quote"])
+        elif bzip:
+            add("location", "check", f"Eligibility unconfirmed: the notice requires a place of business within {d['miles']} miles of {d['of']}. "
+                f"Your profile's business ZIP is {bzip}; ConstructBid does not measure the distance, so confirm it yourself.", "notice_text", d["quote"])
+        else:
+            add("location", "check", f"Eligibility unconfirmed: the notice requires a place of business within {d['miles']} miles of {d['of']}, "
+                "and your business location isn't in your profile.", "notice_text", d["quote"])
     # eligibility
     sa = (o.get("set_aside") or "").strip()
     el = rec.get("eligibility") or {}
@@ -347,7 +354,12 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     elif must and not (rec.get("blocker") and rec["blocker"].get("kind") in ("blocker", "concern")):
         top = must[0]
         out["blocker"] = {"kind": "concern", "text": top["text"], "source": "notice_text", **({"quote": top["quote"]} if top.get("quote") else {})}
-    out["assess"] = {"version": VERSION, "scope": sc, "checks": checks, "trade_label": trade_label, "must_confirm": [c["text"] for c in must],
+    # Eligibility is only "met" when nothing that decides who can bid is left to confirm.
+    elig_checks = [c for c in checks if c["dim"] in ("eligibility", "location", "size") and c["source"] in ("notice_text", "verified", "missing")]
+    if any(c["status"] == "blocker" for c in checks if c["dim"] in ("eligibility", "location", "size", "scope")): elig = "blocked"
+    elif any(c["status"] in ("check", "unknown") for c in elig_checks) or any(c["text"].startswith("Eligibility unconfirmed") for c in checks): elig = "unconfirmed"
+    else: elig = "no_known_barrier"
+    out["assess"] = {"version": VERSION, "eligibility": elig, "scope": sc, "checks": checks, "trade_label": trade_label, "must_confirm": [c["text"] for c in must],
                      "preliminary": pub is None, "attachments": {"listed": n_attach, "reviewed": docs_reviewed},
                      "ai_claims": ai, "bonding": bonds, "frozen_key": key}
     out["headline"] = decision_line(o, cd, out, sc)
