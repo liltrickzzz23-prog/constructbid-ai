@@ -37,14 +37,14 @@ Frozen engine untouched (hashes recommend c1c14f56, trades 356cc69d, geo eb2dc44
 - The panel and page keep their scroll position and open sections on re-render; `tests/test_zz_browser_scroll.py` runs headless Chrome and fails on the old code.
 
 Atlantic Mechanical & Construction (staging, Dec 21 data), before → after:
-- To review 36 → 34, Not a fit 332 → 334; everything else unchanged.
+- To review 36 → 35, Not a fit 332 → 333; everything else unchanged. Exactly two records changed, both checked by hand.
 - Server and browser lists agree on all 487 records.
-- Insights open count 382 → 48.
+- Insights open count 382 → 49.
 - Rental of 70 Ton AC Unit: Strong → Not a fit (equipment rental, NAICS 532490).
 - NIH MACC: Strong → Blocker (bonding minimum $3M single on the small business reserve vs $2M profile; $100M full and open).
 - DSCR Building 70 Roof: stays Strong, with the 120-mile place of business requirement as the first thing to confirm, the passed site visit and questions dates, and the likely 238150/238160 typo.
 - Trial: 13 → 14 days (ends Jan 5).
 
-False alarms caught by the probe and fixed with tests: FAR clause text read as sole source; task order wording read as holders-only; a competitive single award ("award to one responsive, responsible offeror") read as sole source.
+False alarms caught by the probe and fixed with tests: FAR clause text read as sole source; task order wording read as holders-only; a competitive single award ("award to one responsive, responsible offeror") read as sole source; sources-sought wording ("not a request for proposals") read as sole source.
 
 None of this is an accuracy claim. These are rule fixes on development data; the ≥85% / <5% targets will only be measured on the second holdout (notices posted Jan 12 to Feb 1).
