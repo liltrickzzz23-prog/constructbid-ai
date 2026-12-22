@@ -108,3 +108,8 @@ def test_clause_text_and_task_order_wording_are_not_bid_restrictions():
 def test_intent_with_far_citation_in_same_sentence():
     t = "The Government intends to award a sole-source contract to Acme LLC under the authority of FAR 6.302-1, only one responsible source"
     assert [x["kind"] for x in A.flags(t)] == ["sole_source"]
+
+def test_competitive_single_award_is_not_sole_source():
+    t = "This is a full and open, competitive acquisition. The government intends to award to one (1) responsive, responsible offeror."
+    assert A.flags(t) == []
+    assert [x["kind"] for x in A.flags("The agency intends to award on a sole source basis to Acme LLC.")] == ["sole_source"]

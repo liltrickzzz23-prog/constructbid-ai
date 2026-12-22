@@ -195,8 +195,13 @@ def flags(text):
             f.append({"kind": kind, "text": label, "quote": sent[:320]}); return
     find("clearance", r"\b(top secret|secret|ts/sci)\s+(facility\s+)?(security\s+)?clearance|facility (security )?clearance|\bFCL\b", "A security clearance is mentioned")
     find("license", r"\b(licen[cs]ed|licen[cs]e)\b[^.]{0,40}\b(state|commonwealth|county|city|district) of\b|\bcontractor'?s licen[cs]e\b", "A contractor license is mentioned")
-    find("sole_source", r"\b(intends? to (negotiate|award|issue)[^.]{0,80}\b(sole[- ]source|on a sole|with (one|a single|only)|to (one|a single|only))|only one responsible source|notice of intent to (award|sole source)|this is not a request for (quotes|quotations|proposals))\b",
-         "Notice of intent to award to one company (sole source)", skip_boilerplate=True)
+    # Sole source needs sole-source wording. "Intends to award to one responsive, responsible offeror" is a competitive
+    # single award, so competitive wording in the same sentence rules it out.
+    for m in re.finditer(r"\b(sole[- ]source|only one responsible source|notice of intent to (award|sole source)|not a request for (quotes|quotations|proposals|offers))\b", text, re.I):
+        sent = _sentence(text, m.start(), m.end())
+        if BOILERPLATE.search(sent) or re.search(r"\b(competitive|full and open|offerors?\b|responsive|lowest price|best value)", sent, re.I) and not re.search(r"not a request|intends? to (negotiate|award)[^.]{0,80}sole", sent, re.I):
+            continue
+        f.append({"kind": "sole_source", "text": "Notice of intent to award to one company (sole source)", "quote": sent[:320]}); break
     find("holders", r"\b(this (solicitation|requirement|rfq|rfp|request|acquisition|opportunity)|competition|offers?|quotes?|proposals?)\b[^.]{0,40}\b(restricted to|open only to|limited to|only from)\b[^.]{0,60}\b(existing|current|incumbent|contract|idiq|matoc|satoc|macc|schedule|gsa|bpa)\b[^.]{0,30}\b(holders|awardees)\b",
          "Only existing contract holders can bid", skip_boilerplate=True)
     find("past_performance", r"\bpast performance\b[^.]{0,80}\b(required|evaluated|considered|must)\b", "Past performance is evaluated")

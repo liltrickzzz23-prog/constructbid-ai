@@ -24,3 +24,27 @@ without repeating investigations.
 
 ## Status
 See sections below; newest first.
+
+## Dec 22, Phase 1 milestone: assessment layer, one count definition, scroll fix
+
+Frozen engine untouched (hashes recommend c1c14f56, trades 356cc69d, geo eb2dc44b, ingest 4789373c). All new logic sits after it:
+
+- `app/assess.py` reads the notice text after the frozen recommendation. It checks work type (rental, supply, design and services are separated from construction), bonding minimums, distance limits, site visits, question deadlines, NAICS mismatches in the text, sole source and holders-only wording, and whether each AI note's quote actually appears in the notice. It can only lower a recommendation, never raise one. `rec.assess.frozen_key` keeps what the frozen engine said, so before and after can always be compared.
+- `rec_for()` in main.py is the single call used by the list, the detail panel, alerts and AI pre-selection.
+- `app/buckets.py` is the single list definition, with deadlines compared in Eastern time; `/api/summary` serves it, and the browser reads `base_bucket` from the server.
+- Insights counts only relevant open leads and groups them by state.
+- Trial days are rounded up and shown with the end date.
+- The panel and page keep their scroll position and open sections on re-render; `tests/test_zz_browser_scroll.py` runs headless Chrome and fails on the old code.
+
+Atlantic Mechanical & Construction (staging, Dec 21 data), before → after:
+- To review 36 → 34, Not a fit 332 → 334; everything else unchanged.
+- Server and browser lists agree on all 487 records.
+- Insights open count 382 → 48.
+- Rental of 70 Ton AC Unit: Strong → Not a fit (equipment rental, NAICS 532490).
+- NIH MACC: Strong → Blocker (bonding minimum $3M single on the small business reserve vs $2M profile; $100M full and open).
+- DSCR Building 70 Roof: stays Strong, with the 120-mile place of business requirement as the first thing to confirm, the passed site visit and questions dates, and the likely 238150/238160 typo.
+- Trial: 13 → 14 days (ends Jan 5).
+
+False alarms caught by the probe and fixed with tests: FAR clause text read as sole source; task order wording read as holders-only; a competitive single award ("award to one responsive, responsible offeror") read as sole source.
+
+None of this is an accuracy claim. These are rule fixes on development data; the ≥85% / <5% targets will only be measured on the second holdout (notices posted Jan 12 to Feb 1).
