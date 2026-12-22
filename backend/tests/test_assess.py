@@ -96,3 +96,15 @@ def test_scope_classes():
     assert A.scope_of({"title": "Construct Fire Station", "psc_code": "Y1JZ"})["kind"] == "construction"
     assert A.scope_of({"title": "Annual preventive maintenance of boilers", "psc_code": "J045"})["kind"] == "maintenance_service"
     assert A.scope_of({"title": "Design-Build Support Facility", "psc_code": ""})["kind"] == "construction"
+
+def test_clause_text_and_task_order_wording_are_not_bid_restrictions():
+    clause = ("(3) Contracts that have been awarded on a sole-source basis in accordance with subpart 19.8. (End of clause) "
+              "Task orders may be competed among all eligible MACC holders or restricted to eligible small business MACC holders.")
+    assert A.flags(clause) == []
+    assert [x["kind"] for x in A.flags("The Government intends to award a sole-source contract to Acme LLC under FAR 6.302-1.")] == ["sole_source"]
+    assert [x["kind"] for x in A.flags("This requirement is limited to current MATOC holders.")] == ["holders"]
+    assert [x["kind"] for x in A.flags("THIS IS A NOTICE OF INTENT TO AWARD and is not a request for quotes.")] == ["sole_source"]
+
+def test_intent_with_far_citation_in_same_sentence():
+    t = "The Government intends to award a sole-source contract to Acme LLC under the authority of FAR 6.302-1, only one responsible source"
+    assert [x["kind"] for x in A.flags(t)] == ["sole_source"]

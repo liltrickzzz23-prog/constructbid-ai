@@ -181,15 +181,24 @@ def naics_conflicts(text, naics):
         break
     return out
 
+BOILERPLATE = re.compile(r"\bsubparts?\b|\(end of (clause|provision)\)|\bclause\b|\bprovision\b|\btask orders?\b|\borders?, regardless\b", re.I)
+
 def flags(text):
+    """Requirement flags found in the notice's own sentences. Sentences that are standard clause text (FAR section
+    numbers, "subpart", "(End of clause)") or describe how task orders are competed after award are skipped, because
+    they don't describe who can bid on this notice."""
     f = []
-    def find(kind, pat, label):
-        m = re.search(pat, text, re.I)
-        if m: f.append({"kind": kind, "text": label, "quote": _sentence(text, m.start(), m.end())[:320]})
+    def find(kind, pat, label, skip_boilerplate=False):
+        for m in re.finditer(pat, text, re.I):
+            sent = _sentence(text, m.start(), m.end())
+            if skip_boilerplate and BOILERPLATE.search(sent): continue
+            f.append({"kind": kind, "text": label, "quote": sent[:320]}); return
     find("clearance", r"\b(top secret|secret|ts/sci)\s+(facility\s+)?(security\s+)?clearance|facility (security )?clearance|\bFCL\b", "A security clearance is mentioned")
     find("license", r"\b(licen[cs]ed|licen[cs]e)\b[^.]{0,40}\b(state|commonwealth|county|city|district) of\b|\bcontractor'?s licen[cs]e\b", "A contractor license is mentioned")
-    find("sole_source", r"\b(sole[- ]source|intends to (negotiate|award)[^.]{0,40}(with|to) (one|a single|only)|only one responsible source|notice of intent to award)\b", "Notice of intent to award to one company (sole source)")
-    find("holders", r"\b(restricted to|open only to|limited to)\b[^.]{0,60}\b(holders|awardees)\b", "Only existing contract holders can bid")
+    find("sole_source", r"\b(intends? to (negotiate|award|issue)[^.]{0,80}\b(sole[- ]source|on a sole|with (one|a single|only)|to (one|a single|only))|only one responsible source|notice of intent to (award|sole source)|this is not a request for (quotes|quotations|proposals))\b",
+         "Notice of intent to award to one company (sole source)", skip_boilerplate=True)
+    find("holders", r"\b(this (solicitation|requirement|rfq|rfp|request|acquisition|opportunity)|competition|offers?|quotes?|proposals?)\b[^.]{0,40}\b(restricted to|open only to|limited to|only from)\b[^.]{0,60}\b(existing|current|incumbent|contract|idiq|matoc|satoc|macc|schedule|gsa|bpa)\b[^.]{0,30}\b(holders|awardees)\b",
+         "Only existing contract holders can bid", skip_boilerplate=True)
     find("past_performance", r"\bpast performance\b[^.]{0,80}\b(required|evaluated|considered|must)\b", "Past performance is evaluated")
     find("attachments", r"\b(see attach\w*|attached (sow|statement|drawings|specifications)|statement of work|\bSOW\b|drawings and specifications)\b", "The notice points to attachments (statement of work, drawings or specifications)")
     return f
