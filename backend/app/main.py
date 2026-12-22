@@ -1995,6 +1995,7 @@ from app import intel as INTEL
 from app import recommend as REC
 from app import assess as ASSESS
 from app import buckets as BUCKETS
+from app import checklist as CHECKLIST
 
 def rec_for(d,cd,pub=None,ca=None,text=None):
     """The one recommendation every screen, alert and digest uses: the frozen engine (app/recommend.py, under benchmark)
@@ -2178,10 +2179,24 @@ DEFAULT_CHECKLIST=["Read the full solicitation and all attachments","Confirm set
 def get_checklist(oid:str,request:Request):
     u=gu(request);se=SessionLocal()
     try:
-        if not se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first():raise HTTPException(404)
+        o=se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first()
+        if not o:raise HTTPException(404)
         c=se.query(BidChecklist).filter(BidChecklist.id==f"{u['company_id']}:{oid}").first()
-        return{"items":c.items if c else [{"text":t,"done":False} for t in DEFAULT_CHECKLIST]}
+        fresh=contract_checklist(se,o,u["company_id"])
+        if c and c.items:return{"items":c.items,"suggested":CHECKLIST.merge(c.items,fresh)}
+        return{"items":fresh,"suggested":[],"built_from":"this contract's notice"}
     finally:se.close()
+
+def contract_checklist(se,o,company_id):
+    from app import checklist as CHECKLIST_
+    co=se.query(Company).filter(Company.id==company_id).first();cd=c2d(co) if co else {}
+    pa=se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id==o.sam_notice_id).order_by(NoticeAnalysis.created_at.desc()).first() if o.sam_notice_id else None
+    d=o2d(o);d["stage"]=stage_info(d)
+    rec=rec_for(d,cd,pa.data if pa and pa.data else None,None,text=o.description_text or "")
+    try:return CHECKLIST_.build(d,cd,rec,pa.data if pa and pa.data else None)
+    except Exception as e:
+        print("[CHECKLIST] fell back",type(e).__name__,str(e)[:120],flush=True)
+        return[{"text":t,"done":False,"source":"calculated","key":t[:60]} for t in DEFAULT_CHECKLIST]
 
 class ChecklistReq(BaseModel):
     items:list[dict]
@@ -2190,7 +2205,7 @@ def put_checklist(oid:str,data:ChecklistReq,request:Request):
     u=gu(request);se=SessionLocal()
     try:
         if not se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first():raise HTTPException(404)
-        items=[{"text":str(i.get("text",""))[:200],"done":bool(i.get("done"))} for i in data.items[:40] if str(i.get("text","")).strip()]
+        items=[{"text":str(i.get("text",""))[:240],"done":bool(i.get("done")),**{k:str(i[k])[:240] for k in ("source","due","quote","key") if i.get(k)}} for i in data.items[:40] if str(i.get("text","")).strip()]
         cid=f"{u['company_id']}:{oid}";c=se.query(BidChecklist).filter(BidChecklist.id==cid).first()
         if not c:c=BidChecklist(id=cid,company_id=u["company_id"],opportunity_id=oid);se.add(c)
         c.items=items;c.updated_at=datetime.utcnow();se.commit();return{"items":items}

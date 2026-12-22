@@ -150,3 +150,39 @@ def test_eligibility_unconfirmed_only_for_real_requirements():
     # The profile says not small: blocked.
     r = A.assess(o, dict(CO, small_business=False), dict(REC_STRONG), pub=pub, text="Replace the chiller.", today=TODAY)
     assert r["assess"]["eligibility"] == "blocked"
+
+def test_contract_checklist_for_dscr_roof():
+    from app import checklist as CL
+    pub = {"requirements": [{"category": "submission_instructions", "text": "Partial proposals will not be accepted.", "quote": "Partial proposals will not be accepted."},
+                            {"category": "insurance", "text": "Carry $5M umbrella", "quote": "umbrella policy of five million"}], "documents": []}
+    o = dict(DSCR_O, due_date="2026-12-28", deadline_raw="2026-12-28T23:59:00-05:00")
+    r = A.assess(o, CO, dict(REC_STRONG), pub=pub, text=DSCR + " Partial proposals will not be accepted.", today=TODAY)
+    items = CL.build(o, CO, r, pub, today=TODAY)
+    t = [i["text"] for i in items]
+    keys = [i["key"] for i in items]
+    assert keys[0] == "read" and keys[-1] == "submit"
+    assert any("statement of work" in x for x in t)
+    assert any("questions deadline was Dec 8" in x for x in t) and any("site visit was Dec 3" in x for x in t)
+    assert any(x.startswith("Confirm your place of business is within 120 miles of DSCR") for x in t)
+    assert any("size standard for NAICS 238160" in x for x in t)
+    assert any("which NAICS code applies" in x for x in t)
+    assert any(x.startswith("How to submit: Partial proposals") for x in t)
+    assert not any(x.startswith("Insurance") for x in t)          # its quote isn't in the notice, so it isn't trusted
+    assert "Submit by Dec 28 at 23:59" in t[-1]
+    assert all(i["source"] in ("verified", "notice_text", "calculated", "ai", "missing") for i in items)
+    saved = [dict(i, done=True) for i in items[:3]]
+    assert all(s["key"] not in {x["key"] for x in saved} for s in CL.merge(saved, items))
+
+def test_checklist_endpoint_builds_from_the_contract(tmp_path):
+    import app.main as M
+    from fastapi.testclient import TestClient
+    c = TestClient(M.app)
+    tok = c.post("/api/signup", json={"email": "cl-test@example.com", "password": "test-pass-1", "company_name": "CL Co"}).json()["token"]
+    h = {"Authorization": "Bearer " + tok}
+    o = c.post("/api/opportunities", headers=h, json={"title": "Replace Chiller", "agency": "VA", "naics": "238220", "location": "VA",
+               "due_date": "2027-03-01", "value": 0, "set_aside": "None", "scope": "x"}).json()
+    d = c.get(f"/api/opportunities/{o['id']}/checklist", headers=h).json()
+    assert d["items"][0]["key"] == "read" and d["items"][-1]["key"] == "submit" and d["suggested"] == []
+    c.put(f"/api/opportunities/{o['id']}/checklist", headers=h, json={"items": [dict(d["items"][0], done=True)]})
+    d2 = c.get(f"/api/opportunities/{o['id']}/checklist", headers=h).json()
+    assert d2["items"][0]["done"] is True and d2["items"][0]["source"] and len(d2["suggested"]) == len(d["items"]) - 1

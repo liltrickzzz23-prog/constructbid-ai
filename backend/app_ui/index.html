@@ -728,7 +728,7 @@ async function loadIntel(id, run){
 }
 async function loadChecklist(id){
   const o=S.opps.find(x=>x.id===id); if(!o || !['pursuing','submitted'].includes(o.status)) return;
-  try{ S.checklist[id]=(await api(`/api/opportunities/${id}/checklist`)).items; if(S.sel===id) renderPanel(); }catch{}
+  try{ const d=await api(`/api/opportunities/${id}/checklist`); S.checklist[id]=d.items; S.clSuggest=S.clSuggest||{}; S.clSuggest[id]=d.suggested||[]; if(S.sel===id) renderPanel(); }catch{}
 }
 async function toggleCheck(id, i){
   const items=(S.checklist[id]||[]).map((x,j)=>j===i?{...x,done:!x.done}:x); S.checklist[id]=items; renderPanel();
@@ -1355,7 +1355,9 @@ function renderPanel(){
     ${am?`<div class="amend">${ic('hist')}<span><b>${esc(am.text)}.</b> ${am.deadline?'Check the amendment on SAM.gov for what else changed.':'Read the latest amendment on SAM.gov before you price this.'}</span></div>`:''}
     <div class="legend"><span>${pv('v')} Published on SAM.gov</span><span>${pv('c')} From your profile</span><span>${pv('a')} Read from the notice by AI</span><span>${pv('m')} Not published or not found</span></div>
     ${decisionBlock(x)}
-    ${['pursuing','submitted'].includes(x.status)?`<section class="dsec"><h3>Bid checklist <span class="src">${cl?cl.filter(i=>i.done).length+' of '+cl.length+' done':''}</span></h3>${cl?cl.map((it,i)=>`<label class="cli"><input type="checkbox" data-check="${i}" ${it.done?'checked':''}><span>${esc(it.text)}</span></label>`).join(''):'<div class="skel" style="height:12px;width:70%"></div>'}</section>`:''}
+    ${['pursuing','submitted'].includes(x.status)?`<section class="dsec"><h3>Bid checklist <span class="src">${cl?cl.filter(i=>i.done).length+' of '+cl.length+' done':''}</span></h3>${cl?cl.map((it,i)=>`<label class="cli"><input type="checkbox" data-check="${i}" ${it.done?'checked':''}><span style="flex:1">${esc(it.text)}${it.due?` <span class="tag ${parseDate(it.due)<new Date(new Date().toDateString())?'':'warn'}">${esc(fmtDate(it.due,{month:'short',day:'numeric'}))}</span>`:''}${it.quote?`<span class="li-s q2" style="display:block">“${esc(it.quote)}”</span>`:''}</span>${it.source?pv(it.source==='notice_text'?'t':it.source==='verified'?'v':it.source==='missing'?'m':it.source==='ai'?'a':'c'):''}</label>`).join(''):'<div class="skel" style="height:12px;width:70%"></div>'}
+      ${((S.clSuggest||{})[x.id]||[]).length?`<div class="note" style="margin-top:10px"><b>Found since you started:</b> ${S.clSuggest[x.id].map((it,i)=>`<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span style="flex:1">${esc(it.text)}</span><button class="btn sm" data-cladd="${i}" data-id="${x.id}">Add</button></div>`).join('')}</div>`:''}
+      <p class="muted" style="font-size:12px;margin:8px 0 0">Built from this contract's notice. Each item shows its source; check the solicitation for anything not listed.</p></section>`:''}
     ${evidenceBlock(x)}
     ${needBlock(x)}
     <section class="dsec steps"><h3>Steps to a bid</h3><ol class="ol2">${steps.map(s=>`<li><span>${esc(s.t)}</span>${s.k?pv(s.k):''}</li>`).join('')}</ol></section>
@@ -1952,6 +1954,8 @@ function b64blob(b64, type){ const bin=atob(b64.split(',').pop()); const u=new U
 document.addEventListener('click', async e=>{
   const t=e.target.closest('button,a'); if(!t) return; const d=t.dataset;
   if(d.pagereload){ P[d.pagereload]=null; P[d.pagereload+'_err']=null; render(); return; }
+  if(d.cladd!==undefined){ const id=d.id; const sg=(S.clSuggest||{})[id]||[]; const it=sg[+d.cladd]; if(!it) return; S.clSuggest[id]=sg.filter((_,j)=>j!==+d.cladd);
+    const items=[...(S.checklist[id]||[]),it]; S.checklist[id]=items; renderPanel(); api(`/api/opportunities/${id}/checklist`,{method:'PUT',body:JSON.stringify({items})}).catch(()=>toast('Could not save checklist')); return; }
   if(d.firmsize){ loadFirms(d.id,d.firmsize); return; }
   if(d.rcsize){ P.rcSize=d.rcsize; render(); return; }
   if(d.rctab){ P.rcTab=d.rctab; render(); return; }
