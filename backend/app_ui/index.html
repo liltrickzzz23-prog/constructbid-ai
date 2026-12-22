@@ -959,6 +959,7 @@ function filterList(all){
     if (S.stage==='soon' && x.stage.key!=='presolicitation') return false;
     if (S.stage==='research' && !['sources_sought','rfi','special'].includes(x.stage.key)) return false;
     if (S.stage==='unknown_deadline' && !(x.days===null && x.stage.accepting)) return false;
+    if (['actionable','uncertain','blocked'].includes(S.rf) && x.insight_group!==S.rf) return false;
     if (S.rf==='strong' && x.rec.key!=='strong') return false;
     if (S.rf==='strong_review' && !['strong','review'].includes(x.rec.key)) return false;
     if (S.rf==='watch' && x.rec.key!=='watch') return false;
@@ -1007,6 +1008,8 @@ function viewOpps(){
     ${accessBanner()}${staleBanner()}
     ${S.onlyIds?`<div class="banner info">${ic('spark')}${S.onlyLabel?esc(S.onlyLabel)+': '+plural(S.onlyIds.length,'opportunity','opportunities')+'.':'Showing '+plural(S.onlyIds.length,'opportunity','opportunities')+' from Today.'} <button class="linkbtn" data-clearonly>Show all</button></div>`:''}
     <div class="tabs" role="tablist">${TABS.map(([k,l])=>`<button class="tab ${S.tab===k&&!S.onlyIds?'on':''}" role="tab" aria-selected="${S.tab===k}" data-settab="${k}">${l}<span class="c">${S.loaded?tabCount(k):''}</span></button>`).join('')}</div>
+    ${S.tab==='review'&&!S.onlyIds&&S.loaded?(()=>{ const rv=all.filter(x=>bucket(x)==='review'); const g=k=>rv.filter(x=>x.insight_group===k).length;
+      return `<div class="seg" style="margin:-4px 0 14px" role="group" aria-label="Show">${[['all','All '+rv.length],['actionable','Actionable '+g('actionable')],['uncertain','Uncertain '+g('uncertain')],['blocked','Potentially blocked '+g('blocked')]].map(([k,l])=>`<button class="${(S.rf||'all')===k?'on':''}" data-tab="review" data-rf="${k}">${l}</button>`).join('')}</div>`; })():''}
     ${S.tab==='sub'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">Your trade is part of the work, but the main work is something you don't list. These suit subcontracting to the prime contractor, not bidding as the prime.</p>`:''}
     ${S.tab==='checkloc'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">These match your trade, but the notice doesn't say where the work is. Open one to find the site; they're kept apart so they never count as local matches.</p>`:''}
     ${S.tab==='notfit'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">Outside your service area, not eligible under your profile, or little overlap with your trade. Kept here so nothing is hidden.</p>`:''}
@@ -1035,9 +1038,16 @@ function viewPipeline(){
   const card = x => { const c=S.checklists[x.id]; const pct=c&&c.total?Math.round(c.done/c.total*100):0; const u=x.days!==null&&x.days<=7&&x.days>=0;
     return `<button class="pcard" data-open="${x.id}"><div class="t2">${esc(x.titleClean)}</div><div class="m2">${ic('pin')}${esc(x.place||'Location not listed')}</div>
       <div class="m3"><span style="${u?'color:var(--urgent);font-weight:600':''}">${x.days===null?'Deadline not listed':x.days<0?'Deadline passed '+fmtDate(x.due_date):'Due '+fmtDate(x.due_date)+' · '+plural(x.days,'day')}</span><span>${c?`${c.done} of ${c.total} steps`:'Checklist not started'}</span></div>
-      <div class="prog"><i style="width:${pct}%;background:var(--brand)"></i></div></button>`; };
+      ${x.status==='submitted'?`<div class="m3"><span>${x.submitted_at?'Submitted '+esc(fmtDate(x.submitted_at,{month:'short',day:'numeric'})):'Submission date not recorded'}</span><span>${x.bid_amount?moneyL(x.bid_amount):''}</span></div>`:x.status==='pursuing'?`<div class="prog"><i style="width:${pct}%;background:var(--brand)"></i></div>`:''}</button>`; };
+  const by=k=>all.filter(x=>x.status===k); const pur=by('pursuing'), sub=by('submitted'), won=by('won'), lost=by('lost');
+  const due7=pur.filter(x=>x.days!==null&&x.days>=0&&x.days<=7).length; const next=pur.filter(x=>x.days!==null&&x.days>=0).sort((a,b)=>a.days-b.days)[0];
+  const bidTot=sub.reduce((t,x)=>t+(+x.bid_amount||0),0), wonTot=won.reduce((t,x)=>t+(+x.outcome_value||+x.bid_amount||0),0);
+  const summary=`<div class="facts3 wide four"><div><div class="v">${pur.length}</div><div class="s">Pursuing${due7?`, <span style="color:var(--urgent)">${due7} due within 7 days</span>`:''}${next?`<br>Next: ${esc(clip(next.titleClean,40))}, ${next.days===0?'today':plural(next.days,'day')}`:''}</div></div>
+    <div><div class="v">${sub.length}</div><div class="s">Submitted${bidTot?`, ${moneyL(bidTot)} bid`:''}${sub.some(x=>!x.bid_amount)?`<br>${plural(sub.filter(x=>!x.bid_amount).length,'bid')} without an amount recorded`:''}</div></div>
+    <div><div class="v">${won.length}</div><div class="s">Won${wonTot?`, ${moneyL(wonTot)}`:''}</div></div>
+    <div><div class="v">${won.length+lost.length?Math.round(won.length/(won.length+lost.length)*100)+'%':'None yet'}</div><div class="s">${won.length+lost.length?`Win rate (${won.length} of ${won.length+lost.length} decided)`:'Win rate appears once you record a result'}</div></div></div>`;
   return `<div class="top"><div><h1>Pipeline</h1><div class="sub">Contracts you decided to pursue, from first look to result.</div></div><div class="acts"><button class="btn" data-go="opps">${ic('opps')}Find more</button></div></div>
-    <div class="board">${cols.map(([k,l,empty])=>{ const items=all.filter(x=>x.status===k).sort((a,b)=>(a.days??9999)-(b.days??9999));
+    ${summary}<div class="board">${cols.map(([k,l,empty])=>{ const items=all.filter(x=>x.status===k).sort((a,b)=>(a.days??9999)-(b.days??9999));
       return `<section class="col"><div class="ch"><h2>${l}</h2><span class="cnt2">${items.length}</span></div>${items.length?items.map(card).join(''):`<div class="empty sm">${esc(empty)}</div>`}</section>`; }).join('')}</div>`;
 }
 
@@ -1293,6 +1303,23 @@ function checksBlock(A){
   return `<details class="ntext" data-k="checks"><summary>${ic('check')}Checks: ${DIMS.map(([d,l])=>{ const w=worst(d); return w?`<span class="tag ${ST[w][1]}" style="margin-left:4px">${l}: ${ST[w][0]}</span>`:''; }).join('')}</summary>
     <ul class="ul2">${cs.map(c=>`<li><span class="li-t"><b>${esc((DIMS.find(d=>d[0]===c.dim)||[0,c.dim])[1])}, ${esc(ST[c.status][0].toLowerCase())}:</b> ${esc(c.text)}${c.quote?`<span class="li-s q2">“${esc(c.quote)}”</span>`:''}</span>${pv(c.source==='notice_text'?'t':c.source==='verified'?'v':c.source==='missing'?'m':c.source==='ai'?'a':'c')}</li>`).join('')}</ul></details>`;
 }
+function submissionBlock(x){
+  return `<section class="dsec"><h3>Your submission</h3><form id="subForm" data-id="${x.id}" class="igrid" style="margin-top:6px">
+    ${field('Date submitted',`<input name="at" type="date" value="${esc(x.submitted_at||'')}">`)}${field('Amount you bid',`<input name="amt" inputmode="numeric" value="${x.bid_amount?Math.round(x.bid_amount).toLocaleString():''}" placeholder="1,250,000">`)}${field('Confirmation or note',`<input name="ref" value="${esc(x.submission_ref||'')}" placeholder="Email confirmation 12/20">`)}
+    <div class="factions"><button class="btn sm primary">Save</button><span class="muted fmsg" id="subMsg"></span></div></form>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">For your records only. It's never sent anywhere.</p></section>`;
+}
+/* Library entries that may help with this bid, matched by plain word overlap with the contract. No AI, nothing written for you. */
+function libraryBlock(x){
+  if(!P.snips && !P.snips_err) pageLoad('snips', ()=>api('/api/content-snippets')).then(()=>{ if(S.sel===x.id) renderPanel(); });
+  const sn=P.snips||[]; if(!sn.length) return `<section class="dsec"><h3>From your library</h3><p class="muted" style="font-size:13px;margin:0">Save past performance, safety and management write-ups in the <button class="linkbtn" data-go="library">Library</button> and the ones that match this contract will show here.</p></section>`;
+  const words=new Set((x.titleClean+' '+(x.rec.assess&&x.rec.assess.scope?x.rec.assess.scope.label:'')+' '+(x.agency||'')).toLowerCase().match(/[a-z]{4,}/g)||[]);
+  const scored=sn.map(s=>{ const w=((s.title||'')+' '+(s.content||'')).toLowerCase().match(/[a-z]{4,}/g)||[]; const hit=[...new Set(w.filter(t=>words.has(t)))]; return {s,hit,base:['past_performance','safety','management','quality'].includes(s.category)?1:0}; })
+    .sort((a,b)=>(b.hit.length-a.hit.length)||(b.base-a.base)).slice(0,4);
+  const cat=c=>(SNIP_CATS.find(z=>z[0]===c)||[0,'Other'])[1];
+  return `<section class="dsec"><h3>From your library <span class="src">Your own entries</span></h3>${scored.map(({s,hit})=>`<div class="docrow"><div>${ic('doc')}</div><div style="flex:1;min-width:0"><b>${esc(s.title||'Untitled')}</b> <span class="tag">${esc(cat(s.category))}</span><div class="muted" style="font-size:12.5px">${hit.length?'Shares words with this contract: '+esc(hit.slice(0,4).join(', ')):'Commonly asked for in bids'}</div></div><button class="btn sm" data-snipcopy="${esc(s.id)}">Copy</button></div>`).join('')}
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Matched by shared words only. Check each one fits this solicitation before using it.</p></section>`;
+}
 function nextAction(x){
   const cl=S.checklist[x.id]; const left=cl?cl.filter(i=>!i.done).length:null;
   if(x.status==='pursuing') return x.days!==null&&x.days>=0&&x.days<=3 ? `Due ${x.days===0?'today':'in '+plural(x.days,'day')}. Finish the checklist${left?` (${left} left)`:''} and submit.` : `Work through the bid checklist${left!==null?` (${left} of ${cl.length} left)`:''}, then mark it submitted.`;
@@ -1358,6 +1385,8 @@ function renderPanel(){
     ${['pursuing','submitted'].includes(x.status)?`<section class="dsec"><h3>Bid checklist <span class="src">${cl?cl.filter(i=>i.done).length+' of '+cl.length+' done':''}</span></h3>${cl?cl.map((it,i)=>`<label class="cli"><input type="checkbox" data-check="${i}" ${it.done?'checked':''}><span style="flex:1">${esc(it.text)}${it.due?` <span class="tag ${parseDate(it.due)<new Date(new Date().toDateString())?'':'warn'}">${esc(fmtDate(it.due,{month:'short',day:'numeric'}))}</span>`:''}${it.quote?`<span class="li-s q2" style="display:block">“${esc(it.quote)}”</span>`:''}</span>${it.source?pv(it.source==='notice_text'?'t':it.source==='verified'?'v':it.source==='missing'?'m':it.source==='ai'?'a':'c'):''}</label>`).join(''):'<div class="skel" style="height:12px;width:70%"></div>'}
       ${((S.clSuggest||{})[x.id]||[]).length?`<div class="note" style="margin-top:10px"><b>Found since you started:</b> ${S.clSuggest[x.id].map((it,i)=>`<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span style="flex:1">${esc(it.text)}</span><button class="btn sm" data-cladd="${i}" data-id="${x.id}">Add</button></div>`).join('')}</div>`:''}
       <p class="muted" style="font-size:12px;margin:8px 0 0">Built from this contract's notice. Each item shows its source; check the solicitation for anything not listed.</p></section>`:''}
+    ${['submitted','won','lost'].includes(x.status)?submissionBlock(x):''}
+    ${x.status==='pursuing'?libraryBlock(x):''}
     ${evidenceBlock(x)}
     ${needBlock(x)}
     <section class="dsec steps"><h3>Steps to a bid</h3><ol class="ol2">${steps.map(s=>`<li><span>${esc(s.t)}</span>${s.k?pv(s.k):''}</li>`).join('')}</ol></section>
@@ -1409,7 +1438,7 @@ function viewLogin(){
     <div style="display:flex;gap:10px;align-items:center;font:700 20px var(--font-display)"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div>ConstructBid AI</div>
     <p class="muted" style="margin:0">Sign in with your ConstructBid account.</p>${pendingLink()?`<div class="banner info" role="status">${pendingLink().view==='settings'?'Sign in to open your email settings.':'Sign in to open the opportunity from your email.'}</div>`:''}
     <label>Email<input name="email" type="email" autocomplete="email" required></label>
-    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <label>Password<span style="display:flex;gap:6px;margin-top:4px"><input id="liPw" name="password" type="password" autocomplete="current-password" required style="margin-top:0;flex:1"><button type="button" class="btn" data-pwtoggle="liPw" aria-pressed="false" aria-label="Show password">Show</button></span></label>
     <div class="err" id="loginErr" role="alert"></div>
     <button class="btn primary" style="height:42px">Sign in</button>
     <p class="muted" style="font-size:13px;margin:0"><button type="button" class="linkbtn" data-auth="forgot">Forgot your password?</button></p>
@@ -1427,7 +1456,7 @@ function viewForgot(){
 function viewReset(){
   return `<div class="login"><form id="resetForm">${LOGO}
     <p class="muted" style="margin:0">Choose a new password. Use at least 8 characters.</p>
-    <label>New password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label>New password<span style="display:flex;gap:6px;margin-top:4px"><input id="rsPw" name="password" type="password" autocomplete="new-password" minlength="8" required style="margin-top:0;flex:1"><button type="button" class="btn" data-pwtoggle="rsPw" aria-pressed="false" aria-label="Show password">Show</button></span></label>
     <div class="err" id="resetErr" role="alert"></div>
     <button class="btn primary" style="height:42px">Save password and sign in</button>
     <p class="muted" style="font-size:13px;margin:0"><button type="button" class="linkbtn" data-auth="forgot">Ask for a new link</button></p></form></div>`;
@@ -1518,6 +1547,10 @@ document.addEventListener('submit', async e=>{
       const cp=covToProfile(covSaved()); if(cp&&cp.naics.length){ try{ await api('/api/company',{method:'PUT',body:JSON.stringify(cp)}); localStorage.removeItem('cb_cov'); P.obFromCheck=true; }catch{} }
       S.auth=null; S.loaded=false; S._loading=false; S.view='onboarding'; location.hash='#/onboarding'; render(); }catch(err){ $('#signupErr').textContent=err.message; } return; }
   if(e.target.id==='saveFilter'){ e.preventDefault(); const n=e.target.n.value.trim(); if(!n) return; const sf=savedFilters().filter(f=>f.name!==n); sf.push({name:n,f:currentFilter()}); localStorage.setItem('cb_filters',JSON.stringify(sf.slice(-8))); P.saveF=false; render(); toast('Saved view “'+n+'”'); return; }
+  if(e.target.id==='subForm'){ e.preventDefault(); const f=e.target; const id=f.dataset.id; const m=$('#subMsg');
+    const body={submitted_at:f.at.value||'',bid_amount:+String(f.amt.value).replace(/[^0-9.]/g,'')||0,submission_ref:f.ref.value};
+    try{ const o=await api(`/api/opportunities/${id}`,{method:'PUT',body:JSON.stringify(body)}); const i=S.opps.findIndex(x=>x.id===id); if(i>=0) S.opps[i]={...S.opps[i],submitted_at:o.submitted_at,bid_amount:o.bid_amount,submission_ref:o.submission_ref}; if(m){ m.textContent='Saved'; m.className='fmsg ok'; } render(); }
+    catch(err){ if(m){ m.textContent=err.message; m.className='fmsg bad'; } } return; }
   if(e.target.id==='pwForm'){ e.preventDefault(); changePassword(e.target); return; }
   if(e.target.id==='addOpp'){ e.preventDefault(); addOpp(e.target); return; }
   if(e.target.matches('[data-askform]')){ e.preventDefault(); const q=new FormData(e.target).get('q'); askAI(S.sel, String(q||'').trim()); }

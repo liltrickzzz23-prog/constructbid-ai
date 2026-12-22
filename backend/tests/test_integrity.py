@@ -1165,3 +1165,14 @@ def test_past_winners_similar_size_and_method(auth, fake_http):
     assert all(x["name"] != "MULTIPLE RECIPIENTS" for x in d["winners"])
     d2 = client.get(f"/api/opportunities/{o['id']}/past-winners?size=all", headers=auth).json()
     assert "award_amounts" not in fake_http.calls[-1]["json"]["filters"] and d2["scope"]["size"] == "all"
+
+def test_submission_recording_and_status_validation(auth):
+    o = client.post("/api/opportunities", headers=auth, json={"title": "Paving Lot 4", "agency": "VA", "naics": "238220", "location": "VA",
+                    "due_date": "2027-03-01", "value": 0, "set_aside": "None", "scope": "x"}).json()
+    assert client.put(f"/api/opportunities/{o['id']}", headers=auth, json={"status": "bidding"}).status_code == 400
+    d = client.put(f"/api/opportunities/{o['id']}", headers=auth, json={"status": "submitted"}).json()
+    assert d["status"] == "submitted" and len(d["submitted_at"]) == 10           # today, Eastern
+    d = client.put(f"/api/opportunities/{o['id']}", headers=auth, json={"submitted_at": "2027-02-27", "bid_amount": 1_250_000, "submission_ref": " Email confirmation "}).json()
+    assert (d["submitted_at"], d["bid_amount"], d["submission_ref"]) == ("2027-02-27", 1_250_000, "Email confirmation")
+    assert client.put(f"/api/opportunities/{o['id']}", headers=auth, json={"submitted_at": "02/27/2027"}).status_code == 400
+    assert client.put(f"/api/opportunities/{o['id']}", headers=auth, json={"bid_amount": -5}).status_code == 400

@@ -71,6 +71,7 @@ def o2d(o):
     "naics":o.naics or"","location":o.location or"","due_date":o.due_date or"","value":o.value or 0,
     "set_aside":o.set_aside or"","scope":o.scope or"","status":o.status or"new","source":o.source or"manual",
     "notes":o.notes or"","outcome":o.outcome or"","outcome_value":o.outcome_value or 0,
+    "submitted_at":getattr(o,"submitted_at",None) or "","bid_amount":getattr(o,"bid_amount",None) or 0,"submission_ref":getattr(o,"submission_ref",None) or "",
     "sam_notice_id":o.sam_notice_id,"sam_sol_number":o.sam_sol_number or"",
     "sam_posted_date":o.sam_posted_date or"","sam_type":o.sam_type or"","sam_link":o.sam_link or"","poc_name":getattr(o,"poc_name","")or"","poc_email":getattr(o,"poc_email","")or"","poc_phone":getattr(o,"poc_phone","")or"",
     "sam_base_type":getattr(o,"sam_base_type",None),"sam_active":getattr(o,"sam_active",None),"sam_archive_date":getattr(o,"sam_archive_date",None),
@@ -734,6 +735,7 @@ class OppCreate(BaseModel):
     title:str;agency:str;naics:str;location:str;due_date:str;value:float;set_aside:str;scope:str
 class OppUpdate(BaseModel):
     status:Optional[str]=None;notes:Optional[str]=None;outcome:Optional[str]=None;outcome_value:Optional[float]=None;value:Optional[float]=None
+    submitted_at:Optional[str]=None;bid_amount:Optional[float]=None;submission_ref:Optional[str]=None
 class FRReq(BaseModel):
     project_name:str;notes:str
 class PropReq(BaseModel):
@@ -1570,7 +1572,17 @@ def update_opp(oid:str,data:OppUpdate,request:Request):
     try:
         o=se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first()
         if not o:raise HTTPException(404)
-        if data.status is not None:o.status=data.status
+        if data.status is not None:
+            if data.status not in("new","pursuing","submitted","passed","won","lost"):raise HTTPException(400,"Unknown status")
+            o.status=data.status
+            if data.status=="submitted" and not getattr(o,"submitted_at",None) and data.submitted_at is None:o.submitted_at=BUCKETS.today_et()
+        if data.submitted_at is not None:
+            if data.submitted_at and not re.fullmatch(r"\d{4}-\d{2}-\d{2}",data.submitted_at):raise HTTPException(400,"Submission date must be YYYY-MM-DD")
+            o.submitted_at=data.submitted_at or None
+        if data.bid_amount is not None:
+            if data.bid_amount<0:raise HTTPException(400,"Bid amount can't be negative")
+            o.bid_amount=data.bid_amount or None
+        if data.submission_ref is not None:o.submission_ref=data.submission_ref.strip()[:200] or None
         if data.notes is not None:o.notes=data.notes
         if data.outcome is not None:o.outcome=data.outcome
         if data.outcome_value is not None:o.outcome_value=data.outcome_value
