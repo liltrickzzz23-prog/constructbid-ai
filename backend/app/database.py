@@ -114,6 +114,7 @@ class Company(Base):
     pref_min_value = Column(Float, nullable=True)       # optional preferred job size range
     pref_max_value = Column(Float, nullable=True)
     role_pref = Column(String, nullable=True)           # prime / sub / both
+    small_business = Column(Boolean, nullable=True)     # the company's own answer: small under its NAICS size standards
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -315,7 +316,7 @@ class Project(Base):
 ADDED_COLUMNS = {"opportunities": ["sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
     "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","pop_country VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
     "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP"],
-    "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR"], "users": ["session_version INTEGER DEFAULT 0"],
+    "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN"], "users": ["session_version INTEGER DEFAULT 0"],
     "coverage_leads": ["consent_at TIMESTAMP", "removal_hash VARCHAR", "updated_at TIMESTAMP"]}
 
 def migrate():

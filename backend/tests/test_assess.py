@@ -134,3 +134,19 @@ def test_next_action_follows_the_company_stage():
     o = {**DSCR_O, "status": "pursuing", "due_date": "2026-12-28", "_text": DSCR}
     r = M.rec_for(o, CO)
     assert "Decide" not in r["next"] and "checklist" in r["next"]
+
+def test_eligibility_unconfirmed_only_for_real_requirements():
+    o = {"title": "Replace Chiller Building 5", "naics": "238220", "psc_code": "Z2JZ", "pop_state": "VA", "set_aside": "Small Business", "resource_links": []}
+    pub = {"requirements": [], "documents": []}
+    # A set-aside with the company's own "we are small" answer and no value published: no eligibility question left.
+    r = A.assess(o, dict(CO, small_business=True), dict(REC_STRONG), pub=pub, text="Replace the chiller.", today=TODAY)
+    assert r["assess"]["eligibility"] == "no_known_barrier"
+    # Without that answer the size status is a real open question.
+    r = A.assess(o, CO, dict(REC_STRONG), pub=pub, text="Replace the chiller.", today=TODAY)
+    assert r["assess"]["eligibility"] == "unconfirmed"
+    # Full and open with no value published: still no eligibility question (missing value is information, not eligibility).
+    r = A.assess(dict(o, set_aside="Full & Open"), CO, dict(REC_STRONG), pub=pub, text="Replace the chiller.", today=TODAY)
+    assert r["assess"]["eligibility"] == "no_known_barrier"
+    # The profile says not small: blocked.
+    r = A.assess(o, dict(CO, small_business=False), dict(REC_STRONG), pub=pub, text="Replace the chiller.", today=TODAY)
+    assert r["assess"]["eligibility"] == "blocked"

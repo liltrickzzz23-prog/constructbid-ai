@@ -277,7 +277,10 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     if rec.get("key") == "ineligible": add("eligibility", "blocker", rec.get("headline") or "Set-aside you don't hold", "verified")
     elif sa and sa not in ("Full & Open", "None", "Open to all"):
         if re.search(r"small business", sa, re.I) and not re.search(r"8\(a\)|hubzone|service|women|wosb|sdvosb|veteran", sa, re.I):
-            add("eligibility", "check", "Small business set-aside. Small business status depends on your average annual receipts or employees against the size standard for this NAICS, not on a certification. Confirm you are under it.", "verified")
+            sb = cd.get("small_business")
+            if sb is True: add("eligibility", "ok", "Small business set-aside. You told us you are small under the size standards for your NAICS codes; confirm it for this notice's code.", "calculated")
+            elif sb is False: add("eligibility", "blocker", "Small business set-aside, and your profile says you are not a small business.", "calculated")
+            else: add("eligibility", "check", "Small business set-aside. Small business status depends on your average annual receipts or employees against the size standard for this NAICS, not on a certification. Confirm you are under it.", "verified")
         else:
             add("eligibility", "ok" if el.get("state") == "confirmed" else "check",
                 f"{sa}: {'you list this certification' if el.get('state') == 'confirmed' else 'confirm you hold this certification (your profile does not confirm it)'}", "verified")
@@ -355,9 +358,17 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
         top = must[0]
         out["blocker"] = {"kind": "concern", "text": top["text"], "source": "notice_text", **({"quote": top["quote"]} if top.get("quote") else {})}
     # Eligibility is only "met" when nothing that decides who can bid is left to confirm.
-    elig_checks = [c for c in checks if c["dim"] in ("eligibility", "location", "size") and c["source"] in ("notice_text", "verified", "missing")]
+    # "Unconfirmed" means a specific requirement that decides who may bid, which your profile can't settle: a distance
+    # rule, a license or clearance, a set-aside or size status you haven't confirmed, or a bonding minimum with no
+    # bonding on file. Missing information (no value published) is not an eligibility question; it shows as "Information".
+    def _elig_q(c):
+        if c["status"] not in ("check", "unknown"): return False
+        if c["dim"] == "eligibility": return True
+        if c["dim"] == "location": return c["source"] == "notice_text" and c["text"].startswith("Eligibility unconfirmed")
+        if c["dim"] == "size": return c["source"] == "notice_text"
+        return False
     if any(c["status"] == "blocker" for c in checks if c["dim"] in ("eligibility", "location", "size", "scope")): elig = "blocked"
-    elif any(c["status"] in ("check", "unknown") for c in elig_checks) or any(c["text"].startswith("Eligibility unconfirmed") for c in checks): elig = "unconfirmed"
+    elif any(_elig_q(c) for c in checks): elig = "unconfirmed"
     else: elig = "no_known_barrier"
     out["assess"] = {"version": VERSION, "eligibility": elig, "scope": sc, "checks": checks, "trade_label": trade_label, "must_confirm": [c["text"] for c in must],
                      "preliminary": pub is None, "attachments": {"listed": n_attach, "reviewed": docs_reviewed},

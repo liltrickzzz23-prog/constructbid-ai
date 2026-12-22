@@ -903,7 +903,9 @@ function viewToday(){
       <div class="sect"><h2>${c.strong?'Worth your time':'Worth reviewing (no strong fits today)'}</h2><button class="linkbtn" data-tab="review">See all ${c.review} to review</button></div>
       ${!c.strong && S.opps.length ? noStrong(all,c) : ''}
       ${picks.length? `<div class="picks">${picks.map(pickCard).join('')}</div>` : emptyMatches()}
-      <p class="muted breakdown">Of ${plural(c.all,'match','matches')}: ${c.strong} strong, ${c.worth} worth reviewing, ${c.watch} to watch for the solicitation, ${c.blocker} with a potential blocker. ${c.sub?`${c.sub} possible subcontracting ${c.sub===1?'lead':'leads'} under <button class="linkbtn" data-tab="sub">Subcontract leads</button>. `:''}${c.checkloc?`${c.checkloc} that don't say where the work is are under <button class="linkbtn" data-tab="checkloc">Location not stated</button>. `:''}${c.notfit} outside your area, not eligible or a weak match are kept under <button class="linkbtn" data-tab="notfit">Not a fit</button>.</p>
+      <p class="muted breakdown">${(()=>{ const RELEVANT=['review','pursuing','submitted','sub','checkloc']; const open=all.filter(x=>RELEVANT.includes(bucket(x)));
+        const g=k=>open.filter(x=>x.insight_group===k).length; const chk=open.filter(x=>x.insight_group==='actionable'&&((x.rec.assess||{}).eligibility==='unconfirmed')).length;
+        return `${plural(open.length,'open lead')}: ${g('actionable')} actionable${chk?` (${chk} need an eligibility check first)`:''}, ${g('uncertain')} uncertain, ${g('subcontract')} subcontract ${g('subcontract')===1?'lead':'leads'}, ${g('blocked')} potentially blocked, ${g('in_progress')} in progress. ${c.notfit} not a fit and ${c.closed} closed are left out. <button class="linkbtn" data-go="insights">See the breakdown</button>`; })()}</p>
     </div>
     <div class="stack">
       <section class="card att"><div class="hdr"><h2 style="font-size:16px">Needs attention today</h2><span class="muted" style="font-size:13px">${att.length?plural(Math.min(att.length,5),'item'):''}</span></div>
@@ -1557,6 +1559,12 @@ function viewCompany(){
         <span class="fh">Tick this to have set-asides you don't qualify for marked Not eligible. Until then they're flagged for you to confirm, because a missing box doesn't prove you lack the certification.</span></div>
       ${field('Service area (states)', `<input name="regions" value="${esc((co.regions||[]).join(', '))}" placeholder="VA, MD, DC or Nationwide">`, 'Two-letter state codes, or Nationwide.')}
       ${field('Bonding capacity', `<input name="bonding" inputmode="numeric" value="${co.bonding_capacity?Math.round(co.bonding_capacity).toLocaleString():''}" placeholder="2,000,000">`, 'Single-project limit in dollars. Contracts above it are flagged as a bonding risk.')}
+      ${field('Aggregate bonding (optional)', `<input name="agg" inputmode="numeric" value="${co.aggregate_bonding?Math.round(co.aggregate_bonding).toLocaleString():''}" placeholder="5,000,000">`, 'Total of all bonded work at once. Some multiple-award contracts set a minimum.')}
+      <div class="fld"><span class="fl">Small business status</span><div class="seg" role="radiogroup" aria-label="Small business status">${[['yes','We are small'],['no','We are not small'],['','Not sure']].map(([v,l])=>`<label style="display:flex;align-items:center;gap:6px;padding:0 12px;height:36px;cursor:pointer"><input type="radio" name="sb" value="${v}" ${(co.small_business===true&&v==='yes')||(co.small_business===false&&v==='no')||((co.small_business===null||co.small_business===undefined)&&v==='')?'checked':''}>${l}</label>`).join('')}</div>
+        <span class="fh">Under the SBA size standard (average annual receipts or employees) for your NAICS codes. This is your own answer; ConstructBid doesn't check it. With an answer, small business set-asides stop showing as an open eligibility question.</span></div>
+      ${field('Business ZIP code (optional)', `<input name="bzip" inputmode="numeric" maxlength="5" value="${esc(co.business_zip||'')}" placeholder="22801">`, 'Where you mobilize from. Some notices require a place of business within a set distance; ConstructBid shows your ZIP next to that rule so you can check it. It does not measure the distance for you.')}
+      <div class="fld"><span class="fl">Work you take on</span><div class="checks">${[['construction','New construction'],['repair_alteration','Repair and renovation'],['installation','Installation'],['equipment_service','Equipment repair and service'],['maintenance_service','Recurring maintenance'],['supply','Supplying materials or equipment'],['rental','Equipment rental'],['design','Design and engineering'],['facility_service','Facility services (janitorial, grounds)']].map(([k,l])=>{ const wt=co.work_types&&co.work_types.length?co.work_types:['construction','repair_alteration','installation','equipment_service','maintenance_service']; return `<label class="chk2"><input type="checkbox" name="wt" value="${k}" ${wt.includes(k)?'checked':''}> ${l}</label>`; }).join('')}</div>
+        <span class="fh">Notices for work you don't take on (for example supply-only or rental) are marked Not a fit instead of Strong.</span></div>
       <div class="factions"><button class="btn primary">Save profile</button><span class="muted fmsg ${P.coMsg?'ok':''}" id="coProfileMsg">${esc(P.coMsg||'')}</span></div>
     </form>
     <div class="stack2">
@@ -1580,7 +1588,10 @@ async function saveProfile(f){
   const msg=$('#coProfileMsg'); const naics=csvList(f.naics.value); const bad=naics.filter(n=>!/^\d{6}$/.test(n));
   if(bad.length){ msg.textContent='NAICS codes must be 6 digits: '+bad.join(', '); msg.className='fmsg bad'; return; }
   const body={name:f.name.value.trim(),naics,services:csvList(f.services.value),certifications:[...f.querySelectorAll('input[name=cert]:checked')].map(x=>x.value),certs_confirmed:!!(f.certs_confirmed&&f.certs_confirmed.checked),
-    regions:csvList(f.regions.value).map(r=>/^[a-z]{2}$/i.test(r)?r.toUpperCase():r),bonding_capacity:+String(f.bonding.value).replace(/[^0-9.]/g,'')||0};
+    regions:csvList(f.regions.value).map(r=>/^[a-z]{2}$/i.test(r)?r.toUpperCase():r),bonding_capacity:+String(f.bonding.value).replace(/[^0-9.]/g,'')||0,
+    aggregate_bonding:+String(f.agg.value).replace(/[^0-9.]/g,'')||0, business_zip:f.bzip.value.trim(), work_types:[...f.querySelectorAll('input[name=wt]:checked')].map(x=>x.value)};
+  const sb=(f.querySelector('input[name=sb]:checked')||{}).value; if(sb==='yes') body.small_business=true; else if(sb==='no') body.small_business=false; else body.clear_small_business=true;
+  if(body.business_zip && !/^\d{5}$/.test(body.business_zip)){ msg.textContent='ZIP code must be 5 digits.'; msg.className='fmsg bad'; return; }
   msg.textContent='Saving…'; msg.className='fmsg';
   try{ const co=await api('/api/company',{method:'PUT',body:JSON.stringify(body)}); P.company.co={...P.company.co,...co}; P.coMsg='Saved. Your matches update within a minute.';
     S.me && S.me.company && (S.me.company.name=co.name); S.loaded=false; S._loading=false; render(); setTimeout(()=>{ P.coMsg=null; },8000); }

@@ -32,7 +32,8 @@ def c2d(c):
     "stripe_subscription_id":c.stripe_subscription_id or"","theme":c.theme or"dark-blue","certs_confirmed":bool(getattr(c,"certs_confirmed",False)),
     "trial_ends_at":c.trial_ends_at.isoformat() if c.trial_ends_at else None,
     "work_types":getattr(c,"work_types",None) or [],"business_zip":getattr(c,"business_zip",None) or "","aggregate_bonding":getattr(c,"aggregate_bonding",None) or 0,
-    "pref_min_value":getattr(c,"pref_min_value",None) or 0,"pref_max_value":getattr(c,"pref_max_value",None) or 0,"role_pref":getattr(c,"role_pref",None) or ""}
+    "pref_min_value":getattr(c,"pref_min_value",None) or 0,"pref_max_value":getattr(c,"pref_max_value",None) or 0,"role_pref":getattr(c,"role_pref",None) or "",
+    "small_business":getattr(c,"small_business",None)}
 NOTIFY_FROM=os.environ.get("NOTIFY_FROM","ConstructBid AI <onboarding@resend.dev>")   # notifications@constructbidai.com once the domain is verified
 SUPPORT_EMAIL=os.environ.get("SUPPORT_EMAIL","")                                         # support@constructbidai.com, used as reply-to
 
@@ -728,7 +729,7 @@ class CompanyUpd(BaseModel):
     sam_api_key:Optional[str]=None;notify_email:Optional[str]=None;notify_phone:Optional[str]=None;digest_frequency:Optional[str]=None
     notify_enabled:Optional[bool]=None;notify_min_score:Optional[int]=None;theme:Optional[str]=None;certs_confirmed:Optional[bool]=None
     work_types:Optional[list[str]]=None;business_zip:Optional[str]=None;aggregate_bonding:Optional[float]=None
-    pref_min_value:Optional[float]=None;pref_max_value:Optional[float]=None;role_pref:Optional[str]=None
+    pref_min_value:Optional[float]=None;pref_max_value:Optional[float]=None;role_pref:Optional[str]=None;small_business:Optional[bool]=None;clear_small_business:Optional[bool]=None
 class OppCreate(BaseModel):
     title:str;agency:str;naics:str;location:str;due_date:str;value:float;set_aside:str;scope:str
 class OppUpdate(BaseModel):
@@ -1449,6 +1450,9 @@ def upd_co(data:CompanyUpd,request:Request,bg:BackgroundTasks):
                 v=str(v).strip()[:5]
                 if v and not re.fullmatch(r"\d{5}",v):raise HTTPException(400,"ZIP code must be 5 digits")
             if k=="role_pref" and v not in("","prime","sub","both"):raise HTTPException(400,"Choose prime, sub or both")
+            if k=="clear_small_business":
+                if v:c.small_business=None
+                continue
             if k in("aggregate_bonding","pref_min_value","pref_max_value","bonding_capacity") and v is not None and float(v)<0:raise HTTPException(400,"Amounts can't be negative")
             setattr(c,k,v)
         c.updated_at=datetime.utcnow();se.commit()

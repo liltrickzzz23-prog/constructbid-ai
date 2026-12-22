@@ -1138,3 +1138,10 @@ def test_recompete_watch_list(auth):
     assert [x["award_id"] for x in w] == ["W1"] and w[0]["incumbent"] == "Acme" and "secret" not in w[0]
     client.delete("/api/recompetes/watch/W1", headers=auth)
     assert client.get("/api/recompetes/watch", headers=auth).json() == []
+
+def test_profile_fields_for_assessment(auth):
+    r = client.put("/api/company", headers=auth, json={"business_zip": "22801", "small_business": True, "work_types": ["construction", "rental", "bogus"], "aggregate_bonding": 5_000_000})
+    d = r.json()
+    assert d["business_zip"] == "22801" and d["small_business"] is True and d["work_types"] == ["construction", "rental"] and d["aggregate_bonding"] == 5_000_000
+    assert client.put("/api/company", headers=auth, json={"clear_small_business": True}).json()["small_business"] is None
+    assert client.put("/api/company", headers=auth, json={"business_zip": "2280"}).status_code == 400
