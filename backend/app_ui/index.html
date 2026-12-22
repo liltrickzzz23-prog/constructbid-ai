@@ -460,7 +460,7 @@ button.ans-i:not(:disabled):hover{border-color:var(--line-strong)}.ans-i:disable
 .bulkbar{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:var(--text);color:var(--bg);padding:8px 8px 8px 16px;border-radius:10px;box-shadow:var(--shadow-pop);z-index:45;font-size:13.5px}
 .bulkbar .btn{background:transparent;color:var(--bg);border-color:rgba(255,255,255,.3)}.bulkbar .btn:disabled{opacity:.4}
 .decision{border:1px solid var(--line-strong);border-radius:12px;overflow:hidden;margin-top:16px;background:var(--surf)}
-.dhead{display:flex;gap:10px;align-items:flex-start;padding:14px 16px;background:var(--surf2);border-bottom:1px solid var(--line)}.dhl{font-weight:600;font-size:14.5px;line-height:1.4}
+.dhead{display:flex;gap:8px 10px;align-items:flex-start;flex-wrap:wrap;padding:14px 16px;background:var(--surf2);border-bottom:1px solid var(--line)}.dhead .dhl{flex:1 1 320px;min-width:0}.dhl{font-weight:600;font-size:14.5px;line-height:1.4}
 .dr{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:12px;padding:10px 16px;border-top:1px solid var(--line);font-size:14px;align-items:start}.dhead+.dr{border-top:0}
 .dk{color:var(--muted);font-size:12.5px;font-weight:600;padding-top:1px}.dv{overflow-wrap:anywhere}.dn{font-size:12.5px;color:var(--muted);margin-top:3px}
 .dr.bad .dv{color:var(--urgent)}.dr.bad .dn{color:var(--muted)}
@@ -1290,7 +1290,7 @@ function decisionBlock(x){
     ${row(esc(v.label||'Estimated value'), esc(v.kind==='unknown'?'Not published on SAM.gov or in the notice text':v.text), SRCK[v.source]||'m', v.note?`<div class="dn">${esc(v.note)}</div>`:'')}
     ${row(esc(dl.kind==='response'?dl.label:dl.kind==='none'?'Bid deadline':'Bids due'), esc(dlTxt), x.days===null?'m':'v', dl.note?`<div class="dn">${esc(dl.note)}</div>`:'', urgent?'bad':'')}
     ${row(b&&b.kind==='blocker'?'Blocker':'Blockers', esc(blk[0]), blk[1], blk[2]?`<div class="dn q2">“${esc(blk[2])}”</div>`:'', b&&b.kind==='blocker'?'bad':'')}
-    ${A.eligibility?row('Can you bid?', esc({blocked:'Possibly not. See the blocker above.',unconfirmed:'Unconfirmed. '+((A.must_confirm||[])[0]||'Confirm the requirements below before bidding.'),no_known_barrier:'No known barrier in the notice text. Still confirm against the full solicitation.'}[A.eligibility]), 'c','',A.eligibility==='blocked'?'bad':''):''}
+    ${A.eligibility?row('Can you bid?', esc({blocked:'Possibly not. See the blocker above.',unconfirmed:'Unconfirmed. '+(((A.must_confirm||[])[0]||'Confirm the requirements below before bidding.').replace(/^Eligibility unconfirmed:\s*/,'').replace(/^./,c=>c.toUpperCase())),no_known_barrier:'No known barrier in the notice text. Still confirm against the full solicitation.'}[A.eligibility]), 'c','',A.eligibility==='blocked'?'bad':''):''}
     ${row('Next action', `<b>${esc(nextAction(x))}</b>`, '')}
     ${checksBlock(A)}
     <div class="dfoot"><span class="muted">${esc(A.trade_label||tradeLabel(r.trade.score))} with your work${r.trade.role==='sub'?', possible subcontract':r.trade.role==='partial'?', part of the work':''}. A trade match is not a chance of winning.</span>${it.loading&&!p?'<span class="muted">Reading the notice text…</span>':''}</div>
@@ -1329,6 +1329,10 @@ function nextAction(x){
   if(x.status==='passed') return 'You passed. Move it back to review if anything changes.';
   if(['won','lost'].includes(x.status)) return 'Result recorded.';
   if(x.closed) return 'This notice is closed.';
+  const A=x.rec.assess||{};
+  if(A.eligibility==='unconfirmed'&&(A.must_confirm||[]).length){ const what=A.must_confirm[0].replace(/^Eligibility unconfirmed:\s*/,'').replace(/^the notice requires /,'').replace(/[,.].*$/,'');
+    return `Confirm ${what} first. Then decide${x.days!==null&&x.days>=0?`: ${x.days===0?'due today':plural(x.days,'day')+' left'}`:''}.`; }
+  if(A.eligibility==='blocked') return 'Resolve the blocker before spending time on this.';
   return x.rec.next||'Decide whether to pursue.';
 }
 function aiDisagree(x){
@@ -1740,7 +1744,7 @@ function viewInsights(){
     ${bars('Set-asides',count(open,x=>x.set_aside&&x.set_aside!=='None'?x.set_aside:'Full and open'),open.length)}
     <section class="card fcard"><div class="sect"><h2>Results</h2></div>
       <div class="kvs2"><div><span class="muted">Submitted</span><b>${a.submitted??all.filter(x=>x.status==='submitted').length}</b></div><div><span class="muted">Won</span><b>${won}</b></div><div><span class="muted">Lost</span><b>${lost}</b></div>
-      <div><span class="muted">Win rate</span><b>${won+lost?Math.round(won/(won+lost)*100)+'%':'No results yet'}</b></div><div><span class="muted">Pipeline you entered</span><b>${a.total_pipeline_value?moneyL(a.total_pipeline_value):'None entered'}</b></div><div><span class="muted">Won value</span><b>${a.won_value?moneyL(a.won_value):'None recorded'}</b></div></div>
+      <div><span class="muted">Win rate</span><b>${won+lost?Math.round(won/(won+lost)*100)+'%':'No results yet'}</b></div><div><span class="muted">Bids submitted</span><b>${(()=>{ const t=all.filter(x=>['submitted','won','lost'].includes(x.status)).reduce((s2,x)=>s2+(+x.bid_amount||0),0); return t?moneyL(t):'No amounts recorded'; })()}</b></div><div><span class="muted">Won value</span><b>${a.won_value?moneyL(a.won_value):'None recorded'}</b></div></div>
       <p class="muted" style="font-size:12px;margin:10px 0 0">Record wins and losses from the Pipeline page to build your win rate.</p></section>
   </div>`;
 }
