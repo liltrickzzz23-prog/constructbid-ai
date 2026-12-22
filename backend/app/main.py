@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse,JSONResponse
 from pydantic import BaseModel
 from typing import Optional
-import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe,hmac,hashlib
+import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe,hmac,hashlib,math
 import re as _re
 from datetime import datetime,date,timedelta
 from contextlib import asynccontextmanager
@@ -131,8 +131,10 @@ def plan_info(c):
     if not c:return{"plan_status":"trial"}
     s=c.plan_status or"trial";i={"plan_status":s}
     if s=="trial" and c.trial_ends_at:
-        dl=(c.trial_ends_at-datetime.utcnow()).days;i["trial_days_left"]=max(0,dl)
-        if dl<0:i["plan_status"]="expired"
+        secs=(c.trial_ends_at-datetime.utcnow()).total_seconds()
+        dl=math.ceil(secs/86400) if secs>0 else 0          # a trial started today shows its full 14 days, never 13
+        i["trial_days_left"]=dl;i["trial_ends_at"]=c.trial_ends_at.replace(microsecond=0).isoformat()+"Z"
+        if secs<0:i["plan_status"]="expired"
     elif s=="active":i["trial_days_left"]=None
     st=ACCESS.access_state(c);i["access"]=st
     if st["reason"]=="complimentary":i["plan_status"]="complimentary";i["trial_days_left"]=None
@@ -1448,7 +1450,7 @@ def list_opps(request:Request):
             else:d["sam_active"]=not (o.sam_notice_id and (cov is None or (cov and SYNC._naics_match(o.naics or "",cov))))
             d["geo"]=GEO.geo_class(ni.get("state") or o.location,cd,ni.get("country",""))
             d["deadline_raw"]=ni.get("raw") if ni.get("raw") and ni.get("due")==(o.due_date or "") else ""
-            d["expired"]=bool(o.due_date) and (o.due_date or "")[:10]<date.today().isoformat()
+            d["expired"]=bool(o.due_date) and (o.due_date or "")[:10]<BUCKETS.today_et()
             pa=pubs.get(o.sam_notice_id)
             if pa and pa.data:
                 mags=[r for r in pa.data.get("requirements",[]) if r.get("category")=="magnitude"]
@@ -1458,9 +1460,15 @@ def list_opps(request:Request):
             if ca and ca.data:d.setdefault("ai",{}).update(verdict=ca.data.get("verdict"),headline=ca.data.get("headline"))
             if not d.get("pop_country"):d["pop_country"]=ni.get("country") or ""
             d["rec"]=rec_for(d,cd,pa.data if pa and pa.data else None,ca.data if ca and ca.data else None,text=o.description_text or "")
+            d["base_bucket"]=BUCKETS.base_bucket(d);d["bucket"]=BUCKETS.bucket(d)
             d.pop("_text",None);out.append(d)
         return sorted(out,key=REC.sort_key)
     finally:se.close()
+
+@app.get("/api/summary")
+def opp_summary(request:Request):
+    """The counts every page shows, from the same definition (app/buckets.py)."""
+    return BUCKETS.summary(list_opps(request))
 
 @app.post("/api/opportunities")
 def create_opp(data:OppCreate,request:Request):
@@ -1907,6 +1915,7 @@ Write only the proposal section content. No preamble, no meta-commentary."""
 from app import intel as INTEL
 from app import recommend as REC
 from app import assess as ASSESS
+from app import buckets as BUCKETS
 
 def rec_for(d,cd,pub=None,ca=None,text=None):
     """The one recommendation every screen, alert and digest uses: the frozen engine (app/recommend.py, under benchmark)

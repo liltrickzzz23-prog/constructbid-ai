@@ -651,7 +651,7 @@ function enrich(o){
   x.isNew = !seen().includes(o.id) && !(o.merged_ids||[]).some(id=>seen().includes(id));
   x.saved = pinned().includes(o.id) || (o.merged_ids||[]).some(id=>pinned().includes(id));
   x.decided = ['pursuing','submitted','won','lost','passed'].includes(o.status);
-  x.closed = x.fit.label==='Closed' || x.fit.label==='Appears cancelled' || (x.days!==null && x.days<0) || (o.rec && o.rec.key==='closed');
+  x.closed = o.base_bucket ? o.base_bucket==='closed' : (x.fit.label==='Closed' || x.fit.label==='Appears cancelled' || (x.days!==null && x.days<0) || (o.rec && o.rec.key==='closed'));
   x.rec = o.rec || REC_FALLBACK(x);
   if(!x.place && x.rec.geo){ const g=x.rec.geo; const from={zip:'from the ZIP code',title:'named in the title',text:'stated in the notice text',inferred:'inferred from the site in the title',ai:'from the notice text'}[g.source];
     if(g.country) x.place = g.country.replace(/^the /,'').replace(/^./,c=>c.toUpperCase());
@@ -789,6 +789,7 @@ function bucket(x){
   if(x.status==='submitted') return 'submitted';
   if(x.status==='passed') return 'passed';
   if(['won','lost'].includes(x.status)) return 'done';
+  if(x.base_bucket) return x.base_bucket;   // the server's single definition (app/buckets.py)
   if(x.closed) return 'closed';
   if(['ineligible','outside','weak'].includes(x.rec.key)) return 'notfit';
   if(x.rec.key==='noloc') return 'checkloc';
@@ -1249,6 +1250,20 @@ function evidenceBlock(x){
     ${c&&c.verdict?`<details class="ntext"><summary>${ic('spark')}The AI reviewer’s own notes</summary><div><p style="margin:0 0 6px"><b>${esc(c.verdict)}.</b> ${esc(c.headline||'')}</p><p class="muted" style="margin:0;font-size:12.5px">These notes are shown as written. The recommendation above uses only facts with evidence: SAM.gov fields, your profile, and requirements quoted from the notice text.</p></div></details>`:''}</section>`;
 }
 
+/* Re-rendering replaces the HTML, which used to reset scroll positions and close open sections (the panel jumped
+   to the top when "Who has won" or the checklist finished loading). keepView saves them and puts them back. */
+function keepView(root, fn){
+  if(!root){ fn(); return; }
+  const scrollers=[root, ...root.querySelectorAll('.scroll,[data-keepscroll]')].map((el,i)=>({key:el.id||el.dataset.keepscroll||('i'+i), top:el.scrollTop}));
+  const opened=[...root.querySelectorAll('details')].map((d,i)=>d.open?(d.dataset.k||d.querySelector('summary')?.textContent.trim().slice(0,40)||'d'+i):null).filter(Boolean);
+  const winY=window.scrollY; const a=document.activeElement; const focusId=a&&root.contains(a)?a.id:'';
+  fn();
+  const now=[root, ...root.querySelectorAll('.scroll,[data-keepscroll]')];
+  now.forEach((el,i)=>{ const k=el.id||el.dataset.keepscroll||('i'+i); const s0=scrollers.find(x=>x.key===k); if(s0) el.scrollTop=s0.top; });
+  root.querySelectorAll('details').forEach((d,i)=>{ const k=d.dataset.k||d.querySelector('summary')?.textContent.trim().slice(0,40)||'d'+i; if(opened.includes(k)) d.open=true; });
+  if(Math.abs(window.scrollY-winY)>2) window.scrollTo(0,winY);
+  if(focusId){ const f=document.getElementById(focusId); if(f&&f!==document.activeElement) f.focus({preventScroll:true}); }
+}
 function renderPanel(){
   const p=$('#panel'); const raw=S.opps.find(x=>x.id===S.sel); if(!raw){ p.innerHTML=''; return; }
   const x=enrich(raw); const ai=S.ai[x.id]||{}; const am=amendInfo(x); const cl=S.checklist[x.id];
@@ -1261,7 +1276,8 @@ function renderPanel(){
        b: x.stage.accepting ? `<button class="btn primary" data-status="pursuing" data-id="${x.id}">${ic('check')}Pursue</button><button class="btn" data-status="passed" data-id="${x.id}">Pass</button>` :
           `<button class="btn primary ${x.saved?'on':''}" data-save="${x.id}">${ic(x.saved?'saved':'save')}${x.saved?'Watching':'Watch for the solicitation'}</button><button class="btn quiet" data-status="passed" data-id="${x.id}">Pass</button>`};
   const steps=stepsFor(x); const inCmp=S.cmp.includes(x.id);
-  p.innerHTML = `<div class="scroll">
+  const same = p.dataset.sel===x.id; p.dataset.sel=x.id;
+  const html = `<div class="scroll">
     <div class="ph"><div style="display:flex;gap:6px;flex-wrap:wrap">${stageTag(x)}${am?`<span class="tag warn">${ic('hist')}Amended</span>`:''}${x.status!=='new'?`<span class="tag brand">${esc(x.status[0].toUpperCase()+x.status.slice(1))}</span>`:''}</div>
       <div style="display:flex;gap:4px"><button class="btn sm quiet ${inCmp?'on':''}" data-cmp="${x.id}" aria-pressed="${inCmp}">${ic('cmp')}${inCmp?'Comparing':'Compare'}</button><button class="btn sm quiet ${x.saved?'on':''}" data-save="${x.id}" aria-pressed="${x.saved}">${ic(x.saved?'saved':'save')}${x.saved?'Saved':'Save'}</button><button class="btn sm quiet icon closeP" aria-label="Close">${ic('x')}</button></div></div>
     <h2 id="ptitle">${esc(x.titleClean)}</h2>
@@ -1284,6 +1300,7 @@ function renderPanel(){
     ${(S.intel[x.id]||{}).public?`<div style="margin-top:14px"><button class="linkbtn" data-reanalyze="${x.id}">Re-read the notice</button></div>`:''}
   </div>
   <div class="pf"><div class="nt">${esc(next.t)}</div><div class="acts">${next.b}</div></div>`;
+  if(same) keepView(p, ()=>{ p.innerHTML=html; }); else p.innerHTML=html;   // a newly opened contract starts at the top
 }
 
 /* ---------- Shell ---------- */
@@ -1292,7 +1309,7 @@ function shell(content){
   const co=S.me?.company||{}; const init=(co.name||'?').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
   const theme=document.documentElement.dataset.theme;
   const nav=(k,l,c,href)=> href? `<a class="nav" href="${href}">${ic(k)}<span>${l}</span><span class="ext">Classic</span></a>` : `<button class="nav ${S.view===k?'on':''}" data-go="${k}" ${S.view===k?'aria-current="page"':''}>${ic(k)}<span>${l}</span>${c?`<span class="cnt">${c}</span>`:''}</button>`;
-  const trial = co.plan_status==='trial' && co.trial_days_left!==undefined ? `Trial, ${plural(Math.max(0,co.trial_days_left),'day')} left` : co.plan_status==='active'?'Pro plan':'';
+  const trial = co.plan_status==='trial' && co.trial_days_left!==undefined ? `Trial, ${plural(Math.max(0,co.trial_days_left),'day')} left${co.trial_ends_at?` (ends ${fmtDate(new Date(co.trial_ends_at).toLocaleDateString('en-CA'),{month:'short',day:'numeric'})})`:''}` : co.plan_status==='active'?'Pro plan':'';
   return `<div class="shell"><nav class="side" aria-label="Main">
       <div class="brandrow"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div><span>ConstructBid <span class="ai-mark">AI</span></span></div>
       <div class="navgrp">${nav('today','Today')}${nav('opps','Opportunities',reviewN||'')}${nav('pipe','Pipeline',pursN||'')}${nav('cal','Calendar')}</div>
@@ -1351,7 +1368,9 @@ function render(){
   if(S.view==='onboarding'){ root.innerHTML=viewOnboarding(); return; }
   const v = views[S.view] ? views[S.view]() : viewClassic({recomp:'Recompetes',field:'Field Reports',insights:'Insights',library:'Library',company:'Company'}[S.view]||'This page');
   const focusQ = document.activeElement?.id==='q'; const pos = focusQ? document.activeElement.selectionStart : 0;
-  root.innerHTML = shell(linkBanner()+v)+(S.view==='opps'&&S.bulk.size?bulkBar():cmpBar());
+  const paint=()=>{ root.innerHTML = shell(linkBanner()+v)+(S.view==='opps'&&S.bulk.size?bulkBar():cmpBar()); };
+  if(S._lastView===S.view) keepView(root, paint); else paint();   // a different page starts at the top
+  S._lastView=S.view;
   if(focusQ){ const q=$('#q'); q.focus(); q.setSelectionRange(pos,pos); }
 }
 
@@ -1551,17 +1570,19 @@ function viewField(){
 /* ---------- Insights ---------- */
 function viewInsights(){
   if(!P.an && !P.an_err) pageLoad('an', ()=>api('/api/analytics'));
-  const all=OPPS(); const open=all.filter(x=>!x.closed); const a=P.an||{};
-  const strong=open.filter(x=>x.fit.practical&&!x.decided).length;
+  const all=OPPS(); const RELEVANT=['review','pursuing','submitted','sub','checkloc'];
+  const open=all.filter(x=>RELEVANT.includes(bucket(x))); const a=P.an||{};
+  const nNotfit=all.filter(x=>bucket(x)==='notfit').length, nClosed=all.filter(x=>bucket(x)==='closed').length;
+  const strong=open.filter(x=>bucket(x)==='review'&&x.rec.key==='strong').length;
   const due14=open.filter(x=>x.days!==null&&x.days>=0&&x.days<=14&&(x.status==='pursuing'||x.saved||x.fit.practical)).length;
   const count=(arr,fn)=>{ const m={}; arr.forEach(x=>{ const k=fn(x); if(k) m[k]=(m[k]||0)+1; }); return Object.entries(m).sort((p,q)=>q[1]-p[1]); };
   const bars=(title,rows,total,note)=>`<section class="card fcard"><div class="sect"><h2>${title}</h2></div>${rows.length?rows.slice(0,6).map(([k,n])=>`<div class="bar3"><div class="bl"><span>${esc(k)}</span><b>${n}</b></div><div class="prog"><i style="width:${Math.max(3,Math.round(n/Math.max(1,rows[0][1])*100))}%;background:var(--brand)"></i></div></div>`).join(''):'<p class="muted" style="font-size:13px;margin:0">Nothing to show yet.</p>'}${note?`<p class="muted" style="font-size:12px;margin:10px 0 0">${note}</p>`:''}</section>`;
   const won=a.won||0, lost=a.lost||0;
-  return `<div class="top"><div><h1>Insights</h1><div class="sub">What your matches and bids look like right now. Counts come from your opportunity list; values come from what you entered.</div></div></div>${pageErr('an')}
-  <div class="facts3 wide four"><div><div class="v">${open.length}</div><div class="s">Open matches</div></div><div><div class="v">${strong}</div><div class="s">Strong practical fits to review</div></div><div><div class="v">${due14}</div><div class="s">Worth a look, due in 14 days</div></div><div><div class="v">${all.filter(x=>x.status==='pursuing').length}</div><div class="s">Pursuing</div></div></div>
+  return `<div class="top"><div><h1>Insights</h1><div class="sub">Open leads worth your attention: To review, Pursuing, Submitted, Subcontract leads and Location not stated. ${nNotfit} not a fit and ${nClosed} closed records are left out. Values come from what you entered.</div></div></div>${pageErr('an')}
+  <div class="facts3 wide four"><div><div class="v">${open.length}</div><div class="s">Open leads</div></div><div><div class="v">${strong}</div><div class="s">Strong fits to review</div></div><div><div class="v">${due14}</div><div class="s">Worth a look, due in 14 days</div></div><div><div class="v">${all.filter(x=>x.status==='pursuing').length}</div><div class="s">Pursuing</div></div></div>
   <div class="ingrid">
-    ${bars('Who is buying',count(open,x=>agencyShort(x.agency)),open.length,'Top agencies among your open matches.')}
-    ${bars('Where the work is',count(open,x=>x.place||''),open.length,'Open matches with a known place of performance.')}
+    ${bars('Who is buying',count(open,x=>agencyShort(x.agency)),open.length,'Top agencies among your open leads.')}
+    ${bars('Where the work is',count(open,x=>{ const st=x.pop_state||(x.rec.geo||{}).state; return st?stateName(st):'Not stated'; }),open.length,'By state of the place of performance. Not stated means the notice gives no place; check it before bidding.')}
     ${bars('Set-asides',count(open,x=>x.set_aside&&x.set_aside!=='None'?x.set_aside:'Full and open'),open.length)}
     <section class="card fcard"><div class="sect"><h2>Results</h2></div>
       <div class="kvs2"><div><span class="muted">Submitted</span><b>${a.submitted??all.filter(x=>x.status==='submitted').length}</b></div><div><span class="muted">Won</span><b>${won}</b></div><div><span class="muted">Lost</span><b>${lost}</b></div>

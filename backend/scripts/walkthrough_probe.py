@@ -59,6 +59,11 @@ def main():
     P("assessed", sum(1 for x in opps if x["rec"].get("assess")), "of", len(opps))
     for x in [x for x in opps if before(x) != x["rec"]["key"] and not x["closed"]][:30]:
         P("changed:", before(x), "->", x["rec"]["key"], "|", x["title"][:70], "|", (x["rec"].get("blocker") or {}).get("text", "")[:110])
+        P("   because:", ((x["rec"].get("blocker") or {}).get("quote") or "")[:400])
+    P("server summary", json.dumps(c.get("/api/summary", headers=h).json()))
+    P("server buckets match probe", all(x.get("bucket") == ui_bucket(x) for x in opps), "| mismatches", [(x["title"][:40], x.get("bucket"), ui_bucket(x)) for x in opps if x.get("bucket") != ui_bucket(x)][:8])
+    me = c.get("/api/me", headers=h).json() if c.get("/api/me", headers=h).status_code == 200 else {}
+    P("trial shown", json.dumps({k: (me.get("company") or me).get(k) for k in ("plan_status", "trial_days_left", "trial_ends_at")}))
     P("scope kinds (open)", dict(collections.Counter(((x["rec"].get("assess") or {}).get("scope") or {}).get("kind") for x in opps if not x["closed"])))
     op = [x for x in opps if not x["closed"]]
     P("rec keys (not closed)", dict(collections.Counter(x["rec"]["key"] for x in op)))
