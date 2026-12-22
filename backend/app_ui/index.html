@@ -1130,9 +1130,9 @@ async function loadNotice(id){
   try{ S.notice[id]=await api(`/api/opportunities/${id}/notice`); }catch(e){ S.notice[id]={error:e.message}; }
   if(S.sel===id) renderPanel();
 }
-async function loadFirms(id){
-  S.firms[id]={loading:true}; renderPanel();
-  try{ S.firms[id]=await api(`/api/opportunities/${id}/past-winners`); }catch(e){ S.firms[id]={error:e.message}; }
+async function loadFirms(id,size){
+  S.firms[id]={loading:true,size}; renderPanel();
+  try{ S.firms[id]=await api(`/api/opportunities/${id}/past-winners${size==='all'?'?size=all':''}`); }catch(e){ S.firms[id]={error:e.message}; }
   if(S.sel===id) renderPanel();
 }
 /* Amendments: from the notice history, the notice title or text, and tracked changes. */
@@ -1247,7 +1247,9 @@ function docsBlock(x){
     ${versions.length>1?versions.map((v,i)=>`<div class="docrow"><div>${ic('hist')}</div><div style="flex:1"><b>${esc(v.sam_type||'Notice')}${i===0?' (current)':''}</b><div class="muted" style="font-size:12.5px">Posted ${esc((v.sam_posted_date||'').slice(0,10))}${v.due_date?' · due '+esc(fmtDate(v.due_date)):''}</div></div>${v.sam_link?`<a class="btn sm quiet" href="${esc(v.sam_link)}" target="_blank" rel="noopener">View</a>`:''}</div>`).join(''):''}
     ${contacts.length?contacts.map(c=>`<div class="docrow"><div>${ic('send')}</div><div style="flex:1"><b>${esc(c.fullName||c.name||'Contact')}</b>${c.title?`<span class="muted"> · ${esc(c.title)}</span>`:''}<div class="muted" style="font-size:12.5px">${c.email?`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:''}${c.phone?' · '+esc(c.phone):''}</div></div></div>`).join(''):x.poc_email?`<div class="docrow"><div>${ic('send')}</div><div style="flex:1"><b>${esc(x.poc_name||'Contact')}</b><div class="muted" style="font-size:12.5px"><a href="mailto:${esc(x.poc_email)}">${esc(x.poc_email)}</a></div></div></div>`:''}
     <details class="ntext" style="margin-top:12px"><summary>${ic('bldg')}Source fields from SAM.gov</summary><div class="kvs">${[['Notice title',x.title],['Solicitation',x.sam_sol_number],['Notice type',x.sam_type],['Posted',(x.sam_posted_date||'').slice(0,10)],['Deadline as published',x.response_deadline_raw||x.due_date],['NAICS',x.naics],['PSC',x.psc_code],['Agency',ap.join(' › ')]].filter(([,v])=>v).map(([k,v])=>`<div><span>${k}</span><span>${esc(v)}</span></div>`).join('')}</div></details>
-    <details class="ntext" ${f?'open':''}><summary data-firms="${x.id}">${ic('company')}Who has won this kind of work nearby</summary>${!f?'<p class="muted" style="font-size:12.5px">Looks up federal contracts under the same NAICS code in the same state over the last 3 years, on USAspending.gov.</p>':f.loading?'<div class="skel" style="height:12px;width:60%;margin:8px 0"></div>':f.error?`<p class="muted">${esc(f.error)}</p>`:(f.winners||[]).length?`<p class="muted" style="font-size:12.5px;margin:6px 0">Firms with the most federal awards under NAICS ${esc(f.scope.naics)}${f.scope.state?' performed in '+esc(stateName(f.scope.state)):''} since ${esc(fmtDate(f.scope.since,{month:'short',year:'numeric'}))}, from the ${f.scope.largest_awards_read} largest awards. Source: USAspending.gov.</p>${f.winners.map(k=>`<div class="docrow"><div></div><div style="flex:1"><b>${esc(smartCase(k.name))}</b><div class="muted" style="font-size:12.5px">${plural(k.awards,'award')} · ${esc(moneyL(k.total))}${k.agencies.length?' · '+esc(k.agencies.map(agencyShort).join(', ')):''}</div></div></div>`).join('')}`:`<p class="muted" style="font-size:12.5px">${esc(f.note||'No awards found for this trade and state.')}</p>`}</details>
+    <details class="ntext" ${f?'open':''}><summary data-firms="${x.id}">${ic('company')}Who has won this kind of work nearby</summary>${!f?'<p class="muted" style="font-size:12.5px">Looks up federal contracts under the same NAICS code in the same state over the last 3 years, on USAspending.gov.</p>':f.loading?'<div class="skel" style="height:12px;width:60%;margin:8px 0"></div>':f.error?`<p class="muted">${esc(f.error)}</p>`:(f.winners||[]).length?`<p class="muted" style="font-size:12.5px;margin:6px 0">${f.scope.size==='all'?'Awards of any size':`Awards up to ${moneyL(f.scope.max_value)} (twice your bonding, at least $2M)`} under NAICS ${esc(f.scope.naics)}${f.scope.state?' performed in '+esc(stateName(f.scope.state)):' anywhere in the US'} since ${esc(fmtDate(f.scope.since,{month:'short',year:'numeric'}))}. Read ${f.scope.awards_read} awards${f.scope.complete?', all that matched':', the largest that matched (not all of them)'}. ${esc(f.method||'')} Source: USAspending.gov.</p>
+      <div class="seg" style="margin:4px 0 8px"><button class="${f.scope.size!=='all'?'on':''}" data-firmsize="similar" data-id="${x.id}">Similar size</button><button class="${f.scope.size==='all'?'on':''}" data-firmsize="all" data-id="${x.id}">Any size</button></div>
+      ${f.winners.map(k=>`<div class="docrow"><div></div><div style="flex:1"><b>${esc(smartCase(k.name))}</b><div class="muted" style="font-size:12.5px">${plural(k.awards,'award')} · ${esc(moneyL(k.total))} total · largest ${esc(moneyL(k.largest||0))}${k.latest?' · latest started '+esc(fmtDate(k.latest,{month:'short',year:'numeric'})):''}${k.agencies.length?' · '+esc(k.agencies.map(agencyShort).join(', ')):''}</div></div>${k.example_url?`<a class="btn sm quiet" href="${esc(k.example_url)}" target="_blank" rel="noopener">Latest award</a>`:''}</div>`).join('')}`:`<p class="muted" style="font-size:12.5px">${esc(f.note||'No awards found for this trade and state.')}</p>${f.scope&&f.scope.size!=='all'?`<button class="linkbtn" data-firmsize="all" data-id="${x.id}">Try any size</button>`:''}`}</details>
   </section>`;
 }
 /* ---------- The decision summary at the top of every brief ---------- */
@@ -1950,6 +1952,7 @@ function b64blob(b64, type){ const bin=atob(b64.split(',').pop()); const u=new U
 document.addEventListener('click', async e=>{
   const t=e.target.closest('button,a'); if(!t) return; const d=t.dataset;
   if(d.pagereload){ P[d.pagereload]=null; P[d.pagereload+'_err']=null; render(); return; }
+  if(d.firmsize){ loadFirms(d.id,d.firmsize); return; }
   if(d.rcsize){ P.rcSize=d.rcsize; render(); return; }
   if(d.rctab){ P.rcTab=d.rctab; render(); return; }
   if(d.rcwatch){ const id=d.rcwatch; const on=(P.rcw||[]).some(w=>w.award_id===id);

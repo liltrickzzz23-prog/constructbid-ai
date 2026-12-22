@@ -2025,40 +2025,70 @@ def _intel_payload(opp,pub,comp,cd=None):
         "public":({"status":pub.status,"model":pub.model,"created_at":pub.created_at.isoformat() if pub.created_at else None,**(pub.data or {})} if pub else None),
         "company":({"model":comp.model,"created_at":comp.created_at.isoformat() if comp.created_at else None,**(comp.data or {})} if comp else None)}
 
+def winners_cap(bonding):
+    """Similar-size awards: up to twice the company's single-project bonding (at least $2M), so the list shows firms
+    winning work the company could bid, not only the largest primes."""
+    return float(max(2*(bonding or 0),2_000_000))
+
+def aggregate_winners(rows):
+    agg={}
+    for a in rows:
+        n=(a.get("Recipient Name") or "").strip()
+        if not n or n.upper() in ("MULTIPLE RECIPIENTS","REDACTED DUE TO PII"):continue
+        g=agg.setdefault(n.upper(),{"name":n,"awards":0,"total":0.0,"largest":0.0,"latest":"","agencies":set(),"example":""})
+        v=float(a.get("Award Amount") or 0);d=(a.get("Start Date") or "")[:10]
+        g["awards"]+=1;g["total"]+=v;g["agencies"].add(a.get("Awarding Agency") or "")
+        if v>g["largest"]:g["largest"]=v
+        if d>g["latest"]:
+            g["latest"]=d
+            if a.get("generated_internal_id"):g["example"]=f"https://www.usaspending.gov/award/{a['generated_internal_id']}"
+    top=sorted(agg.values(),key=lambda g:(-g["awards"],-g["total"]))[:8]
+    return[{"name":g["name"],"awards":g["awards"],"total":round(g["total"]),"largest":round(g["largest"]),"latest":g["latest"],
+            "agencies":sorted(x for x in g["agencies"] if x)[:2],"example_url":g["example"]} for g in top]
+
 @app.get("/api/opportunities/{oid}/past-winners")
-async def past_winners(oid:str,request:Request):
-    """Firms that won federal contracts under this NAICS code performed in this state in the last 3 years.
-    From USAspending.gov, which needs no API key. Replaces the SAM.gov entity lookup, which needs the platform key."""
+async def past_winners(oid:str,request:Request,size:Optional[str]="similar"):
+    """Firms that won federal contracts under this NAICS code performed in this state in the last 3 years, from
+    USAspending.gov (no API key). size=similar (default) reads awards up to winners_cap(bonding); size=all reads the
+    largest awards of any size. The response says exactly what was read, so the list is never presented as complete."""
     u=gu(request);se=SessionLocal()
     try:
         o=se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first()
         if not o:raise HTTPException(404)
+        co=se.query(Company).filter(Company.id==u["company_id"]).first()
         naics=(o.naics or "").strip();st=((o.pop_state or o.location or "").strip().upper())
         if not re.fullmatch(r"\d{6}",naics):return{"winners":[],"note":"This notice has no NAICS code to compare against."}
-        ck=f"winners|{naics}|{st if len(st)==2 else 'US'}"
+        size="all" if size=="all" else "similar"
+        cap=winners_cap(co.bonding_capacity if co else 0) if size=="similar" else None
+        ck=f"winners2|{naics}|{st if len(st)==2 else 'US'}|{size}|{int(cap or 0)}"
         cached=se.query(EntityCache).filter(EntityCache.cache_key==ck).first()
         if cached and cached.fetched_at and (datetime.utcnow()-cached.fetched_at).days<7:return cached.payload
         today=date.today()
         filters={"award_type_codes":["A","B","C","D"],"naics_codes":[naics],
             "time_period":[{"start_date":(today-timedelta(days=1095)).isoformat(),"end_date":today.isoformat(),"date_type":"action_date"}]}
+        if cap:filters["award_amounts"]=[{"lower_bound":0,"upper_bound":cap}]
         if len(st)==2 and st in GEO.STATE_ADJ or st=="DC":filters["place_of_performance_locations"]=[{"country":"USA","state":st}]
+        rows=[];complete=True
         try:
             async with httpx.AsyncClient(timeout=25) as c:
-                r=await c.post(USASPENDING_AWARDS,json={"filters":filters,"fields":["Recipient Name","Award Amount","Awarding Agency","Start Date","generated_internal_id"],
-                    "sort":"Award Amount","order":"desc","limit":100,"page":1})
-            if r.status_code!=200:return{"winners":[],"note":"USAspending.gov didn't answer. Try again later."}
-            rows=r.json().get("results") or []
+                for page in (1,2):
+                    r=await c.post(USASPENDING_AWARDS,json={"filters":filters,"fields":["Recipient Name","Award Amount","Awarding Agency","Start Date","generated_internal_id"],
+                        "sort":"Award Amount","order":"desc","limit":100,"page":page})
+                    if r.status_code!=200:
+                        if not rows:return{"winners":[],"note":"USAspending.gov didn't answer. Try again later."}
+                        complete=False;break
+                    d=r.json();rows+=d.get("results") or []
+                    if not (d.get("page_metadata") or {}).get("hasNext"):break
+                    if page==2:complete=False
         except Exception:
-            return{"winners":[],"note":"USAspending.gov didn't answer. Try again later."}
-        agg={}
-        for a in rows:
-            n=(a.get("Recipient Name") or "").strip()
-            if not n or n.upper() in ("MULTIPLE RECIPIENTS","REDACTED DUE TO PII"):continue
-            g=agg.setdefault(n.upper(),{"name":n,"awards":0,"total":0.0,"agencies":set()})
-            g["awards"]+=1;g["total"]+=float(a.get("Award Amount") or 0);g["agencies"].add(a.get("Awarding Agency") or "")
-        top=sorted(agg.values(),key=lambda g:(-g["awards"],-g["total"]))[:8]
-        out={"winners":[{"name":g["name"],"awards":g["awards"],"total":round(g["total"]),"agencies":sorted(x for x in g["agencies"] if x)[:2]} for g in top],
-             "scope":{"naics":naics,"state":st if "place_of_performance_locations" in filters else None,"since":(today-timedelta(days=1095)).isoformat(),"largest_awards_read":len(rows)},
+            if not rows:return{"winners":[],"note":"USAspending.gov didn't answer. Try again later."}
+            complete=False
+        out={"winners":aggregate_winners(rows),
+             "scope":{"naics":naics,"state":st if "place_of_performance_locations" in filters else None,"since":(today-timedelta(days=1095)).isoformat(),
+                      "awards_read":len(rows),"complete":complete,"size":size,"max_value":cap},
+             "method":"Firms are ranked by how many of the awards read they won, then by total value. Awards are read largest first, "
+                      +("so when the search isn't complete, smaller awards are under-represented. " if not complete else "")
+                      +"Values are total obligations over each contract's life.",
              "source":"USAspending.gov"}
         import uuid as uu
         if cached:cached.payload=out;cached.fetched_at=datetime.utcnow()

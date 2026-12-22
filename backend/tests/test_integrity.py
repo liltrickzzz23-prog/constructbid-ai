@@ -1145,3 +1145,23 @@ def test_profile_fields_for_assessment(auth):
     assert d["business_zip"] == "22801" and d["small_business"] is True and d["work_types"] == ["construction", "rental"] and d["aggregate_bonding"] == 5_000_000
     assert client.put("/api/company", headers=auth, json={"clear_small_business": True}).json()["small_business"] is None
     assert client.put("/api/company", headers=auth, json={"business_zip": "2280"}).status_code == 400
+
+def test_past_winners_similar_size_and_method(auth, fake_http):
+    from app.database import SessionLocal, Opportunity
+    client.put("/api/company", headers=auth, json={"bonding_capacity": 2_000_000})
+    o = client.post("/api/opportunities", headers=auth, json={"title": "Roof Bldg 9", "agency": "VA", "naics": "238160", "location": "VA",
+                    "due_date": "2027-03-01", "value": 0, "set_aside": "None", "scope": "x"}).json()
+    rows = [{"Recipient Name": "Acme Roofing", "Award Amount": 900_000, "Awarding Agency": "VA", "Start Date": "2025-04-01", "generated_internal_id": "CONT_AWD_A1"},
+            {"Recipient Name": "Acme Roofing", "Award Amount": 1_200_000, "Awarding Agency": "DoD", "Start Date": "2026-02-01", "generated_internal_id": "CONT_AWD_A2"},
+            {"Recipient Name": "Beta Builders", "Award Amount": 1_900_000, "Awarding Agency": "VA", "Start Date": "2024-09-01", "generated_internal_id": "CONT_AWD_B1"},
+            {"Recipient Name": "MULTIPLE RECIPIENTS", "Award Amount": 5, "Awarding Agency": "VA", "Start Date": "2024-01-01"}]
+    fake_http.responder = staticmethod(lambda url, json: FakeResp({"results": rows, "page_metadata": {"hasNext": False}}))
+    d = client.get(f"/api/opportunities/{o['id']}/past-winners", headers=auth).json()
+    sent = fake_http.calls[-1]["json"]["filters"]
+    assert sent["award_amounts"] == [{"lower_bound": 0, "upper_bound": 4_000_000.0}]
+    assert d["scope"]["size"] == "similar" and d["scope"]["complete"] is True and d["scope"]["awards_read"] == 4
+    w = d["winners"][0]
+    assert w["name"] == "Acme Roofing" and w["awards"] == 2 and w["largest"] == 1_200_000 and w["latest"] == "2026-02-01" and w["example_url"].endswith("CONT_AWD_A2")
+    assert all(x["name"] != "MULTIPLE RECIPIENTS" for x in d["winners"])
+    d2 = client.get(f"/api/opportunities/{o['id']}/past-winners?size=all", headers=auth).json()
+    assert "award_amounts" not in fake_http.calls[-1]["json"]["filters"] and d2["scope"]["size"] == "all"
