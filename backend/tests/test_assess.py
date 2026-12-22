@@ -1,0 +1,98 @@
+"""The second-stage assessment on real notices from Mac's walkthrough (all posted before Dec 22, so outside the
+benchmark holdout). Text excerpts are quoted from the notices on SAM.gov."""
+from datetime import date
+from app import assess as A
+
+TODAY = date(2026, 12, 22)
+CO = {"naics": ["236220", "238220", "238160"], "services": ["HVAC", "commercial renovation", "HVAC installation", "roof replacement", "roofing"],
+      "regions": ["VA", "MD", "DC"], "certifications": [], "bonding_capacity": 2_000_000}
+
+DSCR = ("This acquisition is set-aside for 100% small businesses. The North American Industry Classification System (NAICS) Code is 238150 "
+        "(Roofing Contractors). The small business size standard is $19M. Department of Labor Wage Determination based on location of the service "
+        "provided (Chesterfield County, VA). Partial proposals will not be accepted. In order for an offer to be considered for award, the contractor "
+        "must own, possess, or otherwise control a bona fide place of business from which mobilization occurs within 120 miles of DSCR. A bona fide place "
+        "of business refers to a location where the offeror regularly maintains an office with at least one full-time employee. Past performance will be "
+        "considered a part of Technical Acceptability, and the Contracting Officer will pull contractor data from CPARS and SPRS. A site visit will be held "
+        "12/03/2026 @1000. See p.46 of SOW for map for location of DSCR Building 70. Questions are due on December 8, 2026, end of day.")
+DSCR_O = {"title": "DSCR Building 70 Roof Replacement", "naics": "238160", "psc_code": "Z2FZ", "set_aside": "Small Business", "pop_city": "Richmond", "pop_state": "VA",
+          "resource_links": [], "days": 6}
+REC_STRONG = {"key": "strong", "label": "Strong fit", "rank": 0, "trade": {"score": 100}, "geo": {"class": "in_area", "state": "VA", "source": "sam"},
+              "blocker": {"kind": "verify", "text": "No value is published, so the job size can't be checked against your bonding", "source": "missing"},
+              "value": {"kind": "unknown"}, "eligibility": {"state": "verify"}, "headline": "Main work (from the title): roofing."}
+
+def test_dscr_roof_requirements_found_with_their_sentences():
+    r = A.assess(DSCR_O, CO, dict(REC_STRONG), pub={"requirements": [], "documents": []}, text=DSCR, today=TODAY)
+    a = r["assess"]
+    assert r["key"] == "strong"                                  # trade, place and set-aside fit: the label stays, with checks attached
+    texts = " | ".join(c["text"] for c in a["checks"])
+    assert "within 120 miles of DSCR" in texts and "Required" in texts
+    assert "site visit was Dec 3" in texts and "doesn't say attendance was required" in texts
+    assert "questions deadline (Dec 8) has passed" in texts
+    assert "probably a typo" in texts and "238160" in texts       # 238150 in the text, but it names Roofing Contractors
+    assert "size standard" in texts and "not on a certification" in texts
+    assert "statement of work" in texts                            # SOW referenced, no attachment available
+    assert r["blocker"]["kind"] == "concern" and "120 miles" in r["blocker"]["text"]
+    assert r["headline"].startswith("Roof replacement in Richmond, VA, in your service area. Small Business set-aside.")
+    assert a["must_confirm"] and a["preliminary"] is False
+    q = next(c for c in a["checks"] if "120 miles" in c["text"])
+    assert "bona fide place of business" in q["quote"]
+
+def test_preliminary_until_the_notice_is_read():
+    r = A.assess(DSCR_O, CO, dict(REC_STRONG), pub=None, text=DSCR, today=TODAY)
+    assert r["assess"]["preliminary"] is True
+    assert any("preliminary" in c["text"] for c in r["assess"]["checks"])
+
+def test_ac_unit_rental_is_not_hvac_installation():
+    o = {"title": "Rental of 70 Ton Ac Unit with Heaters", "naics": "532490", "psc_code": "W041", "pop_state": "VA", "resource_links": []}
+    r = A.assess(o, CO, dict(REC_STRONG, trade={"score": 95}), text="Contractor shall provide rental of one 70 ton AC unit with heaters.", today=TODAY)
+    assert r["assess"]["scope"]["kind"] == "rental"
+    assert r["key"] == "weak"                                    # rental, and 532490 is not one of the company's codes
+    assert "Equipment rental, not construction" in r["blocker"]["text"]
+    # With the same NAICS as the company, it is kept for review rather than dropped.
+    r2 = A.assess(dict(o, naics="238220"), CO, dict(REC_STRONG), text="", today=TODAY)
+    assert r2["key"] == "review"
+    # A contractor who says it takes rental work keeps it.
+    r3 = A.assess(o, dict(CO, work_types=["construction", "rental"]), dict(REC_STRONG), text="", today=TODAY)
+    assert r3["key"] == "strong"
+
+NIH = ("BONDING CAPACITY Offerors competing for an unrestricted/full-and-open award shall provide evidence from their surety demonstrating, at a minimum, "
+       "bonding capacity of: $100 million for a single project; and $300 million aggregate bonding capacity. Offerors competing for an award under a small "
+       "business reserve shall provide evidence from their surety demonstrating, at a minimum, bonding capacity of: $3 million for a single project; and "
+       "$10 million aggregate bonding capacity. SITE VISITS The Government anticipates conducting two organized site-visit sessions for the seed project on "
+       "November 9, 2026.")
+def test_nih_macc_bonding_minimum_exceeds_profile():
+    o = {"title": "NIH MULTIPLE-AWARD CONSTRUCTION CONTRACT (MACC) FOR GENERAL CONSTRUCTION SERVICES", "naics": "236220", "psc_code": "Y1JZ",
+         "set_aside": "Full & Open", "pop_state": "MD", "resource_links": []}
+    b = A.bonding_requirements(NIH)
+    assert {(x["track"], x["single"], x["aggregate"]) for x in b} == {("unrestricted", 100e6, 300e6), ("small", 3e6, 10e6)}
+    r = A.assess(o, CO, dict(REC_STRONG, geo={"class": "in_area", "state": "MD", "source": "sam"}), pub={"requirements": [], "documents": []}, text=NIH, today=TODAY)
+    assert r["key"] == "blocker"
+    assert "$3M single project" in r["blocker"]["text"] and "$2M" in r["blocker"]["text"]
+    # A $5M company clears the small business track.
+    r2 = A.assess(o, dict(CO, bonding_capacity=5e6), dict(REC_STRONG), pub={"requirements": [], "documents": []}, text=NIH, today=TODAY)
+    assert r2["key"] == "strong" and any(c["dim"] == "size" and c["status"] == "ok" for c in r2["assess"]["checks"])
+
+def test_ai_claims_checked_against_text():
+    pub = {"requirements": [{"category": "other", "text": "Place of business within 120 miles", "quote": "bona fide place of business from which mobilization occurs within 120 miles of DSCR"},
+                            {"category": "bonding", "text": "Payment and performance bonds required", "quote": "Performance and payment bonds are required at 100 percent"}],
+           "documents": []}
+    r = A.assess(DSCR_O, CO, dict(REC_STRONG), pub=pub, text=DSCR, today=TODAY)
+    v = {c["text"]: c["verified"] for c in r["assess"]["ai_claims"]}
+    assert v["Place of business within 120 miles"] is True and v["Payment and performance bonds required"] is False
+    assert any("could not be matched" in c["text"] for c in r["assess"]["checks"])
+
+def test_mandatory_past_site_visit_is_a_blocker_and_sole_source_is_not_a_lead():
+    t = "A mandatory pre-bid site visit will be held on November 3, 2026. Attendance is mandatory."
+    o = {"title": "Replace Chiller Building 5", "naics": "238220", "psc_code": "Z2JZ", "pop_state": "VA", "resource_links": []}
+    r = A.assess(o, CO, dict(REC_STRONG), pub={"requirements": [], "documents": []}, text=t, today=TODAY)
+    assert r["key"] == "blocker" and "mandatory site visit" in r["blocker"]["text"]
+    s = A.assess(o, CO, dict(REC_STRONG), text="The agency intends to award a sole-source contract to ABC Mechanical.", today=TODAY)
+    assert s["key"] == "weak"
+
+def test_scope_classes():
+    assert A.scope_of({"title": "A-E Services for Roof Design", "psc_code": "C219"})["kind"] == "design"
+    assert A.scope_of({"title": "Purchase of RTU units", "psc_code": "4120"})["kind"] == "supply"
+    assert A.scope_of({"title": "Repair HVAC Building 12", "psc_code": "J041"})["kind"] == "equipment_service"
+    assert A.scope_of({"title": "Construct Fire Station", "psc_code": "Y1JZ"})["kind"] == "construction"
+    assert A.scope_of({"title": "Annual preventive maintenance of boilers", "psc_code": "J045"})["kind"] == "maintenance_service"
+    assert A.scope_of({"title": "Design-Build Support Facility", "psc_code": ""})["kind"] == "construction"

@@ -29,7 +29,9 @@ def c2d(c):
     "notify_enabled":c.notify_enabled or False,"notify_min_score":75 if c.notify_min_score is None else c.notify_min_score,"digest_frequency":c.digest_frequency or "weekly",
     "plan_status":c.plan_status or"trial","stripe_customer_id":c.stripe_customer_id or"",
     "stripe_subscription_id":c.stripe_subscription_id or"","theme":c.theme or"dark-blue","certs_confirmed":bool(getattr(c,"certs_confirmed",False)),
-    "trial_ends_at":c.trial_ends_at.isoformat() if c.trial_ends_at else None}
+    "trial_ends_at":c.trial_ends_at.isoformat() if c.trial_ends_at else None,
+    "work_types":getattr(c,"work_types",None) or [],"business_zip":getattr(c,"business_zip",None) or "","aggregate_bonding":getattr(c,"aggregate_bonding",None) or 0,
+    "pref_min_value":getattr(c,"pref_min_value",None) or 0,"pref_max_value":getattr(c,"pref_max_value",None) or 0,"role_pref":getattr(c,"role_pref",None) or ""}
 NOTIFY_FROM=os.environ.get("NOTIFY_FROM","ConstructBid AI <onboarding@resend.dev>")   # notifications@constructbidai.com once the domain is verified
 SUPPORT_EMAIL=os.environ.get("SUPPORT_EMAIL","")                                         # support@constructbidai.com, used as reply-to
 
@@ -435,7 +437,7 @@ async def pregenerate_intel(se,cd,limit=5,min_score=75):
         if o.id in done:continue
         d=o2d(o);sc=score(d,cd)
         if ING.is_open(d) is False and ING.stage_key(d.get("sam_type"))!="presolicitation":continue
-        try:rec=REC.recommend({**d,"stage":stage_info(d)},cd,text=o.description_text or "")
+        try:rec=rec_for({**d,"stage":stage_info(d)},cd,text=o.description_text or "")
         except Exception:continue
         if rec["key"]=="strong" or (rec["key"]=="review" and (rec.get("geo") or {}).get("class") in("in_area","adjacent")):
             cands.append((REC.sort_key({"rec":rec,"due_date":d.get("due_date")}),o,sc))
@@ -549,7 +551,7 @@ def _rec_ok(o,cd,min_score):
     """Alerts and digests use the same recommendation as the dashboard: strong fits, plus worth-reviewing ones
     when the company lowered its alert threshold below 75."""
     o=dict(o);o.setdefault("stage",stage_info(o))
-    k=REC.recommend(o,cd)["key"]
+    k=rec_for(o,cd)["key"]
     return k=="strong" or (k=="review" and (min_score or 75)<75)
 
 async def match_one_company(cid,trigger):
@@ -717,6 +719,8 @@ class CompanyUpd(BaseModel):
     bonding_capacity:Optional[float]=None;regions:Optional[list[str]]=None
     sam_api_key:Optional[str]=None;notify_email:Optional[str]=None;notify_phone:Optional[str]=None;digest_frequency:Optional[str]=None
     notify_enabled:Optional[bool]=None;notify_min_score:Optional[int]=None;theme:Optional[str]=None;certs_confirmed:Optional[bool]=None
+    work_types:Optional[list[str]]=None;business_zip:Optional[str]=None;aggregate_bonding:Optional[float]=None
+    pref_min_value:Optional[float]=None;pref_max_value:Optional[float]=None;role_pref:Optional[str]=None
 class OppCreate(BaseModel):
     title:str;agency:str;naics:str;location:str;due_date:str;value:float;set_aside:str;scope:str
 class OppUpdate(BaseModel):
@@ -1362,10 +1366,19 @@ def upd_co(data:CompanyUpd,request:Request,bg:BackgroundTasks):
             if k=="name" and not str(v).strip():raise HTTPException(400,"Company name can't be empty")
             if k=="digest_frequency" and v not in("off","daily","weekly"):raise HTTPException(400,"Digest must be off, daily or weekly")
             if k=="notify_min_score" and not 0<=int(v)<=100:raise HTTPException(400,"Minimum score must be 0 to 100")
+            if k=="work_types":
+                v=[x for x in v if x in ASSESS.SCOPE_LABEL and x!="unknown"][:12]
+            if k=="business_zip":
+                v=str(v).strip()[:5]
+                if v and not re.fullmatch(r"\d{5}",v):raise HTTPException(400,"ZIP code must be 5 digits")
+            if k=="role_pref" and v not in("","prime","sub","both"):raise HTTPException(400,"Choose prime, sub or both")
+            if k in("aggregate_bonding","pref_min_value","pref_max_value","bonding_capacity") and v is not None and float(v)<0:raise HTTPException(400,"Amounts can't be negative")
             setattr(c,k,v)
         c.updated_at=datetime.utcnow();se.commit()
-        if (sorted(c.naics or [])!=before or sorted(c.services or [])!=before_svc) and (c.naics or c.services) and check_sub(c):bg.add_task(match_one_company,c.id,"profile_change")
+        rematch=(sorted(c.naics or [])!=before or sorted(c.services or [])!=before_svc) and (c.naics or c.services) and check_sub(c)
+        if rematch:bg.add_task(match_one_company,c.id,"profile_change")
         d=c2d(c);k=d.pop("sam_api_key","") or "";d["sam_api_key_set"]=bool(k);d.pop("stripe_customer_id",None);d.pop("stripe_subscription_id",None)
+        d["rematching"]=bool(rematch)   # new trades or codes: new notices are being looked up now; other changes apply on the next page load
         return d
     finally:se.close()
 
@@ -1444,7 +1457,7 @@ def list_opps(request:Request):
             ca=comps.get(o.id)
             if ca and ca.data:d.setdefault("ai",{}).update(verdict=ca.data.get("verdict"),headline=ca.data.get("headline"))
             if not d.get("pop_country"):d["pop_country"]=ni.get("country") or ""
-            d["rec"]=REC.recommend(d,cd,pa.data if pa and pa.data else None,ca.data if ca and ca.data else None)
+            d["rec"]=rec_for(d,cd,pa.data if pa and pa.data else None,ca.data if ca and ca.data else None,text=o.description_text or "")
             d.pop("_text",None);out.append(d)
         return sorted(out,key=REC.sort_key)
     finally:se.close()
@@ -1893,6 +1906,16 @@ Write only the proposal section content. No preamble, no meta-commentary."""
 # ---------------- Contract intelligence (Phase 2) ----------------
 from app import intel as INTEL
 from app import recommend as REC
+from app import assess as ASSESS
+
+def rec_for(d,cd,pub=None,ca=None,text=None):
+    """The one recommendation every screen, alert and digest uses: the frozen engine (app/recommend.py, under benchmark)
+    followed by the deterministic second-stage assessment (app/assess.py) that reads the notice text for requirements."""
+    t=text if text is not None else (d.get("_text") or "")
+    r=REC.recommend(d,cd,pub,ca,text=t)
+    try:return ASSESS.assess(d,cd,r,pub=pub,company_ai=ca,text=t)
+    except Exception as e:
+        print("[ASSESS] skipped",type(e).__name__,str(e)[:120],flush=True);return r
 from app.database import NoticeAnalysis,CompanyAnalysis,AIUsage,UserVisit,BidChecklist
 
 def _sam_key_for(cd):
@@ -1903,7 +1926,7 @@ def _intel_payload(opp,pub,comp,cd=None):
     rec=None
     if cd is not None:
         d=o2d(opp);d.update(score(d,cd));d["stage"]=stage_info(d)
-        rec=REC.recommend(d,cd,pub.data if pub and pub.data else None,comp.data if comp and comp.data else None)
+        rec=rec_for(d,cd,pub.data if pub and pub.data else None,comp.data if comp and comp.data else None,text=opp.description_text or "")
     return{"opportunity_id":opp.id,"rec":rec,"description_status":opp.description_status,
         "public":({"status":pub.status,"model":pub.model,"created_at":pub.created_at.isoformat() if pub.created_at else None,**(pub.data or {})} if pub else None),
         "company":({"model":comp.model,"created_at":comp.created_at.isoformat() if comp.created_at else None,**(comp.data or {})} if comp else None)}
