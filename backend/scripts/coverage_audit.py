@@ -87,6 +87,7 @@ def main():
     if os.environ.get("STRIPE_TEST") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("stripe_testmode.py", "STRIPETEST")
     if os.environ.get("STATE_PROBE") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("state_probe.py", "STATEPROBE")
     if os.environ.get("WALK_PROBE") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("walkthrough_probe.py", "WALK")
+    if os.environ.get("AI_COST_REPORT") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("ai_cost_report.py", "AICOST")
     if os.environ.get("PREVIEW_DEMO") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("preview_setup.py", "PREVIEW")
     if os.environ.get("SMOKE") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("smoke_check.py", "SMOKE")
     if os.environ.get("INTAKE_DEMO") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("intake_demo.py", "INTAKE")
