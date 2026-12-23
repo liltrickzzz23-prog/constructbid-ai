@@ -130,3 +130,12 @@ Tests: 230 passing, including two headless-browser tests. Frozen hashes unchange
 - Narrow trades in thin regions get nearly none.
 - This is the main commercial limit, and it's why the market checker is honest about it.
 - The Gulf Coast marine profile shows 47 open strong vs 0.3 a month new, an anomaly to investigate (likely grouping).
+
+## Dec 22 (late), Phase 5 and release prep
+
+- **End-to-end browser scenario** (`tests/test_zz_e2e.py`, desktop and phone), from signup to submission. It caught and fixed: saving the submission form cleared the recorded date; status changes now pick up the server's date; the decision headline wraps on phones; "Can you bid?" no longer repeats itself; the next action asks to confirm eligibility first; Insights results use recorded bid amounts.
+- **Basic accessibility checks** (names, labels, alt text, one h1): no problems on 11 pages at both sizes. No full audit yet.
+- **Migration rehearsal:** staging runs on a copy of the production database. 14 new columns and the watch-list table were added at startup, with no errors.
+- **Final review:** new tab "Final review (Dec 22)" in the review doc: 20 sections, 6 screenshots, answers to the final questions, and the decisions list.
+- **Preview link:** sent through the secure mechanism to the approved address only, valid until Dec 30; flag switched back off. AI cost report flag off.
+- **Tests:** 242 passing. Frozen hashes unchanged. Production untouched (main 7da475e).
