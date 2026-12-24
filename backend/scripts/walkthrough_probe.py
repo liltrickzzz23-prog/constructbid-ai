@@ -65,6 +65,17 @@ def main():
         P("changed:", before(x), "->", x["rec"]["key"], "|", x["title"][:70], "|", (x["rec"].get("blocker") or {}).get("text", "")[:110])
         P("   because:", ((x["rec"].get("blocker") or {}).get("quote") or "")[:400])
     P("server summary", json.dumps(c.get("/api/summary", headers=h).json()))
+    # The actionable leads one by one: eligibility status and what is still open (Mac's Dec 24 audit request).
+    for x in opps:
+        if x.get("insight_group") != "actionable": continue
+        a = x["rec"].get("assess") or {}
+        open_q = [ck["text"][:150] for ck in a.get("checks") or [] if ck.get("status") in ("check", "unknown", "blocker") and ck.get("dim") in ("eligibility", "location", "size")]
+        P("actionable:", x["rec"]["key"], "|", a.get("eligibility"), "|", x["title"][:60], "|", x.get("pop_state") or x.get("location"), "| due", x.get("due_date"),
+          "| set-aside", x.get("set_aside") or "none", "| stage", (x.get("stage") or {}).get("label") or (x.get("stage") or {}).get("key"), "| open:", " || ".join(open_q) or "none")
+    for x in opps:
+        g = x.get("insight_group")
+        if g in ("uncertain", "blocked", "subcontract"):
+            P("group:", g, "|", x["rec"]["key"], "|", x["title"][:60], "| stage", (x.get("stage") or {}).get("key"), "| due", x.get("due_date"))
     P("server buckets match probe", all(x.get("bucket") == ui_bucket(x) for x in opps), "| mismatches", [(x["title"][:40], x.get("bucket"), ui_bucket(x)) for x in opps if x.get("bucket") != ui_bucket(x)][:8])
     me = c.get("/api/me", headers=h).json() if c.get("/api/me", headers=h).status_code == 200 else {}
     rc = c.get("/api/recompetes?refresh=true", headers=h).json()

@@ -823,7 +823,7 @@ function oppRow(x){
   return `<div class="row ${S.sel===x.id?'sel':''} ${x.closed?'is-closed':''} ${sel?'picked':''}" data-row="${x.id}">
     <div class="g">
       <div style="min-width:0">
-        <div class="tl">${recBadge(r)}${stageTag(x)}${amendInfo(x)?`<span class="tag warn">${ic('hist')}Amended</span>`:''}</div>
+        <div class="tl">${recBadge(r)}${eligTag(x)}${stageTag(x)}${amendInfo(x)?`<span class="tag warn">${ic('hist')}Amended</span>`:''}</div>
         <button class="t" data-open="${x.id}">${x.isNew&&!x.decided?'<span class="newdot" title="Not opened yet"></span>':''}${esc(x.titleClean)}</button>
         <div class="meta"><span class="loc">${ic('pin')}${esc(x.place||'Location not published')}${x.placeNote?` <span class="muted">(${esc(x.placeNote)})</span>`:''}</span><span>${ic('bldg')}${esc(x.agencyShort)}</span></div>
       </div>
@@ -962,6 +962,8 @@ function filterList(all){
     if (S.stage==='research' && !['sources_sought','rfi','special'].includes(x.stage.key)) return false;
     if (S.stage==='unknown_deadline' && !(x.days===null && x.stage.accepting)) return false;
     if (['actionable','uncertain','blocked'].includes(S.rf) && x.insight_group!==S.rf) return false;
+    if (S.rf==='act_clear' && !(x.insight_group==='actionable' && (x.rec.assess||{}).eligibility!=='unconfirmed')) return false;
+    if (S.rf==='act_confirm' && !(x.insight_group==='actionable' && (x.rec.assess||{}).eligibility==='unconfirmed')) return false;
     if (S.rf==='strong' && x.rec.key!=='strong') return false;
     if (S.rf==='strong_review' && !['strong','review'].includes(x.rec.key)) return false;
     if (S.rf==='watch' && x.rec.key!=='watch') return false;
@@ -1010,8 +1012,8 @@ function viewOpps(){
     ${accessBanner()}${staleBanner()}
     ${S.onlyIds?`<div class="banner info">${ic('spark')}${S.onlyLabel?esc(S.onlyLabel)+': '+plural(S.onlyIds.length,'opportunity','opportunities')+'.':'Showing '+plural(S.onlyIds.length,'opportunity','opportunities')+' from Today.'} <button class="linkbtn" data-clearonly>Show all</button></div>`:''}
     <div class="tabs" role="tablist">${TABS.map(([k,l])=>`<button class="tab ${S.tab===k&&!S.onlyIds?'on':''}" role="tab" aria-selected="${S.tab===k}" data-settab="${k}">${l}<span class="c">${S.loaded?tabCount(k):''}</span></button>`).join('')}</div>
-    ${S.tab==='review'&&!S.onlyIds&&S.loaded?(()=>{ const rv=all.filter(x=>bucket(x)==='review'); const g=k=>rv.filter(x=>x.insight_group===k).length;
-      return `<div class="seg" style="margin:-4px 0 14px" role="group" aria-label="Show">${[['all','All '+rv.length],['actionable','Actionable '+g('actionable')],['uncertain','Uncertain '+g('uncertain')],['blocked','Potentially blocked '+g('blocked')]].map(([k,l])=>`<button class="${(S.rf||'all')===k?'on':''}" data-tab="review" data-rf="${k}">${l}</button>`).join('')}</div>`; })():''}
+    ${S.tab==='review'&&!S.onlyIds&&S.loaded?(()=>{ const rv=all.filter(x=>bucket(x)==='review'); const g=k=>rv.filter(x=>x.insight_group===k).length; const conf=rv.filter(x=>x.insight_group==='actionable'&&(x.rec.assess||{}).eligibility==='unconfirmed').length;
+      return `<div class="seg" style="margin:-4px 0 14px;flex-wrap:wrap" role="group" aria-label="Show">${[['all','All '+rv.length],['act_clear','Actionable, no known barrier '+(g('actionable')-conf)],['act_confirm','Actionable, eligibility to confirm '+conf],['uncertain','Uncertain '+g('uncertain')],['blocked','Potentially blocked '+g('blocked')]].map(([k,l])=>`<button class="${(S.rf||'all')===k?'on':''}" data-tab="review" data-rf="${k}">${l}</button>`).join('')}</div>`; })():''}
     ${S.tab==='sub'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">Your trade is part of the work, but the main work is something you don't list. These suit subcontracting to the prime contractor, not bidding as the prime.</p>`:''}
     ${S.tab==='checkloc'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">These match your trade, but the notice doesn't say where the work is. Open one to find the site; they're kept apart so they never count as local matches.</p>`:''}
     ${S.tab==='notfit'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">Outside your service area, not eligible under your profile, or little overlap with your trade. Kept here so nothing is hidden.</p>`:''}
@@ -1321,6 +1323,13 @@ function libraryBlock(x){
   const cat=c=>(SNIP_CATS.find(z=>z[0]===c)||[0,'Other'])[1];
   return `<section class="dsec"><h3>From your library <span class="src">Your own entries</span></h3>${scored.map(({s,hit})=>`<div class="docrow"><div>${ic('doc')}</div><div style="flex:1;min-width:0"><b>${esc(s.title||'Untitled')}</b> <span class="tag">${esc(cat(s.category))}</span><div class="muted" style="font-size:12.5px">${hit.length?'Shares words with this contract: '+esc(hit.slice(0,4).join(', ')):'Commonly asked for in bids'}</div></div><button class="btn sm" data-snipcopy="${esc(s.id)}">Copy</button></div>`).join('')}
     <p class="muted" style="font-size:12px;margin:6px 0 0">Matched by shared words only. Check each one fits this solicitation before using it.</p></section>`;
+}
+/* Actionable leads are split by eligibility so a lead that still needs confirming never looks confirmed. */
+function eligTag(x){
+  if(x.insight_group!=='actionable') return '';
+  const e=(x.rec.assess||{}).eligibility;
+  return e==='unconfirmed'?`<span class="tag warn" title="A requirement that decides who may bid still needs confirming. Open the contract to see which.">Eligibility to confirm</span>`
+       : e==='no_known_barrier'?`<span class="tag good" title="Nothing in the notice text or your profile rules you out. Still read the full solicitation.">No known eligibility barrier</span>`:'';
 }
 function nextAction(x){
   const cl=S.checklist[x.id]; const left=cl?cl.filter(i=>!i.done).length:null;

@@ -94,6 +94,10 @@ def test_contractor_scenario(env):
             assert "open lead" in txt
             pg.evaluate("() => go('opps')"); pg.wait_for_timeout(300); _shot(pg, f"{tag}-opportunities"); issues[f"{tag} opportunities"] = _a11y(pg)
             assert "Rental of 70 Ton" not in pg.inner_text(".rows")              # rental work is in Not a fit, not To review
+            rows = pg.inner_text(".rows")
+            assert "Eligibility to confirm" in rows                               # DSCR: the 120-mile rule is not confirmed
+            n_confirm = pg.evaluate("() => S.opps.filter(o=>o.insight_group==='actionable'&&(o.rec.assess||{}).eligibility==='unconfirmed').length")
+            assert n_confirm >= 1 and rows.count("Eligibility to confirm") == n_confirm
             dscr = pg.evaluate("() => S.opps.find(o=>o.title.startsWith('DSCR')).id")
             pg.evaluate("id => openOpp(id)", dscr); pg.wait_for_selector("#panel .decision"); pg.wait_for_timeout(300)
             panel = pg.inner_text("#panel")
