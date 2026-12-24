@@ -27,10 +27,12 @@ Until the freeze, assess.py and buckets.py may still change, but only on develop
 
 ## Evaluation windows
 
-| Window | Notices first posted | Scores | Purpose |
+| Window | Notices first posted | Original engine | Improved engine |
 |---|---|---|---|
-| H1 | 2026-12-22 to 2027-01-11 | Original engine with `run.py` (the Jan 12 results, kept as they are). Improved engine with `run_v2.py ... H1`, written to new files ending `_v2`. | Same untouched notices, same judgments, both engines side by side. |
-| H2 | 2027-01-12 to 2027-02-01 | Improved engine only, `run_v2.py ... H2` | A second untouched test, so a single good or bad window doesn't decide it. |
+| H1 | 2026-12-22 to 2027-01-11 | Prospective: frozen Dec 21, before any H1 notice existed (`run.py`, the Jan 12 results, kept as they are) | **Contemporaneous, not independent.** The improved engine was written Dec 22 to 23 and may change until its freeze on Jan 11, while H1 notices were being posted. Development data was isolated (staging copy from Dec 21, probe count of later notices: 0), but an engine changed during the window it is scored on is not a clean prospective test. Report as supporting evidence only (`run_v2.py ... H1`, new `_v2` files). |
+| H2 | 2027-01-12 to 2027-02-01 | Not needed | **Prospective.** The first genuinely untouched test of the improved engine, valid only if `freeze_v2.py` was run on or before Jan 11. |
+
+Only H2 counts as independent evidence for the improved engine's accuracy targets.
 
 Any fix found by looking at H1 or H2 results goes into a new version, and that version is measured on the next window
 (Feb 2 to Feb 22). It is never re-scored on the window that suggested the fix.

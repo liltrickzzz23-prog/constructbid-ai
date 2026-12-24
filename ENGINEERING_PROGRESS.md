@@ -139,3 +139,22 @@ Tests: 230 passing, including two headless-browser tests. Frozen hashes unchange
 - **Final review:** new tab "Final review (Dec 22)" in the review doc: 20 sections, 6 screenshots, answers to the final questions, and the decisions list.
 - **Preview link:** sent through the secure mechanism to the approved address only, valid until Dec 30; flag switched back off. AI cost report flag off.
 - **Tests:** 242 passing. Frozen hashes unchanged. Production untouched (main 7da475e).
+
+## Dec 24, implementation audit (no new development cycle)
+Audit doc: "ConstructBid AI implementation audit". The only code change was b85e6dc: actionable leads are split by
+eligibility on cards and To review filters, and the probe lists each actionable lead with its open checks.
+- Staging probe (Dec 24, same Dec 21 data, 125 now closed): relevant open 48; actionable 11 = 3 with no known barrier,
+  6 needing only the small-business answer, 2 DSCR leads with a 125-mile place-of-business rule. None has a published
+  value, so job size is unverified for all 11. Holdout guard: 0 notices on or after Dec 22.
+- Gaps confirmed:
+  - The proposal generator exists only in the classic dashboard. /dashboard now serves the new app, so the "Classic
+    dashboard" menu link doesn't reach it; only /classic does.
+  - The proposal template writes "As a certified  firm" with no certifications, plus unsupported claims.
+  - Past performance reads the Projects table, which nothing can write to.
+  - The market checker still scores with the frozen engine only.
+  - The recompete label "often re-solicited" is applied to construction-only contracts.
+  - No deadline or amendment alerts, no field report history, no account deletion, support link or 2FA.
+- HOLDOUT2.md corrected: H1 is contemporaneous, not independent, for the improved engine; only H2 counts.
+  freeze_v2.py has not been run and nothing schedules it (deadline Jan 11, 23:59 ET).
+- The commit count in the Dec 22 final review was corrected from "about 35" to 24.
+- Frozen hashes unchanged; benchmark files unchanged since 903dd0f. Production untouched.
