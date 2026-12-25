@@ -686,6 +686,7 @@ async function load(){
   try{
     const [me, opps] = await Promise.all([api('/api/me'), api('/api/opportunities')]);
     S.me=me; S.opps=opps||[]; S.loaded=true; S.err=null;
+    try{ let pv=sessionStorage.getItem('cb_prevvisit'); if(pv===null){ pv=localStorage.getItem('cb_lastvisit')||''; sessionStorage.setItem('cb_prevvisit',pv); } S.lastVisit=pv; localStorage.setItem('cb_lastvisit',new Date().toISOString().slice(0,19)); }catch{}
     render();
     api('/api/onboarding').then(d=>{S.onboarding=d; render();}).catch(()=>{});
     api('/api/today').then(d=>{S.today=d; render();}).catch(()=>{});
@@ -957,7 +958,7 @@ function emptyMatches(){
 const TABS = [['review','To review'],['saved','Saved'],['pursuing','Pursuing'],['submitted','Submitted'],['sub','Subcontract leads'],['checkloc','Location not stated'],['passed','Passed'],['notfit','Not a fit'],['closed','Closed'],['all','All']];
 const STAGE_FILTERS = [['any','Stage: any'],['open','Open for bids'],['soon','Presolicitation (coming)'],['research','Sources sought and RFIs'],['unknown_deadline','Deadline not published']];
 const RF = [['all','Recommendation: any'],['strong','Strong fit only'],['strong_review','Strong fit and worth reviewing'],['watch','Watch for solicitation'],['blocker','Potential blocker']];
-const FKEYS = ['tab','q','due','sa','st','rf','stage','sort'];
+const FKEYS = ['tab','q','due','sa','st','rf','stage','sort','val','trade','bond','chg','near'];
 function filterList(all){
   const q=S.q.trim().toLowerCase(); const only = S.onlyIds ? new Set(S.onlyIds) : null;
   return all.filter(x=>{
@@ -968,6 +969,13 @@ function filterList(all){
     if (S.due!=='any' && (x.days===null || x.days<0 || x.days>+S.due)) return false;
     if (S.sa!=='any' && (x.set_aside||'Full & Open')!==S.sa) return false;
     if (S.st!=='any' && (x.location||'')!==S.st) return false;
+    if (S.val && S.val!=='any'){ const v=x.rec.value||{}; const amt=['listed','range','estimate'].includes(v.kind)?(v.high||v.low||0):0;
+      if (S.val==='published' && !amt) return false; if (S.val==='unpublished' && amt) return false; if (/^\d+$/.test(S.val) && !(amt && amt<=+S.val)) return false; }
+    if (S.trade && S.trade!=='any'){ const ds=((x.rec.assess||{}).dimensions||[]).find(d=>d.key==='trade'); const tl=(x.rec.assess||{}).trade_label||''; if (S.trade==='direct' && !/Direct|Close/.test(tl)) return false; if (S.trade==='partial' && !/Partial|Weak/.test(tl)) return false; }
+    if (S.bond && S.bond!=='any'){ const d=((x.rec.assess||{}).dimensions||[]).find(z=>z.key==='bonding'); const st=d?d.status:'unknown'; if (S.bond==='ok' && st!=='ok') return false; if (S.bond==='blocker' && st!=='blocker') return false; if (S.bond==='unknown' && st!=='unknown') return false; }
+    if (S.chg==='amended' && !amendInfo(x)) return false;
+    if (S.chg==='new' && !(x.created_at && S.lastVisit && x.created_at>S.lastVisit)) return false;
+    if (S.near==='within'){ const tr=((x.rec.assess||{}).checks||[]).find(c=>c.dim==='travel'); if (!tr || tr.status!=='ok') return false; }
     if (S.stage==='open' && !(x.stage.accepting && !x.closed)) return false;
     if (S.stage==='soon' && x.stage.key!=='presolicitation') return false;
     if (S.stage==='research' && !['sources_sought','rfi','special'].includes(x.stage.key)) return false;
@@ -1036,6 +1044,11 @@ function viewOpps(){
       <select class="sel ${S.due!=='any'?'active':''}" data-f="due" aria-label="Due within"><option value="any">Due: any time</option><option value="7" ${S.due==='7'?'selected':''}>Due within 7 days</option><option value="14" ${S.due==='14'?'selected':''}>Due within 14 days</option><option value="30" ${S.due==='30'?'selected':''}>Due within 30 days</option></select>
       <select class="sel ${S.sa!=='any'?'active':''}" data-f="sa" aria-label="Set-aside"><option value="any">Set-aside: any</option>${setAsides.map(s=>`<option ${S.sa===s?'selected':''}>${esc(s)}</option>`).join('')}</select>
       <select class="sel ${S.st!=='any'?'active':''}" data-f="st" aria-label="State"><option value="any">Location: all states</option>${states.map(s=>`<option value="${esc(s)}" ${S.st===s?'selected':''}>${esc(stateName(s))}</option>`).join('')}</select>
+      <select class="sel ${S.val&&S.val!=='any'?'active':''}" data-f="val" aria-label="Published value"><option value="any">Value: any</option><option value="published" ${S.val==='published'?'selected':''}>Value published</option><option value="unpublished" ${S.val==='unpublished'?'selected':''}>Value not published</option><option value="2000000" ${S.val==='2000000'?'selected':''}>Published, up to $2M</option><option value="5000000" ${S.val==='5000000'?'selected':''}>Published, up to $5M</option></select>
+      <select class="sel ${S.trade&&S.trade!=='any'?'active':''}" data-f="trade" aria-label="Trade match"><option value="any">Trade: any match</option><option value="direct" ${S.trade==='direct'?'selected':''}>Direct or close match</option><option value="partial" ${S.trade==='partial'?'selected':''}>Partial match</option></select>
+      <select class="sel ${S.bond&&S.bond!=='any'?'active':''}" data-f="bond" aria-label="Bonding"><option value="any">Bonding: any</option><option value="ok" ${S.bond==='ok'?'selected':''}>Within my bonding</option><option value="unknown" ${S.bond==='unknown'?'selected':''}>Requirement not stated</option><option value="blocker" ${S.bond==='blocker'?'selected':''}>Above my bonding</option></select>
+      <select class="sel ${S.chg&&S.chg!=='any'?'active':''}" data-f="chg" aria-label="Changes"><option value="any">Any time</option><option value="new" ${S.chg==='new'?'selected':''}>New since my last visit</option><option value="amended" ${S.chg==='amended'?'selected':''}>Recently amended</option></select>
+      <select class="sel ${S.near==='within'?'active':''}" data-f="near" aria-label="Distance"><option value="any">Distance: any</option><option value="within" ${S.near==='within'?'selected':''}>Within my travel radius (approximate)</option></select>
       <select class="sel" data-f="sort" aria-label="Sort"><option value="fit" ${S.sort==='fit'?'selected':''}>Sort: best recommendation</option><option value="due" ${S.sort==='due'?'selected':''}>Sort: due soonest</option></select>
       ${active?`<button class="btn sm quiet" data-clear>Clear filters</button>`:''}
       <span class="count">${S.loaded? `${list.length} shown${list.length?` · <button class="linkbtn" data-pickall>Select ${Math.min(list.length,S.limit||60)} shown</button>`:''}`:''}</span>
@@ -1401,7 +1414,7 @@ function renderPanel(){
   const steps=stepsFor(x); const inCmp=S.cmp.includes(x.id);
   const same = p.dataset.sel===x.id; p.dataset.sel=x.id;
   const html = `<div class="scroll">
-    <div class="ph"><div style="display:flex;gap:6px;flex-wrap:wrap">${stageTag(x)}${am?`<span class="tag warn">${ic('hist')}Amended</span>`:''}${x.status!=='new'?`<span class="tag brand">${esc(x.status[0].toUpperCase()+x.status.slice(1))}</span>`:''}</div>
+    <div class="ph"><div style="display:flex;gap:6px;flex-wrap:wrap">${stageTag(x)}${am?`<span class="tag warn">${ic('hist')}Amended</span>`:''}${String(x.source||'').startsWith('csv')?`<span class="tag" title="Added from your own spreadsheet, not from SAM.gov">Imported${x.source.length>4?' from '+esc(x.source.slice(4)):''}</span>`:''}${x.status!=='new'?`<span class="tag brand">${esc(x.status[0].toUpperCase()+x.status.slice(1))}</span>`:''}</div>
       <div style="display:flex;gap:4px"><button class="btn sm quiet ${inCmp?'on':''}" data-cmp="${x.id}" aria-pressed="${inCmp}">${ic('cmp')}${inCmp?'Comparing':'Compare'}</button><button class="btn sm quiet ${x.saved?'on':''}" data-save="${x.id}" aria-pressed="${x.saved}">${ic(x.saved?'saved':'save')}${x.saved?'Saved':'Save'}</button><button class="btn sm quiet icon closeP" aria-label="Close">${ic('x')}</button></div></div>
     <h2 id="ptitle">${esc(x.titleClean)}</h2>
     <div class="dsub">${ic('bldg')}${esc(agencyParts(x.agency).slice(-2).join(' · ')||x.agencyShort)}</div>
@@ -1533,7 +1546,7 @@ document.addEventListener('click', e=>{
   if(t.classList.contains('closeP')){ closePanel(); return; }
   if('refresh' in d){ refreshSAM(); return; }
   if('upgrade' in d){ upgrade(); return; }
-  if('clear' in d){ Object.assign(S,{q:'',due:'any',sa:'any',st:'any',fit:'mod',rf:'all',stage:'any',onlyIds:null}); render(); return; }
+  if('clear' in d){ Object.assign(S,{q:'',due:'any',sa:'any',st:'any',fit:'mod',rf:'all',stage:'any',val:'any',trade:'any',bond:'any',chg:'any',near:'any',onlyIds:null}); render(); return; }
   if(d.bulk){ bulkAction(d.bulk); return; }
   if('bulkclear' in d){ S.bulk.clear(); render(); return; }
   if('pickall' in d){ filterList(OPPS()).slice(0,S.limit||60).forEach(x=>S.bulk.add(x.id)); render(); return; }
@@ -2083,7 +2096,7 @@ document.addEventListener('click', async e=>{
   if(d.impopen!==undefined){ P.impOpen=true; P.addOpen=false; P.imp={}; render(); return; }
   if(d.impclose!==undefined){ P.impOpen=false; P.imp={}; render(); return; }
   if(d.impgo!==undefined){ const im=P.imp; im.busy=true; render();
-    try{ im.res=await api('/api/opportunities/import',{method:'POST',body:JSON.stringify({csv:im.text})}); im.busy=false; S.loaded=false; S._loading=false; toast(`Added ${plural(im.res.added,'opportunity','opportunities')}`); render(); }catch(e){ im.busy=false; im.err=e.message; render(); } return; }
+    try{ im.res=await api('/api/opportunities/import',{method:'POST',body:JSON.stringify({csv:im.text,filename:im.name||''})}); im.busy=false; S.loaded=false; S._loading=false; toast(`Added ${plural(im.res.added,'opportunity','opportunities')}`); render(); }catch(e){ im.busy=false; im.err=e.message; render(); } return; }
   if(d.doccancel!==undefined){ P.docDraft=null; render(); return; }
   if(d.docedit!==undefined){ P.docEdit=d.docedit||null; render(); return; }
   if(d.covback!==undefined){ COV.stage=Math.max(1,(COV.stage||1)-1); COV.err=''; render(); return; }
@@ -2115,7 +2128,7 @@ document.addEventListener('change', async e=>{
   if(e.target.id==='geoScope'){ try{ await api('/api/settings/geo',{method:'PUT',body:JSON.stringify({scope:e.target.value})}); P.company.geo.scope=e.target.value; toast('Saved. Your list and alerts now use this area.'); S.loaded=false; S._loading=false; }catch(err){ toast(err.message); } return; }
   if(e.target.id==='impFile'){ const f=e.target.files[0]; if(!f) return; if(f.size>2*1024*1024){ toast('That file is over 2 MB.'); return; }
     P.imp={name:f.name,busy:true}; render(); const text=await f.text(); P.imp.text=text;
-    try{ P.imp.res=await api('/api/opportunities/import',{method:'POST',body:JSON.stringify({csv:text,dry_run:true})}); }catch(err){ P.imp.err=err.message; } P.imp.busy=false; render(); return; }
+    try{ P.imp.res=await api('/api/opportunities/import',{method:'POST',body:JSON.stringify({csv:text,dry_run:true,filename:f.name})}); }catch(err){ P.imp.err=err.message; } P.imp.busy=false; render(); return; }
   if(e.target.id==='docUpload'){ const f=e.target.files[0]; if(!f) return; if(f.size>8*1024*1024){ toast('That file is over 8 MB.'); return; }
     const n=f.name.toLowerCase(); const guess=/insur|coi\b|acord/.test(n)?'insurance':/bond/.test(n)?'bonding':/licen/.test(n)?'license':/capab/.test(n)?'capability_statement':/resume|cv\b/.test(n)?'resume':/past.?perf|cpars|reference/.test(n)?'past_performance':/cert|sdvosb|8a|hubzone|wosb/.test(n)?'certification':'other';
     P.docDraft={file:f,name:f.name,category:guess}; render(); }

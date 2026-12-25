@@ -210,6 +210,13 @@ function viewNotifs(){
 const _vs=window.viewSettings;
 window.viewSettings=function(){
   let h=_vs(); if(!P.nprefs&&!P.nprefs_err) pageLoad('nprefs',()=>api('/api/notification-prefs'));
+  if(!P.pubcfg&&!P.pubcfg_err) pageLoad('pubcfg',()=>api('/api/public-config'));
+  const sup=P.pubcfg&&P.pubcfg.support_email;
+  const acct=`<section class="card fcard" style="margin-top:16px"><div class="sect"><h2>Your data and account</h2></div>
+    <div class="factions" style="flex-wrap:wrap"><button class="btn" data-acctexport>${ic('doc')}Download all my data (JSON)</button>${sup?`<a class="btn" href="mailto:${esc(sup)}">Contact support</a>`:''}<button class="btn quiet" data-acctdel style="color:var(--urgent)">Request account deletion</button></div>
+    <p class="muted" style="font-size:12.5px;margin:8px 0 0">${sup?'Support: '+esc(sup)+'. ':'Support contact appears here once it is set up. '}Billing history, payment method and cancellation are in the billing portal on the Company page. Deletion is never automatic: a person confirms with you first.</p>
+    ${P.delOpen?`<form id="acctDelForm" style="margin-top:10px">${field('Type DELETE to confirm',`<input name="confirm" autocomplete="off">`)}${field('Reason (optional)',`<input name="reason">`)}<div class="factions"><button class="btn primary">Send request</button><button type="button" class="btn" data-acctdel>Cancel</button></div></form>`:''}</section>`;
+  h=h+acct;
   const np=P.nprefs; if(!np) return h;
   const p=np.prefs; const t=(k,l,d)=>`<label class="tgl"><input type="checkbox" data-npref="${k}" ${p[k]?'checked':''}><span><b>${l}</b>${d?`<br><span class="muted" style="font-size:12.5px">${d}</span>`:''}</span></label>`;
   const card=`<section class="card fcard" style="margin-top:16px"><div class="sect"><h2>Deadline and change alerts</h2></div>
@@ -217,7 +224,7 @@ window.viewSettings=function(){
     ${t('deadline','Bid deadlines','For contracts you pursue or save.')}<div class="fld"><span class="fl">Remind me</span><div class="checks">${np.allowed_days.map(dd=>`<label class="tgl"><input type="checkbox" data-nday="${dd}" ${p.deadline_days.includes(dd)?'checked':''}> ${dd} day${dd>1?'s':''} before</label>`).join('')}</div></div>
     ${t('questions','Questions deadlines','From the notice text, up to a week ahead.')}${t('site_visit','Site visits','Mandatory ones are marked.')}${t('amendment','Amendments')}${t('deadline_moved','Deadline extended or moved earlier')}${t('cancelled','Cancelled solicitations')}${t('changed','Other changes to pursued or saved contracts')}${t('new_strong','New strong matches')}${t('doc_expiry','Expiring documents','Insurance, bonding letters, licenses and certifications with an expiry date.')}${t('email','Also send these by email','Once email delivery starts. Passed and not-a-fit contracts never get reminders.')}
     <span class="muted fmsg" id="npMsg"></span></section>`;
-  return h.replace(/<\/div><\/div>\s*$/,'</div></div>'+card);
+  return h+card;
 };
 
 /* ---------- field reports ---------- */
@@ -320,6 +327,8 @@ document.addEventListener('click', async e=>{
   if('ppcancel' in d){ P.ppEdit=null; render(); return; }
   if(d.ppedit){ P.ppEdit={...(P.pps.find(p=>p.id===d.ppedit)||{})}; render(); return; }
   if(d.ppdel){ if(!confirm('Delete this record? Proposals that already contain its text keep it.')) return; try{ await api('/api/past-performance/'+d.ppdel,{method:'DELETE'}); P.pps=null; render(); toast('Deleted'); }catch(err){ toast(err.message); } return; }
+  if('acctexport' in d){ try{ const r=await fetch('/api/account/export',{headers:{Authorization:'Bearer '+S.token}}); if(!r.ok) throw new Error('Export failed'); download('constructbid-export.json', await r.blob()); }catch(err){ toast(err.message); } return; }
+  if('acctdel' in d){ P.delOpen=!P.delOpen; render(); return; }
   if(d.libgo){ P.libTab=d.libgo; render(); return; }
 });
 document.addEventListener('input', e=>{
@@ -357,6 +366,7 @@ document.addEventListener('submit', async e=>{
   if(f.matches('[data-clnoteform]')){ e.preventDefault(); const id=S.sel; const it=S.checklist[id][+f.dataset.clnoteform]; it.note=f.note.value.trim(); P.clNote=null; renderPanel(); saveChecklist(id); return; }
   if(f.id==='outForm'){ e.preventDefault(); const id=f.dataset.id; const m=$('#outMsg'); const body={outcome_notes:f.notes.value}; if(f.val) body.outcome_value=+String(f.val.value).replace(/[^0-9.]/g,'')||0;
     try{ const o=await api('/api/opportunities/'+id,{method:'PUT',body:JSON.stringify(body)}); const i=S.opps.findIndex(x=>x.id===id); if(i>=0) S.opps[i]={...S.opps[i],outcome_notes:o.outcome_notes,outcome_value:o.outcome_value}; if(m){ m.textContent='Saved'; m.className='fmsg ok'; } }catch(err){ if(m){ m.textContent=err.message; m.className='fmsg bad'; } } return; }
+  if(f.id==='acctDelForm'){ e.preventDefault(); try{ const r=await api('/api/account/deletion-request',{method:'POST',body:JSON.stringify({confirm:f.confirm.value,reason:f.reason.value})}); P.delOpen=false; render(); toast(r.message); }catch(err){ toast(err.message); } return; }
   if(f.id==='ppForm'){ e.preventDefault(); const body={}; PPF.forEach(([k])=>{ body[k]=f[k].value; }); body.contract_value=+String(body.contract_value).replace(/[^0-9.]/g,'')||0; body.confidential=f.confidential.checked; const id=P.ppEdit&&P.ppEdit.id;
     try{ await api(id?'/api/past-performance/'+id:'/api/past-performance',{method:id?'PUT':'POST',body:JSON.stringify(body)}); P.ppEdit=null; P.pps=null; toast('Saved'); render(); }catch(err){ toast(err.message); } return; }
 });

@@ -812,7 +812,7 @@ def privacy_page():return _legal_page("privacy")
 def public_config():
     """What the signed-out pages need to show accurately: the advertised price, the trial length, and whether the
     Terms and Privacy pages are available (drafts are staging-only until Mac approves them)."""
-    return{"price_usd":advertised_price(),"trial_days":TRIAL_DAYS,"legal_pages":legal_pages_on()}
+    return{"price_usd":advertised_price(),"trial_days":TRIAL_DAYS,"legal_pages":legal_pages_on(),"support_email":SUPPORT_EMAIL or ""}
 
 @app.get("/api/status")
 def status():return{"app":"ConstructBid AI","version":"8.0.0","status":"running"}
@@ -1617,6 +1617,16 @@ def _import_date(v):
         try:return datetime.strptime(v.split("T")[0].split(" ")[0] if fmt in("%Y-%m-%d","%m/%d/%Y","%m/%d/%y","%m-%d-%Y") else v,fmt).date().isoformat(),None
         except Exception:pass
     return "",f"couldn't read the date \"{v[:30]}\""
+def _cell_safe(v):
+    """Spreadsheet formula injection: a cell that starts with =, +, -, @, tab or carriage return could run as a formula
+    when opened in Excel. Imported text keeps its words but loses that leading character (plain numbers are kept)."""
+    v=str(v or "")
+    while v and (v[0] in "=@\t\r" or (v[0] in "+-" and not re.fullmatch(r"[+-]?[\d.,]+",v))):
+        v=v[1:].lstrip()
+    return v.replace("\x00","")[:4000]
+def _csv_out(v):
+    v="" if v is None else str(v)
+    return "'"+v if v[:1] in ("=","+","-","@","\t","\r") else v
 def parse_import(text):
     """Rows from a CSV the contractor already has (a state or local bid list, a GC's list). Columns are matched by
     their header names; nothing is guessed from position. Returns (rows, header mapping)."""
@@ -1631,13 +1641,13 @@ def parse_import(text):
     rows=[]
     for n,r in enumerate(rd,start=2):
         if not any(c.strip() for c in r):continue
-        g=lambda k:(r[mp[k]].strip() if k in mp and mp[k]<len(r) else "")
+        g=lambda k:_cell_safe(r[mp[k]].strip() if k in mp and mp[k]<len(r) else "")
         rows.append({"row":n,**{k:g(k) for k in IMPORT_COLS}})
         if len(rows)>=500:break
     return rows,{k:hdr[i] for k,i in mp.items()}
 
 class ImportReq(BaseModel):
-    csv:str;dry_run:Optional[bool]=False
+    csv:str;dry_run:Optional[bool]=False;filename:Optional[str]=None
 
 @app.post("/api/opportunities/import")
 def import_opps(req:ImportReq,request:Request):
@@ -1664,7 +1674,7 @@ def import_opps(req:ImportReq,request:Request):
             if len(out["preview"])<5:out["preview"].append({"row":r["row"],"title":r["title"][:120],"agency":r["agency"][:80],"due_date":due,"location":r["location"][:60]})
             if not req.dry_run:
                 se.add(Opportunity(id=f"opp-{uuid.uuid4().hex[:8]}",company_id=u["company_id"],title=r["title"][:300],agency=r["agency"][:200],naics=naics,
-                                   location=r["location"][:100],due_date=due,value=val,set_aside=r["set_aside"][:60],scope=r["scope"][:4000],source="csv",sam_sol_number=r["sol"][:80] or None))
+                                   location=r["location"][:100],due_date=due,value=val,set_aside=r["set_aside"][:60],scope=r["scope"][:4000],source=("csv:"+re.sub(r"[^A-Za-z0-9 ._-]","",req.filename or "")[:50]).rstrip(":"),sam_sol_number=r["sol"][:80] or None))
             if k1:keyset.add(k1)
             keyset.add(k2);out["added"]+=1
         if not req.dry_run:se.commit()
@@ -2002,10 +2012,10 @@ def export_opps(request:Request):
     w.writerow(["Title","Agency","Solicitation","NAICS","Set-aside","Place","Due date","List","Recommendation","Reason","Status","Submitted","Bid amount","Result value","SAM.gov link"])
     for d in rows:
         rec=d.get("rec") or {}
-        w.writerow([d.get("title",""),d.get("agency",""),d.get("sam_sol_number",""),d.get("naics",""),d.get("set_aside",""),
+        w.writerow([_csv_out(x) for x in [d.get("title",""),d.get("agency",""),d.get("sam_sol_number",""),d.get("naics",""),d.get("set_aside",""),
                     ", ".join(x for x in (d.get("pop_city") or "",d.get("pop_state") or d.get("location") or "") if x),d.get("due_date",""),
                     BUCKETS.LABELS.get(d.get("bucket"),d.get("bucket","")),rec.get("label",""),(rec.get("blocker") or {}).get("text","") or rec.get("headline",""),
-                    d.get("status","new"),d.get("submitted_at",""),d.get("bid_amount") or "",d.get("outcome_value") or "",d.get("sam_link","")])
+                    d.get("status","new"),d.get("submitted_at",""),d.get("bid_amount") or "",d.get("outcome_value") or "",d.get("sam_link","")]])
     from fastapi.responses import Response
     return Response(buf.getvalue(),media_type="text/csv",headers={"Content-Disposition":"attachment; filename=constructbid-opportunities.csv"})
 

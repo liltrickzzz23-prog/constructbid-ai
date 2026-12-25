@@ -203,3 +203,28 @@ import pytest
 @pytest.fixture(autouse=True)
 def _no_background_match(monkeypatch):
     monkeypatch.setenv("SKIP_BACKGROUND_MATCH", "1")
+
+
+def test_csv_import_is_safe_and_attributed_and_export_escapes():
+    h = _acct()
+    csv_text = "Title,Agency,Due date,Solicitation\n=HYPERLINK(\"http://x\"),@SUM(A1),2027-03-01,-cmd|calc\nRoof repair Bldg 9,City of Norfolk,2027-03-05,NR-1\n"
+    r = client.post("/api/opportunities/import", headers=h, json={"csv": csv_text, "filename": "norfolk-bids.csv"}).json()
+    assert r["added"] == 2
+    rows = client.get("/api/opportunities", headers=h).json()
+    t = next(o for o in rows if "HYPERLINK" in o["title"])
+    assert not t["title"].startswith("=") and not t["agency"].startswith("@") and t["source"] == "csv:norfolk-bids.csv"
+    se = D.SessionLocal(); o = se.get(D.Opportunity, t["id"]); o.title = "=1+1"; se.commit(); se.close()
+    out = client.get("/api/export/opportunities.csv", headers=h).text
+    assert "'=1+1" in out
+
+
+def test_account_export_and_deletion_request_delete_nothing():
+    h = _acct("Export Co")
+    client.post("/api/past-performance", headers=h, json={"project_name": "Job A"})
+    ex = client.get("/api/account/export", headers=h)
+    data = json.loads(ex.content)
+    assert data["company"]["name"] == "Export Co" and "sam_api_key" not in data["company"] and data["past_performance"][0]["project_name"] == "Job A"
+    assert client.post("/api/account/deletion-request", headers=h, json={"confirm": "nope"}).status_code == 400
+    ok = client.post("/api/account/deletion-request", headers=h, json={"confirm": "DELETE", "reason": "testing"}).json()
+    assert ok["ok"] and client.get("/api/past-performance", headers=h).json()          # nothing deleted
+    se = D.SessionLocal(); assert se.query(D.AdminAlert).filter(D.AdminAlert.kind == "account_deletion_request").count() >= 1; se.close()

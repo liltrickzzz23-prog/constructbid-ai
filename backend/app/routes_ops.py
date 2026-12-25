@@ -385,3 +385,49 @@ def clean_item(i):
     if i.get("custom"): out["custom"] = True
     if out.get("due") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", out["due"]): out.pop("due")
     return out
+
+
+# ================================================================ account: data export and deletion request
+@router.get("/api/account/export")
+def account_export(request: Request):
+    """Everything the company entered, as JSON. Uploaded files are listed by name, not included (download them from the Library)."""
+    u = _M().gu(request); se = _se()
+    from app.database import Company, Opportunity, Proposal, FieldReport, PastPerformance, ContentSnippet, Document, BidChecklist, User
+    M = _M()
+    try:
+        cid = u["company_id"]
+        co = se.query(Company).filter(Company.id == cid).first()
+        prof = M.c2d(co) if co else {}
+        prof.pop("sam_api_key", None); prof.pop("stripe_customer_id", None); prof.pop("stripe_subscription_id", None)
+        opp = [{k: v for k, v in M.o2d(o).items() if k not in ("_text",)} for o in se.query(Opportunity).filter(Opportunity.company_id == cid, Opportunity.status != "new").all()]
+        out = {"exported_at": datetime.utcnow().isoformat(timespec="seconds"), "company": prof,
+               "team": [{"name": x.name, "email": x.email} for x in se.query(User).filter(User.company_id == cid).all()],
+               "opportunities_you_acted_on": opp,
+               "checklists": {c.opportunity_id: c.items for c in se.query(BidChecklist).filter(BidChecklist.company_id == cid).all()},
+               "proposals": [{"title": p.title, "opportunity_id": p.opportunity_id, "status": p.status, "sections": p.sections, "submitted_at": p.submitted_at} for p in se.query(Proposal).filter(Proposal.company_id == cid).all()],
+               "field_reports": [{"project": r.project_name, "date": r.report_date, "status": r.status, "notes": r.notes, "report": r.report} for r in se.query(FieldReport).filter(FieldReport.company_id == cid).all()],
+               "past_performance": [{k: getattr(p, k) for k in ("project_name", "customer", "location", "contract_number", "contract_value", "start_date", "end_date", "scope", "work_performed", "outcome", "reference_name", "reference_contact", "confidential")} for p in se.query(PastPerformance).filter(PastPerformance.company_id == cid).all()],
+               "library_entries": [{"title": s_.title, "category": s_.category, "content": s_.content} for s_ in se.query(ContentSnippet).filter(ContentSnippet.company_id == cid).all()],
+               "documents_listed": [{"name": d.name, "category": d.category, "expires_on": d.expires_on} for d in se.query(Document).filter(Document.company_id == cid).all()]}
+        return Response(json.dumps(out, indent=1, default=str), media_type="application/json", headers={"Content-Disposition": 'attachment; filename="constructbid-export.json"'})
+    finally: se.close()
+
+
+class DelReq(BaseModel):
+    confirm: str; reason: Optional[str] = ""
+
+
+@router.post("/api/account/deletion-request")
+def account_deletion_request(d: DelReq, request: Request):
+    """Records a request to delete the account. Nothing is deleted automatically: the request goes to the admin
+    alert log for a person to verify and carry out, and the account keeps working until then."""
+    u = _M().gu(request); se = _se()
+    from app.database import AdminAlert, Company, User
+    try:
+        if d.confirm.strip().upper() != "DELETE": raise HTTPException(400, 'Type DELETE to confirm')
+        co = se.query(Company).filter(Company.id == u["company_id"]).first(); usr = se.query(User).filter(User.id == u["user_id"]).first()
+        se.add(AdminAlert(id=_uid(), kind="account_deletion_request", message=json.dumps({"company_id": u["company_id"], "company": co.name if co else "", "user_id": u["user_id"],
+                          "requested_by": (usr.email if usr else ""), "reason": (d.reason or "")[:500], "at": datetime.utcnow().isoformat(timespec="seconds")})))
+        se.commit()
+        return {"ok": True, "message": "Your request is recorded. We'll confirm with you before anything is deleted. Download your data first if you want a copy."}
+    finally: se.close()
