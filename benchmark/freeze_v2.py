@@ -28,7 +28,7 @@ DEADLINE = datetime.datetime(2027, 1, 11, 23, 59, 59, tzinfo=ZoneInfo("America/N
 ORIGINAL = {"recommend.py": "c1c14f5662f37174", "trades.py": "356cc69d651a7a15", "geo.py": "eb2dc44b5fb671f8", "ingest.py": "4789373c9fddd742"}
 ENGINE = ["recommend.py", "trades.py", "geo.py", "ingest.py", "assess.py", "buckets.py"]
 EXTRA = ["benchmark/run.py", "benchmark/run_v2.py", "benchmark/sample.py", "benchmark/sample_v2.py", "benchmark/score_v2.py", "benchmark/verify_freeze_v2.py", "benchmark/profiles.json", "benchmark/RUBRIC.md",
-         "benchmark/HOLDOUT2.md", "benchmark/FREEZE.md", "benchmark/RUNBOOK.md", "backend/scripts/coverage_audit.py",
+         "benchmark/HOLDOUT2.md", "benchmark/FREEZE.md", "benchmark/RUNBOOK.md", "backend/scripts/coverage_audit.py", "backend/scripts/bench_export.py",
          "backend/requirements.txt"]
 DEPS = ["fastapi", "pydantic", "sqlalchemy", "httpx", "starlette"]
 

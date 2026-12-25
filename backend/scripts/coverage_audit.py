@@ -91,6 +91,12 @@ def main():
     if os.environ.get("PREVIEW_DEMO") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("preview_setup.py", "PREVIEW")
     if os.environ.get("SMOKE") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("smoke_check.py", "SMOKE")
     if os.environ.get("INTAKE_DEMO") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("intake_demo.py", "INTAKE")
+    if os.environ.get("BENCH_EXPORT") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
+        # Benchmark holdout export (benchmark/RUNBOOK.md): read-only selection from the source database's notice copy.
+        try:
+            import subprocess
+            subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bench_export.py"), os.environ["BENCH_FROM"], os.environ["BENCH_TO"], "-"], timeout=900)
+        except Exception as e: print("[BENCHFIX] failed", type(e).__name__, str(e)[:200])
     if os.environ.get("HIST_BACKFILL") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
         try:
             import importlib.util as U

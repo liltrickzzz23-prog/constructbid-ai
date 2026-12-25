@@ -19,11 +19,12 @@ notices with the same judgments.
 
 | | |
 |---|---|
-| Freeze deadline | **2027-01-11, 23:59 Eastern**, before any holdout 1 notice or result is opened |
-| How | `python benchmark/freeze_v2.py` writes `FREEZE_V2.json` (time, commit, SHA-256 of all six files). It refuses after the deadline, refuses a second freeze, and refuses if any of the four original files differs from FREEZE.md. |
-| Enforced by | `run_v2.py` refuses to score unless all six files match `FREEZE_V2.json` and the freeze is dated on or before Jan 11 |
-
-Until the freeze, assess.py and buckets.py may still change, but only on development data (below).
+| Freeze deadline | **2027-01-11, 23:59 Eastern**, before any holdout-2 notice exists |
+| What is frozen | A deterministic snapshot (`benchmark/freeze_v2/engine_v2.tar.gz`) of the whole `backend/app` package (the four original files, assess.py, buckets.py and every module the evaluation imports), the evaluation and scoring scripts, the notice-selection rules (`backend/scripts/bench_export.py`, `coverage_audit.py`, RUNBOOK.md), profiles.json, RUBRIC.md, this file and requirements.txt. The manifest (`FREEZE_V2.json`) records the time, commit, Python and package versions, and the SHA-256 of every file and of the snapshot. |
+| How | `python benchmark/freeze_v2.py` on a clean checkout, then commit, tag `engine-v2-freeze` and push (RUNBOOK.md section 1). It refuses after the deadline, refuses a second freeze, refuses uncommitted snapshot files, and refuses if any original file differs from FREEZE.md. |
+| Reproducible | `verify_freeze_v2.py` rebuilds the snapshot from the frozen commit and must get the identical SHA-256. |
+| Enforced by | `run_v2.py` refuses to run unless the snapshot matches the manifest and the freeze is dated on or before Jan 11. It then imports the snapshot, not the live code, so later development cannot change what is evaluated. |
+| Scheduled checks | Jan 8, Jan 10 and Jan 11 (midday) run `verify_freeze_v2.py`, and freeze if it hasn't happened (RUNBOOK.md section 2). The plan is to freeze well before Jan 8, so the checks are a backstop, not the mechanism. |
 
 ## Evaluation windows
 
