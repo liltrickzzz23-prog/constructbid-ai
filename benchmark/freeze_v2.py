@@ -5,7 +5,7 @@ Usage (from the repository root, on a clean checkout of the commit being frozen)
     python benchmark/freeze_v2.py --dry-run  # builds the snapshot in a temp folder and prints what would be frozen
 
 What is frozen (everything that can change a result):
-- the whole backend/app package: the four original engine files, assess.py, buckets.py, and every module the
+- the whole backend/app package and its data files (place and ZIP reference tables): the four original engine files, assess.py, buckets.py, and every module the
   evaluation imports (sync.py's notice filters, main.py's stage rules, ingest.py's grouping and deduplication, ...);
 - the evaluation scripts (run.py helpers, run_v2.py, sample.py) and the notice-selection rules (RUNBOOK.md,
   backend/scripts/coverage_audit.py, which builds the holdout file from SAM.gov's public extract);
@@ -36,6 +36,8 @@ DEPS = ["fastapi", "pydantic", "sqlalchemy", "httpx", "starlette"]
 def snapshot_files(root=ROOT):
     app = os.path.join(root, "backend", "app")
     files = sorted("backend/app/" + f for f in os.listdir(app) if f.endswith(".py"))
+    data = os.path.join(app, "data")
+    if os.path.isdir(data): files += sorted("backend/app/data/" + f for f in os.listdir(data) if os.path.isfile(os.path.join(data, f)))
     return files + [f for f in EXTRA if os.path.exists(os.path.join(root, f))]
 
 

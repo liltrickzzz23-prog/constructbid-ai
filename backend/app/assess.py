@@ -16,8 +16,9 @@ What it adds:
 """
 import re
 from datetime import date, datetime
+from app import zipdist as ZD
 
-VERSION = "assess-1"
+VERSION = "assess-2"
 
 # ---------------------------------------------------------------- scope
 SCOPE_LABEL = {
@@ -262,15 +263,29 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     add("location", {"in_area": "ok", "adjacent": "check", "unknown": "unknown"}.get(gc, "blocker"),
         {"in_area": "In your service area", "adjacent": "Next to your service area, not in it", "unknown": "Place of performance not stated"}.get(gc, "Outside your service area"), "verified" if g.get("source") in ("sam", "verified") else "calculated")
     bzip = (cd.get("business_zip") or "").strip()
+    pzip = ZD.norm(o.get("pop_zip"))
+    approx = ZD.miles(bzip, pzip) if bzip and pzip else None
     for d in dist:
         if not d["mandatory"]:
             add("location", "unknown", f"Mentioned: a place of business within {d['miles']} miles of {d['of']}. Check whether it is a requirement.", "notice_text", d["quote"])
+        elif bzip and approx is not None:
+            lean = ("which is likely farther than the limit" if approx > d["miles"] + 25 else
+                    "which looks within the limit" if approx < d["miles"] - 15 else "which is close to the limit")
+            add("location", "check", f"Eligibility unconfirmed: the notice requires a place of business within {d['miles']} miles of {d['of']}. "
+                f"From your business ZIP {bzip} to the place of performance ZIP {pzip} is {ZD.phrase(approx)}, {lean}. "
+                "The notice decides how distance is measured; confirm it yourself.", "notice_text", d["quote"])
         elif bzip:
             add("location", "check", f"Eligibility unconfirmed: the notice requires a place of business within {d['miles']} miles of {d['of']}. "
-                f"Your profile's business ZIP is {bzip}; ConstructBid does not measure the distance, so confirm it yourself.", "notice_text", d["quote"])
+                f"Your profile's business ZIP is {bzip}, but the notice gives no place of performance ZIP to estimate from, so confirm the distance yourself.", "notice_text", d["quote"])
         else:
             add("location", "check", f"Eligibility unconfirmed: the notice requires a place of business within {d['miles']} miles of {d['of']}, "
                 "and your business location isn't in your profile.", "notice_text", d["quote"])
+    radius = int(cd.get("max_travel_miles") or 0)
+    if radius and approx is not None:
+        add("travel", "ok" if approx <= radius else "check",
+            f"{ZD.phrase(approx).capitalize()} from your business ZIP; your travel radius is {radius} miles." + ("" if approx <= radius else " Beyond your radius."), "calculated")
+    elif radius and bzip and not pzip:
+        add("travel", "unknown", "No place of performance ZIP is published, so the distance from your business can't be estimated.", "missing")
     # eligibility
     sa = (o.get("set_aside") or "").strip()
     el = rec.get("eligibility") or {}
@@ -310,7 +325,7 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     v = rec.get("value") or {}
     if not bonds:
         if v.get("kind") == "vehicle_ceiling": add("size", "unknown", "Only the total ceiling for the whole contract vehicle is published, not the size of each job.", "verified")
-        elif v.get("kind") == "unknown": add("size", "unknown", "No contract value or bonding requirement is published.", "missing")
+        elif v.get("kind") == "unknown": add("size", "unknown", "No contract value is published, so job size can't be compared with your capacity. This is missing information, not a reason you can't bid.", "missing")
     # readiness
     days = o.get("days")
     for s in visits:
@@ -375,7 +390,49 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
                      "ai_claims": ai, "bonding": bonds, "frozen_key": key,
                      "dates": [{"kind": "site_visit", "date": v_["date"], "mandatory": v_["mandatory"], "passed": v_["passed"], "quote": v_["quote"][:240]} for v_ in visits]
                               + [{"kind": "questions", "date": q_["date"], "passed": q_["passed"], "quote": q_["quote"][:240]} for q_ in qs]}
+    out["assess"]["dimensions"] = dimensions(checks, rec, cd)
     out["headline"] = decision_line(o, cd, out, sc)
+    return out
+
+DIM_ORDER = [("trade", "Trade relevance"), ("formal", "Formal eligibility"), ("geographic", "Geographic eligibility"),
+             ("bonding", "Bonding compatibility"), ("financial", "Financial feasibility"), ("info", "Missing information"), ("readiness", "Bid readiness")]
+_RANK = {"blocker": 3, "check": 2, "unknown": 1, "ok": 0}
+
+def dimensions(checks, rec, cd):
+    """Seven separate answers, each judged only from its own evidence. An unpublished contract value is a gap in
+    financial information, never a formal-eligibility problem; a trade match says nothing about eligibility."""
+    def part(c):
+        d, t = c["dim"], c["text"]
+        if d in ("trade", "scope"): return "trade"
+        if d == "eligibility": return "formal"
+        if d in ("location", "travel"): return "geographic"
+        if d == "size": return "bonding" if t.startswith("Bonding required") else "financial"
+        if d == "readiness": return "readiness"
+        return "info"
+    groups = {k: [] for k, _ in DIM_ORDER}
+    for c in checks: groups[part(c)].append(c)
+    v = rec.get("value") or {}
+    amt = (v.get("high") or v.get("low") or 0) if v.get("kind") in ("listed", "range", "estimate") else 0
+    bonding = cd.get("bonding_capacity") or 0
+    lo, hi = cd.get("pref_min_value") or 0, cd.get("pref_max_value") or 0
+    if amt:
+        if bonding and amt > bonding: groups["financial"].append({"dim": "size", "status": "check", "text": f"Published value {_fm(amt)} is above your {_fm(bonding)} single project bonding.", "source": "verified"})
+        elif hi and amt > hi: groups["financial"].append({"dim": "size", "status": "check", "text": f"Published value {_fm(amt)} is above your preferred maximum job size.", "source": "verified"})
+        elif lo and amt < lo: groups["financial"].append({"dim": "size", "status": "check", "text": f"Published value {_fm(amt)} is below your preferred minimum job size.", "source": "verified"})
+        else: groups["financial"].append({"dim": "size", "status": "ok", "text": f"Published value {_fm(amt)} fits your capacity and preferences.", "source": "verified"})
+    if not groups["bonding"]:
+        groups["bonding"].append({"dim": "size", "status": "unknown", "text": "The notice doesn't state a bonding requirement.", "source": "missing"})
+    if not groups["financial"]:
+        groups["financial"].append({"dim": "size", "status": "unknown", "text": "No contract value is published, so job size can't be compared with your capacity. This is missing information, not a reason you can't bid.", "source": "missing"})
+    if not groups["readiness"]:
+        groups["readiness"].append({"dim": "readiness", "status": "ok", "text": "No site visit or questions deadline found in the notice text.", "source": "calculated"})
+    words = {"ok": "No issue found", "check": "Needs confirmation", "unknown": "Not known", "blocker": "Potential blocker"}
+    out = []
+    for k, label in DIM_ORDER:
+        cs = groups[k]
+        if not cs: st = "ok" if k != "info" else "ok"
+        else: st = max((c["status"] for c in cs), key=lambda x: _RANK[x])
+        out.append({"key": k, "label": label, "status": st, "word": words[st], "items": [c["text"] for c in cs]})
     return out
 
 def _place(o, rec):

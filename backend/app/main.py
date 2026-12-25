@@ -33,7 +33,7 @@ def c2d(c):
     "trial_ends_at":c.trial_ends_at.isoformat() if c.trial_ends_at else None,
     "work_types":getattr(c,"work_types",None) or [],"business_zip":getattr(c,"business_zip",None) or "","aggregate_bonding":getattr(c,"aggregate_bonding",None) or 0,
     "pref_min_value":getattr(c,"pref_min_value",None) or 0,"pref_max_value":getattr(c,"pref_max_value",None) or 0,"role_pref":getattr(c,"role_pref",None) or "",
-    "small_business":getattr(c,"small_business",None),"uei":getattr(c,"uei",None) or "","cage_code":getattr(c,"cage_code",None) or "","website":getattr(c,"website",None) or ""}
+    "small_business":getattr(c,"small_business",None),"uei":getattr(c,"uei",None) or "","cage_code":getattr(c,"cage_code",None) or "","website":getattr(c,"website",None) or "","max_travel_miles":getattr(c,"max_travel_miles",None) or 0}
 NOTIFY_FROM=os.environ.get("NOTIFY_FROM","ConstructBid AI <onboarding@resend.dev>")   # notifications@constructbidai.com once the domain is verified
 SUPPORT_EMAIL=os.environ.get("SUPPORT_EMAIL","")                                         # support@constructbidai.com, used as reply-to
 
@@ -731,7 +731,7 @@ class CompanyUpd(BaseModel):
     notify_enabled:Optional[bool]=None;notify_min_score:Optional[int]=None;theme:Optional[str]=None;certs_confirmed:Optional[bool]=None
     work_types:Optional[list[str]]=None;business_zip:Optional[str]=None;aggregate_bonding:Optional[float]=None
     pref_min_value:Optional[float]=None;pref_max_value:Optional[float]=None;role_pref:Optional[str]=None;small_business:Optional[bool]=None;clear_small_business:Optional[bool]=None
-    uei:Optional[str]=None;cage_code:Optional[str]=None;website:Optional[str]=None
+    uei:Optional[str]=None;cage_code:Optional[str]=None;website:Optional[str]=None;max_travel_miles:Optional[int]=None
 class OppCreate(BaseModel):
     title:str;agency:str;naics:str;location:str;due_date:str;value:float;set_aside:str;scope:str
 class OppUpdate(BaseModel):
@@ -1249,14 +1249,21 @@ def contract_length(start,end):
     if m<=0:return ""
     return f"{m}-month contract" if m<24 else f"{round(m/12)}-year contract"
 
+RC_SERVICE=re.compile(r"\b(maintenance|janitorial|custodial|grounds|mowing|preventive|preventative|o&m|operations? and maintenance|services?\b|inspections?|testing|monitoring|recurring|annual|base (year|period)|option (year|period)s?)\b",re.I)
+RC_VEHICLE=re.compile(r"\b(idiq|indefinite[- ]delivery|matoc|satoc|macc|bpa|blanket purchase)\b",re.I)
+RC_PROJECT=re.compile(r"\b(construct(ion)?|construction only|renovat\w*|replac\w*|repair|install\w*|upgrade|roof\w*|demoli\w*|build(ing)?|addition|alteration|paving|rehabilitat\w*|modernization)\b",re.I)
 def recurrence_label(x,n):
-    """Honest signals only: the contract's own length, and how many similar contracts the same office has in this list.
-    No claim that the work will be re-solicited."""
-    parts=[]
-    if re.search(r"\b(idiq|indefinite|matoc|satoc|bpa|blanket)\b",(x.get("description") or "")+" "+(x.get("award_type") or ""),re.I):
-        parts.append("A multiple-order contract; follow-on work often comes as a new vehicle")
-    elif x.get("length") and re.search(r"year",x["length"]):parts.append("Multi-year work, often re-solicited when it ends")
-    return parts
+    """What kind of work this was, from the award's own description and type. Only evidence-backed labels; never
+    "confirmed upcoming" or "announced" without a linked notice (none are linked yet). One-time construction is never
+    described as likely to be re-solicited."""
+    d=(x.get("description") or "")+" "+(x.get("award_type") or "")
+    if RC_VEHICLE.search(d):
+        return["Multiple-order contract (IDIQ, MATOC or BPA): when it ends, the agency may or may not set up a new one. Not confirmed."]
+    if RC_SERVICE.search(d) and not re.search(r"construction only",d,re.I):
+        return["Recurring maintenance or service: this kind of work is often competed again when the contract ends. Not confirmed."]
+    if RC_PROJECT.search(d):
+        return["One-time construction project: finished work isn't usually competed again. Useful mainly to see who wins this work and at what size."]
+    return["Not enough information to say whether this work recurs."]
 
 @app.get("/api/recompetes/watch")
 def rc_watch_list(request:Request):
@@ -1457,6 +1464,9 @@ def upd_co(data:CompanyUpd,request:Request,bg:BackgroundTasks):
             if k=="business_zip":
                 v=str(v).strip()[:5]
                 if v and not re.fullmatch(r"\d{5}",v):raise HTTPException(400,"ZIP code must be 5 digits")
+            if k=="max_travel_miles":
+                v=int(v)
+                if not 0<=v<=3000:raise HTTPException(400,"Travel radius must be 0 to 3,000 miles (0 means no limit)")
             if k=="role_pref" and v not in("","prime","sub","both"):raise HTTPException(400,"Choose prime, sub or both")
             if k=="uei":
                 v=str(v).strip().upper()
@@ -2116,10 +2126,8 @@ def rec_for(d,cd,pub=None,ca=None,text=None):
     """The one recommendation every screen, alert and digest uses: the frozen engine (app/recommend.py, under benchmark)
     followed by the deterministic second-stage assessment (app/assess.py) that reads the notice text for requirements."""
     t=text if text is not None else (d.get("_text") or "")
-    r=REC.recommend(d,cd,pub,ca,text=t)
-    try:r=ASSESS.assess(d,cd,r,pub=pub,company_ai=ca,text=t)
-    except Exception as e:
-        print("[ASSESS] skipped",type(e).__name__,str(e)[:120],flush=True)
+    from app import engine as ENGINE
+    r=ENGINE.recommend(d,cd,pub,ca,text=t)
     st=d.get("status") or "new"   # the frozen engine doesn't know the company's own stage; "Decide now" is wrong once pursued
     if st=="pursuing":r["next"]="Work through the bid checklist, then mark it submitted."
     elif st=="submitted":r["next"]="Wait for the award decision, then record won or lost."

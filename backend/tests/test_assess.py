@@ -124,7 +124,7 @@ def test_sources_sought_market_research_is_not_sole_source():
 def test_distance_rule_never_reads_as_met():
     r = A.assess(DSCR_O, dict(CO, business_zip="22801"), dict(REC_STRONG), pub={"requirements": [], "documents": []}, text=DSCR, today=TODAY)
     t = next(c["text"] for c in r["assess"]["checks"] if "120 miles" in c["text"])
-    assert t.startswith("Eligibility unconfirmed") and "22801" in t and "confirm it yourself" in t
+    assert t.startswith("Eligibility unconfirmed") and "22801" in t and "confirm the distance yourself" in t
     assert r["assess"]["eligibility"] == "unconfirmed"
     assert "Eligibility unconfirmed" in r["headline"]
     assert not any(c["status"] == "ok" and "miles" in c["text"] for c in r["assess"]["checks"])
@@ -186,3 +186,30 @@ def test_checklist_endpoint_builds_from_the_contract(tmp_path):
     c.put(f"/api/opportunities/{o['id']}/checklist", headers=h, json={"items": [dict(d["items"][0], done=True)]})
     d2 = c.get(f"/api/opportunities/{o['id']}/checklist", headers=h).json()
     assert d2["items"][0]["done"] is True and d2["items"][0]["source"] and len(d2["suggested"]) == len(d["items"]) - 1
+
+
+def test_zip_distance_is_labeled_approximate_and_never_settles_eligibility():
+    o = dict(DSCR_O, pop_zip="23297")
+    far = A.assess(o, dict(CO, business_zip="22801"), dict(REC_STRONG), pub={"requirements": [], "documents": []}, text=DSCR, today=TODAY)
+    t = next(c["text"] for c in far["assess"]["checks"] if "120 miles" in c["text"])
+    assert "straight line between ZIP areas (approximate, not a driving distance)" in t and "about 102 miles" in t and "confirm it yourself" in t
+    assert far["assess"]["eligibility"] == "unconfirmed"
+    near = A.assess(o, dict(CO, business_zip="23666"), dict(REC_STRONG), pub={"requirements": [], "documents": []}, text=DSCR, today=TODAY)
+    tn = next(c["text"] for c in near["assess"]["checks"] if "120 miles" in c["text"])
+    assert "looks within the limit" in tn and near["assess"]["eligibility"] == "unconfirmed"
+    assert near["key"] == REC_STRONG["key"]     # an approximate distance never changes the rating
+
+def test_travel_radius_check():
+    o = dict(DSCR_O, pop_zip="23297")
+    r = A.assess(o, dict(CO, business_zip="22801", max_travel_miles=50), dict(REC_STRONG), pub={"requirements": [], "documents": []}, text=DSCR, today=TODAY)
+    t = [c for c in r["assess"]["checks"] if c["dim"] == "travel"][0]
+    assert t["status"] == "check" and "Beyond your radius" in t["text"] and "approximate" in t["text"]
+
+def test_dimensions_keep_missing_value_out_of_eligibility():
+    r = A.assess(DSCR_O, CO, dict(REC_STRONG), pub={"requirements": [], "documents": []}, text=DSCR, today=TODAY)
+    d = {x["key"]: x for x in r["assess"]["dimensions"]}
+    assert [x["key"] for x in r["assess"]["dimensions"]] == ["trade", "formal", "geographic", "bonding", "financial", "info", "readiness"]
+    assert d["financial"]["status"] == "unknown" and any("not a reason you can't bid" in i for i in d["financial"]["items"])
+    assert d["geographic"]["status"] == "check"        # the distance rule
+    assert d["trade"]["status"] == "ok"                # a trade match ...
+    assert d["formal"]["status"] != "ok" or "Small Business" not in (DSCR_O.get("set_aside") or "")   # ... says nothing about eligibility

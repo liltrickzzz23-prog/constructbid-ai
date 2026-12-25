@@ -238,7 +238,7 @@ button.fact:hover .l{color:var(--hero-text);text-decoration:underline}
 .facts3.wide .v{font:700 24px/1.2 var(--font-display)}
 .tbl{background:var(--surf);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .tr{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) 120px 140px 110px;gap:14px;padding:12px 16px;border-top:1px solid var(--line);align-items:center;font-size:13.5px}
-.tr:first-child{border-top:0}.tr.th{font-size:12px;color:var(--muted);font-weight:600;background:var(--surf2)}
+.tr:first-child{border-top:0}.tr.th{font-size:12px;color:var(--muted);font-weight:600;background:var(--surf2);position:sticky;top:0;z-index:2}
 .tbl.docs .tr{grid-template-columns:minmax(0,1fr) auto}
 .num{text-align:right;font-variant-numeric:tabular-nums}
 .report{white-space:pre-wrap;font:13px/1.55 var(--font-mono);background:var(--surf2);border:1px solid var(--line);border-radius:8px;padding:14px;margin:0;max-height:520px;overflow:auto}
@@ -1483,11 +1483,11 @@ function render(){
   const views={opps:viewOpps,more:viewMore,today:viewToday,pipe:viewPipeline,cal:viewCalendar,company:viewCompany,recomp:viewRecompetes,field:viewField,insights:viewInsights,library:viewLibrary,compare:viewCompare,settings:viewSettings};
   if(S.view==='onboarding'){ root.innerHTML=viewOnboarding(); return; }
   const v = views[S.view] ? views[S.view]() : viewClassic({recomp:'Recompetes',field:'Field Reports',insights:'Insights',library:'Library',company:'Company'}[S.view]||'This page');
-  const focusQ = document.activeElement?.id==='q'; const pos = focusQ? document.activeElement.selectionStart : 0;
+  const fid = document.activeElement?.dataset?.keepfocus || (document.activeElement?.id==='q'?'q':''); const focusQ = !!fid; const pos = focusQ? document.activeElement.selectionStart : 0;
   const paint=()=>{ root.innerHTML = shell(linkBanner()+v)+(S.view==='opps'&&S.bulk.size?bulkBar():cmpBar()); };
   if(S._lastView===S.view) keepView(root, paint); else paint();   // a different page starts at the top
   S._lastView=S.view;
-  if(focusQ){ const q=$('#q'); q.focus(); q.setSelectionRange(pos,pos); }
+  if(focusQ){ const q=fid==='q'?$('#q'):document.querySelector(`[data-keepfocus="${fid}"]`); if(q){ q.focus(); try{ q.setSelectionRange(pos,pos); }catch{} } }
 }
 
 /* ---------- Events (delegated) ---------- */
@@ -1545,7 +1545,7 @@ function factIds(i){
   return all.filter(x=>!x.closed && x.days!==null && x.days<=7 && (x.status==='pursuing'||(!x.decided&&x.fit.practical))).map(x=>x.id);
 }
 document.addEventListener('change', e=>{ if(e.target.dataset?.rcf){ P.rcF={...(P.rcF||{}),[e.target.dataset.rcf]:e.target.value?(isNaN(+e.target.value)?e.target.value:+e.target.value):''}; render(); return; } if(e.target.dataset?.pick){ const id=e.target.dataset.pick; e.target.checked?S.bulk.add(id):S.bulk.delete(id); render(); return; } const f=e.target.dataset?.f; if(f){ S[f]=e.target.value; S.onlyIds=null; render(); } if(e.target.dataset?.check!==undefined){ toggleCheck(S.sel, +e.target.dataset.check); } });
-document.addEventListener('input', e=>{ if(e.target.id==='q'){ S.q=e.target.value; S.onlyIds=null; render(); } });
+document.addEventListener('input', e=>{ if(e.target.id==='q'){ S.q=e.target.value; S.onlyIds=null; render(); return; } if(e.target.dataset?.rcq!==undefined){ P.rcQ=e.target.value; render(); } });
 document.addEventListener('submit', async e=>{
   if(e.target.id==='forgotForm'){ e.preventDefault(); const f=new FormData(e.target); $('#forgotErr').textContent='';
     try{ const d=await api('/api/password/forgot',{method:'POST',body:JSON.stringify({email:f.get('email')})}); const ok=$('#forgotOk'); ok.textContent=d.message; ok.style.display='block'; }catch(err){ $('#forgotErr').textContent=err.message; } return; }
@@ -1674,7 +1674,7 @@ function viewRecompetes(){
   if(!P.rcw && !P.rcw_err) pageLoad('rcw', ()=>api('/api/recompetes/watch'));
   const d=P[key]; const watched=new Set((P.rcw||[]).map(w=>w.award_id)); const tab=P.rcTab||'list';
   const f0=(d&&d.filters)||{};
-  const head=`<div class="top"><div><h1>Recompetes</h1><div class="sub">Federal contracts in your NAICS codes that end in the next 12 months. Agencies often re-solicit this kind of work, so this is an early warning list, not a list of open bids.</div></div>
+  const head=`<div class="top"><div><h1>Recompetes</h1><div class="sub">Federal contracts in your NAICS codes that end in the next 12 months, from USAspending award records. An ending contract is not an upcoming bid: recurring maintenance and service work is often competed again, one-time construction usually is not. Each row says which it looks like.</div></div>
     <div class="acts"><div class="seg"><button class="${size==='fit'?'on':''}" data-rcsize="fit" title="Award values up to your single-project bonding capacity">Fits my bonding</button><button class="${size==='any'?'on':''}" data-rcsize="any">Any size, for teaming</button></div>${(f0.my_states||[]).length?`<div class="seg"><button class="${f0.where==='area'?'on':''}" data-rcwhere="area">My states</button><button class="${f0.where==='all'?'on':''}" data-rcwhere="all">All states</button></div>`:''}</div></div>
     <div class="tabs"><button class="tab ${tab==='list'?'on':''}" data-rctab="list">Ending soon <span class="c">${d&&d.recompetes?d.recompetes.length:''}</span></button><button class="tab ${tab==='watch'?'on':''}" data-rctab="watch">Watching <span class="c">${P.rcw?P.rcw.length:''}</span></button></div>`;
   const watchBtn=r=>`<button class="btn sm ${watched.has(r.award_id)?'on':''}" data-rcwatch="${esc(r.award_id)}" aria-pressed="${watched.has(r.award_id)}">${ic(watched.has(r.award_id)?'saved':'save')}${watched.has(r.award_id)?'Watching':'Watch'}</button>`;
@@ -1699,11 +1699,17 @@ function viewRecompetes(){
   const rt=d.retrieval||{};
   const fs=P.rcF||{}; let rows=(d.recompetes||[]).slice();
   if(fs.st) rows=rows.filter(r=>r.state===fs.st); if(fs.naics) rows=rows.filter(r=>r.naics===fs.naics); if(fs.m) rows=rows.filter(r=>(r.days_out??999)<=fs.m*30.4); if(fs.min) rows=rows.filter(r=>(+r.value||0)>=fs.min);
-  rows.sort((a,b)=>(a.days_out??9e9)-(b.days_out??9e9));
+  if(fs.ag) rows=rows.filter(r=>agencyShort(r.sub_agency||r.agency)===fs.ag);
+  if(fs.kind) rows=rows.filter(r=>((r.recurrence||[])[0]||'').startsWith(fs.kind));
+  if(P.rcQ){ const q=P.rcQ.toLowerCase(); rows=rows.filter(r=>[r.description,r.incumbent,r.agency,r.sub_agency,r.naics].join(' ').toLowerCase().includes(q)); }
+  const srt=fs.sort||'end';
+  rows.sort((a,b)=>srt==='value'?(+b.value||0)-(+a.value||0):srt==='valueasc'?(+a.value||0)-(+b.value||0):(a.days_out??9e9)-(b.days_out??9e9));
   const opts=(vals,cur,k,lab)=>`<select class="sel ${cur?'active':''}" data-rcf="${k}" aria-label="${lab}"><option value="">${lab}: all</option>${vals.map(v=>`<option value="${esc(v[0])}" ${String(cur)===String(v[0])?'selected':''}>${esc(v[1])}</option>`).join('')}</select>`;
   const states=[...new Set((d.recompetes||[]).map(r=>r.state).filter(Boolean))].sort().map(x=>[x,stateName(x)]);
   const codes=[...new Set((d.recompetes||[]).map(r=>r.naics).filter(Boolean))].sort().map(x=>[x,x]);
-  const tools=`<div class="tools">${opts(states,fs.st||'','st','State')}${opts(codes,fs.naics||'','naics','NAICS')}${opts([[3,'Within 3 months'],[6,'Within 6 months'],[12,'Within 12 months']],fs.m||'','m','Ends')}${opts([[250000,'$250K+'],[1000000,'$1M+']],fs.min||'','min','Value')}<span class="count">${plural(rows.length,'contract')}</span></div>`;
+  const agencies=[...new Set((d.recompetes||[]).map(r=>agencyShort(r.sub_agency||r.agency)).filter(Boolean))].sort().map(x=>[x,x]);
+  const kinds=[['Recurring','Recurring maintenance or service'],['One-time','One-time construction'],['Multiple-order','Multiple-order contracts'],['Not enough','Not enough information']];
+  const tools=`<div class="tools"><input class="inp" style="max-width:220px" placeholder="Search description, holder" aria-label="Search recompetes" data-rcq data-keepfocus="rcq" value="${esc(P.rcQ||'')}">${opts(agencies,fs.ag||'','ag','Agency')}${opts(kinds,fs.kind||'','kind','Kind of work')}${opts([['end','Ending soonest'],['value','Largest first'],['valueasc','Smallest first']],fs.sort||'','sort','Sort')}${opts(states,fs.st||'','st','State')}${opts(codes,fs.naics||'','naics','NAICS')}${opts([[3,'Within 3 months'],[6,'Within 6 months'],[12,'Within 12 months']],fs.m||'','m','Ends')}${opts([[250000,'$250K+'],[1000000,'$1M+']],fs.min||'','min','Value')}<span class="count">${plural(rows.length,'contract')}</span></div>`;
   const scope=`<p class="muted" style="font-size:12.5px;margin:0 0 14px">Source: USAspending.gov award records${f.naics&&f.naics.length?` for NAICS ${esc(f.naics.join(', '))}`:''}${f.where==='area'&&(f.states||[]).length?`, work performed in ${esc(f.states.join(', '))}`:''}${size==='fit'&&f.max_value?`, total values up to ${moneyL(f.max_value)}, your single-project bonding capacity`:''}. Values are the total obligated over the contract's life, which can be more than one year of work.${rt.complete===false?` USAspending returns results largest first and we read a limited number per size range, so some contracts may be missing; narrower filters help.`:''}${d.cached&&d.fetched_at?` Updated ${esc(fmtDay(d.fetched_at.slice(0,10)))}.`:''}</p>`;
   if(d.error) return head+`<div class="banner">${ic('alert')}${esc(d.note||'Recompete data is temporarily unavailable.')} <button class="linkbtn" data-pagereload="${key}">Try again</button></div>`;
   if(!(d.recompetes||[]).length) return head+note+scope+`<div class="empty"><h3>No contracts ending soon</h3><p style="margin:0">Nothing in your codes ends in the next 12 months${size==='fit'?' at a size within your bonding. Try “Any size” to find teaming partners':''}.</p></div>`;
@@ -1969,7 +1975,7 @@ fetch('/api/public-config').then(r=>r.ok?r.json():null).then(d=>{ if(d){ Object.
 /* Checker answers carried into the account, so nothing is asked twice. Kept on this device only, cleared once applied. */
 function covSaved(){ try{ return JSON.parse(localStorage.getItem('cb_cov')||'null'); }catch{ return null; } }
 function covToProfile(p){ if(!p) return null; const regions=(p.states||[]).includes('NATIONWIDE')?['Nationwide']:(p.states||[]);
-  return {naics:p.naics||[],services:[...(p.trades||[]),...(p.services||[])],regions,certifications:p.certifications||[],...(p.bonding_capacity?{bonding_capacity:p.bonding_capacity}:{})}; }
+  return {naics:p.naics||[],services:[...(p.trades||[]),...(p.services||[])],regions,certifications:p.certifications||[],certs_confirmed:true,...(p.bonding_capacity?{bonding_capacity:p.bonding_capacity}:{})}; }
 function viewCheck(){
   if(!COV.opts){ api('/api/coverage/options').then(o=>{ COV.opts=o; render(); }).catch(e=>{ COV.err=e.message; COV.opts={trades:[],certifications:[]}; render(); });
     return `<div class="obwrap"><div class="muted" role="status">Loading…</div></div>`; }

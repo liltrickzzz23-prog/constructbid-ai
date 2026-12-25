@@ -14,7 +14,7 @@ with full records; otherwise the result says so.
 """
 import re, time, statistics, threading
 from datetime import date, datetime, timedelta
-from app import recommend as REC, trades as TR, sync as SYNC, ingest as ING, geo as GEO
+from app import recommend as REC, trades as TR, sync as SYNC, ingest as ING, geo as GEO, engine as ENGINE
 
 POOL_DAYS = 95
 CACHE_SECONDS = 6 * 3600
@@ -102,8 +102,11 @@ def profile_from(inp):
     certs = [c for c in (inp.get("certifications") or []) if c in CERT_CHOICES]
     try: bond = max(0.0, min(float(inp.get("bonding_capacity") or 0), 5e9))
     except (TypeError, ValueError): bond = 0.0
+    sb = inp.get("small_business")
+    zipc = re.sub(r"\D", "", str(inp.get("business_zip") or ""))[:5]
     return {"name": "Coverage check", "naics": naics, "services": [TR.NAME[t] for t in trades] + services, "certifications": certs,
-            "certs_confirmed": True, "regions": regions, "bonding_capacity": bond}, trades
+            "certs_confirmed": True, "regions": regions, "bonding_capacity": bond,
+            "small_business": sb if isinstance(sb, bool) else None, "business_zip": zipc if len(zipc) == 5 else ""}, trades
 
 def _opp(n, today):
     o = {"title": n.get("title") or "", "naics": n.get("naics") or "", "set_aside": n.get("set_aside") or "", "due_date": n.get("due_date") or "",
@@ -141,9 +144,9 @@ def assess(procs, meta, inp, today=None):
         if not (by_naics or by_trade): continue
         first = _d(grp[0].get("sam_posted_date")); last = _d(n.get("sam_posted_date"))
         if not first or not last or first > today: continue
-        then = REC.recommend(_opp(n, last), cd, text=n.get("_desc") or "", today=last)        # as it looked when posted
+        then = ENGINE.recommend(_opp(n, last), cd, text=n.get("_desc") or "", today=last)     # as it looked when posted
         t_then = _tier(then, cd)
-        now = REC.recommend(_opp(n, today), cd, text=n.get("_desc") or "", today=today)       # as it stands today
+        now = ENGINE.recommend(_opp(n, today), cd, text=n.get("_desc") or "", today=today)    # as it stands today (same pipeline as the app)
         t_now = _tier(now, cd); open_now = t_now in ("strong", "review") and now["key"] != "closed" and ING.is_open(_opp(n, today), today) is not False \
             and (not n.get("due_date") or (_d(n.get("due_date")) or today) >= today) and (n.get("sam_active") or "").lower() != "no"
         if not t_then and not open_now: continue
@@ -185,10 +188,15 @@ def assess(procs, meta, inp, today=None):
                 "place": ", ".join(x for x in (n.get("pop_city"), n.get("pop_state") or n.get("pop_country")) if x), "posted": f["first"].isoformat(),
                 "due": (n.get("due_date") or "")[:10], "status": "open" if f["open_now"] else "past", "fit": "strong" if (f["now_tier"] if f["open_now"] else f["tier"]) == "strong" else "review",
                 "headline": r.get("headline") or r.get("label") or "", "set_aside": n.get("set_aside") or "", "sam_url": f"https://sam.gov/opp/{n.get('sam_notice_id')}/view",
-                "versions": f["versions"]}
+                "versions": f["versions"], "eligibility": (r.get("assess") or {}).get("eligibility") or "",
+                "confirm": next((c["text"] for c in (r.get("assess") or {}).get("checks") or [] if c["status"] in ("check", "unknown") and c["dim"] in ("eligibility", "location")), "")[:220]}
     return {"profile": {"trades": [TR.NAME[t] for t in trades], "services": cd["services"][len(trades):], "states": cd["regions"], "certifications": cd["certifications"],
                         "bonding_capacity": cd["bonding_capacity"], "naics": cd["naics"], "trade_keys": trades},
-            "windows": windows, "rate": rate, "open_now": {"total": len(open_now), "strong": sum(1 for f in open_now if f["now_tier"] == "strong")},
+            "windows": windows, "rate": rate, "open_now": {"total": len(open_now), "strong": sum(1 for f in open_now if f["now_tier"] == "strong"),
+                         "to_confirm": sum(1 for f in open_now if ((f["r"].get("assess") or {}).get("eligibility") == "unconfirmed"))},
+            "limits": ("The checker uses the same matching as the app, but knows less about you: unless you answered them here, it doesn't know "
+                       "your business location or whether you are small under each NAICS size standard, so opportunities that depend on those show as "
+                       "'to confirm'. It reads notice text only, not attachments, and covers federal SAM.gov notices only."),
             "verdict": verdict, "examples": [card(f) for f in ex + hist], "data": {"history_from": meta.get("history_from"), "as_of": today.isoformat(),
             "source": "SAM.gov contract opportunities (federal only)"}}
 

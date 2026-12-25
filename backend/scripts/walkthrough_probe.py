@@ -99,6 +99,16 @@ def main():
     for x in [x for x in opps if re.search(r"rental|rent\b|lease", x["title"] or "", re.I)][:8]:
         P("rental-like:", x["title"][:80], "|", x["rec"]["key"], "|", x.get("naics"), "| psc", x.get("psc_code"))
     se = SessionLocal()
+    # 4D (Dec 24 assignment): every notice with a mileage rule, with its own wording, amendments and place of performance.
+    from app import assess as ASSESS
+    for o in se.query(Opportunity).filter(Opportunity.company_id == co.id).all():
+        t = o.description_text or ""
+        lim = ASSESS.distance_limits(t)
+        if not lim: continue
+        P("distance:", o.title[:70], "| sol", o.sam_sol_number, "| notice", o.sam_notice_id, "| posted", o.sam_posted_date, "| type", o.sam_type,
+          "| pop", o.pop_city, o.pop_state, o.pop_zip, "| rules", [(d["miles"], d["of"], d["mandatory"]) for d in lim])
+        for d in lim: P("   quote:", d["quote"][:400])
+        for m in re.finditer(r"amendment[^.]{0,200}(mile|place of business)[^.]{0,120}", t, re.I): P("   amendment mention:", m.group(0)[:300])
     for pat in (r"DSCR.*(B70|Building 70|BLDG 70)|Building 70 Roof", r"NIH.*(MACC|MULTIPLE.AWARD)"):
         hits = [o for o in se.query(Opportunity).filter(Opportunity.company_id == co.id).all() if re.search(pat, o.title or "", re.I)]
         for o in hits[:2]:
