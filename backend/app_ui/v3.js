@@ -38,6 +38,7 @@ window.checksBlock=function(A){
 };
 const KIND={required:['Required','urgent'],recommended:['Recommended',''],optional:['Optional',''],verify:['Verify','warn']};
 window.checklistBlock=function(x,cl){
+  if(!P.docs&&!P.docs_err) pageLoad('docs',()=>api('/api/documents')).then(()=>{ if(S.sel===x.id) renderPanel(); });
   const items=cl||[]; const pr=propFor(x.id);
   const done=items.filter(i=>(i.state||(i.done?'done':'open'))!=='open').length;
   const sg=(S.clSuggest||{})[x.id]||[];
@@ -47,8 +48,9 @@ window.checklistBlock=function(x,cl){
       <div style="flex:1;min-width:0"><span class="${st!=='open'?'muted':''}" style="${st==='na'?'text-decoration:line-through':''}">${esc(it.text)}</span>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:3px"><span class="tag ${KIND[it.kind||'recommended'][1]}">${KIND[it.kind||'recommended'][0]}</span>${it.custom?'<span class="tag">Your task</span>':''}${it.due?`<span class="tag ${past?'urgent':'warn'}">${past?'Passed ':''}${esc(fmtDate(it.due,{month:'short',day:'numeric'}))}</span>`:''}${it.section&&pr?`<button class="linkbtn" style="font-size:12px" data-propopen="${pr.id}" data-propsec="${esc(it.section)}">Proposal section</button>`:''}</div>
         ${it.quote?`<span class="li-s q2" style="display:block">“${esc(it.quote)}”</span>`:''}
+        ${it.doc_id?(()=>{ const dd=(P.docs||[]).find(z=>z.id===it.doc_id); return dd?`<div style="font-size:12.5px;margin-top:3px">${ic('doc')} <button class="linkbtn" data-docdl="${esc(dd.id)}">${esc(dd.name)}</button>${dd.expiry==='expired'?' <span class="tag urgent">Expired</span>':dd.expiry==='soon'?' <span class="tag warn">Expires soon</span>':''}</div>`:''; })():''}
         ${P.clNote===x.id+':'+i?`<form data-clnoteform="${i}" style="display:flex;gap:6px;margin-top:6px"><input name="note" value="${esc(it.note||'')}" placeholder="Note for your team" aria-label="Note"><button class="btn sm">Save</button></form>`:it.note?`<div class="muted" style="font-size:12.5px;margin-top:3px">Note: ${esc(it.note)}</div>`:''}</div>
-      <div style="display:flex;gap:4px;align-items:flex-start">${it.source?srcTag(it.source):''}<button class="btn sm quiet" data-clnote="${i}" aria-label="Add a note">${ic('doc')}</button>${it.custom?`<button class="btn sm quiet" data-cldel="${i}" aria-label="Delete task">${ic('x')}</button>`:''}</div></div>`; };
+      <div style="display:flex;gap:4px;align-items:flex-start">${it.source?srcTag(it.source):''}<select class="sel" data-cldoc="${i}" aria-label="Link a Library document" title="Link a Library document" style="max-width:120px"><option value="">${it.doc_id?'Unlink document':'Link document'}</option>${(P.docs||[]).map(dd=>`<option value="${esc(dd.id)}" ${it.doc_id===dd.id?'selected':''}>${esc(clip(dd.name,40))}</option>`).join('')}</select><button class="btn sm quiet" data-clnote="${i}" aria-label="Add a note">${ic('doc')}</button>${it.custom?`<button class="btn sm quiet" data-cldel="${i}" aria-label="Delete task">${ic('x')}</button>`:''}</div></div>`; };
   return `<section class="dsec"><h3>Bid checklist <span class="src">${items.length?done+' of '+items.length+' done or not applicable':''}</span></h3>
     ${cl?items.map(row).join(''):'<div class="skel" style="height:12px;width:70%"></div>'}
     ${sg.length?`<div class="note" style="margin-top:10px"><b>Found in the notice since you started:</b> ${sg.map((it,i)=>`<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span style="flex:1">${it.changed?`<b>Changed:</b> ${esc(it.text)}${it.was?` <span class="muted">(was: ${esc(it.was.text||'')}${it.was.due?', '+esc(it.was.due):''})</span>`:''}`:esc(it.text)}</span><button class="btn sm" data-cladd="${i}" data-id="${x.id}">${it.changed?'Replace':'Add'}</button></div>`).join('')}<div class="muted" style="font-size:12px;margin-top:6px">Your ticks and notes are never changed automatically.</div></div>`:''}
@@ -252,10 +254,11 @@ function frRefreshLists(){ Object.keys(P).filter(k=>k.startsWith('frl_')).forEac
 const PPF=[['project_name','Project name',1],['customer','Customer or agency'],['location','Location'],['contract_number','Contract number'],['contract_value','Contract value'],['start_date','Start (YYYY-MM)'],['end_date','End (YYYY-MM)'],['scope','Scope of the contract',2],['work_performed','Work your company performed',2],['outcome','Outcome (only what is true)',2],['reference_name','Reference name'],['reference_contact','Reference phone or email']];
 const _vl=window.viewLibrary;
 window.viewLibrary=function(){
-  if(P.libTab!=='pp'){ const h=_vl(); return h.replace('<div class="tabs">',`<div class="tools" style="margin:0 0 10px"><input class="inp" data-libq data-keepfocus="libq" placeholder="Search your Library" value="${esc(P.libQ||'')}" aria-label="Search the Library"></div><div class="tabs">`).replace(/(<button class="tab [^"]*" data-libtab="docs">[\s\S]*?<\/button>)/,`$1<button class="tab" data-libtab="pp">Past performance <span class="c">${P.pps?P.pps.length:''}</span></button>`); }
+  const used=`<p class="muted" style="font-size:12.5px;margin:-4px 0 10px">Where this is used: a proposal only includes Library entries and past performance you insert yourself. The capability statement uses your company overview, capabilities and past performance records not marked confidential. Uploaded documents are never sent to an AI service.</p>`;
+  if(P.libTab!=='pp'){ const h=_vl(); return h.replace('<div class="tabs">',used+`<div class="tools" style="margin:0 0 10px"><input class="inp" data-libq data-keepfocus="libq" placeholder="Search your Library" value="${esc(P.libQ||'')}" aria-label="Search the Library"></div><div class="tabs">`).replace(/(<button class="tab [^"]*" data-libtab="docs">[\s\S]*?<\/button>)/,`$1<button class="tab" data-libtab="pp">Past performance <span class="c">${P.pps?P.pps.length:''}</span></button>`); }
   if(!P.pps&&!P.pps_err) pageLoad('pps',()=>api('/api/past-performance'));
   const head=`<div class="top"><div><h1>Library</h1><div class="sub">Reusable proposal writing, past performance and the documents agencies keep asking for.</div></div><div class="acts"><button class="btn primary" data-ppnew>${ic('plus')}New record</button></div></div>
-    <div class="tabs"><button class="tab" data-libtab="snips">Proposal content</button><button class="tab" data-libtab="docs">Documents</button><button class="tab on" data-libtab="pp">Past performance <span class="c">${P.pps?P.pps.length:''}</span></button></div>`;
+    ${used}<div class="tabs"><button class="tab" data-libtab="snips">Proposal content</button><button class="tab" data-libtab="docs">Documents</button><button class="tab on" data-libtab="pp">Past performance <span class="c">${P.pps?P.pps.length:''}</span></button></div>`;
   if(!P.pps) return head+pageErr('pps')+pageLoading();
   const e=P.ppEdit;
   const form=e?`<form class="card fcard" id="ppForm" style="margin-bottom:16px"><div class="sect"><h2>${e.id?'Edit record':'New past performance record'}</h2></div><div class="igrid">${PPF.filter(f=>f[2]!==2).map(([k,l,r])=>field(l,`<input name="${k}" ${r?'required':''} value="${esc(k==='contract_value'&&e[k]?Math.round(e[k]).toLocaleString():(e[k]||''))}" ${k==='contract_value'?'inputmode="numeric"':''}>`)).join('')}</div>
@@ -329,6 +332,7 @@ document.addEventListener('input', e=>{
 });
 document.addEventListener('change', async e=>{
   const t=e.target; const d=t.dataset||{};
+  if(d.cldoc!==undefined){ const id=S.sel; const it=(S.checklist[id]||[])[+d.cldoc]; if(!it) return; if(t.value) it.doc_id=t.value; else delete it.doc_id; renderPanel(); saveChecklist(id); return; }
   if(d.pform!==undefined){ P.pdraft.forms[+d.pform].have=t.checked; dirty(); return; }
   if(d.pack!==undefined){ const a=new Set(P.pdraft.acks.amendments||[]); t.checked?a.add(d.pack):a.delete(d.pack); P.pdraft.acks.amendments=[...a]; dirty(); return; }
   if(d.patt!==undefined){ P.pdraft.acks.attachments_read=t.checked; dirty(); return; }
