@@ -127,7 +127,7 @@ Test names: `v3` = tests/test_zz_v3.py, `e2e3` = tests/test_zz_e2e_v3.py (browse
 | ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
 |---|---|---|---|---|---|---|---|
 | E1 | 1 | The contractor flow, failure, empty and isolation cases, AI unavailable, phone and desktop, realistic data | Classic scenario | `e2e` (signup to submission) and `e2e3` (pursue to win, proposal export, field report, phone width); `v3` covers isolation, conflicts and empty states | VC | 256 tests passed Dec 25 | Seed data is fictional plus real pre-Dec 22 notices |
-| E2 | 1 | Deployed to staging and checked | Older build | 553031f pushed to redesign-phase1 | IV | Staging deploy | See audit doc for the post-deploy check |
+| E2 | 1 | Deployed to staging and checked | Older build | 74dbe01 deployed to staging (Railway status SUCCESS, application startup logged, Dec 25 04:30 UTC) | IV | Deployment 43928c2e | Not clicked through in a browser on staging this cycle; the same build passed the local browser tests |
 
 ## Counts (reconciled Dec 25, counted from the tables above)
 - Total requirements: 58.
