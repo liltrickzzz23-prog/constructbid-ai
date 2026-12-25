@@ -1126,9 +1126,12 @@ def test_recompete_descriptions_lengths_and_labels():
     assert m.contract_length("2022-01-01", "2027-01-01") == "5-year contract"
     assert m.contract_length("2026-01-01", "2026-10-01") == "9-month contract"
     x = {"description": "IDIQ for roofing", "award_type": "", "length": "5-year contract"}
-    assert any("multiple-order" in t for t in m.recurrence_label(x, 1))
-    assert m.recurrence_label({"description": "", "length": ""}, 30) == []   # office volume is shown as a note, not a label
-    assert m.recurrence_label({"description": "", "length": ""}, 1) == []
+    assert any("Multiple-order" in t for t in m.recurrence_label(x, 1))
+    # office volume is a note, not a label; no description means "not enough information", never a re-solicitation claim
+    assert m.recurrence_label({"description": "", "length": ""}, 30) == m.recurrence_label({"description": "", "length": ""}, 1) == ["Not enough information to say whether this work recurs."]
+    one = m.recurrence_label({"description": "Construction only: replace low pressure condensate piping", "length": "2-year contract"}, 1)[0]
+    assert one.startswith("One-time construction") and "re-solicit" not in one and "competed again" in one
+    assert m.recurrence_label({"description": "Grounds maintenance services", "length": "5-year contract"}, 1)[0].startswith("Recurring maintenance")
 
 def test_recompete_watch_list(auth):
     d = {"incumbent": "Acme", "agency": "VA", "value": 900000, "end_date": "2027-06-30", "secret": "dropped"}
