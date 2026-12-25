@@ -53,6 +53,18 @@ def main():
         notes.append(f"freeze recorded on origin/improve-v2 by commit {added[0][:12]} at {added[1]}")
         if git("merge-base", "--is-ancestor", commit, added[0]).returncode != 0: probs.append("the frozen commit is not an ancestor of the commit that recorded the freeze")
     if git("rev-list", "-n", "1", "engine-v2-freeze").returncode != 0: notes.append("no engine-v2-freeze tag (optional)")
+    # Selection rules used by the holdout export run from the deployed (live) files: they must still match the snapshot.
+    import inspect, importlib.util as U
+    live_be = os.path.join(ROOT, "backend", "scripts", "bench_export.py")
+    if fz["snapshot"]["files"].get("backend/scripts/bench_export.py") and hashlib.sha256(open(live_be, "rb").read()).hexdigest() != fz["snapshot"]["files"]["backend/scripts/bench_export.py"]:
+        probs.append("live backend/scripts/bench_export.py differs from the frozen selection rules")
+    def _isc(path):
+        src = open(path).read(); i = src.index("def is_construction"); j = src.index("\ndef ", i + 5); return src[i:j]
+    try:
+        if _isc(os.path.join(ROOT, "backend", "scripts", "coverage_audit.py")) != _isc(os.path.join(d, "backend", "scripts", "coverage_audit.py")):
+            probs.append("live is_construction() in coverage_audit.py differs from the frozen selection rule")
+        notes.append("live selection rules (bench_export.py, is_construction) match the snapshot")
+    except Exception as e: probs.append(f"could not compare selection rules: {type(e).__name__}")
     print("PROBLEM" if probs else "FROZEN-OK", f"| frozen {fz['frozen_at']} | commit {commit[:12]} | snapshot {fz['snapshot']['sha256'][:16]} | {fz['snapshot']['n_files']} files")
     for p in probs: print(" -", p)
     for n in notes: print(" note:", n)
