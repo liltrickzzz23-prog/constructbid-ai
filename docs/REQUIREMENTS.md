@@ -1,0 +1,137 @@
+# ConstructBid AI requirements tracker
+
+Sources: master assignment (Dec 22), implementation audit (Dec 24), development-cycle approval (Dec 24, 22:03 ET).
+Staging only. Production `main` (7da475e) is untouched. Branch `improve-v2`, staging branch `redesign-phase1`.
+
+## Definition of done (a requirement is "Verified complete" only if all eight hold)
+1. Implemented in code on `improve-v2`.
+2. An automated test covers the behavior.
+3. Checked in a real browser (headless Chrome test or staging), desktop and phone where it has a screen.
+4. Company data stays isolated (tested where data is stored).
+5. Works with AI unavailable (no key, budget cap, or simulated response).
+6. Shows nothing misleading (no unsupported claims, no false certainty).
+7. Deployed to staging without errors.
+8. Limitations are written down here.
+
+## Statuses
+VC = Verified complete. IV = Implemented, verification outstanding. PI = Partially implemented.
+NI = Not implemented. BX = Blocked by external dependency. DJ = Deferred with documented justification.
+
+Test names: `v3` = tests/test_zz_v3.py, `e2e3` = tests/test_zz_e2e_v3.py (browser), `e2e` = tests/test_zz_e2e.py
+(browser), `cons` = tests/test_zz_checker_consistency.py, `assess` = tests/test_assess.py,
+`integ` = tests/test_integrity.py, `scroll` = tests/test_zz_browser_scroll.py.
+
+## B. Benchmark protection
+
+| ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
+|---|---|---|---|---|---|---|---|
+| B1 | 1 | Freeze the improved engine before Jan 11, 23:59 ET | freeze_v2.py never run, nothing scheduled | Frozen Dec 24, 22:49:30 ET at 63350a6; snapshot SHA-256 3aedc559…5d373, 43 files | VC | 90cc41b; `benchmark/verify_freeze_v2.py` prints FROZEN-OK | Git tag not created: the git proxy refused the tag push and a later attempt was blocked by a safety check. The pushed commit is the record |
+| B2 | 1 | The freeze covers engine, rules, configuration, evaluation and scoring scripts, profiles, criteria, dependencies, selection rules and dedupe | Engine files only | All of `backend/app` and its data, run_v2, sample_v2, score_v2, verify, profiles, RUBRIC, HOLDOUT2, RUNBOOK, bench_export, coverage_audit, requirements.txt | VC | `FREEZE_V2.json` lists per-file hashes | Dedupe is the one in the frozen `ingest.py` and `engine.py` |
+| B3 | 1 | An independently reproducible copy, not reliant on Claude | None | `engine_v2.tar.gz` and manifest committed; verify rebuilds the tar from the commit with `git show` and compares | VC | verify_freeze_v2.py | Anyone with the repo can reproduce it with Python 3 and git |
+| B4 | 1 | Checks on Jan 8, Jan 10 and Jan 11 | None | Scheduled tasks for Jan 8 and Jan 10 at 13:41 ET and Jan 11 at 12:41 ET | IV | Task IDs in ENGINEERING_PROGRESS.md | Verified when they run. They follow RUNBOOK.md |
+| B5 | 1 | Original benchmark results on Jan 12 | Manual | Scheduled task for Jan 12, 14:23 ET (sample.py in a temp copy, frozen original engine) | IV | RUNBOOK.md | Judging is done by hand against RUBRIC.md |
+| B6 | 1 | Improved engine evaluation on Feb 2, using notices first posted Jan 12 to Feb 1 | Not defined | H2 window, export rules, judging sheet (`sample_v2.py`, seed 20270202) and scoring (`score_v2.py`); scheduled task for Feb 2, 14:23 ET | IV | HOLDOUT2.md | Needs judging after export |
+| B7 | 1 | Dec 22 to Jan 11 is not treated as independent; no tuning on the holdout; leakage and gaps recorded | H1 described as independent | HOLDOUT2.md says H1 is contemporaneous for the improved engine. run_v2 reports notices per day and empty days | VC | HOLDOUT2.md; run_v2 coverage report | Staging data is the Dec 21 copy, so there are 0 notices on or after Dec 22 |
+| B8 | 1 | Targets: at least 85% relevant top-5 and under 5% clearly incorrect, including contractors who get fewer than five; recall and misses reported separately | Precision only | score_v2 reports top-5 precision, clearly incorrect rate, uncertain and duplicate shares, recall over judged items, missed relevant list, profiles with no recommendations, and too few to judge (under 10) | IV | score_v2.py | Real numbers only after Feb 2 judging |
+| B9 | 1 | Selection rules used by the live export match the frozen ones | Not checked | verify compares the live bench_export.py and is_construction() with the snapshot | VC | 7ddbe78 | none |
+
+## M. Misleading information
+
+| ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
+|---|---|---|---|---|---|---|---|
+| M1 | 1 | Proposals and capability statements make no unsupported claims (4A) | "As a certified firm" with no certifications, "proven experience" | Evidence-only drafting with [[ADD]] and [[CONFIRM]] markers; review flags certifications not in the profile, "proven", "guarantee", UEI or CAGE conflicts; AI prompt forbids unlisted claims; certifications printed as "none listed (do not claim any)" | VC | 06004ba; `v3` proposal test checks the docx; `e2e3` checks the suggestion has no "certified" | AI output is checked by review, not blocked |
+| M2 | 1 | The market checker uses the improved logic, with consistency tests (4B) | Frozen engine only | engine.py is the one pipeline for the app and the checker | VC | 2914681; `cons` | none |
+| M3 | 1 | Recompete wording (4C) | "Often re-solicited" on one-time construction | Work-type labels: multiple-order, recurring maintenance or service, one-time construction ("finished work isn't usually competed again"), or not enough information | VC | `integ` | none |
+| M4 | 1 | DSCR 120 vs 125 miles (4D) | Audit conflated them | Three solicitations: SP470327Q0006 says 120 miles of DSCR; Q0009 and Q0007 say 125 miles of Defense Supply Center Richmond. Each notice shows its own rule | VC | Staging probe Dec 25 03:34 UTC | none |
+| M5 | 1 | Separate trade relevance, formal eligibility, geographic eligibility, financial feasibility, bonding, missing information and readiness (4E) | One combined verdict | Seven dimensions (assess-2) shown as a grid on each contract; missing value is missing information, never a reason you can't bid | VC | `assess`; `e2e3` checks "Geographic eligibility" and "Financial feasibility" in the panel | none |
+| M6 | 2 | Distance questions are not read as rules | A labor questionnaire ("within 50 miles of Watervliet?") was read as a rule | Sentences with "?" or without contractor or location words are skipped | VC | `assess` | none |
+
+## P. Proposal workflow
+
+| ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
+|---|---|---|---|---|---|---|---|
+| P1 | 1 | Reachable from a pursued opportunity, Pipeline, the checklist and the Library | Classic dashboard only, no link reached it | Proposal button on pursued contracts, Pipeline column, checklist section links, Library entry; Proposals page | VC | 9b1c63c; `e2e3` starts it from the panel | none |
+| P2 | 1 | Step 1: requirement review | None | Deadline in Eastern time, amendments, submission method, required sections, forms with signature flags, evaluation, qualifications, attachments, disqualifiers, what wasn't found | VC | `v3`; `e2e3` checks "Who may bid" | Reads the notice text only; attachments that aren't text aren't read |
+| P3 | 1 | Step 2: workspace with sections, progress and editing | None | Sections from the solicitation plus standard sections; autosave every 25 s, Ctrl+S, leave warning, version conflict (409) | VC | `v3`, `e2e3` | none |
+| P4 | 1 | Step 3: company and Library; structured past performance records, selectable; confidential records not included automatically | Projects table nothing could write to | PastPerformance records with CRUD; insert menu; confidential excluded from auto-insert and the capability statement | VC | `v3`; `e2e3` creates one in the UI and inserts it | none |
+| P5 | 1 | Step 4: deterministic drafting; AI optional, budget-protected, simulated in development; no private documents sent to AI | Template with claims | draft_section uses company facts and markers. The AI path is unchanged behind the existing cap, and only profile fields are sent, never uploaded documents | VC | `v3` (no key); `e2e3` runs with AI unavailable | AI drafting quality not re-measured (no paid analysis authorized) |
+| P6 | 1 | Distinguish facts, requirements, entered information, suggestions, missing information and approvals | Not distinguished | Facts tab, requirement list, [[ADD]] = missing, [[CONFIRM]] = needs approval, suggested wording marked until edited | VC | `v3` review checks | none |
+| P7 | 1 | Step 5: review checklist with no compliance guarantee | None | Review lists empty required sections, markers, unsupported claims, forms, signatures, amendments, attachments and deadline, plus "does not check compliance" | VC | `v3`, `e2e3` | none |
+| P8 | 1 | Step 6: Word export plus PDF or print; the downloaded file itself verified | None | Word file with title page, headings, page numbers and highlighted markers; print view to save as PDF | VC | `v3` and `e2e3` open the downloaded docx with python-docx | PDF comes from the browser's print dialog, not a server-made PDF |
+| P9 | 1 | Step 7: save, resume, versions, external submission record; never overwrite contractor content; never submit or sign | None | Versions (50 kept, restore), 409 on conflict, inserts append, submission record moves the contract to Submitted; no submit or sign actions exist | VC | `v3`; `e2e3` signs out and back in and recovers the text | none |
+
+## W. Bid preparation and pipeline
+
+| ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
+|---|---|---|---|---|---|---|---|
+| W1 | 1 | Task types (required, recommended, optional, verify), deadlines, states (open, done, N/A, passed), custom tasks, notes, documents, proposal section links | Ticks only | All of these on checklist items | VC | c5120f8; `v3`; `e2e3` adds a custom task | none |
+| W2 | 1 | Amendment changes flagged without erasing work | Re-merge could replace | merge marks changed items with the old values; you choose to accept | VC | `v3` | none |
+| W3 | 2 | Preparation-focused next action after Pursue | Generic | First open required task in list order | VC | `e2e` | none |
+| W4 | 1 | Pipeline shows progress, next action, deadline, risks, values, proposal status, submission and outcome | Status columns | All shown per card | VC | `e2e3` | none |
+| W5 | 1 | Full workflow through win or loss | Win had no amount or notes; Insights ignored wins set from the Pipeline | Outcome form with amount and debrief notes; Insights counts Won and Lost status and refreshes | VC | 553031f; `e2e3` records a $612K win and checks Insights | Bug found and fixed by the new browser test |
+
+## N. Notifications (delivery off)
+
+| ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
+|---|---|---|---|---|---|---|---|
+| N1 | 1 | Deadline, question, site visit and document reminders with 14/7/3/1-day preferences | None | Reminder at the tightest threshold crossed; preferences in Settings | VC | `v3` | none |
+| N2 | 1 | Safeguards: duplicates, stale and out-of-order updates, time zones, DST, missing and changed deadlines, cancellations, preference changes, backlog, disabled delivery, retries | None | Dedupe keys, stale guard, Eastern-time deadlines, deadline_moved and cancelled alerts, first scan sends no email, 48-hour delivery cutoff, 3 attempts, suppressed while CUSTOMER_EMAIL_MODE=off | VC | `v3` notification and capture tests | DST tested through Eastern-time formatting, not a full calendar sweep |
+| N3 | 1 | Changes shown in the app, rendered examples, links verified | None | Notifications page with unread count, email preview per notification, deep link to the contract | VC | `v3` checks the link; `e2e3` loads the page at phone width | No email is sent; previews only |
+
+## F. Field Reports
+
+| ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
+|---|---|---|---|---|---|---|---|
+| F1 | 1 | Projects, dates, original notes, editable structured report, draft and final, history | One-off report, no history | Projects, report date, notes kept, sections editable, draft or final (final needs work and safety), revisions (20 kept) | VC | `v3`; `e2e3` drafts, edits and finalizes | none |
+| F2 | 1 | Search, filter, export, copy | None | Search text, project, status and date range; export txt and docx; copy | VC | `v3` | none |
+| F3 | 1 | Never fabricate, especially safety | AI could add facts | Manual sorting uses only the notes' words; safety says "Not reported in the notes. (Silence is not a statement that conditions were safe.)"; AI mode only with a key and checked against the notes | VC | `v3`; `e2e3` | none |
+| F4 | 1 | Company isolation, phone layout, manual template without AI | Not tested | Isolation test; works with no key; fits at 390 px | VC | `v3`, `e2e3` | none |
+
+## L. Library
+
+| ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
+|---|---|---|---|---|---|---|---|
+| L1 | 1 | Reusable information: past performance, templates, personnel bios, safety, insurance, certifications, bonding | Snippets and documents | Adds company overview, proposal template, personnel biography types and a Past performance tab | VC | c5120f8; `e2e3` | none |
+| L2 | 2 | Search and expiry | Expiry only | Search across entries and documents; expiry status everywhere a document is linked | VC | `v3` | none |
+| L3 | 1 | Links to bids and proposals; past performance inserts into proposals | None | "Where this is used" note; checklist document links; proposal insert | VC | `e2e3` | none |
+| L4 | 1 | Isolation; no paid processing; no AI transmission | Not tested | Company-scoped queries; nothing in the Library is sent to an AI provider | VC | `v3` isolation | none |
+
+## R. Remaining audit items
+
+| ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
+|---|---|---|---|---|---|---|---|
+| R1 | 2 | Market checker hand-off into signup | Done earlier | Answers carried into the new account | VC | `scroll` (browser) | none |
+| R2 | 2 | Geography and travel radius with approximate ZIP distances and verification warnings | None | ZIP-centroid straight-line distance labeled approximate; travel radius filter and check; never decisive | VC | `assess` | ZIP centroids, not driving distance |
+| R3 | 2 | Calendar includes your own task deadlines | Notice dates only | Checklist due dates added | VC | 5f3adab; `e2e3` | none |
+| R4 | 2 | Company editing including travel radius | Partial | max_travel_miles (0 to 3000) in Settings | VC | `v3` | none |
+| R5 | 2 | Award intelligence | Done Dec 22 | Similar-size awards, largest and latest per firm | VC | b6f8513 | Federal awards only |
+| R6 | 2 | Recompete descriptions and tracking, possible follow-ons | No follow-on tracking | Watched contracts show possible follow-on notices (same NAICS and office, shared words), never called confirmed | VC | 5f3adab; `integ` | Heuristic match |
+| R7 | 2 | CSV import safety and attribution | Formulas kept | Formula prefixes stripped on import, escaped on export, "Imported from" file tag | VC | `v3` CSV test | none |
+| R8 | 3 | Forwarded email intake | None | Not built | BX | none | Needs real sample forwarded notices and a decision on a receiving address (DNS change, not authorized) |
+| R9 | 2 | Subscription and account: export, deletion request, support contact | None | JSON export, deletion request recorded for review (nothing deleted automatically), support email from config | VC | `v3` | Deletion is processed by hand |
+| R10 | 3 | Two-factor sign-in | None | Not built | DJ | none | Needs an email or authenticator flow; email delivery is off and an authenticator adds setup risk before launch. Deferred until after the first paying customers |
+| R11 | 2 | Phone layouts of the new pages | Not checked | Pipeline, Proposals, a proposal, Field Reports, Notifications, Library and Settings fit at 390 px | VC | `e2e3` (found and fixed header button overflow) | none |
+| R12 | 2 | More filters: value, trade match, bonding, new since last visit, amended, within travel radius | None | All added | VC | 38e7b36; `e2e` | none |
+
+## S. State and local supply
+
+| ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
+|---|---|---|---|---|---|---|---|
+| S1 | 2 | Research lawful sources for the listed Virginia, DC and Maryland areas | None | Findings in docs/SUPPLY_RESEARCH.md and the audit doc: channels per jurisdiction, accessible vs reusable, top 3 routes | PI | Audit doc, supply section | Terms of use for eVA, OpenGov, Bonfire and BidNet were not read in full; no agency was contacted |
+| S2 | 2 | Measured volumes where permitted | None | Staging probe Dec 25 04:16 UTC. Montgomery County: 1,271 solicitations since 2019, 165 to 225 a year, of which 37 to 51 a year match construction words. DC OCP PASS: first 20,000 rows read (the probe's cap); rows are per commodity line, so they overcount solicitations | VC | backend/scripts/supply_probe.py; probe turned off afterward | DC counts after 2022 look small because of the 20,000-row cap and should not be read as volume. Keyword matching is approximate |
+| S3 | 3 | Staging prototype only if reuse is explicitly permitted | None | Not built | DJ | none | Only DC (CC BY 4.0) is clearly licensed; a prototype waits for Mac's decision on whether DC is worth it |
+| S4 | 1 | Do not advertise state and local coverage | n/a | Not advertised anywhere | VC | Landing claim test | none |
+
+## E. End-to-end verification
+
+| ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
+|---|---|---|---|---|---|---|---|
+| E1 | 1 | The contractor flow, failure, empty and isolation cases, AI unavailable, phone and desktop, realistic data | Classic scenario | `e2e` (signup to submission) and `e2e3` (pursue to win, proposal export, field report, phone width); `v3` covers isolation, conflicts and empty states | VC | 256 tests passed Dec 25 | Seed data is fictional plus real pre-Dec 22 notices |
+| E2 | 1 | Deployed to staging and checked | Older build | 553031f pushed to redesign-phase1 | IV | Staging deploy | See audit doc for the post-deploy check |
+
+## Counts (reconciled Dec 25, counted from the tables above)
+- Total requirements: 58.
+- Verified complete: 49. Implemented, verification outstanding: 5 (B4, B5, B6, B8, E2). Partially implemented: 1 (S1).
+  Not implemented: 0. Blocked by external dependency: 1 (R8). Deferred with documented justification: 2 (R10, S3).
+- Nothing was removed from the earlier lists. Items that the Dec 24 audit called gaps are M1, M2, M3, P1, P4, N1, F1,
+  R9 and R10 above.

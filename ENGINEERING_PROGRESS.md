@@ -166,8 +166,9 @@ Resume notes (read first if the session restarts):
   coverage_audit.py, RUNBOOK.md), profiles, rubric and requirements into a deterministic tar with a manifest.
   run_v2.py evaluates the snapshot, not live code. RUNBOOK.md has every procedure. Scheduled tasks exist for
   Jan 8, Jan 10, Jan 11 (12:41 ET) freeze checks, Jan 12 original-benchmark run and Feb 2 H2 evaluation.
-  NOT FROZEN YET: plan is to freeze right after the engine-affecting work of this cycle is committed (assess.py
-  distance and dimensions work is done; freeze next).
+  FROZEN Dec 24, 22:49:30 ET at 63350a6 (snapshot 3aedc559...5d373, 43 files), recorded by 90cc41b on
+  origin/improve-v2. verify_freeze_v2.py prints FROZEN-OK and also checks that the live selection rules match.
+  No git tag: the proxy refused the tag push, and a second attempt was blocked by a safety check.
 - Engine work this cycle (pre-freeze): engine.py single pipeline used by app and market checker; assess-2 adds seven
   independent dimensions, approximate ZIP distances (app/data/zip_points.json.gz, MIT source documented) and travel
   radius, both never decisive; distance questions are no longer read as rules.
@@ -178,5 +179,10 @@ Resume notes (read first if the session restarts):
 - New backend modules: proposal.py (review, plan, drafting, review checks, docx/print), routes_v3.py (proposals,
   past performance), routes_ops.py (field reports, projects, notifications, prefs, saved sync, checklist items),
   notify.py (scan and delivery; email suppressed while CUSTOMER_EMAIL_MODE=off). Tests: tests/test_zz_v3.py.
-- Next: frontend for proposals, past performance, field reports, notifications, checklist tasks, pipeline; freeze;
-  requirements tracker docs/REQUIREMENTS.md; supply research; e2e verification; staging deploy; final audit doc.
+- Done after the freeze: new-app UI (9b1c63c), Library, filters, account, CSV safety, recompete follow-ons, calendar
+  tasks, supply probe (7ddbe78), browser e2e for the whole flow (553031f). The e2e found two real bugs, both fixed:
+  Insights ignored wins set from the Pipeline status and showed stale totals; header buttons overflowed on phones.
+- Tests: 256 passed (Dec 25). Staging: 553031f deployed from redesign-phase1.
+- Tracker: docs/REQUIREMENTS.md (58 requirements, counted from the tables). Supply: docs/SUPPLY_RESEARCH.md.
+- Open: forwarded email intake (blocked), 2FA (deferred), supply research for the areas listed in SUPPLY_RESEARCH.md,
+  the scheduled benchmark runs (Jan 8, 10, 11, 12 and Feb 2).
