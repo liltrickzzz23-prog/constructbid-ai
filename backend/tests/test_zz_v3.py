@@ -228,3 +228,10 @@ def test_account_export_and_deletion_request_delete_nothing():
     ok = client.post("/api/account/deletion-request", headers=h, json={"confirm": "DELETE", "reason": "testing"}).json()
     assert ok["ok"] and client.get("/api/past-performance", headers=h).json()          # nothing deleted
     se = D.SessionLocal(); assert se.query(D.AdminAlert).filter(D.AdminAlert.kind == "account_deletion_request").count() >= 1; se.close()
+
+
+def test_agency_name_keeps_acronyms():
+    from app.proposal import agency_name
+    assert agency_name("DEPT OF DEFENSE.DEFENSE LOGISTICS AGENCY.DLA") == "DLA"
+    assert agency_name("VETERANS AFFAIRS, DEPARTMENT OF") == "Veterans Affairs, Department of"
+    assert agency_name("") == ""

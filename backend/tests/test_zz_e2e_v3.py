@@ -78,6 +78,7 @@ def test_proposal_to_win_and_field_report(env):
         pg.click('[data-ptab="export"]')
         with pg.expect_download() as dl: pg.click('[data-pexport="docx"]')
         path = dl.value.path()
+        if SHOTS: dl.value.save_as(os.path.join(SHOTS, "sample-proposal.docx"))
         from docx import Document
         doc = Document(path)
         assert any(pp.style.name.startswith("Heading 1") and pp.text == "Relevant past performance" for pp in doc.paragraphs)

@@ -62,6 +62,18 @@ def _clock(raw):
     return f"{h}:{mi} {ap} {zone + ' time' if zone else '(time zone as the notice states)'}"
 
 
+_ACRO = {"NASA", "USACE", "NAVFAC", "NAVSEA", "FEMA", "USDA", "USAF", "NOAA", "NIST", "DISA", "DHHS", "HUD", "USCG"}
+
+
+def agency_name(a):
+    """Last part of a SAM agency path, with acronyms kept: 'DEPT OF DEFENSE.DEFENSE LOGISTICS AGENCY.DLA' -> 'DLA'."""
+    last = (a or "").split(".")[-1].strip()
+    if not last: return ""
+    small = {"of", "and", "the", "for", "on", "in"}
+    return " ".join(w if (w.isupper() and w.lower() not in small and (len(w) <= 3 or w in _ACRO)) else (w.lower() if w.lower() in small and i else w.capitalize())
+                    for i, w in enumerate(last.split()))
+
+
 def requirement_review(o, cd, rec, pub=None, text="", today=None):
     """What the solicitation asks for, each item with its source. Only what the evidence shows."""
     today = today or date.today()
@@ -230,7 +242,7 @@ def draft_section(key, title, rv, cd, picks=None):
     if key == "cover":
         ack = rv.get("amendments") or []
         return "\n".join([
-            "[[ADD: date]]", "", "Contracting Officer", (rv.get("agency") or "[[ADD: agency]]").split(".")[-1].strip().title(), "",
+            "[[ADD: date]]", "", "Contracting Officer", (agency_name(rv.get("agency")) or "[[ADD: agency]]"), "",
             f"Subject: {sol}, {t}", "",
             f"{name} submits this offer in response to solicitation {sol}.",
             (f"We acknowledge amendment(s) {', '.join(a['number'] for a in ack)}. [[CONFIRM: you have read and acknowledged every amendment as the solicitation requires]]" if ack
@@ -391,16 +403,18 @@ def to_docx(prop, rv, cd):
     t = doc.add_paragraph(); t.alignment = WD_ALIGN_PARAGRAPH.CENTER
     t.paragraph_format.space_before = Pt(120)
     r = t.add_run(prop.get("title") or rv.get("title") or "Proposal"); r.bold = True; r.font.size = Pt(22)
-    for line in [f"Solicitation {rv['sol_number']}" if rv.get("sol_number") else "", (rv.get("agency") or "").split(".")[-1].strip().title(),
+    for line in [f"Solicitation {rv['sol_number']}" if rv.get("sol_number") else "", agency_name(rv.get("agency")),
                  "", f"Submitted by {cd.get('name')}" if cd.get("name") else "",
                  " · ".join(x for x in (f"UEI {cd['uei']}" if cd.get("uei") else "", f"CAGE {cd['cage_code']}" if cd.get("cage_code") else "", cd.get("website") or "") if x)]:
         p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         if line: rr = p.add_run(line); rr.font.size = Pt(13)
     secs = [s for s in prop.get("sections") or [] if s.get("included", True)]
+    if secs: doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)      # title page on its own; sections flow
     for s in secs:
-        doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
         doc.add_heading(s["title"], level=1)
-        for raw in (s.get("body") or "").split("\n"):
+        body = s.get("body") or ""
+        if not body.strip(): body = "[[ADD: this section has not been written yet]]"   # an empty section never looks finished
+        for raw in body.split("\n"):
             line = raw.rstrip()
             if not line.strip(): continue
             m_num = re.match(r"^\s*(\d+)[.)]\s+(.*)", line); m_b = re.match(r"^\s*[-*•]\s+(.*)", line)
