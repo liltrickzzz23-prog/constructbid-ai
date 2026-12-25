@@ -845,6 +845,12 @@ def app_ui():
         with open(p) as f:return HTMLResponse(f.read(),headers={"Cache-Control":"no-cache"})
     return HTMLResponse("<h1>App not found</h1>",status_code=404)
 
+@app.get("/app/v3.js")
+def app_ui_v3():
+    from fastapi.responses import Response as _R
+    p=os.path.join(os.path.dirname(__file__),"..","app_ui","v3.js")
+    with open(p) as f:return _R(f.read(),media_type="application/javascript",headers={"Cache-Control":"no-cache"})
+
 @app.post("/api/signup")
 def signup(d:SignupReq,background_tasks:BackgroundTasks):
     if len(d.password)<6:raise HTTPException(400,"Password 6+ chars")

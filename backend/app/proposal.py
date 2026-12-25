@@ -55,6 +55,13 @@ def _sent(text, i, j):
     return " ".join(text[a:b].split())[:300]
 
 
+def _clock(raw):
+    h, mi = int(raw[11:13]), raw[14:16]; ap = "PM" if h >= 12 else "AM"; h = h % 12 or 12
+    tz = raw[19:22] if len(raw) >= 22 else ""
+    zone = {"-05": "Eastern", "-04": "Eastern", "-06": "Central", "-07": "Mountain", "-08": "Pacific"}.get(tz, "")
+    return f"{h}:{mi} {ap} {zone + ' time' if zone else '(time zone as the notice states)'}"
+
+
 def requirement_review(o, cd, rec, pub=None, text="", today=None):
     """What the solicitation asks for, each item with its source. Only what the evidence shows."""
     today = today or date.today()
@@ -67,7 +74,7 @@ def requirement_review(o, cd, rec, pub=None, text="", today=None):
     due = (o.get("due_date") or "")[:10]
     days = (date.fromisoformat(due) - today).days if due else None
     out["deadline"] = {"date": due, "raw": raw, "days_left": days, "source": "verified" if due else "missing",
-                       "text": (f"Due {due}" + (f" at {raw[11:16]} (time zone as the notice states)" if len(raw) >= 16 and raw[10:11] == "T" else "")) if due else "No deadline is published. Check the notice."}
+                       "text": (f"Due {date.fromisoformat(due).strftime('%a, %b %-d, %Y')}" + (f" at {_clock(raw)}" if len(raw) >= 16 and raw[10:11] == "T" else "")) if due else "No deadline is published. Check the notice."}
     ams = {}
     for m in AMEND.finditer(text):
         n = int(m.group(1))

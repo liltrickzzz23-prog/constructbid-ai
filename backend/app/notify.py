@@ -3,8 +3,8 @@ production until Mac approves), so while customer email is off every email is re
 
 Safeguards:
 - one notification per event: a dedupe key per company, opportunity, kind, the date it is about, and the threshold;
-- no historical backlog: the first scan for a company records what it sees without alerting; emails are never sent
-  for notifications more than 48 hours old;
+- no historical backlog: the first scan for a company sends no email and raises no change alerts (it records what it
+  sees); upcoming dates for tracked work still appear in the app. Emails are never sent for notifications older than 48 hours;
 - out-of-order and stale data: a record older than the snapshot already seen is ignored; merged duplicates and
   closed notices don't get reminders; a changed deadline gets fresh reminders keyed to the new date;
 - rejected work (passed, not a fit) never gets date reminders; pursued, submitted and saved work comes first;
@@ -98,7 +98,9 @@ def scan(se, company_id, now=None, force=False):
         n = Notification(id=uuid.uuid4().hex[:16], company_id=company_id, opportunity_id=o.id if o is not None else None, kind=kind, title=title[:240],
                          body=body[:2000], link=f"#/opps?open={o.id}" if o is not None else "#/library", dedupe_key=k, due_at=due, created_at=now,
                          delivery="pending")
-        if first: n.delivery = "skipped"; n.read_at = now          # the first scan records state silently: no backlog
+        if first:                                                   # first scan: no email backlog; current dates still show in the app
+            n.delivery = "skipped"; n.last_error = "first check: shown in the app only"
+            if kind not in ("deadline", "questions", "site_visit", "doc_expiry"): n.read_at = now
         se.add(n); new.append(n)
     watches = {w.opportunity_id: w for w in se.query(NoticeWatch).filter(NoticeWatch.company_id == company_id)}
     opps = se.query(Opportunity).filter(Opportunity.company_id == company_id).all()

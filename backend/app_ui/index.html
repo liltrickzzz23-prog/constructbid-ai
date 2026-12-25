@@ -469,6 +469,15 @@ button.ans-i:not(:disabled):hover{border-color:var(--line-strong)}.ans-i:disable
 @media (max-width:860px){.att .it{flex-wrap:wrap}.att .it .btn{margin-left:44px}.answer{grid-template-columns:1fr 1fr}.answer .ans-i:last-child{grid-column:1/-1}.dr{grid-template-columns:1fr auto}.dr .dv{grid-column:1/-1;grid-row:2}.bulkbar{bottom:calc(76px + env(safe-area-inset-bottom));width:calc(100vw - 24px);flex-wrap:wrap}}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.dimgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}.dim{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.dim .dl{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:4px}
+.cli2{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}.cli2:first-of-type{border-top:0}.ckbox{flex:0 0 22px;height:22px;border:1.5px solid var(--line2,#bbb);border-radius:5px;background:var(--surf);font-size:9px;font-weight:700;color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}.ckbox.done{background:var(--brand);border-color:var(--brand);color:#fff}.ckbox.done .i{width:14px;height:14px;stroke:#fff}
+.pwgrid{display:grid;grid-template-columns:280px 1fr;gap:16px;align-items:start}.pwnav{position:sticky;top:12px}.pwrow{display:flex;align-items:center;border-radius:8px}.pwrow.on{background:var(--brand-soft,#fbebe2)}.pwrow.off .pwsec{opacity:.55}.pwsec{flex:1;text-align:left;background:none;border:0;padding:8px;font:inherit;font-size:13.5px;font-weight:600;color:var(--text);cursor:pointer}.pwmv{display:flex}.pwmv .btn{padding:2px 6px}
+.ptools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 8px}.pedit{width:100%;min-height:340px;font:14px/1.5 var(--font-body,inherit);padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surf);color:var(--text);resize:vertical;box-sizing:border-box}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px}.modalbox{background:var(--surf);border-radius:12px;padding:16px;max-width:760px;width:100%;max-height:90vh;overflow:auto}
+.row.unread{border-left:3px solid var(--brand)}.pickrow{width:100%;background:none;border:0;border-top:1px solid var(--line);padding:10px 4px;cursor:pointer;font:inherit;color:inherit}.pickrow:hover{background:var(--surf2)}
+input.inp{height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--surf);color:var(--text);font:inherit;font-size:14px;min-width:180px}
+@media (max-width:860px){.pwgrid{grid-template-columns:1fr}.pwnav{position:static}.pedit{min-height:260px}}
 </style>
 </head>
 <body>
@@ -517,6 +526,7 @@ const ICONS = {
   cmp:'<rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/>',
   settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
+  props:'<path d="M6 3h8l4 4v14H6z"/><path d="M9 9h3M9 13h6M9 17h6"/>', notif:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'
 };
 const ic = (n, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||''}</svg>`;
@@ -680,6 +690,7 @@ async function load(){
     api('/api/onboarding').then(d=>{S.onboarding=d; render();}).catch(()=>{});
     api('/api/today').then(d=>{S.today=d; render();}).catch(()=>{});
     api('/api/checklists').then(d=>{S.checklists=d||{}; if(S.view==='pipe') render();}).catch(()=>{});
+    if(window.v3AfterLoad) window.v3AfterLoad();
   }catch(e){ S.err=e.message; S.loaded=true; render(); return; }
   handleLink();
 }
@@ -1379,7 +1390,7 @@ function keepView(root, fn){
 function renderPanel(){
   const p=$('#panel'); const raw=S.opps.find(x=>x.id===S.sel); if(!raw){ p.innerHTML=''; return; }
   const x=enrich(raw); const ai=S.ai[x.id]||{}; const am=amendInfo(x); const cl=S.checklist[x.id];
-  const next = x.status==='pursuing'? {t:'You are pursuing this. Work through the bid checklist.', b:`<button class="btn primary" data-status="submitted" data-id="${x.id}">${ic('send')}Mark submitted</button><button class="btn" data-status="new" data-id="${x.id}">${ic('undo')}Back to review</button>`}
+  const next = x.status==='pursuing'? {t:'You are pursuing this. Work through the checklist and your proposal.', b:`<button class="btn primary" data-propstart="${x.id}">${ic('props')}Proposal</button><button class="btn" data-status="submitted" data-id="${x.id}">${ic('send')}Mark submitted</button><button class="btn" data-status="new" data-id="${x.id}">${ic('undo')}Back to review</button>`}
     : x.status==='submitted'? {t:'Submitted. Record the result when you hear back.', b:`<button class="btn" data-status="won" data-id="${x.id}">Won</button><button class="btn" data-status="lost" data-id="${x.id}">Lost</button>`}
     : x.status==='passed'? {t:'You passed on this contract.', b:`<button class="btn primary" data-status="new" data-id="${x.id}">${ic('undo')}Move back to review</button>`}
     : ['won','lost'].includes(x.status)? {t:`Result recorded: ${x.status}.`, b:`<button class="btn" data-status="submitted" data-id="${x.id}">${ic('undo')}Change result</button>`}
@@ -1397,9 +1408,7 @@ function renderPanel(){
     ${am?`<div class="amend">${ic('hist')}<span><b>${esc(am.text)}.</b> ${am.deadline?'Check the amendment on SAM.gov for what else changed.':'Read the latest amendment on SAM.gov before you price this.'}</span></div>`:''}
     <div class="legend"><span>${pv('v')} Published on SAM.gov</span><span>${pv('c')} From your profile</span><span>${pv('a')} Read from the notice by AI</span><span>${pv('m')} Not published or not found</span></div>
     ${decisionBlock(x)}
-    ${['pursuing','submitted'].includes(x.status)?`<section class="dsec"><h3>Bid checklist <span class="src">${cl?cl.filter(i=>i.done).length+' of '+cl.length+' done':''}</span></h3>${cl?cl.map((it,i)=>`<label class="cli"><input type="checkbox" data-check="${i}" ${it.done?'checked':''}><span style="flex:1">${esc(it.text)}${it.due?` <span class="tag ${parseDate(it.due)<new Date(new Date().toDateString())?'':'warn'}">${esc(fmtDate(it.due,{month:'short',day:'numeric'}))}</span>`:''}${it.quote?`<span class="li-s q2" style="display:block">“${esc(it.quote)}”</span>`:''}</span>${it.source?pv(it.source==='notice_text'?'t':it.source==='verified'?'v':it.source==='missing'?'m':it.source==='ai'?'a':'c'):''}</label>`).join(''):'<div class="skel" style="height:12px;width:70%"></div>'}
-      ${((S.clSuggest||{})[x.id]||[]).length?`<div class="note" style="margin-top:10px"><b>Found since you started:</b> ${S.clSuggest[x.id].map((it,i)=>`<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span style="flex:1">${esc(it.text)}</span><button class="btn sm" data-cladd="${i}" data-id="${x.id}">Add</button></div>`).join('')}</div>`:''}
-      <p class="muted" style="font-size:12px;margin:8px 0 0">Built from this contract's notice. Each item shows its source; check the solicitation for anything not listed.</p></section>`:''}
+    ${['pursuing','submitted'].includes(x.status)?checklistBlock(x,cl):''}
     ${['submitted','won','lost'].includes(x.status)?submissionBlock(x):''}
     ${x.status==='pursuing'?libraryBlock(x):''}
     ${evidenceBlock(x)}
@@ -1424,16 +1433,16 @@ function shell(content){
   const all=S.loaded?OPPS():[]; const reviewN=openReview(all).length; const pursN=all.filter(x=>x.status==='pursuing').length;
   const co=S.me?.company||{}; const init=(co.name||'?').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
   const theme=document.documentElement.dataset.theme;
-  const nav=(k,l,c,href)=> href? `<a class="nav" href="${href}">${ic(k)}<span>${l}</span><span class="ext">Classic</span></a>` : `<button class="nav ${S.view===k?'on':''}" data-go="${k}" ${S.view===k?'aria-current="page"':''}>${ic(k)}<span>${l}</span>${c?`<span class="cnt">${c}</span>`:''}</button>`;
+  const nav=(k,l,c,href)=> href? `<a class="nav" href="${href}">${ic(k)}<span>${l}</span><span class="ext">Classic</span></a>` : `<button class="nav ${(S.view===k||(k==='props'&&String(S.view).startsWith('proposal/')))?'on':''}" data-go="${k}" ${S.view===k?'aria-current="page"':''}>${ic(k)}<span>${l}</span>${c?`<span class="cnt">${c}</span>`:''}</button>`;
   const trial = co.plan_status==='trial' && co.trial_days_left!==undefined ? `Trial, ${plural(Math.max(0,co.trial_days_left),'day')} left${co.trial_ends_at?` (ends ${fmtDate(new Date(co.trial_ends_at).toLocaleDateString('en-CA'),{month:'short',day:'numeric'})})`:''}` : co.plan_status==='active'?'Pro plan':'';
   return `<div class="shell"><nav class="side" aria-label="Main">
       <div class="brandrow"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div><span>ConstructBid <span class="ai-mark">AI</span></span></div>
-      <div class="navgrp">${nav('today','Today')}${nav('opps','Opportunities',reviewN||'')}${nav('pipe','Pipeline',pursN||'')}${nav('cal','Calendar')}</div>
+      <div class="navgrp">${nav('today','Today')}${nav('opps','Opportunities',reviewN||'')}${nav('pipe','Pipeline',pursN||'')}${nav('props','Proposals')}${nav('cal','Calendar')}${nav('notif','Notifications',(S.notif&&S.notif.unread)||'')}</div>
       <div class="navgrp"><div class="navlbl">Research</div>${nav('recomp','Recompetes')}${nav('field','Field Reports')}${nav('insights','Insights')}</div>
       <div class="navgrp"><div class="navlbl">Setup</div>${nav('library','Library')}${nav('company','Company')}${nav('settings','Settings')}</div>
       <div class="acct"><div class="acctmenu" id="acctmenu" role="menu">
           <button data-theme-set="${theme==='dark'?'light':'dark'}" role="menuitem">${ic(theme==='dark'?'sun':'moon')}${theme==='dark'?'Light mode':'Dark mode'}</button>
-          <button data-go="settings" role="menuitem">${ic('settings')}Settings</button><a href="/dashboard" role="menuitem">${ic('classic')}Classic dashboard</a>
+          <button data-go="settings" role="menuitem">${ic('settings')}Settings</button><a href="/classic" role="menuitem">${ic('classic')}Classic dashboard</a>
           <button data-logout role="menuitem">${ic('out')}Log out</button></div>
         <button class="acctbtn" id="acctbtn" aria-haspopup="true" aria-expanded="false"><div class="avatar">${esc(init)}</div><div style="flex:1;min-width:0;font-size:13px;font-weight:600">${esc((co.name||'').trim())}<div style="font-size:12px;color:var(--side-text);font-weight:400">${esc(trial)}</div></div>${ic('more')}</button></div>
     </nav>
@@ -1444,7 +1453,7 @@ function viewMore(){
   const theme=document.documentElement.dataset.theme;
   return `<div class="top"><div><h1>More</h1></div></div>
    <div class="card" style="overflow:hidden"><button data-go="cal" class="mrow">${ic('cal')}<span style="flex:1">Calendar</span></button>
-   ${[['Compare','compare'],['Recompetes','recomp'],['Field Reports','field'],['Insights','insights'],['Library','library'],['Company','company'],['Settings','settings']].map(([l,k])=>`<button data-go="${k}" class="mrow">${ic(k)}<span style="flex:1">${l}</span></button>`).join('')}
+   ${[['Proposals','props'],['Notifications','notif'],['Compare','compare'],['Recompetes','recomp'],['Field Reports','field'],['Insights','insights'],['Library','library'],['Company','company'],['Settings','settings']].map(([l,k])=>`<button data-go="${k}" class="mrow">${ic(k)}<span style="flex:1">${l}</span></button>`).join('')}
    <button data-theme-set="${theme==='dark'?'light':'dark'}" class="mrow">${ic(theme==='dark'?'sun':'moon')}${theme==='dark'?'Light mode':'Dark mode'}</button>
    <button data-logout class="mrow" style="color:var(--urgent)">${ic('out')}Log out</button></div>`;
 }
@@ -1482,7 +1491,8 @@ function render(){
   if(!S.loaded && !S._loading){ S._loading=true; load(); }
   const views={opps:viewOpps,more:viewMore,today:viewToday,pipe:viewPipeline,cal:viewCalendar,company:viewCompany,recomp:viewRecompetes,field:viewField,insights:viewInsights,library:viewLibrary,compare:viewCompare,settings:viewSettings};
   if(S.view==='onboarding'){ root.innerHTML=viewOnboarding(); return; }
-  const v = views[S.view] ? views[S.view]() : viewClassic({recomp:'Recompetes',field:'Field Reports',insights:'Insights',library:'Library',company:'Company'}[S.view]||'This page');
+  const vk=(S.view||'').split('/')[0]; S.viewArg=(S.view||'').split('/')[1]||''; Object.assign(views, window.V3VIEWS||{});
+  const v = views[vk] ? views[vk]() : viewClassic({recomp:'Recompetes',field:'Field Reports',insights:'Insights',library:'Library',company:'Company'}[S.view]||'This page');
   const fid = document.activeElement?.dataset?.keepfocus || (document.activeElement?.id==='q'?'q':''); const focusQ = !!fid; const pos = focusQ? document.activeElement.selectionStart : 0;
   const paint=()=>{ root.innerHTML = shell(linkBanner()+v)+(S.view==='opps'&&S.bulk.size?bulkBar():cmpBar()); };
   if(S._lastView===S.view) keepView(root, paint); else paint();   // a different page starts at the top
@@ -1583,7 +1593,7 @@ document.addEventListener('change', e=>{ const d=e.target.dataset||{}; if(!S.vie
   if('obnation' in d){ o.regions=e.target.checked?['Nationwide']:[]; render(); }
   if(d.obcert){ obCollect(); const i=o.certs.indexOf(d.obcert); e.target.checked?(i<0&&o.certs.push(d.obcert)):(i>=0&&o.certs.splice(i,1)); render(); } });
 document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closePanel(); $('#acctmenu')?.classList.remove('open'); } if(e.key==='/' && document.activeElement.tagName!=='INPUT' && S.view==='opps'){ e.preventDefault(); $('#q')?.focus(); } });
-window.addEventListener('hashchange', ()=>{ const v=location.hash.replace('#/','')||'today'; if(v!==S.view){ S.view=v; closePanel(true); render(); } });
+window.addEventListener('hashchange', ()=>{ const v=(location.hash.replace('#/','')||'today').split('?')[0]; if(v!==S.view){ S.view=v; closePanel(true); render(); } });
 
 /* ============ Phase 3 pages: Company, Recompetes, Field Reports, Insights, Library ============
    Same rules as the rest of /app: real data only, plain language, nothing invented, every number traceable. */
@@ -1625,6 +1635,7 @@ function viewCompany(){
         <span class="fh">Under the SBA size standard (average annual receipts or employees) for your NAICS codes. This is your own answer; ConstructBid doesn't check it. With an answer, small business set-asides stop showing as an open eligibility question.</span></div>
       <div class="igrid" style="margin:0">${field('UEI (optional)',`<input name="uei" maxlength="12" value="${esc(co.uei||'')}" placeholder="12 characters">`,'From SAM.gov. Shown on your capability statement.')}${field('CAGE code (optional)',`<input name="cage" maxlength="5" value="${esc(co.cage_code||'')}">`)}${field('Website (optional)',`<input name="web" value="${esc(co.website||'')}" placeholder="example.com">`)}</div>
       ${field('Business ZIP code (optional)', `<input name="bzip" inputmode="numeric" maxlength="5" value="${esc(co.business_zip||'')}" placeholder="22801">`, 'Where you mobilize from. Some notices require a place of business within a set distance; ConstructBid shows your ZIP next to that rule so you can check it. It does not measure the distance for you.')}
+      ${field('Travel radius in miles (optional)', `<input name="radius" inputmode="numeric" maxlength="4" value="${co.max_travel_miles||''}" placeholder="150">`, 'Compared with an approximate straight-line distance between your ZIP and the job\'s ZIP. It is shown on each contract; it never hides one, and it is not a driving distance.')}
       <div class="fld"><span class="fl">Work you take on</span><div class="checks">${[['construction','New construction'],['repair_alteration','Repair and renovation'],['installation','Installation'],['equipment_service','Equipment repair and service'],['maintenance_service','Recurring maintenance'],['supply','Supplying materials or equipment'],['rental','Equipment rental'],['design','Design and engineering'],['facility_service','Facility services (janitorial, grounds)']].map(([k,l])=>{ const wt=co.work_types&&co.work_types.length?co.work_types:['construction','repair_alteration','installation','equipment_service','maintenance_service']; return `<label class="chk2"><input type="checkbox" name="wt" value="${k}" ${wt.includes(k)?'checked':''}> ${l}</label>`; }).join('')}</div>
         <span class="fh">Notices for work you don't take on (for example supply-only or rental) are marked Not a fit instead of Strong.</span></div>
       <div class="factions"><button class="btn primary">Save profile</button><span class="muted fmsg ${P.coMsg?'ok':''}" id="coProfileMsg">${esc(P.coMsg||'')}</span></div>
@@ -1651,7 +1662,7 @@ async function saveProfile(f){
   if(bad.length){ msg.textContent='NAICS codes must be 6 digits: '+bad.join(', '); msg.className='fmsg bad'; return; }
   const body={name:f.name.value.trim(),naics,services:csvList(f.services.value),certifications:[...f.querySelectorAll('input[name=cert]:checked')].map(x=>x.value),certs_confirmed:!!(f.certs_confirmed&&f.certs_confirmed.checked),
     regions:csvList(f.regions.value).map(r=>/^[a-z]{2}$/i.test(r)?r.toUpperCase():r),bonding_capacity:+String(f.bonding.value).replace(/[^0-9.]/g,'')||0,
-    aggregate_bonding:+String(f.agg.value).replace(/[^0-9.]/g,'')||0, business_zip:f.bzip.value.trim(), uei:f.uei.value.trim(), cage_code:f.cage.value.trim(), website:f.web.value.trim(), work_types:[...f.querySelectorAll('input[name=wt]:checked')].map(x=>x.value)};
+    aggregate_bonding:+String(f.agg.value).replace(/[^0-9.]/g,'')||0, business_zip:f.bzip.value.trim(), max_travel_miles:f.radius?(+f.radius.value||0):undefined, uei:f.uei.value.trim(), cage_code:f.cage.value.trim(), website:f.web.value.trim(), work_types:[...f.querySelectorAll('input[name=wt]:checked')].map(x=>x.value)};
   const sb=(f.querySelector('input[name=sb]:checked')||{}).value; if(sb==='yes') body.small_business=true; else if(sb==='no') body.small_business=false; else body.clear_small_business=true;
   if(body.business_zip && !/^\d{5}$/.test(body.business_zip)){ msg.textContent='ZIP code must be 5 digits.'; msg.className='fmsg bad'; return; }
   msg.textContent='Saving…'; msg.className='fmsg';
@@ -2063,7 +2074,8 @@ document.addEventListener('click', async e=>{
   const t=e.target.closest('button,a'); if(!t) return; const d=t.dataset;
   if(d.pagereload){ P[d.pagereload]=null; P[d.pagereload+'_err']=null; render(); return; }
   if(d.cladd!==undefined){ const id=d.id; const sg=(S.clSuggest||{})[id]||[]; const it=sg[+d.cladd]; if(!it) return; S.clSuggest[id]=sg.filter((_,j)=>j!==+d.cladd);
-    const items=[...(S.checklist[id]||[]),it]; S.checklist[id]=items; renderPanel(); api(`/api/opportunities/${id}/checklist`,{method:'PUT',body:JSON.stringify({items})}).catch(()=>toast('Could not save checklist')); return; }
+    const cur=S.checklist[id]||[]; const {changed,was,...clean}=it; const k=cur.findIndex(i=>i.key&&i.key===it.key);
+    const items=changed&&k>=0?cur.map((i,j)=>j===k?{...clean,state:i.state,done:i.done,note:i.note}:i):[...cur,clean]; S.checklist[id]=items; renderPanel(); api(`/api/opportunities/${id}/checklist`,{method:'PUT',body:JSON.stringify({items})}).catch(()=>toast('Could not save checklist')); return; }
   if(d.firmsize){ loadFirms(d.id,d.firmsize); return; }
   if(d.exportcsv!==undefined){ try{ const r=await fetch('/api/export/opportunities.csv',{headers:{Authorization:'Bearer '+S.token}}); if(!r.ok) throw new Error('Export failed'); const b=await r.blob(); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='constructbid-opportunities.csv'; document.body.appendChild(a); a.click(); a.remove(); }catch(e){ toast(e.message); } return; }
   if(d.impopen!==undefined){ P.impOpen=true; P.addOpen=false; P.imp={}; render(); return; }
@@ -2154,5 +2166,6 @@ applyTheme(); try{ S.cmp=JSON.parse(localStorage.getItem('cb_cmp')||'[]'); }catc
 render();
 
 </script>
+<script src="/app/v3.js"></script>
 </body>
 </html>

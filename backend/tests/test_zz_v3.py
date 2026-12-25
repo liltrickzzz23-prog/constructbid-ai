@@ -155,7 +155,8 @@ def test_notifications_no_backlog_dedupe_changes_and_suppressed_delivery():
     cid = client.get("/api/company", headers=h).json()["id"]
     client.put(f"/api/opportunities/{oid}", headers=h, json={"status": "pursuing"})
     first = client.get("/api/notifications?refresh=true", headers=h).json()
-    assert first["unread"] == 0                                         # first scan records state silently
+    assert [x["kind"] for x in first["items"] if not x["read"]] == ["deadline"]          # first scan: current reminder in the app only
+    assert first["items"][0]["delivery"] == "skipped" and not any(x["kind"] in ("deadline_moved", "amendment", "changed") for x in first["items"])
     se = D.SessionLocal(); st = se.get(D.CompanySetting, cid); raw = dict(st.notify_prefs); raw["last_scan_at"] = "2000-01-01T00:00:00"; raw["initialized"] = True
     st.notify_prefs = raw; se.query(D.Notification).filter(D.Notification.company_id == cid).delete(); se.commit(); se.close()
     n = client.get("/api/notifications?refresh=true", headers=h).json()
