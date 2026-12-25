@@ -751,6 +751,16 @@ class AIChatReq(BaseModel):
 
 # Proposals
 def gen_prop(sec,o,c,past):
+    """Classic dashboard drafts, now from app/proposal.py: confirmed facts only, everything else a visible marker.
+    (The old template claimed 'certified' status, 'proven experience' and being 'well-positioned' with no basis.)"""
+    from app import proposal as PR
+    rv={"sol_number":o.get("sam_sol_number",""),"title":o.get("title",""),"agency":o.get("agency",""),"deadline":{"date":o.get("due_date","")},"amendments":[],"forms":[],"qualifications":[]}
+    key={"executive":"overview","technical":"technical","pastPerformance":"past_performance","staffing":"staffing","compliance":"documents"}.get(sec)
+    if not key:return "Not found."
+    pps=[{"project_name":p.get("name"),"customer":p.get("client"),"contract_value":p.get("value"),"start_date":str(p.get("year") or ""),"scope":p.get("scope")} for p in (past or [])]
+    head={"executive":"EXECUTIVE SUMMARY — DRAFT","technical":"TECHNICAL APPROACH — DRAFT","pastPerformance":"PAST PERFORMANCE — DRAFT","staffing":"STAFFING PLAN — DRAFT","compliance":"COMPLIANCE CHECKLIST — DRAFT"}[sec]
+    return head+"\n\n"+PR.draft_section(key,head,rv,c,{"past_performance":pps})+"\n\nItems in [[ADD: ...]] and [[CONFIRM: ...]] need you. Nothing here was assumed about your company."
+def _old_gen_prop_unused(sec,o,c,past):
     t={"executive":f"EXECUTIVE SUMMARY — DRAFT\n\n{c['name']} is pleased to submit this proposal for {o['title']} in response to {o.get('agency','')}.\n\nAs a certified {', '.join(c.get('certifications',[]))} firm, {c['name']} brings proven experience in {', '.join(c.get('services','')[:3])}.\n\nWith bonding of ${c.get('bonding_capacity',0)/1e6:.1f}M across {', '.join(c.get('regions',[]))}, we are well-positioned.\n\n[ADD: Approach]\n[ADD: Differentiators]\n[ADD: Timeline]",
     "technical":f"TECHNICAL APPROACH — DRAFT\n\nProject Understanding:\n{o.get('scope','[Not provided]')}\n\nPhase 1 — Mobilization\n- Site assessment\n- Work plan\n- Safety/QC plans\n\nPhase 2 — Execution\n- [ADD: Tasks]\n- QC inspections\n- Daily reporting\n\nPhase 3 — Closeout\n- Final inspections\n- As-built docs\n- Site restoration",
     "pastPerformance":"PAST PERFORMANCE — DRAFT\n\n"+("\n\n".join([f"{i+1}. {p['name']}\n   Client: {p['client']}\n   Value: ${p['value']:,.0f}\n   Year: {p['year']}\n   Scope: {p['scope']}" for i,p in enumerate(past)]) if past else "[No projects yet]"),
@@ -1392,7 +1402,7 @@ async def ask_ai(req:AIChatReq,request:Request):
 Company Profile:
 - Name: {cd.get('name','')}
 - Services: {', '.join(cd.get('services',[]))}
-- Certifications: {', '.join(cd.get('certifications',[]))}
+- Certifications: {', '.join(cd.get('certifications',[])) or 'none listed (do not claim any)'}
 - NAICS Codes: {', '.join(cd.get('naics',[]))}
 - Bonding: ${cd.get('bonding_capacity',0)/1e6:.1f}M
 - Regions: {', '.join(cd.get('regions',[]))}
@@ -2085,11 +2095,12 @@ CRITICAL RULES (from former Contracting Officers and evaluators):
 1. Do NOT echo or restate the RFP/scope back at the evaluator. They wrote it and have read it a hundred times. Show how the company will EXECUTE it.
 2. For every technical claim, connect the HOW to the WHY — tie specifications and methods to mission impact, risk reduction, or measurable outcomes. Source selection boards are not experts in the contractor's field; spell out why each choice matters.
 3. Be specific and differentiated, but stay within what a risk-averse evaluator expects to see. Innovative is good; alien is penalized.
-4. Write in confident, professional prose. Mark any company-specific detail the contractor must fill in with [BRACKETS].
+4. Write in confident, professional prose. Mark any company-specific detail the contractor must fill in with [[ADD: ...]].
+5. NEVER state or imply certifications, socioeconomic status, registration status, licenses, insurance, bonding, years in business, past projects, personnel, equipment ownership, safety records, financial capacity or compliance that are not listed under COMPANY below. Where the section needs one, write [[ADD: ...]] or [[CONFIRM: ...]] instead. Do not invent differentiators or staffing.
 
 COMPANY:
 - Name: {cd.get('name','')}
-- Certifications: {', '.join(cd.get('certifications',[]))}
+- Certifications: {', '.join(cd.get('certifications',[])) or 'none listed (do not claim any)'}
 - NAICS: {', '.join(cd.get('naics',[]))}
 - Services: {', '.join(cd.get('services',[]))}
 - Bonding: ${cd.get('bonding_capacity',0)/1e6:.1f}M
@@ -2723,10 +2734,12 @@ async def gen_capability(request: Request):
         co=se.query(Company).filter(Company.id==u["company_id"]).first()
         if not co:raise HTTPException(404,"Company not found")
         snips=se.query(ContentSnippet).filter(ContentSnippet.company_id==co.id).order_by(ContentSnippet.updated_at.desc()).all()
-        return capability_pdf(c2d(co),snips)
+        from app.database import PastPerformance
+        recs=[r for r in se.query(PastPerformance).filter(PastPerformance.company_id==co.id).order_by(PastPerformance.updated_at.desc()).all() if not r.confidential]
+        return capability_pdf(c2d(co),snips,recs)
     finally:se.close()
 
-def capability_pdf(cd,snips):
+def capability_pdf(cd,snips,recs=None):
     from reportlab.lib.pagesizes import letter
     from reportlab.pdfgen import canvas
     from reportlab.lib.colors import HexColor
@@ -2775,13 +2788,18 @@ def capability_pdf(cd,snips):
     certs=cd.get("certifications") or []
     if certs or cd.get("small_business"):
         sect("Certifications and status")
-        if cd.get("small_business"):bullet("Small business")
+        if cd.get("small_business"):bullet("Small business (the company's own size determination under its NAICS size standards)")
         for ct in certs:bullet(str(ct))
     regions=cd.get("regions") or []
     sect("Service area and capacity")
     if regions:para("Service area: "+", ".join(regions[:20]))
     if cd.get("bonding_capacity"):para(f"Bonding capacity: ${cd['bonding_capacity']:,.0f} single project"+(f", ${cd['aggregate_bonding']:,.0f} aggregate" if cd.get("aggregate_bonding") else ""))
-    if pp:
+    if recs:
+        sect("Past performance")
+        for r_ in recs[:3]:
+            c.setFillColor(INK);c.setFont("Helvetica-Bold",10);c.drawString(48,y[0],(r_.project_name or "Project")[:90]);y[0]-=14
+            para("; ".join(x for x in (r_.customer,r_.location,(" to ".join(z for z in (r_.start_date,r_.end_date) if z)),(r_.work_performed or r_.scope or "")[:220]) if x),size=9.5,color=MUTED);y[0]-=4
+    elif pp:
         sect("Past performance")
         for e in pp:
             c.setFillColor(INK);c.setFont("Helvetica-Bold",10);c.drawString(48,y[0],(e.title or "Project")[:90]);y[0]-=14
