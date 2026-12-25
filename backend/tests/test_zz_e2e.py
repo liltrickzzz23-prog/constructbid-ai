@@ -109,11 +109,12 @@ def test_contractor_scenario(env):
                 assert "$3M single project" in pg.inner_text("#panel"); _shot(pg, "desktop-detail-nih")
                 pg.evaluate("id => openOpp(id)", dscr); pg.wait_for_selector("#panel .decision")
                 pg.click('#panel [data-status="pursuing"]'); pg.wait_for_timeout(800)
-                pg.wait_for_selector("#panel .cli", timeout=10000)
+                pg.wait_for_selector("#panel .cli2", timeout=10000)
                 cl = pg.inner_text("#panel")
                 assert "within 120 miles" in cl and "Submit by" in cl and "Decide now" not in cl
                 _shot(pg, "desktop-checklist")
-                pg.click("#panel .cli input"); pg.wait_for_timeout(500)
+                pg.click("#panel .cli2 .ckbox"); pg.wait_for_timeout(500)
+                assert httpx.get(base + "/api/checklists", headers=h).json()[dscr]["done"] == 1
                 pg.click('#panel [data-status="submitted"]'); pg.wait_for_timeout(800)
                 pg.wait_for_selector("#subForm")
                 pg.fill("#subForm input[name=amt]", "412,500"); pg.click("#subForm button.primary"); pg.wait_for_timeout(600)
