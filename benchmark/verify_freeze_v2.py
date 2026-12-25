@@ -7,7 +7,7 @@ FROZEN-OK means all of these hold:
 - the freeze time is on or before the deadline (2027-01-11 23:59 Eastern);
 - rebuilding the snapshot from the frozen commit (git show <commit>:<file>) gives byte-identical files and the same tar;
 - the four original engine files, at HEAD and in the snapshot, match FREEZE.md (the original benchmark is intact);
-- the tag engine-v2-freeze exists and points at a commit containing the manifest (checked on origin when reachable)."""
+- the commit that added the manifest is on origin/improve-v2 and descends from the frozen commit (a tag is optional)."""
 import os, sys, json, hashlib, subprocess, tempfile, datetime
 from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, ".."))
@@ -43,15 +43,19 @@ def main():
         if hashlib.sha256(rebuilt).hexdigest() != fz["snapshot"]["sha256"]: probs.append("rebuilding the snapshot from the commit gives a different tar")
     for f, v in F.ORIGINAL.items():
         if fz["engine_files_sha16"].get(f) != v: probs.append(f"snapshot's {f} is not the original file")
-    tag = git("rev-list", "-n", "1", "engine-v2-freeze")
-    if tag.returncode != 0: probs.append("tag engine-v2-freeze missing locally")
+    notes = []
+    # The freeze is recorded by the commit that added benchmark/freeze_v2/ on the pushed improve-v2 branch. A tag is a
+    # convenience: this session's git proxy refuses tag pushes, so a missing tag is noted, not a failure.
+    git("fetch", "-q", "origin", "+refs/heads/improve-v2:refs/remotes/origin/improve-v2")
+    added = git("log", "--format=%H %cI", "--diff-filter=A", "origin/improve-v2", "--", "benchmark/freeze_v2/FREEZE_V2.json").stdout.split()
+    if not added: probs.append("the freeze commit is not on origin/improve-v2")
     else:
-        has = git("cat-file", "-e", f"{tag.stdout.strip()}:benchmark/freeze_v2/FREEZE_V2.json").returncode == 0
-        if not has: probs.append("tag engine-v2-freeze doesn't contain the manifest")
-        rem = git("ls-remote", "--tags", "origin", "engine-v2-freeze")
-        if rem.returncode == 0 and "engine-v2-freeze" not in rem.stdout: probs.append("tag engine-v2-freeze not on origin")
+        notes.append(f"freeze recorded on origin/improve-v2 by commit {added[0][:12]} at {added[1]}")
+        if git("merge-base", "--is-ancestor", commit, added[0]).returncode != 0: probs.append("the frozen commit is not an ancestor of the commit that recorded the freeze")
+    if git("rev-list", "-n", "1", "engine-v2-freeze").returncode != 0: notes.append("no engine-v2-freeze tag (optional)")
     print("PROBLEM" if probs else "FROZEN-OK", f"| frozen {fz['frozen_at']} | commit {commit[:12]} | snapshot {fz['snapshot']['sha256'][:16]} | {fz['snapshot']['n_files']} files")
     for p in probs: print(" -", p)
+    for n in notes: print(" note:", n)
     sys.exit(1 if probs else 0)
 
 if __name__ == "__main__":

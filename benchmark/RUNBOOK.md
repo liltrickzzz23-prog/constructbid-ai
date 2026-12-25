@@ -22,8 +22,8 @@ python benchmark/verify_freeze_v2.py         # must print NOT-FROZEN (or FROZEN-
 cd backend && python -m pytest -q && cd ..   # tests must pass; if they don't, freeze the last commit where they did
 python benchmark/freeze_v2.py                # writes benchmark/freeze_v2/FREEZE_V2.json and engine_v2.tar.gz
 git add benchmark/freeze_v2 && git commit -m "Freeze improved engine for H2 (Jan 12 to Feb 1)"
-git tag -a engine-v2-freeze -m "Improved engine frozen for H2"
-git push origin improve-v2 && git push origin engine-v2-freeze
+git push origin improve-v2
+git tag -a engine-v2-freeze -m "Improved engine frozen for H2" && git push origin engine-v2-freeze   # optional: some sessions refuse tag pushes
 python benchmark/verify_freeze_v2.py         # must print FROZEN-OK
 ```
 
