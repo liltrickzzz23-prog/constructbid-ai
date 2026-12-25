@@ -1282,12 +1282,30 @@ def recurrence_label(x,n):
         return["One-time construction project: finished work isn't usually competed again. Useful mainly to see who wins this work and at what size."]
     return["Not enough information to say whether this work recurs."]
 
+RC_STOP=set("the and for with from this that work project services service contract building bldg repair repairs replace replacement construction department office agency of to at in on".split())
+def rc_followons(w,opps):
+    """Notices in the company's list that may be the follow-on to a watched contract: same NAICS, same buying office
+    (words of the sub-agency in the notice's agency), and at least two shared words with the award description.
+    Labeled possible, never confirmed: an award and a new notice aren't linked in public data."""
+    naics=str(w.get("naics") or ""); office=set(re.findall(r"[a-z]{4,}",(w.get("sub_agency") or w.get("agency") or "").lower()))-RC_STOP
+    words=set(re.findall(r"[a-z]{4,}",(w.get("description") or "").lower()))-RC_STOP
+    out=[]
+    for o in opps:
+        if naics and (o.naics or "")!=naics:continue
+        ag=set(re.findall(r"[a-z]{4,}",(o.agency or "").lower()))
+        if office and not (office&ag):continue
+        shared=words&set(re.findall(r"[a-z]{4,}",(o.title or "").lower()))
+        if len(shared)<2:continue
+        out.append({"id":o.id,"title":o.title,"posted":(o.sam_posted_date or "")[:10],"due":o.due_date or "","shared_words":sorted(shared)[:6]})
+    return out[:5]
+
 @app.get("/api/recompetes/watch")
 def rc_watch_list(request:Request):
     u=gu(request);se=SessionLocal()
     try:
-        return[{"award_id":w.award_id,**(w.data or {}),"watched_at":w.created_at.isoformat() if w.created_at else None}
-               for w in se.query(WatchedRecompete).filter(WatchedRecompete.company_id==u["company_id"]).order_by(WatchedRecompete.created_at).all()]
+        ws=se.query(WatchedRecompete).filter(WatchedRecompete.company_id==u["company_id"]).order_by(WatchedRecompete.created_at).all()
+        opps=se.query(Opportunity.id,Opportunity.title,Opportunity.agency,Opportunity.naics,Opportunity.sam_posted_date,Opportunity.due_date).filter(Opportunity.company_id==u["company_id"]).all() if ws else []
+        return[{"award_id":w.award_id,**(w.data or {}),"watched_at":w.created_at.isoformat() if w.created_at else None,"possible_followons":rc_followons(w.data or {},opps)} for w in ws]
     finally:se.close()
 
 class RcWatch(BaseModel):

@@ -1094,6 +1094,8 @@ function calEvents(){
       if (m) iso=m[0]; else { const t=Date.parse(d.date); if(!isNaN(t)) { const dd=new Date(t); iso=`${dd.getFullYear()}-${String(dd.getMonth()+1).padStart(2,'0')}-${String(dd.getDate()).padStart(2,'0')}`; } }
       if (iso) ev.push({date:iso,time:'',title:`${d.label}: ${x.titleClean}`,id:x.id,k:'muted',src:d.source}); }
   }
+  // Your own internal deadlines: checklist tasks with a date on contracts you pursue.
+  for (const x of all){ if(!['pursuing','submitted'].includes(x.status)) continue; for (const it of (S.checklist[x.id]||[])){ const st=it.state||(it.done?'done':'open'); if(it.due&&st==='open'&&(it.custom||!['submit','site','questions'].includes(it.key))) ev.push({date:it.due,time:'',raw:'',title:`${it.custom?'Your task':'Checklist'}: ${it.text} (${x.titleClean})`,id:x.id,k:'brand',src:'Your checklist',kind:'task'}); } }
   // Same day: timed items in time order (converted to UTC so mixed time zones compare correctly), then untimed ones.
   for (const w of (P.rcw||[])) if(w.end_date) ev.push({date:w.end_date,time:'',raw:'',title:`Contract ends (watch for the follow-on): ${agencyShort(w.sub_agency||w.agency)||'Agency'}${w.incumbent?', held by '+smartCase(w.incumbent):''}`,id:'',k:'muted',src:'USAspending.gov',kind:'recompete'});
   const seenK=new Set();
@@ -1714,7 +1716,7 @@ function viewRecompetes(){
     if(!P.rcw) return head+pageErr('rcw')+pageLoading();
     const ws=P.rcw.slice().sort((a,b)=>(a.end_date||'').localeCompare(b.end_date||''));
     const today=new Date().toISOString().slice(0,10);
-    return head+(ws.length?`<p class="muted" style="font-size:12.5px;margin:0 0 12px">Watched contracts also appear on your calendar on their end date. ConstructBid can't tell you when the follow-on is posted until it shows up on SAM.gov; check the agency's forecast too.</p><div class="tbl" role="table">${th}${ws.map(w=>rowHtml({...w,days_out:w.end_date?Math.round((new Date(w.end_date)-new Date(today))/dayMs):null,months_out:w.end_date?Math.round((new Date(w.end_date)-new Date(today))/dayMs)/30.4:null})).join('')}</div>`
+    const fo=ws.flatMap(w=>(w.possible_followons||[]).map(f=>({...f,w}))); return head+(fo.length?`<div class="note" style="margin-bottom:12px"><b>Possible follow-on notices in your list</b> (same NAICS and buying office, shared words; not confirmed):${fo.map(f=>`<div style="margin-top:6px"><button class="linkbtn" data-open="${esc(f.id)}">${esc(cleanTitle(f.title))}</button> <span class="muted" style="font-size:12px">posted ${esc(f.posted||'?')} · matches ${esc(smartCase(f.w.incumbent||'')||'the watched contract')} · shared: ${esc(f.shared_words.join(', '))}</span></div>`).join('')}</div>`:'')+(ws.length?`<p class="muted" style="font-size:12.5px;margin:0 0 12px">Watched contracts appear on your calendar on their end date. When a notice in your list looks like a follow-on (same NAICS, same office, shared words), it shows above as possible, never confirmed. Check the agency's forecast too.</p><div class="tbl" role="table">${th}${ws.map(w=>rowHtml({...w,days_out:w.end_date?Math.round((new Date(w.end_date)-new Date(today))/dayMs):null,months_out:w.end_date?Math.round((new Date(w.end_date)-new Date(today))/dayMs)/30.4:null})).join('')}</div>`
       :`<div class="empty"><h3>Nothing watched yet</h3><p style="margin:0">Use Watch on a contract to keep it here and put its end date on your calendar.</p></div>`);
   }
   if(!d) return head+pageErr(key)+pageLoading();
