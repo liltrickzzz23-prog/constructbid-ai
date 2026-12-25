@@ -18,7 +18,11 @@ def build(o, cd, rec, pub=None, today=None):
     checks = a.get("checks") or []
     items = []
     def add(text, source, due=None, quote="", key=None):
-        items.append({"text": text, "done": False, "source": source, **({"due": due} if due else {}), **({"quote": quote[:240]} if quote else {}), "key": key or text[:60]})
+        k = key or text[:60]
+        kind = ("required" if source in ("notice_text", "verified") and k in ("read", "site", "questions", "distance", "setaside", "license", "clearance", "submit", "bonding", "naics") or k.startswith("ai:")
+                else "verify" if source in ("missing",) or k in ("sam",) else "recommended")
+        if k == "bonding" and source == "calculated": kind = "verify"
+        items.append({"text": text, "done": False, "state": "open", "kind": kind, "source": source, **({"due": due} if due else {}), **({"quote": quote[:240]} if quote else {}), "key": k})
 
     att = a.get("attachments") or {}
     if att.get("listed"):
@@ -71,6 +75,15 @@ def build(o, cd, rec, pub=None, today=None):
     return items
 
 def merge(saved, fresh):
-    """Saved items keep their ticks and order. Items found since (new key) are offered as suggestions."""
+    """Saved items keep their ticks, notes and order. Items found since (new key) are offered as suggestions, and an
+    item whose wording or date changed in the notice (an amendment) is offered as a change, never applied silently."""
     have = {i.get("key") or i.get("text", "")[:60] for i in saved} | {i.get("text", "")[:60] for i in saved}
-    return [i for i in fresh if i["key"] not in have]
+    by_key = {i.get("key"): i for i in saved if i.get("key")}
+    out = []
+    for i in fresh:
+        old = by_key.get(i["key"])
+        if old is None and i["key"] not in have: out.append(i); continue
+        if old is not None and not old.get("custom") and (old.get("due") != i.get("due") or (old.get("text") != i.get("text") and i["key"] not in ("read",))):
+            if old.get("due") != i.get("due") or old.get("text") != i.get("text"):
+                out.append({**i, "changed": True, "was": {"text": old.get("text"), "due": old.get("due")}})
+    return out

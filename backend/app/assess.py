@@ -127,6 +127,10 @@ def distance_limits(text):
     out = []
     for m in re.finditer(r"within\s+(?:a\s+)?(\d{1,4})[- ]?(?:road |driving |radius |commuting )?(miles?|mi\.?)\b(?:\s+radius)?\s+(?:of|from)\s+([^.;,()]{3,70})", text, re.I):
         sent = _sentence(text, m.start(), m.end())
+        # Only a rule about where the contractor is: a question ("projects within 50 miles of ...?") or a description of
+        # the area is not an eligibility requirement (found on staging Dec 24: a labor-agreement questionnaire).
+        if "?" in sent or not re.search(r"place of business|office|located|location|facility|respond|servicing|mobiliz|headquarter|contractor|offeror|vendor|firm", sent, re.I):
+            continue
         mand = bool(re.search(r"\b(must|shall|required|requirement|to be considered|in order to|eligible|will not be considered)\b", sent, re.I))
         out.append({"miles": int(m.group(1)), "of": _clean(m.group(3))[:60], "mandatory": mand, "quote": sent[:420]})
     return out[:3]

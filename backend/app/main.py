@@ -71,7 +71,7 @@ def o2d(o):
     "naics":o.naics or"","location":o.location or"","due_date":o.due_date or"","value":o.value or 0,
     "set_aside":o.set_aside or"","scope":o.scope or"","status":o.status or"new","source":o.source or"manual",
     "notes":o.notes or"","outcome":o.outcome or"","outcome_value":o.outcome_value or 0,
-    "submitted_at":getattr(o,"submitted_at",None) or "","bid_amount":getattr(o,"bid_amount",None) or 0,"submission_ref":getattr(o,"submission_ref",None) or "",
+    "submitted_at":getattr(o,"submitted_at",None) or "","bid_amount":getattr(o,"bid_amount",None) or 0,"submission_ref":getattr(o,"submission_ref",None) or "","outcome_notes":getattr(o,"outcome_notes",None) or "",
     "sam_notice_id":o.sam_notice_id,"sam_sol_number":o.sam_sol_number or"",
     "sam_posted_date":o.sam_posted_date or"","sam_type":o.sam_type or"","sam_link":o.sam_link or"","poc_name":getattr(o,"poc_name","")or"","poc_email":getattr(o,"poc_email","")or"","poc_phone":getattr(o,"poc_phone","")or"",
     "sam_base_type":getattr(o,"sam_base_type",None),"sam_active":getattr(o,"sam_active",None),"sam_archive_date":getattr(o,"sam_archive_date",None),
@@ -736,7 +736,7 @@ class OppCreate(BaseModel):
     title:str;agency:str;naics:str;location:str;due_date:str;value:float;set_aside:str;scope:str
 class OppUpdate(BaseModel):
     status:Optional[str]=None;notes:Optional[str]=None;outcome:Optional[str]=None;outcome_value:Optional[float]=None;value:Optional[float]=None
-    submitted_at:Optional[str]=None;bid_amount:Optional[float]=None;submission_ref:Optional[str]=None
+    submitted_at:Optional[str]=None;bid_amount:Optional[float]=None;submission_ref:Optional[str]=None;outcome_notes:Optional[str]=None
 class FRReq(BaseModel):
     project_name:str;notes:str
 class PropReq(BaseModel):
@@ -1674,7 +1674,10 @@ def update_opp(oid:str,data:OppUpdate,request:Request):
         if data.submission_ref is not None:o.submission_ref=data.submission_ref.strip()[:200] or None
         if data.notes is not None:o.notes=data.notes
         if data.outcome is not None:o.outcome=data.outcome
-        if data.outcome_value is not None:o.outcome_value=data.outcome_value
+        if data.outcome_value is not None:
+            if data.outcome_value<0:raise HTTPException(400,"Award amount can't be negative")
+            o.outcome_value=data.outcome_value
+        if data.outcome_notes is not None:o.outcome_notes=data.outcome_notes.strip()[:4000] or None
         if data.value is not None:o.value=data.value
         se.commit();return o2d(o)
     finally:se.close()
@@ -2328,7 +2331,8 @@ def put_checklist(oid:str,data:ChecklistReq,request:Request):
     u=gu(request);se=SessionLocal()
     try:
         if not se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first():raise HTTPException(404)
-        items=[{"text":str(i.get("text",""))[:240],"done":bool(i.get("done")),**{k:str(i[k])[:240] for k in ("source","due","quote","key") if i.get(k)}} for i in data.items[:40] if str(i.get("text","")).strip()]
+        from app.routes_ops import clean_item
+        items=[x for x in (clean_item(i) for i in data.items[:60]) if x]
         cid=f"{u['company_id']}:{oid}";c=se.query(BidChecklist).filter(BidChecklist.id==cid).first()
         if not c:c=BidChecklist(id=cid,company_id=u["company_id"],opportunity_id=oid);se.add(c)
         c.items=items;c.updated_at=datetime.utcnow();se.commit();return{"items":items}
@@ -3084,3 +3088,9 @@ async def lookup_uei(data: UEILookup, request: Request):
     except Exception:
         # Never forward or log an upstream exception. It can include a key.
         return unavailable
+
+# Dec 24 cycle: proposals, past performance, field reports, notifications (app/routes_v3.py, app/routes_ops.py)
+from app.routes_v3 import router as _v3_router
+from app.routes_ops import router as _ops_router
+app.include_router(_v3_router)
+app.include_router(_ops_router)

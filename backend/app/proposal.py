@@ -1,0 +1,438 @@
+"""Proposal preparation: requirement review, section plan, deterministic drafting, review checks and Word export.
+
+Rules (Mac's Dec 24 assignment):
+- Every statement about the company comes from information the contractor entered (company profile, Library
+  entries, past performance records) or is left as a visible marker for them to fill in or confirm.
+- Markers: [[ADD: ...]] = missing information the contractor must write. [[CONFIRM: ...]] = a statement that needs
+  the contractor's approval before it can be submitted. The review lists every marker still in the text.
+- Solicitation requirements are shown only with the notice's own words (quote) or as "not found in the notice text".
+- Nothing here calls an AI service, signs, submits, or sends anything. Uploaded documents are never read here.
+"""
+import re, io
+from datetime import date, datetime
+
+MARK = re.compile(r"\[\[(ADD|CONFIRM):\s*([^\]]+?)\]\]")
+
+# ---------------------------------------------------------------- requirement review
+FORMS = [
+    (r"\bSF[\s-]*1442\b", "SF 1442 (Solicitation, Offer and Award, construction)", True),
+    (r"\bSF[\s-]*1449\b", "SF 1449 (Solicitation/Contract/Order for Commercial Products and Services)", True),
+    (r"\bSF[\s-]*33\b", "SF 33 (Solicitation, Offer and Award)", True),
+    (r"\bSF[\s-]*18\b", "SF 18 (Request for Quotations)", True),
+    (r"\bSF[\s-]*24\b|\bbid bond\b|\bbid guarantee\b", "Bid guarantee (bid bond, SF 24)", True),
+    (r"\bSF[\s-]*25A?\b|\bperformance and payment bonds?\b|\bpayment and performance bonds?\b", "Performance and payment bonds (SF 25 / SF 25A, after award)", False),
+    (r"\bSF[\s-]*30\b|acknowledg\w* (receipt of )?(all )?amendments?", "Amendment acknowledgment (SF 30 or as the notice says)", True),
+    (r"52\.204-24|52\.204-26|52\.212-3|representations and certifications|reps (and|&) certs", "Representations and certifications (FAR 52.204-24/26, 52.212-3)", False),
+    (r"past performance questionnaire|\bPPQ\b", "Past performance questionnaires", False),
+    (r"bid schedule|price schedule|schedule of (prices|items)|\bCLINs?\b", "Price or bid schedule (CLINs)", False),
+    (r"subcontracting plan", "Subcontracting plan", False),
+    (r"\bsafety plan\b|accident prevention plan|\bAPP\b", "Safety or accident prevention plan", False),
+    (r"wage determination", "Wage determination (pricing must use it)", False),
+]
+EVAL = [
+    (r"lowest price technically acceptable|\bLPTA\b", "Lowest price technically acceptable: the lowest-priced offer that meets every technical requirement wins"),
+    (r"best value|trade-?off", "Best value / trade-off: technical merit and past performance can outweigh a lower price"),
+    (r"lowest (responsive,? )?(and )?responsible (bidder|offeror)|sealed bid", "Sealed bid / lowest responsible bidder: price decides among responsive bids"),
+    (r"past performance will be (considered|evaluated)|past performance is (a|an) (evaluation )?factor", "Past performance is evaluated"),
+    (r"technical (approach|capability|acceptability) (will|shall) be", "Technical approach or capability is evaluated"),
+    (r"price (will|shall) be evaluated", "Price is evaluated"),
+]
+VOLUMES = re.compile(r"\b(volume\s+(?:[ivx]+|\d+)\s*[-:–]?\s*[a-z][a-z ,&/]{2,40}|(?:technical|price|cost|management|past performance) (?:volume|proposal)|factor\s+\d+\s*[-:–]\s*[a-z][a-z ,&/]{2,40})", re.I)
+SUBMIT = [
+    (r"(submit|send|e-?mail)\w*[^.]{0,80}?\b([\w.+-]+@[\w-]+(?:\.[\w-]+)+)", "By email"),
+    (r"\bPIEE\b|piee\.eb\.mil", "Through PIEE (Procurement Integrated Enterprise Environment)"),
+    (r"submitted (electronically )?(through|via|in) (sam\.gov|the sam)", "Through SAM.gov"),
+    (r"hand[- ]?deliver|hand[- ]?carried|sealed envelope", "Hard copy (hand delivery or mail)"),
+    (r"(fedconnect|bonfire|eva\b|emma\b|jaggaer|wawf)", "Through an agency portal named in the notice"),
+]
+DISQ = re.compile(r"[^.]{0,160}\b(will not be (considered|accepted|evaluated)|shall be (rejected|deemed non-?responsive)|non-?responsive|late (proposals?|quotes?|offers?|bids?)|partial (proposals?|quotes?|offers?|bids?) (will|shall) not|failure to [^.]{3,80}(will|shall|may) (result|render|be))[^.]{0,160}\.", re.I)
+AMEND = re.compile(r"\bamendment\s*(?:no\.?\s*)?(0*\d{1,4})\b", re.I)
+
+
+def _sent(text, i, j):
+    a = max(text.rfind(". ", 0, i), text.rfind("\n", 0, i)) + 1
+    b = text.find(". ", j); b = len(text) if b < 0 else b + 1
+    return " ".join(text[a:b].split())[:300]
+
+
+def requirement_review(o, cd, rec, pub=None, text="", today=None):
+    """What the solicitation asks for, each item with its source. Only what the evidence shows."""
+    today = today or date.today()
+    text = text or ""
+    a = (rec or {}).get("assess") or {}
+    out = {"title": o.get("title") or "", "sol_number": o.get("sam_sol_number") or "", "agency": o.get("agency") or "",
+           "notice_url": f"https://sam.gov/opp/{o['sam_notice_id']}/view" if o.get("sam_notice_id") else "",
+           "text_available": bool(text.strip())}
+    raw = o.get("response_deadline_raw") or o.get("deadline_raw") or ""
+    due = (o.get("due_date") or "")[:10]
+    days = (date.fromisoformat(due) - today).days if due else None
+    out["deadline"] = {"date": due, "raw": raw, "days_left": days, "source": "verified" if due else "missing",
+                       "text": (f"Due {due}" + (f" at {raw[11:16]} (time zone as the notice states)" if len(raw) >= 16 and raw[10:11] == "T" else "")) if due else "No deadline is published. Check the notice."}
+    ams = {}
+    for m in AMEND.finditer(text):
+        n = int(m.group(1))
+        if 0 < n < 1000 and n not in ams: ams[n] = _sent(text, m.start(), m.end())
+    out["amendments"] = [{"number": f"{n:04d}", "quote": q} for n, q in sorted(ams.items())][:12]
+    subs = []
+    for pat, lab in SUBMIT:
+        m = re.search(pat, text, re.I)
+        if m:
+            extra = m.group(2) if lab == "By email" and m.lastindex and m.lastindex >= 2 else ""
+            subs.append({"text": lab + (f" to {extra}" if extra else ""), "quote": _sent(text, m.start(), m.end()), "source": "notice_text"})
+    for r in ((pub or {}).get("requirements") or []):
+        if r.get("category") == "submission_instructions" and r.get("quote") and r["quote"][:40] in text:
+            subs.append({"text": r.get("text", "")[:200], "quote": r["quote"][:300], "source": "ai"})
+    out["submission"] = subs
+    vols, seen = [], set()
+    for m in VOLUMES.finditer(text):
+        name = " ".join(m.group(1).split()).strip(" -:–").title()
+        k = name.lower()[:24]
+        if k in seen: continue
+        seen.add(k); vols.append({"name": name, "quote": _sent(text, m.start(), m.end()), "source": "notice_text"})
+    out["sections_required"] = vols[:12]
+    forms = []
+    for pat, name, sig in FORMS:
+        m = re.search(pat, text, re.I)
+        if m: forms.append({"name": name, "signature": sig, "quote": _sent(text, m.start(), m.end()), "source": "notice_text"})
+    out["forms"] = forms
+    ev = []
+    for pat, lab in EVAL:
+        m = re.search(pat, text, re.I)
+        if m: ev.append({"text": lab, "quote": _sent(text, m.start(), m.end()), "source": "notice_text"})
+    for r in ((pub or {}).get("requirements") or []):
+        if r.get("category") == "evaluation_criteria" and r.get("quote") and r["quote"][:40] in text:
+            ev.append({"text": r.get("text", "")[:200], "quote": r["quote"][:300], "source": "ai"})
+    out["evaluation"] = ev
+    quals = []
+    for c in a.get("checks") or []:
+        if c["dim"] in ("eligibility", "location", "size") and c["status"] in ("check", "blocker", "ok") and c["source"] in ("notice_text", "verified") \
+           and not c["text"].startswith(("In your service area", "Next to your service area", "Outside your service area", "Place of performance")):
+            quals.append({"text": c["text"], "status": c["status"], "quote": c.get("quote", ""), "source": c["source"]})
+    out["qualifications"] = quals
+    att = a.get("attachments") or {}
+    out["attachments"] = {"listed": att.get("listed", 0), "reviewed": att.get("reviewed", 0),
+                          "note": (f"{att['listed']} attachment(s) are listed on SAM.gov and have not been read here. The required sections, forms and evaluation factors are often only in them."
+                                   if att.get("listed") and not att.get("reviewed") else
+                                   "The notice refers to documents that are not attached here; get them before writing." if any(c["dim"] == "info" and "statement of work" in c["text"] for c in a.get("checks") or [])
+                                   else "")}
+    dq = []
+    for m in DISQ.finditer(text):
+        s = " ".join(m.group(0).split())
+        if s[:60] not in {x["quote"][:60] for x in dq}: dq.append({"text": s[:260], "quote": s[:300], "source": "notice_text"})
+    for c in a.get("checks") or []:
+        if c["status"] == "blocker": dq.append({"text": c["text"], "quote": c.get("quote", ""), "source": c["source"]})
+    out["disqualifiers"] = dq[:10]
+    out["not_found"] = [k for k, lab in (("submission", "How to submit"), ("sections_required", "Required proposal sections"), ("forms", "Required forms"),
+                                          ("evaluation", "Evaluation criteria")) if not out[k]]
+    out["preliminary"] = bool(a.get("preliminary"))
+    return out
+
+
+def requirement_hash(rv):
+    import hashlib, json
+    keep = {k: rv.get(k) for k in ("deadline", "amendments", "forms", "sections_required", "evaluation", "submission", "qualifications")}
+    return hashlib.sha256(json.dumps(keep, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+# ---------------------------------------------------------------- section plan
+STANDARD = [
+    ("cover", "Cover letter"), ("overview", "Company overview"), ("understanding", "Understanding of the project"),
+    ("technical", "Technical approach"), ("management", "Project management"), ("staffing", "Staffing and key personnel"),
+    ("schedule", "Schedule"), ("quality", "Quality control"), ("safety", "Safety"), ("past_performance", "Relevant past performance"),
+    ("subcontracting", "Subcontracting approach"), ("pricing", "Pricing information"), ("documents", "Required supporting documents"),
+]
+
+
+def plan_sections(rv):
+    """Sections from the solicitation first; standard sections only as suggestions, never claimed as required."""
+    secs = []
+    for v in rv.get("sections_required") or []:
+        secs.append({"key": "sol_" + re.sub(r"[^a-z0-9]+", "_", v["name"].lower()).strip("_")[:30], "title": v["name"], "origin": "solicitation",
+                     "required": True, "why": v["quote"], "body": "", "status": "empty"})
+    evtxt = " ".join(e["text"] for e in rv.get("evaluation") or []).lower()
+    named = " ".join(s["title"].lower() for s in secs)
+    for key, title in STANDARD:
+        k0 = title.split()[0].lower()
+        if secs and k0 in named: continue
+        req, why = False, "Commonly included; the notice text doesn't name it. Keep it only if the solicitation asks for it or it helps your offer."
+        if key == "pricing": req, why = True, "Every offer needs a price in the format the solicitation's bid or price schedule requires."
+        if key == "past_performance" and "past performance" in evtxt: req, why = True, next(e["quote"] for e in rv["evaluation"] if "Past performance" in e["text"])
+        if key == "technical" and "technical" in evtxt: req, why = True, next(e["quote"] for e in rv["evaluation"] if "Technical" in e["text"])
+        if key == "documents" and rv.get("forms"): req, why = True, "The notice names forms or documents to include (see the requirement review)."
+        include = req or key in ("cover", "overview", "understanding", "technical", "past_performance", "safety", "quality", "schedule")
+        secs.append({"key": key, "title": title, "origin": "standard", "required": req, "why": why, "body": "", "status": "empty", "included": include})
+    for s in secs: s.setdefault("included", True)
+    return secs
+
+
+# ---------------------------------------------------------------- deterministic drafting
+def _money(v):
+    v = float(v or 0)
+    return f"${v / 1e6:,.1f} million" if v >= 1e6 else f"${v:,.0f}"
+
+
+def company_facts(cd):
+    """Confirmed facts the contractor entered, with where each came from."""
+    f = []
+    if cd.get("name"): f.append(("Company name", cd["name"], "Company profile"))
+    if cd.get("uei"): f.append(("UEI", cd["uei"], "Company profile"))
+    if cd.get("cage_code"): f.append(("CAGE code", cd["cage_code"], "Company profile"))
+    if cd.get("website"): f.append(("Website", cd["website"], "Company profile"))
+    if cd.get("naics"): f.append(("NAICS codes", ", ".join(cd["naics"]), "Company profile"))
+    if cd.get("services"): f.append(("Services", ", ".join(cd["services"]), "Company profile"))
+    if cd.get("regions"): f.append(("Service area", ", ".join(cd["regions"]), "Company profile"))
+    if cd.get("certifications"): f.append(("Certifications listed", ", ".join(cd["certifications"]), "Company profile"))
+    if cd.get("bonding_capacity"): f.append(("Single-project bonding capacity", _money(cd["bonding_capacity"]), "Company profile"))
+    if cd.get("aggregate_bonding"): f.append(("Aggregate bonding capacity", _money(cd["aggregate_bonding"]), "Company profile"))
+    if cd.get("small_business") is True: f.append(("Size", "Says it is small under its NAICS size standards", "Company profile (self-reported)"))
+    return f
+
+
+def pp_block(p):
+    lines = [f"{p.get('project_name') or '[[ADD: project name]]'}"]
+    def row(lab, v, add):
+        lines.append(f"- {lab}: {v}" if v else f"- {lab}: [[ADD: {add}]]")
+    row("Customer", p.get("customer"), "customer or agency")
+    row("Location", p.get("location"), "project location")
+    if p.get("contract_number"): lines.append(f"- Contract number: {p['contract_number']}")
+    lines.append(f"- Contract value: {_money(p['contract_value'])}" if p.get("contract_value") else "- Contract value: [[ADD: value, or remove this line]]")
+    per = " to ".join(x for x in (p.get("start_date"), p.get("end_date")) if x)
+    row("Performance period", per, "start and end dates")
+    row("Scope of work", p.get("scope"), "scope of the contract")
+    row("Work we performed", p.get("work_performed"), "what your company did on this project")
+    row("Outcome", p.get("outcome"), "result: on time, on budget, ratings received (only if true)")
+    if p.get("reference_name"):
+        lines.append(f"- Reference: {p['reference_name']}" + (f", {p['reference_contact']}" if p.get("reference_contact") else ""))
+    else:
+        lines.append("- Reference: [[ADD: reference name and contact, if the solicitation asks for one]]")
+    return "\n".join(lines)
+
+
+def draft_section(key, title, rv, cd, picks=None):
+    """Suggested wording built only from confirmed facts and the notice. Everything else is a marker."""
+    picks = picks or {}
+    name = cd.get("name") or "[[ADD: company name]]"
+    sol = rv.get("sol_number") or "[[ADD: solicitation number]]"
+    t = rv.get("title") or "[[ADD: project title]]"
+    certs = cd.get("certifications") or []
+    snips = [s for s in picks.get("snippets") or []]
+    pps = picks.get("past_performance") or []
+    def lib(cats):
+        got = [s for s in snips if s.get("category") in cats]
+        return "\n\n".join(f"{s.get('title')}\n{s.get('content')}" for s in got)
+    if key == "cover":
+        ack = rv.get("amendments") or []
+        return "\n".join([
+            "[[ADD: date]]", "", "Contracting Officer", (rv.get("agency") or "[[ADD: agency]]").split(".")[-1].strip().title(), "",
+            f"Subject: {sol}, {t}", "",
+            f"{name} submits this offer in response to solicitation {sol}.",
+            (f"We acknowledge amendment(s) {', '.join(a['number'] for a in ack)}. [[CONFIRM: you have read and acknowledged every amendment as the solicitation requires]]" if ack
+             else "[[CONFIRM: list any amendments you acknowledge, or remove this line]]"),
+            f"Our offer remains valid for [[ADD: number of days the solicitation requires]] days.",
+            "", "Point of contact: [[ADD: name, title, phone and email]]",
+            "", "Sincerely,", "", "[[ADD: name and title of the person authorized to sign]]", name,
+            *( [f"UEI {cd['uei']}" + (f", CAGE {cd['cage_code']}" if cd.get('cage_code') else "")] if cd.get("uei") else ["[[ADD: UEI and CAGE code]]"] ),
+        ])
+    if key == "overview":
+        parts = [f"{name} performs {', '.join(cd.get('services') or []) or '[[ADD: the work you perform]]'}" + (f" in {', '.join(cd.get('regions'))}." if cd.get("regions") else ".")]
+        if certs: parts.append(f"Our company profile lists these certifications: {', '.join(certs)}. [[CONFIRM: each is current and shows in SAM.gov]]")
+        else: parts.append("[[ADD: certifications or socioeconomic status, only if you hold them; otherwise leave this out]]")
+        if cd.get("small_business") is True: parts.append(f"[[CONFIRM: {name} is small under the size standard for this solicitation's NAICS code]]")
+        if cd.get("bonding_capacity"): parts.append(f"Single-project bonding capacity: {_money(cd['bonding_capacity'])}. [[CONFIRM: your surety will issue a letter for this amount]]")
+        else: parts.append("[[ADD: bonding capacity, with a surety letter if the solicitation asks]]")
+        parts.append("[[ADD: years in business, size of your crew, and recent comparable work, only what is accurate]]")
+        o = lib(("capability",))
+        if o: parts.append("From your Library:\n" + o)
+        return "\n\n".join(parts)
+    if key == "understanding":
+        reqs = [f"- {q['text']}" for q in (rv.get("qualifications") or [])[:5]] or ["- [[ADD: the requirements that drive your approach]]"]
+        return "\n".join(["[[ADD: in your own words, what the agency needs and the conditions that matter (site access, occupied building, phasing, schedule limits). Don't copy the scope back; show you understand the risks.]]",
+                          "", "Key requirements from the solicitation:"] + reqs)
+    if key == "technical":
+        return "\n".join(["Approach", "- [[ADD: how you will perform the work, step by step, and why each choice reduces risk for the agency]]",
+                          "", "Methods and materials", "- [[ADD: methods, materials and equipment, only what you will actually use]]",
+                          "", "Coordination", "- [[ADD: how you coordinate with the facility, inspections and other trades]]"])
+    if key == "management":
+        out = ["[[ADD: who manages the project, how decisions and changes are handled, and how you report progress]]"]
+        o = lib(("management",)); out += ["", "From your Library:", o] if o else []
+        return "\n".join(out)
+    if key == "staffing":
+        out = ["[[ADD: key roles (project manager, superintendent, safety, quality) with the people you will actually assign]]"]
+        o = lib(("personnel",)); out += ["", "From your Library:", o] if o else ["", "[[ADD: short bios for key personnel, with their consent]]"]
+        return "\n".join(out)
+    if key == "schedule":
+        lines = [f"Due date for offers: {rv['deadline']['date']}." if rv.get("deadline", {}).get("date") else "[[ADD: offer due date]]",
+                 "[[ADD: your proposed schedule: mobilization, major phases and completion, within the period of performance the solicitation sets]]"]
+        return "\n".join(lines)
+    if key == "quality":
+        o = lib(("quality",))
+        return "\n".join(["[[ADD: how you check work: inspections, testing, submittals and punch lists]]"] + (["", "From your Library:", o] if o else []))
+    if key == "safety":
+        o = lib(("safety",))
+        return "\n".join(["[[ADD: your site safety approach for this job. Include EMR or OSHA records only if accurate and requested.]]"] + (["", "From your Library:", o] if o else []))
+    if key == "past_performance":
+        if pps: return "\n\n".join(f"{i + 1}. " + pp_block(p) for i, p in enumerate(pps))
+        return "[[ADD: select past performance records from your Library, or describe comparable projects. Only real projects.]]"
+    if key == "subcontracting":
+        return "[[ADD: which work you self-perform and which you subcontract, and how you manage subcontractors. Name subcontractors only with their agreement.]]"
+    if key == "pricing":
+        return "\n".join(["Price is entered in the solicitation's own bid or price schedule.", "[[ADD: your price, by line item (CLIN) as the schedule requires]]",
+                          "[[CONFIRM: your price uses the wage determination attached to the solicitation, if any]]"])
+    if key == "documents":
+        lines = (["Documents to include:"] + [f"- {f['name']}" for f in rv.get("forms") or []]) if rv.get("forms") else ["[[ADD: forms and documents the solicitation requires]]"]
+        return "\n".join(lines + ["", "[[CONFIRM: every required form is completed and signed by an authorized person]]"])
+    return f"[[ADD: content for {title}, following the solicitation's instructions for this section]]"
+
+
+# ---------------------------------------------------------------- review
+CLAIMS = [
+    (r"\b8\(a\)", "8(a)"), (r"\bhubzone\b", "HUBZone"), (r"\bsdvosb\b|service[- ]disabled", "SDVOSB"), (r"\bvosb\b|veteran[- ]owned", "VOSB"),
+    (r"\bedwosb\b", "EDWOSB"), (r"\bwosb\b|women[- ]owned", "WOSB"),
+]
+RISKY = [
+    (r"\bcertified\b", "a certification"), (r"\b\d+\+?\s+years? (of )?(experience|in business)\b|\bsince (19|20)\d\d\b", "years of experience"),
+    (r"\blicensed\b", "a license"), (r"\b(fully )?insured\b", "insurance coverage"), (r"\bbonded\b", "bonding"),
+    (r"\b(zero|no) (lost[- ]time|recordable|incidents?|accidents?)\b|\bEMR\b|experience modification", "a safety record"),
+    (r"\bOSHA\b", "OSHA training or records"), (r"\b(we|our company) owns?\b[^.]{0,40}\b(equipment|fleet|crane|lift)", "equipment ownership"),
+    (r"\bguarantee(d|s)?\b", "a guarantee"), (r"\bon time and (on|under) budget\b", "schedule and budget performance"),
+]
+
+
+def review(prop, rv, cd, facts_text="", today=None):
+    """Common gaps. Not a compliance check, and it says so."""
+    today = today or date.today()
+    issues = []
+    def add(sev, text, section=None): issues.append({"severity": sev, "text": text, **({"section": section} if section else {})})
+    secs = [s for s in prop.get("sections") or [] if s.get("included", True)]
+    certs = {c.lower() for c in cd.get("certifications") or []}
+    support = (facts_text or "").lower()
+    for s in secs:
+        body = s.get("body") or ""
+        if s.get("required") and not body.strip(): add("blocker", f"\"{s['title']}\" is required and empty.", s["key"])
+        elif not body.strip(): add("info", f"\"{s['title']}\" is empty. Remove it if the solicitation doesn't ask for it.", s["key"])
+        m = MARK.findall(body)
+        adds = sum(1 for k, _ in m if k == "ADD"); confs = sum(1 for k, _ in m if k == "CONFIRM")
+        if adds: add("blocker" if s.get("required") else "warn", f"\"{s['title']}\": {adds} item{'s' if adds != 1 else ''} still to write ([[ADD: ...]]).", s["key"])
+        if confs: add("warn", f"\"{s['title']}\": {confs} statement{'s' if confs != 1 else ''} to confirm ([[CONFIRM: ...]]).", s["key"])
+        if body.strip() and s.get("status") == "suggested": add("warn", f"\"{s['title']}\" is still the suggested wording. Read and edit it before submitting.", s["key"])
+        clean = MARK.sub("", body)
+        for pat, lab in CLAIMS:
+            if re.search(pat, clean, re.I) and lab.lower() not in certs:
+                add("blocker", f"\"{s['title']}\" mentions {lab}, but your company profile doesn't list it. Remove it unless you hold it.", s["key"])
+        if re.search(r"\bsmall business\b", clean, re.I) and cd.get("small_business") is not True and s["key"] not in ("documents",):
+            add("warn", f"\"{s['title']}\" mentions small business status, which your profile doesn't confirm.", s["key"])
+        for pat, lab in RISKY:
+            for mm in re.finditer(pat, clean, re.I):
+                frag = clean[max(0, mm.start() - 40): mm.end() + 40].lower()
+                if mm.group(0).lower() in support: continue
+                if lab == "a certification" and any(c in frag for c in certs): continue
+                if lab == "bonding" and cd.get("bonding_capacity"): continue
+                add("warn", f"\"{s['title']}\" claims {lab} (\"{' '.join(clean[max(0, mm.start() - 30): mm.end() + 30].split())}\"). Nothing you entered supports it; keep it only if it's true and you can prove it.", s["key"])
+                break
+        for lab, val in (("UEI", cd.get("uei")), ("CAGE", cd.get("cage_code"))):
+            for mm in re.finditer(rf"\b{lab}\b[^A-Z0-9]{{0,12}}([A-Z0-9]{{5,12}})", clean):
+                if val and mm.group(1) != val: add("blocker", f"\"{s['title']}\" shows {lab} {mm.group(1)}, but your profile says {val}.", s["key"])
+    have = {f.get("name") for f in prop.get("forms") or [] if f.get("have")}
+    for f in rv.get("forms") or []:
+        if f["name"] not in have: add("warn", f"Form not marked ready: {f['name']}.")
+        if f.get("signature"): add("info", f"{f['name']} needs a signature from a person authorized to bind your company. ConstructBid never signs anything.")
+    ack = set((prop.get("acks") or {}).get("amendments") or [])
+    for a in rv.get("amendments") or []:
+        if a["number"] not in ack: add("warn", f"Amendment {a['number']} isn't marked as reviewed and acknowledged.")
+    att = rv.get("attachments") or {}
+    if att.get("listed") and not (prop.get("acks") or {}).get("attachments_read"):
+        add("warn", f"{att['listed']} solicitation attachment(s) aren't marked as read. Required sections and forms are often only in them.")
+    if rv.get("not_found"):
+        add("info", "Not found in the notice text: " + ", ".join({"submission": "how to submit", "sections_required": "required proposal sections", "forms": "required forms", "evaluation": "evaluation criteria"}[k] for k in rv["not_found"]) + ". Check the full solicitation.")
+    d = (rv.get("deadline") or {}).get("days_left")
+    if d is not None and d < 0: add("blocker", "The deadline has passed.")
+    elif d is not None and d <= 2: add("warn", f"Due in {d} day{'s' if d != 1 else ''}. Leave time for portal registration and uploads.")
+    elif d is None: add("warn", "No deadline is published. Confirm it with the contracting officer.")
+    n_b = sum(1 for i in issues if i["severity"] == "blocker"); n_w = sum(1 for i in issues if i["severity"] == "warn")
+    return {"issues": issues, "blockers": n_b, "warnings": n_w,
+            "disclaimer": "This review looks for common gaps in what you wrote. It does not check compliance with the solicitation and does not guarantee your offer is complete or responsive."}
+
+
+def section_progress(prop):
+    secs = [s for s in prop.get("sections") or [] if s.get("included", True)]
+    done = sum(1 for s in secs if (s.get("body") or "").strip() and not MARK.search(s.get("body") or "") and s.get("status") != "suggested")
+    return {"done": done, "total": len(secs), "markers": sum(len(MARK.findall(s.get("body") or "")) for s in secs)}
+
+
+# ---------------------------------------------------------------- Word export
+def to_docx(prop, rv, cd):
+    """Editable Word document: title page, one heading per section, real bullet and numbered lists, page breaks,
+    header with the solicitation number and page numbers in the footer. Markers stay visible and highlighted."""
+    from docx import Document
+    from docx.shared import Pt, RGBColor, Inches
+    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX, WD_BREAK
+    from docx.oxml.ns import qn
+    from docx.oxml import OxmlElement
+    doc = Document()
+    st = doc.styles["Normal"]; st.font.name = "Calibri"; st.font.size = Pt(11)
+    for s in doc.sections:
+        s.left_margin = s.right_margin = Inches(1); s.top_margin = s.bottom_margin = Inches(1)
+        hp = s.header.paragraphs[0]; hp.text = f"{cd.get('name') or ''}  |  {rv.get('sol_number') or ''}".strip(" |"); hp.runs[0].font.size = Pt(9) if hp.runs else None
+        fp = s.footer.paragraphs[0]; fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r = fp.add_run("Page "); r.font.size = Pt(9)
+        for kind, txt in (("begin", None), ("instr", "PAGE"), ("end", None)):
+            run = fp.add_run(); run.font.size = Pt(9)
+            if kind == "instr":
+                it = OxmlElement("w:instrText"); it.set(qn("xml:space"), "preserve"); it.text = txt; run._r.append(it)
+            else:
+                fc = OxmlElement("w:fldChar"); fc.set(qn("w:fldCharType"), kind); run._r.append(fc)
+    t = doc.add_paragraph(); t.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    t.paragraph_format.space_before = Pt(120)
+    r = t.add_run(prop.get("title") or rv.get("title") or "Proposal"); r.bold = True; r.font.size = Pt(22)
+    for line in [f"Solicitation {rv['sol_number']}" if rv.get("sol_number") else "", (rv.get("agency") or "").split(".")[-1].strip().title(),
+                 "", f"Submitted by {cd.get('name')}" if cd.get("name") else "",
+                 " · ".join(x for x in (f"UEI {cd['uei']}" if cd.get("uei") else "", f"CAGE {cd['cage_code']}" if cd.get("cage_code") else "", cd.get("website") or "") if x)]:
+        p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        if line: rr = p.add_run(line); rr.font.size = Pt(13)
+    secs = [s for s in prop.get("sections") or [] if s.get("included", True)]
+    for s in secs:
+        doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+        doc.add_heading(s["title"], level=1)
+        for raw in (s.get("body") or "").split("\n"):
+            line = raw.rstrip()
+            if not line.strip(): continue
+            m_num = re.match(r"^\s*(\d+)[.)]\s+(.*)", line); m_b = re.match(r"^\s*[-*•]\s+(.*)", line)
+            if m_b: p = doc.add_paragraph(style="List Bullet"); content = m_b.group(1)
+            elif m_num: p = doc.add_paragraph(style="List Number"); content = m_num.group(2)
+            elif len(line) < 70 and not line.endswith((".", ":", ",")) and line == line.strip() and not MARK.search(line) and line[0].isupper() and len(line.split()) <= 8:
+                doc.add_heading(line, level=2); continue
+            else: p = doc.add_paragraph(); content = line
+            pos = 0
+            for mm in MARK.finditer(content):
+                if mm.start() > pos: p.add_run(content[pos:mm.start()])
+                rr = p.add_run(mm.group(0)); rr.font.highlight_color = WD_COLOR_INDEX.YELLOW; rr.bold = True
+                pos = mm.end()
+            if pos < len(content): p.add_run(content[pos:])
+    b = io.BytesIO(); doc.save(b); return b.getvalue()
+
+
+def to_print_html(prop, rv, cd):
+    import html as H
+    secs = [s for s in prop.get("sections") or [] if s.get("included", True)]
+    def body(txt):
+        out, lst = [], None
+        for raw in (txt or "").split("\n"):
+            line = raw.rstrip()
+            mb = re.match(r"^\s*[-*•]\s+(.*)", line); mn = re.match(r"^\s*(\d+)[.)]\s+(.*)", line)
+            want = "ul" if mb else "ol" if mn else None
+            if lst and want != lst: out.append(f"</{lst}>"); lst = None
+            if want and not lst: out.append(f"<{want}>"); lst = want
+            content = (mb or mn).group(1 if mb else 2) if want else line
+            esc = MARK.sub(lambda m: f"<mark>{H.escape(m.group(0))}</mark>", H.escape(content))
+            if want: out.append(f"<li>{esc}</li>")
+            elif line.strip(): out.append(f"<p>{esc}</p>")
+        if lst: out.append(f"</{lst}>")
+        return "".join(out)
+    sec_html = "".join(f'<section><h2>{H.escape(s["title"])}</h2>{body(s.get("body"))}</section>' for s in secs)
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>{H.escape(prop.get('title') or 'Proposal')}</title>
+<style>body{{font:11pt/1.45 Calibri,Arial,sans-serif;color:#111;max-width:7in;margin:0 auto;padding:.5in 0}}h1{{font-size:22pt;text-align:center;margin-top:2.5in}}
+.sub{{text-align:center;font-size:13pt}}section{{page-break-before:always}}h2{{font-size:15pt;border-bottom:1px solid #999;padding-bottom:4px}}mark{{background:#ff0;font-weight:700}}
+@media print{{.noprint{{display:none}}}}.noprint{{background:#fff7e0;border:1px solid #e0b000;padding:8px 12px;font-size:10pt}}</style></head><body>
+<div class="noprint">Use your browser's Print command and choose "Save as PDF". Highlighted [[...]] items still need your input.</div>
+<h1>{H.escape(prop.get('title') or rv.get('title') or 'Proposal')}</h1><div class="sub">{('Solicitation ' + H.escape(rv['sol_number'])) if rv.get('sol_number') else ''}</div>
+<div class="sub">{H.escape((cd.get('name') or ''))}</div>{sec_html}</body></html>"""

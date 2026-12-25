@@ -213,3 +213,12 @@ def test_dimensions_keep_missing_value_out_of_eligibility():
     assert d["geographic"]["status"] == "check"        # the distance rule
     assert d["trade"]["status"] == "ok"                # a trade match ...
     assert d["formal"]["status"] != "ok" or "Small Business" not in (DSCR_O.get("set_aside") or "")   # ... says nothing about eligibility
+
+
+def test_distance_questions_are_not_rules():
+    q = ("Are there concerns by prime contractors on the availability of skilled construction labor? Are there large-scale construction projects "
+         "in the area (over $15M, within 50 miles of Watervliet, New York) which could impact availability of skilled labor for this project?")
+    assert A.distance_limits(q) == []
+    r = A.distance_limits("For an offer to be considered for award, the contractor must own, possess, or otherwise control a bona fide place of business "
+                          "from which mobilization occurs within 125 miles of Defense Supply Center Richmond.")
+    assert r and r[0]["miles"] == 125 and r[0]["mandatory"]

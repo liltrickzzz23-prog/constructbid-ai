@@ -63,6 +63,117 @@ class ContentSnippet(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow)
 
+class PastPerformance(Base):
+    """A reusable past performance record the contractor entered. Used in proposals only when they select it."""
+    __tablename__ = "past_performance"
+    id = Column(String, primary_key=True)
+    company_id = Column(String, index=True, nullable=False)
+    project_name = Column(String, default="")
+    customer = Column(String, default="")
+    location = Column(String, default="")
+    contract_number = Column(String, default="")
+    contract_value = Column(Float, nullable=True)
+    start_date = Column(String, default="")
+    end_date = Column(String, default="")
+    scope = Column(Text, default="")
+    work_performed = Column(Text, default="")
+    outcome = Column(Text, default="")
+    reference_name = Column(String, default="")
+    reference_contact = Column(String, default="")
+    confidential = Column(Boolean, default=False)     # never offered for automatic insertion; the contractor must pick it knowingly
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+class Proposal(Base):
+    """A contractor's proposal draft for one opportunity. Sections are the contractor's own text: nothing rewrites them
+    when the notice or its analysis changes."""
+    __tablename__ = "proposals"
+    id = Column(String, primary_key=True)
+    company_id = Column(String, index=True, nullable=False)
+    opportunity_id = Column(String, index=True, nullable=False)
+    title = Column(String, default="")
+    status = Column(String, default="draft")           # draft / ready / submitted
+    sections = Column(JSON, default=list)
+    forms = Column(JSON, default=list)                 # [{name, have, note}]
+    acks = Column(JSON, default=dict)                  # {amendments: ["0001"], attachments_read: bool}
+    picks = Column(JSON, default=dict)                 # {past_performance: [ids], snippets: [ids]}
+    req_hash = Column(String, default="")              # requirement review fingerprint when the draft started
+    version = Column(Integer, default=1)
+    submitted_at = Column(String, nullable=True)
+    submission_method = Column(String, default="")
+    submission_ref = Column(String, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+class ProposalVersion(Base):
+    __tablename__ = "proposal_versions"
+    id = Column(String, primary_key=True)
+    proposal_id = Column(String, index=True, nullable=False)
+    company_id = Column(String, index=True, nullable=False)
+    version = Column(Integer, default=1)
+    sections = Column(JSON, default=list)
+    note = Column(String, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+class FieldProject(Base):
+    __tablename__ = "field_projects"
+    id = Column(String, primary_key=True)
+    company_id = Column(String, index=True, nullable=False)
+    name = Column(String, default="")
+    location = Column(String, default="")
+    opportunity_id = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+class FieldReport(Base):
+    """A daily field report. notes = the contractor's original words, kept unchanged. report = the editable structured
+    report. revisions = earlier saved versions of the report."""
+    __tablename__ = "field_reports"
+    id = Column(String, primary_key=True)
+    company_id = Column(String, index=True, nullable=False)
+    project_id = Column(String, nullable=True)
+    project_name = Column(String, default="")
+    report_date = Column(String, default="")           # YYYY-MM-DD, the day the report covers
+    notes = Column(Text, default="")
+    report = Column(JSON, default=dict)                # {sections: [{key, title, text}], source}
+    status = Column(String, default="draft")           # draft / final
+    revisions = Column(JSON, default=list)
+    created_by = Column(String, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+class Notification(Base):
+    """An in-app notification, and its email delivery state. Email delivery is decided by email_out's mode; while
+    customer email is off, delivery is recorded as 'suppressed' (or 'captured' in tests), never sent."""
+    __tablename__ = "notifications"
+    id = Column(String, primary_key=True)
+    company_id = Column(String, index=True, nullable=False)
+    opportunity_id = Column(String, nullable=True)
+    kind = Column(String, default="")                  # new_match / deadline / questions / site_visit / amendment / deadline_moved / cancelled / changed / doc_expiry
+    title = Column(String, default="")
+    body = Column(Text, default="")
+    link = Column(String, default="")
+    dedupe_key = Column(String, index=True, unique=True)
+    due_at = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    read_at = Column(DateTime, nullable=True)
+    delivery = Column(String, default="pending")       # pending / suppressed / captured / sent / failed / skipped
+    attempts = Column(Integer, default=0)
+    last_error = Column(String, default="")
+
+class NoticeWatch(Base):
+    """What a company last saw of an opportunity, so changes (deadline moved, amendment, cancellation) are detected once."""
+    __tablename__ = "notice_watch"
+    id = Column(String, primary_key=True)              # company_id:opportunity_id
+    company_id = Column(String, index=True)
+    opportunity_id = Column(String, index=True)
+    due_date = Column(String, default="")
+    deadline_raw = Column(String, default="")
+    sam_type = Column(String, default="")
+    active = Column(String, default="")
+    amendments = Column(JSON, default=list)
+    content_hash = Column(String, default="")
+    seen_at = Column(DateTime, default=datetime.utcnow)
+
 class EntityCache(Base):
     __tablename__ = "entity_cache"
     id = Column(String, primary_key=True)
@@ -169,6 +280,7 @@ class Opportunity(Base):
     submitted_at = Column(String, nullable=True)       # date the company says it submitted its bid (YYYY-MM-DD)
     bid_amount = Column(Float, nullable=True)          # the company's own bid amount
     submission_ref = Column(String, nullable=True)     # confirmation number or note
+    outcome_notes = Column(Text, nullable=True)        # loss or award debrief notes the company writes
 
 class NoticeAnalysis(Base):
     """Public, reusable analysis of one SAM.gov notice version. Never holds company data."""
@@ -297,6 +409,7 @@ class CompanySetting(Base):
     company_id = Column(String, primary_key=True)
     geo_scope = Column(String, nullable=True)         # None = default for the company's regions
     weekly_report = Column(Boolean, default=True)     # Monday weekly report email
+    notify_prefs = Column(JSON, nullable=True)        # deadline and change alert preferences and saved ids (see app/notify.py)
     updated_at = Column(DateTime, default=datetime.utcnow)
 
 class CompanySync(Base):
@@ -323,8 +436,8 @@ class Project(Base):
 
 ADDED_COLUMNS = {"opportunities": ["sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
     "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","pop_country VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
-    "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP","submitted_at VARCHAR","bid_amount FLOAT","submission_ref VARCHAR"],
-    "documents": ["expires_on VARCHAR"], "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN", "uei VARCHAR", "cage_code VARCHAR", "website VARCHAR", "max_travel_miles INTEGER"], "users": ["session_version INTEGER DEFAULT 0"],
+    "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP","submitted_at VARCHAR","bid_amount FLOAT","submission_ref VARCHAR","outcome_notes TEXT"],
+    "documents": ["expires_on VARCHAR"], "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN", "uei VARCHAR", "cage_code VARCHAR", "website VARCHAR", "max_travel_miles INTEGER"], "users": ["session_version INTEGER DEFAULT 0"], "company_settings": ["notify_prefs JSON"],
     "coverage_leads": ["consent_at TIMESTAMP", "removal_hash VARCHAR", "updated_at TIMESTAMP"]}
 
 def migrate():
