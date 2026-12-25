@@ -1,0 +1,89 @@
+{
+  "frozen_at": "2026-12-24T22:49:30-05:00",
+  "deadline": "2027-01-11T23:59:59-05:00",
+  "commit": "63350a65bc3b15439d285a0f4ef01c021c0b7a25",
+  "branch": "improve-v2",
+  "python": "3.13.18",
+  "packages": {
+    "fastapi": "0.168.0",
+    "pydantic": "2.13.5",
+    "sqlalchemy": "2.1.10",
+    "httpx": "0.29.0",
+    "starlette": "1.7.0"
+  },
+  "engine_files_sha16": {
+    "recommend.py": "c1c14f5662f37174",
+    "trades.py": "356cc69d651a7a15",
+    "geo.py": "eb2dc44b5fb671f8",
+    "ingest.py": "4789373c9fddd742",
+    "assess.py": "3db70204ffd8709c",
+    "buckets.py": "b68e5d5d49724e93"
+  },
+  "original_files_match_FREEZE_md": true,
+  "snapshot": {
+    "file": "engine_v2.tar.gz",
+    "sha256": "3aedc559272c0060e22a81a325b0b4fa555b77d2f783a7914094c3e15ff5d373",
+    "n_files": 43,
+    "files": {
+      "backend/app/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "backend/app/access.py": "308acfae0b859de11dd606a28f7e18d42eebce8e3f590680e62bb71dd6bb8d14",
+      "backend/app/archive.py": "300a4da0850da2a56f9620daf153ecb57bdd7986bf91a60ada92f82c1a50dd7a",
+      "backend/app/assess.py": "3db70204ffd8709c7d9a16d0d6170e18cea6a655235975e7d34d8e97b5c9d011",
+      "backend/app/buckets.py": "b68e5d5d49724e93d58d608a602a2daf9b6b36cf364294bd0875c1f54cfd022f",
+      "backend/app/checklist.py": "76ae47da60a3bd6371657343fa9753d3295fa319bc696cba7880ab3fc719151c",
+      "backend/app/coverage.py": "eb8e143ffbc87d28dd5a764c852b0c36f7e90176be7073c74085d167d6e41509",
+      "backend/app/database.py": "262588588023f2cf4c60bed6a08eeb919fdfc7751523849e9a90e50b38701255",
+      "backend/app/email_out.py": "84d47f3db7c818ea5084294d629570e4f0a8873121dd5bb43070bb868c1b8b3a",
+      "backend/app/email_templates.py": "928e29b2bfa70fad21fade846c065b3e85651e11dfbe3993c3d433b97cb54bff",
+      "backend/app/engine.py": "ca23bd135306a6dbf007b4e75f3ea5a49f0780ed177833a1cfb5da1c72b0337d",
+      "backend/app/fit.py": "b90748fb3e7569f649117b1848ef9369d4ece58bd12b52c22f39a29c643c579c",
+      "backend/app/geo.py": "eb2dc44b5fb671f8f6ebbf88c10e471cf198e6413ddb7b9e3fe96dddb02028dc",
+      "backend/app/ingest.py": "4789373c9fddd74281b517e8fc27a757cac6a1570144c85799c28870608270ce",
+      "backend/app/intake.py": "9cc3f20e47172be61663f37bb01bd008e9f12356f8a954c953e40017e1b2c4d9",
+      "backend/app/intel.py": "e85d24f3ebfbb5b00d01aeafb6be39899124759a3bf2c5b0270d7feb079b201e",
+      "backend/app/links.py": "4eee8c95733cad7b0749720fb834aa3ef514ac789641d37afc5544834a6d5a6f",
+      "backend/app/main.py": "069316b0bc913b6c1082ae1e738e1d0a9fc1f4e5ebcb91d832ae9ff495e407e8",
+      "backend/app/notify.py": "aab69392b4375d597bebcf6ee414187b5bcbe23e2e13615fd7814a825723450f",
+      "backend/app/proposal.py": "308e8b4308a5b27937b67ccded7bf7c2501299014b2e96ee6f3f449f9dca99e9",
+      "backend/app/recommend.py": "c1c14f5662f37174bd435a2913cf868114083a93ff052739345c4dbf7ea9277d",
+      "backend/app/routes_ops.py": "e3a5193ae4ab1af3a9c1bcfd4e7f85320fc4ad0cc4d780da0b9cd564ec03cb6a",
+      "backend/app/routes_v3.py": "7965e5d0fe6c4083160ecc3a728b6a9ef815bc955ae2017cf242d6313f7ac68d",
+      "backend/app/sync.py": "33d453f6cb3a389c339c4deaf415e3aa8fb4814ec81d169dc5e233993eb44360",
+      "backend/app/trades.py": "356cc69d651a7a157bdd16ab13cf89d10ba90d88d652965f87ad5e73bbdd9fb6",
+      "backend/app/zipdist.py": "d4a5ba37b03c18d7de3bc0cbc906f40f57f6fd4808fdae0d6a2a855136917d7b",
+      "backend/app/data/ZIP_POINTS_SOURCE.md": "0c8f1b955c9e5d3df7ca4d67ff19e8aa61b1d1aa532d315636de5e0c363a106f",
+      "backend/app/data/us_places.json": "fe829d3ab4d73aae2369c77ec9174be988d6d43337ffde3d162547fd2ed25a4d",
+      "backend/app/data/zip_points.json.gz": "f07e480f168e6d0a0ec11e492bdc5ac6bea3a8a531684b747e0d75982809d4cf",
+      "benchmark/run.py": "f448267628304e5aedc2c9a8ba4cfa7b5cf23cc14d7e44195bf847606ab03cc6",
+      "benchmark/run_v2.py": "2e677c0141afd5072fee68d0331b0eca9a38a44b032d9909270c7fa53cb7bea5",
+      "benchmark/sample.py": "49962e1c34cc5010bf28e41d581e87e84c466bb62f043efc24edaa6298dae7e8",
+      "benchmark/sample_v2.py": "427ef18c58651376fc50ee0b262e01f69bac7ef175560ad1384236acbec0d239",
+      "benchmark/score_v2.py": "52d39c0e5afe47f3d32c6b2e29f10e1efd6033370ddf88066716fa90049dd1c1",
+      "benchmark/verify_freeze_v2.py": "7e4af77746da7af42c00ef9df63f908e3d95f3d29f5c2eb7ec874ff1f536af05",
+      "benchmark/profiles.json": "9ecae75b7b3fc912479aa32069e6961be3186dbbe0b303b5d31b38fd82f7d306",
+      "benchmark/RUBRIC.md": "31a3b01d6d6d8785d9f756e5816caa419fa65c221d2a53cda7941926f037c085",
+      "benchmark/HOLDOUT2.md": "e2c6e4816d184630eb817bf3732bcb6c0411ae582c91f5b6ec488bbaac48ed5f",
+      "benchmark/FREEZE.md": "acbab32306dc07e35fe959c9bd1d6e496273e33595f4ca61c1dee198ffcc4ca2",
+      "benchmark/RUNBOOK.md": "2c7d0f4d08b432fda5e85aa27e469d99ea58d66677961e8488555e39deef8e9e",
+      "backend/scripts/coverage_audit.py": "6e2c3a113ff89cdc78805bcc60e70a194e3e6f7edd7fb9d3d3f56bb4b0838f9a",
+      "backend/scripts/bench_export.py": "85c7fa962f5cd69b06f63bdeb9e52ffa7c95aeae802f762974570d3991759a40",
+      "backend/requirements.txt": "05476f9e34349820e5111ef5dc215d166b4a395ed61428188a89884672a25b97"
+    }
+  },
+  "windows": {
+    "H1_contemporaneous": [
+      "2026-12-22",
+      "2027-01-11"
+    ],
+    "H2_prospective": [
+      "2027-01-12",
+      "2027-02-01"
+    ]
+  },
+  "settings": {
+    "ai": "off (pub=None)",
+    "evaluated_as_of": "each notice's posting day",
+    "tiers": "run.py tier()",
+    "dedupe": "run.py group(): ingest.group_key + ingest.same_procurement, latest notice stands for the group"
+  }
+}
