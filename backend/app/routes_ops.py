@@ -181,7 +181,7 @@ def fr_save(rid: str, d: FRSave, request: Request):
     u = _M().gu(request); se = _se()
     try:
         r = _own_fr(se, rid, u["company_id"])
-        if d.updated_at and r.updated_at and d.updated_at[:19] != r.updated_at.isoformat()[:19]:
+        if d.updated_at and r.updated_at and d.updated_at != r.updated_at.isoformat():
             raise HTTPException(409, "This report was changed in another window. Reload it; your edits are still in this window.")
         prev = {"saved_at": (r.updated_at or datetime.utcnow()).isoformat(timespec="seconds"), "status": r.status, "report": r.report, "report_date": r.report_date}
         rep = dict(r.report or {})

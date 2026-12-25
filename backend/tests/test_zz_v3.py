@@ -196,3 +196,9 @@ def test_capture_mode_records_rendered_email(monkeypatch):
     items = client.get("/api/notifications?refresh=true", headers=h).json()["items"]
     d = next(x for x in items if x["kind"] == "deadline")
     assert d["delivery"] == "captured" and "ca***@example.com" in d["delivery_note"] and "tomorrow" in d["title"]
+
+
+import pytest
+@pytest.fixture(autouse=True)
+def _no_background_match(monkeypatch):
+    monkeypatch.setenv("SKIP_BACKGROUND_MATCH", "1")

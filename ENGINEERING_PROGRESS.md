@@ -158,3 +158,25 @@ eligibility on cards and To review filters, and the probe lists each actionable 
   freeze_v2.py has not been run and nothing schedules it (deadline Jan 11, 23:59 ET).
 - The commit count in the Dec 22 final review was corrected from "about 35" to 24.
 - Frozen hashes unchanged; benchmark files unchanged since 903dd0f. Production untouched.
+
+## Dec 24 (night) cycle 2: staging-only development (Mac's approval of Dec 24, 22:03 ET)
+Resume notes (read first if the session restarts):
+- Benchmark: freeze_v2.py now snapshots the whole backend/app package plus data files, the evaluation and scoring
+  scripts (run_v2, sample_v2, score_v2, verify_freeze_v2), the selection rules (backend/scripts/bench_export.py,
+  coverage_audit.py, RUNBOOK.md), profiles, rubric and requirements into a deterministic tar with a manifest.
+  run_v2.py evaluates the snapshot, not live code. RUNBOOK.md has every procedure. Scheduled tasks exist for
+  Jan 8, Jan 10, Jan 11 (12:41 ET) freeze checks, Jan 12 original-benchmark run and Feb 2 H2 evaluation.
+  NOT FROZEN YET: plan is to freeze right after the engine-affecting work of this cycle is committed (assess.py
+  distance and dimensions work is done; freeze next).
+- Engine work this cycle (pre-freeze): engine.py single pipeline used by app and market checker; assess-2 adds seven
+  independent dimensions, approximate ZIP distances (app/data/zip_points.json.gz, MIT source documented) and travel
+  radius, both never decisive; distance questions are no longer read as rules.
+- DSCR 120 vs 125 (4D): staging probe shows three different solicitations. SP470327Q0006 (Bldg 70 roof) requires a
+  place of business within 120 miles of DSCR; SP470327Q0009 (B46 MultiStack) and SP470327Q0007 (B201 restroom)
+  require 125 miles of Defense Supply Center Richmond. No amendment changes a mileage. Displays are per notice and
+  were already correct; the Dec 24 audit text conflated them.
+- New backend modules: proposal.py (review, plan, drafting, review checks, docx/print), routes_v3.py (proposals,
+  past performance), routes_ops.py (field reports, projects, notifications, prefs, saved sync, checklist items),
+  notify.py (scan and delivery; email suppressed while CUSTOMER_EMAIL_MODE=off). Tests: tests/test_zz_v3.py.
+- Next: frontend for proposals, past performance, field reports, notifications, checklist tasks, pipeline; freeze;
+  requirements tracker docs/REQUIREMENTS.md; supply research; e2e verification; staging deploy; final audit doc.

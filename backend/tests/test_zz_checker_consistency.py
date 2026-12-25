@@ -62,3 +62,9 @@ def test_checker_and_account_agree_on_the_same_notices():
         b = ENGINE.recommend(o, cd_account, text=desc or "", today=T)
         assert (a["key"], a["assess"]["eligibility"]) == (b["key"], b["assess"]["eligibility"]), data["title"]
     assert ENGINE.recommend(COV._opp(keep[0][0], T), cd_checker, today=T)["key"] in ("weak", "outside", "review")
+
+
+import pytest
+@pytest.fixture(autouse=True)
+def _no_background_match(monkeypatch):
+    monkeypatch.setenv("SKIP_BACKGROUND_MATCH", "1")

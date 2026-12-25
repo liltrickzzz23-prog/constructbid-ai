@@ -568,6 +568,7 @@ async def match_one_company(cid,trigger):
     """Background job: match one company now (after upgrading, reactivation, or a NAICS change).
     If the company uses NAICS codes no stored notices cover yet, import those codes from SAM.gov's file first."""
     from app import sync as SYNC
+    if os.environ.get("SKIP_BACKGROUND_MATCH")=="1":return   # tests: no network download on profile changes
     se=SessionLocal()
     try:
         c=se.get(Company,cid)
