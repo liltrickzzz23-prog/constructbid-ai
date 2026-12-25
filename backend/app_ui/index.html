@@ -68,7 +68,7 @@ main{flex:1;min-width:0;padding:32px 40px 64px}
 .top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:24px;flex-wrap:wrap}
 .top h1{font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em}
 .top .sub{color:var(--muted);margin-top:4px}
-.top .acts{display:flex;gap:10px;align-items:center}
+.top .acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .tabbar{display:none}
 
 /* ============ Components ============ */
@@ -705,7 +705,7 @@ function toast(msg, undo){
 }
 async function setStatus(id, status, opts={}){
   const o = S.opps.find(x=>x.id===id); if(!o) return;
-  const prev=o.status; o.status=status; markSeen(id);
+  const prev=o.status; o.status=status; markSeen(id); P.an=null;
   const row=document.querySelector(`[data-row="${id}"]`);
   if(row && opts.animate && S.view==='opps'){ row.classList.add('leaving'); await new Promise(r=>setTimeout(r,200)); }
   render(); if(S.sel===id) renderPanel();

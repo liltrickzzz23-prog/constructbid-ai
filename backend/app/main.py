@@ -1745,7 +1745,7 @@ def analytics(request:Request):
         opps=se.query(Opportunity).filter(Opportunity.company_id==u["company_id"]).all()
         total=len(opps);by_status={};by_outcome={};pipeline_value=0;wv=0
         for o in opps:
-            st=o.status or"new";oc=o.outcome or""
+            st=o.status or"new";oc=o.outcome or(st if st in("won","lost")else"")   # the pipeline's Won/Lost status is the outcome
             by_status[st]=by_status.get(st,0)+1
             if oc:by_outcome[oc]=by_outcome.get(oc,0)+1
             if st=="pursuing":pipeline_value+=o.value or 0
