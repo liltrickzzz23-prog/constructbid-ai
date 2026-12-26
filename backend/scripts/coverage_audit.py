@@ -83,6 +83,12 @@ def _run(fname, tag):
         sp = U.spec_from_file_location(fname[:-3], os.path.join(os.path.dirname(os.path.abspath(__file__)), fname)); m = U.module_from_spec(sp); sp.loader.exec_module(m); m.main()
     except Exception as e: print(f"[{tag}] failed", type(e).__name__, str(e)[:200])
 
+def _run2(fname, tag, fn):
+    try:
+        import importlib.util as U
+        sp = U.spec_from_file_location(fname[:-3] + "_2", os.path.join(os.path.dirname(os.path.abspath(__file__)), fname)); m = U.module_from_spec(sp); sp.loader.exec_module(m); getattr(m, fn)()
+    except Exception as e: print(f"[{tag}] failed", type(e).__name__, str(e)[:200])
+
 def main():
     if os.environ.get("STRIPE_TEST") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("stripe_testmode.py", "STRIPETEST")
     if os.environ.get("STATE_PROBE") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("state_probe.py", "STATEPROBE")
@@ -91,7 +97,7 @@ def main():
     if os.environ.get("PREVIEW_DEMO") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("preview_setup.py", "PREVIEW")
     if os.environ.get("SMOKE") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("smoke_check.py", "SMOKE")
     if os.environ.get("INTAKE_DEMO") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("intake_demo.py", "INTAKE")
-    if os.environ.get("COLLECTION_AUDIT") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("collection_audit.py", "COLLECT")
+    if os.environ.get("COLLECTION_AUDIT") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("collection_audit.py", "COLLECT"); _run2("collection_audit.py", "COLLECT", "file_vs_stored")
     if os.environ.get("SUPPLY_PROBE") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("supply_probe.py", "SUPPLY")
     if os.environ.get("BENCH_EXPORT") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
         # Benchmark holdout export (benchmark/RUNBOOK.md): read-only selection from the source database's notice copy.

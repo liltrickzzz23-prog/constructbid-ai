@@ -62,5 +62,48 @@ def main(frm="2026-12-08"):
             P("table", r[0], "active=" + r[1], "rows", r[2], "no_description", r[3], "posted", (r[4] or "")[:10], "to", (r[5] or "")[:10])
 
 
+def file_vs_stored(frm="2026-12-08"):
+    """Downloads today's PUBLIC SAM.gov extract (the same file production imports) and compares, by posted day, the
+    construction notices in it with the notices production stored. Ids are compared in memory; only counts are printed."""
+    if os.environ.get("COLLECTION_AUDIT") != "1" or os.environ.get("COPY_TARGET_IS_PREVIEW") != "1": return
+    import asyncio, tempfile
+    from sqlalchemy import create_engine, text
+    from app import sync as SYNC, ingest as ING
+    from coverage_audit import is_construction
+    url = os.environ.get("SOURCE_DATABASE_URL") or ""
+    eng = create_engine(url, connect_args={"options": "-c default_transaction_read_only=on"} if url.startswith("postgres") else {})
+    with eng.connect() as c:
+        stored = {r[0] for r in c.execute(text("SELECT notice_id FROM public_notices WHERE posted_date >= :f"), {"f": frm})}
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".csv"); tmp.close()
+    ok, attempts, info = asyncio.run(SYNC.download_extract(tmp.name))
+    P("public_file", "ok" if ok else "failed", attempts, json.dumps(info if isinstance(info, dict) else str(info))[:200])
+    if not ok: return
+    # NAICS codes listed by the 22 benchmark profiles (benchmark/profiles.json; only backend/ is deployed)
+    PROFILE_NAICS = {"236220", "237110", "237310", "237990", "238110", "238160", "238210", "238220", "238320", "238330", "238910", "238990", "561730", "562910"}
+    per = collections.defaultdict(collections.Counter); sols = collections.defaultdict(list); naics_missing = collections.Counter()
+    f, rd, mapping, missing = SYNC._mapped_rows(tmp.name)
+    with f:
+        for raw in rd:
+            n = SYNC.row_to_notice({mapping[k]: v for k, v in raw.items() if k in mapping and mapping[k]})
+            if not n: continue
+            day = (n.get("sam_posted_date") or "")[:10]
+            if day < frm: continue
+            con = is_construction(n) and ING.stage_key(n.get("sam_type"), n.get("title")) != "award"
+            nid = n["sam_notice_id"]; ins = nid in stored
+            per[day]["file_all"] += 1; per[day]["file_construction"] += con
+            per[day]["stored_all"] += ins; per[day]["stored_construction"] += (con and ins)
+            if con: sols[ING.group_key(n)].append(day)
+            if con and not ins: naics_missing[(n.get("naics") or "none")[:6]] += 1
+    os.unlink(tmp.name)
+    later = collections.Counter()
+    for g, days in sols.items():
+        days.sort()
+        for d in days[1:]: later[d] += 1
+    for day in sorted(per):
+        P("file_vs_stored", day, json.dumps(dict(per[day])), "construction_later_notices_of_an_earlier_procurement", later.get(day, 0))
+    P("construction_not_stored_by_naics_top25", json.dumps(naics_missing.most_common(25)))
+    P("benchmark_profile_naics_not_stored", json.dumps({k: v for k, v in naics_missing.items() if k in PROFILE_NAICS}))
+
+
 if __name__ == "__main__":
-    main()
+    main(); file_vs_stored()
