@@ -186,3 +186,12 @@ Resume notes (read first if the session restarts):
 - Tracker: docs/REQUIREMENTS.md (58 requirements, counted from the tables). Supply: docs/SUPPLY_RESEARCH.md.
 - Open: forwarded email intake (blocked), 2FA (deferred), supply research for the areas listed in SUPPLY_RESEARCH.md,
   the scheduled benchmark runs (Jan 8, 10, 11, 12 and Feb 2).
+
+## Dec 26 cycle 3 (assignment of Dec 25, 21:23 ET) — resume notes
+- Phase 1 done: benchmark/READINESS.md (collection evidence, retention gaps, rehearsal, judging). Rehearsal:
+  `python benchmark/rehearsal/rehearse.py /tmp/<new dir>` (synthetic only). Collection audit: staging variable
+  COLLECTION_AUDIT=1 then redeploy staging; read `[COLLECT]` logs; set back to 0 (it is 0 now).
+- Waiting on Mac: D1 PRUNE_INACTIVE_DAYS=180 on production (by Jan 5), D2 STORE_ALL_NOTICES=1 or protocol change,
+  D3 report addition, D4 second judge. Nothing changed in production.
+- Next: Phase 2 proposals (requirements with sources, guided sections, notes to prose, simulated AI claim checks,
+  readiness, export quality, three demo documents), then Phases 3 to 7.
