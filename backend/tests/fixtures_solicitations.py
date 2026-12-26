@@ -32,7 +32,7 @@ Offers received after the deadline will not be considered. See attached Statemen
 HVAC_RFQ = {
     "title": "Replace Rooftop HVAC Unit, Example VA Clinic (fictional)",
     "agency": "VETERANS AFFAIRS, DEPARTMENT OF.VETERANS AFFAIRS, DEPARTMENT OF.NETWORK CONTRACT OFFICE 6 (36C246)",
-    "naics": "238220", "psc_code": "J041", "set_aside": "Service-Disabled Veteran-Owned Small Business (SDVOSB) Set-Aside",
+    "naics": "238220", "psc_code": "J041", "set_aside": "Total Small Business Set-Aside (FAR 19.5)",
     "sam_type": "Combined Synopsis/Solicitation", "sam_sol_number": "36C24627Q9002", "sam_notice_id": "fict-hvac-0002",
     "due_date": "2027-02-19", "response_deadline_raw": "2027-02-19T15:00:00-05:00",
     "pop_city": "Example", "pop_state": "VA", "value": 0,

@@ -55,10 +55,14 @@ def test_proposal_to_win_and_field_report(env):
         # proposal from the pursued contract
         pg.evaluate("id => { go('opps'); openOpp(id); }", dscr); pg.wait_for_selector('#panel .pf [data-propstart]'); pg.click('#panel .pf [data-propstart]')
         pg.wait_for_selector('[data-ptab="work"]', timeout=10000)
-        assert "Who may bid" in pg.inner_text("main")
-        pg.click('[data-ptab="work"]'); pg.click('[data-psec="overview"]'); pg.click('[data-psuggest]'); pg.wait_for_timeout(800)
+        t = pg.inner_text("main"); assert "How and where to submit" in t and "Explicitly required" in t
+        pg.click('.steps [data-ptab="work"]'); first = pg.evaluate("() => P.pdraft.sections[0].key")
+        pg.click(f'.pwlist [data-psec="{first}"]'); pg.click('[data-pdraft="draft"]'); pg.wait_for_selector('#pcand')
+        pg.click('[data-pcand="use"]'); pg.wait_for_timeout(900)
         assert "[[ADD:" in pg.input_value('#pedit') and "certified" not in pg.input_value('#pedit').lower()
-        pg.click('[data-psec="past_performance"]')
+        if not pg.evaluate("() => P.pdraft.sections.find(s=>s.key==='past_performance').included"):
+            pg.click('.pwlist [data-psec="past_performance"]'); pg.check('[data-pinc]'); pg.wait_for_timeout(300)
+        pg.click('.pwlist [data-psec="past_performance"]')
         val = pg.evaluate("() => document.querySelector('[data-pinsert] option[value^=\"pp:\"]').value")
         pg.select_option('[data-pinsert]', val); pg.wait_for_timeout(800)
         assert "USACE Norfolk District" in pg.input_value('#pedit')
@@ -71,11 +75,11 @@ def test_proposal_to_win_and_field_report(env):
         pg.fill('#loginForm input[name=email]', email); pg.fill('#loginForm input[name=password]', pwd); pg.press('#loginForm input[name=password]', 'Enter')
         pg.wait_for_function("() => S.loaded", timeout=20000)
         pg.evaluate("id => go('proposal/'+id)", pid); pg.wait_for_selector('[data-ptab="work"]', timeout=10000)
-        pg.click('[data-ptab="work"]'); pg.click('[data-psec="past_performance"]')
+        pg.click('.steps [data-ptab="work"]'); pg.click('.pwlist [data-psec="past_performance"]')
         assert "coordinated phasing" in pg.input_value('#pedit')
         # review lists the gaps; export a Word file and open it
-        pg.click('[data-ptab="review"]'); pg.wait_for_timeout(600); assert "does not check compliance" in pg.inner_text("main")
-        pg.click('[data-ptab="export"]')
+        pg.click('.steps [data-ptab="review"]'); pg.wait_for_timeout(600); assert "does not check compliance" in pg.inner_text("main")
+        pg.click('.steps [data-ptab="export"]')
         with pg.expect_download() as dl: pg.click('[data-pexport="docx"]')
         path = dl.value.path()
         if SHOTS: dl.value.save_as(os.path.join(SHOTS, "sample-proposal.docx"))

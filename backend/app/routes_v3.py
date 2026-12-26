@@ -107,9 +107,10 @@ def _opp_ctx(se, o, company_id):
     pa = se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id == o.sam_notice_id).order_by(NoticeAnalysis.created_at.desc()).first() if o.sam_notice_id else None
     pub = pa.data if pa and pa.data else None
     d = M.o2d(o); d["stage"] = M.stage_info(d)
-    rec = M.rec_for(d, cd, pub, None, text=o.description_text or "")
-    rv = PR.requirement_review(d, cd, rec, pub, text=o.description_text or "")
-    rv["req"] = G.requirement_items(d, cd, rec, o.description_text or "", attachments=rv.get("attachments"))
+    text = o.description_text or o.scope or ""      # SAM.gov text, or the text a contractor pasted or imported
+    rec = M.rec_for(d, cd, pub, None, text=text)
+    rv = PR.requirement_review(d, cd, rec, pub, text=text)
+    rv["req"] = G.requirement_items(d, cd, rec, text, attachments=rv.get("attachments"))
     rv["agency_name"] = PR.agency_name(d.get("agency"))
     return d, cd, rec, rv
 
@@ -132,7 +133,7 @@ def _facts_text(se, company_id):
     """Everything the contractor wrote that can back a claim: library entries and past performance records."""
     from app.database import PastPerformance, ContentSnippet
     t = [s.content or "" for s in se.query(ContentSnippet).filter(ContentSnippet.company_id == company_id).all()]
-    t += [" ".join(str(getattr(p, k) or "") for k in PP_FIELDS) for p in se.query(PastPerformance).filter(PastPerformance.company_id == company_id).all()]
+    t += [" ".join(str(getattr(p, k) or "") for k in list(PP_FIELDS) + ["contract_value"]) for p in se.query(PastPerformance).filter(PastPerformance.company_id == company_id).all()]
     return "\n".join(t)
 
 
@@ -233,7 +234,7 @@ def prop_get(pid: str, request: Request):
                "snippets": [{"id": s.id, "title": s.title, "category": s.category} for s in se.query(ContentSnippet).filter(ContentSnippet.company_id == u["company_id"]).all()]}
         out["req"] = rv["req"]
         out["guidance"] = {s_["key"]: G.guidance(s_["key"], rv["req"], cd, out["answers"], out["picks"], lib, s_.get("title", "")) for s_ in out["sections"]}
-        out["readiness"] = G.readiness({**out, "due_date": o.due_date}, rv["req"], cd, facts_t + " " + _price_facts(out), notice_text=o.description_text or "")
+        out["readiness"] = G.readiness({**out, "due_date": o.due_date}, rv["req"], cd, facts_t + " " + _price_facts(out), notice_text=o.description_text or o.scope or "")
         out["ai_available"] = _ai_mode() != "off"
         out["ai_mode"] = _ai_mode()
         out["facts"] = [{"label": a, "value": b, "source": c} for a, b, c in PR.company_facts(cd)]
@@ -263,7 +264,8 @@ def _clean_sections(secs):
         if st == "draft" and s.get("status") == "generated" and not s.get("reviewed"): st = "generated"   # AI or suggested text stays unreviewed until marked
         out.append({"key": key, "title": _clip(s.get("title") or "Untitled section", 160), "origin": s.get("origin") if s.get("origin") in ("solicitation", "standard", "custom") else "custom",
                     "required": bool(s.get("required")), "why": _clip(s.get("why"), 600), "body": body, "status": st, "included": s.get("included", True) is not False,
-                    "suggested_hash": sh[:16], "reviewed": bool(s.get("reviewed")) and bool(body.strip()), "gen_source": _clip(s.get("gen_source"), 20)})
+                    "suggested_hash": sh[:16], "reviewed": bool(s.get("reviewed")) and bool(body.strip()), "gen_source": _clip(s.get("gen_source"), 20),
+                    **({"parent": _clip(s.get("parent"), 40)} if s.get("parent") else {})})
     return out
 
 
@@ -303,7 +305,7 @@ def prop_save(pid: str, d: PropSave, request: Request):
                 o = _own_opp(se, p.opportunity_id, u["company_id"]); od, cd, rec, rv = _opp_ctx(se, o, u["company_id"])
                 cur = prop2d(p, False)
                 if d.sections is not None: cur["sections"] = p.sections
-                rd = G.readiness({**cur, "due_date": o.due_date}, rv["req"], cd, _facts_text(se, u["company_id"]) + " " + _price_facts(cur), notice_text=o.description_text or "")
+                rd = G.readiness({**cur, "due_date": o.due_date}, rv["req"], cd, _facts_text(se, u["company_id"]) + " " + _price_facts(cur), notice_text=o.description_text or o.scope or "")
                 if not rd["ready"]: raise HTTPException(409, f"Not ready: {rd['blocking']} item(s) on the readiness list still need you.")
             p.status = d.status
         p.version = (p.version or 1) + 1; p.updated_at = datetime.utcnow()
@@ -411,7 +413,7 @@ async def prop_suggest(pid: str, d: DraftReq, request: Request):
                 note = "AI-assisted wording. Every unsupported claim is marked [[CONFIRM]]; read it all before using it."
             except Exception as e:
                 note = f"AI help failed ({type(e).__name__}); this was built without AI from your answers and records."
-        flags = G.claim_check(txt, cd, _facts_text(se, u["company_id"]) + " " + _price_facts(p), answers, p.acks or {}, o.description_text or "")
+        flags = G.claim_check(txt, cd, _facts_text(se, u["company_id"]) + " " + _price_facts(p), answers, p.acks or {}, o.description_text or o.scope or "")
         marked = G.mark_unsupported(txt, flags) if source != "deterministic" else txt
         return {"text": marked, "raw": txt, "flags": flags, "source": source, "sources": sources, "note": note,
                 "suggested_hash": hashlib.sha256(marked.encode()).hexdigest()[:16]}
@@ -429,7 +431,7 @@ def prop_check(pid: str, d: SecCheck, request: Request):
     try:
         p = _own_prop(se, pid, u["company_id"]); o = _own_opp(se, p.opportunity_id, u["company_id"])
         od, cd, rec, rv = _opp_ctx(se, o, u["company_id"])
-        flags = G.claim_check(d.text[:60000], cd, _facts_text(se, u["company_id"]) + " " + _price_facts(p), p.answers or {}, p.acks or {}, o.description_text or "")
+        flags = G.claim_check(d.text[:60000], cd, _facts_text(se, u["company_id"]) + " " + _price_facts(p), p.answers or {}, p.acks or {}, o.description_text or o.scope or "")
         return {"flags": flags, "markers": len(G.MARK.findall(d.text or ""))}
     finally: se.close()
 
@@ -521,7 +523,7 @@ def _export_ctx(se, pid, company_id):
     p = _own_prop(se, pid, company_id); o = _own_opp(se, p.opportunity_id, company_id)
     od, cd, rec, rv = _opp_ctx(se, o, company_id)
     pd = prop2d(p, False)
-    rd = G.readiness({**pd, "due_date": o.due_date}, rv["req"], cd, _facts_text(se, company_id) + " " + _price_facts(pd), notice_text=o.description_text or "")
+    rd = G.readiness({**pd, "due_date": o.due_date}, rv["req"], cd, _facts_text(se, company_id) + " " + _price_facts(pd), notice_text=o.description_text or o.scope or "")
     return pd, rv, cd, rd
 
 

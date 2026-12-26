@@ -279,6 +279,9 @@ QUESTIONS = {
     "subcontracting": [Q("subs", "Which work will you subcontract, if any?", False)],
     "pricing": [Q("wd_used", "Does your price use the wage determination rates in the solicitation?", False, "proposal", "", "yesno")],
     "capability": [Q("approach", "In a few lines, what will you provide and how?", True, "proposal", "A short description is enough for most quotes.")],
+    "quote_letter": [Q("signer", "Who signs quotes for your company? Name and title.", True, "company", "Only a person authorized to bind the company."),
+                     Q("poc", "Point of contact for this quote: name, phone and email.", True, "company"),
+                     Q("validity_days", "How many days will your quote stay valid?", True, "proposal", "Use what the solicitation requires (often 30 to 90 days).", "number")],
     "past_performance": [],
     "acknowledgments": [],
     "documents": [],
@@ -346,7 +349,8 @@ def plan(req, rv_old=None):
     if any(re.match(r"volume\s+([ivx]+|\d)", v["name"], re.I) for v in vols):
         vols = [v for v in vols if re.match(r"volume\s+([ivx]+|\d)", v["name"], re.I)]      # named volumes win over passing mentions
     for v in vols:
-        out.append({"key": "sol_" + re.sub(r"[^a-z0-9]+", "_", v["name"].lower()).strip("_")[:30], "title": v["name"], "origin": "solicitation", "required": True,
+        nm = re.sub(r"\b([ivx]+)\b", lambda m_: m_.group(1).upper(), v["name"], flags=re.I)
+        out.append({"key": "sol_" + re.sub(r"[^a-z0-9]+", "_", v["name"].lower()).strip("_")[:30], "title": nm, "origin": "solicitation", "required": True,
                     "why": v["quote"], "body": "", "status": "empty", "included": True, "reviewed": False})
     named = " ".join(s["title"].lower() for s in out)
     WORD = {"past_performance": "past performance", "pricing": "price", "technical": "technical", "staffing": "staff", "management": "management",
@@ -370,6 +374,20 @@ def plan(req, rv_old=None):
     want("subcontracting", False, "Include if the solicitation asks.", False)
     want("pricing", True, "Every offer needs a price in the format the solicitation requires.", True)
     want("acknowledgments", has("forms") or has("amendments"), "Forms, representations and amendment acknowledgments named in the notice.", True)
+    if any(x["origin"] == "solicitation" for x in out):
+        # the solicitation's volumes keep their order; the cover letter goes first and narrative sections sit inside the technical volume
+        vol = [x for x in out if x["origin"] == "solicitation"]; std = [x for x in out if x["origin"] != "solicitation"]
+        tech = next((v for v in vol if base_key(v["key"], v["title"]) == "technical"), None)
+        cover = [x for x in std if x["key"] == "cover"]; inner = [x for x in std if x["key"] in ("overview", "understanding", "schedule", "staffing", "management", "quality", "safety", "subcontracting")]
+        rest = [x for x in std if x not in cover and x not in inner]
+        for x in inner:
+            if tech: x["parent"] = tech["key"]
+        order = cover[:]
+        for v in vol:
+            order.append(v)
+            if v is tech: order += inner
+        if not tech: order += inner
+        out = order + rest
     return out
 
 
@@ -430,7 +448,8 @@ VERBS = ("remove", "install", "replace", "provide", "protect", "coordinate", "de
          "pour", "form", "excavate", "backfill", "compact", "frame", "hang", "tape", "finish", "wire", "pull", "terminate", "commission", "balance",
          "start", "train", "document", "photograph", "restore", "patch", "erect", "maintain", "monitor", "stage", "secure", "fence", "cover",
          "notify", "meet", "review", "obtain", "apply", "lay", "cut", "weld", "anchor", "fasten", "insulate", "caulk", "grind", "sand", "shore",
-         "rent", "use", "hoist", "load", "lift", "deliver", "dry-in", "assign", "perform", "complete", "conduct", "hold", "keep", "work")
+         "rent", "use", "hoist", "load", "lift", "deliver", "dry-in", "assign", "perform", "complete", "conduct", "hold", "keep", "work",
+         "barricade", "close", "limit", "connect", "route", "align", "level", "grade", "place", "pump", "sweep", "label", "mark", "isolate", "shut", "drain", "flush", "vacuum", "wrap", "tarp", "brace", "repaint", "re-roof", "reroof")
 
 
 def _clean_line(s):
@@ -451,6 +470,7 @@ def notes_to_prose(notes, subject="we"):
         s = _clean_line(r)
         if not s: continue
         first = s.split()[0].lower()
+        if first.startswith("re") and first[2:].lstrip("-") in VERBS: first = first[2:].lstrip("-")
         if first in ("own", "owns"):
             s = f"{subject.capitalize()} own {' '.join(s.split()[1:])}"
         elif first in VERBS or (first.endswith("e") and first[:-1] in VERBS):
@@ -473,6 +493,9 @@ def _para(lines, bullets_from=3):
 def _money(v):
     v = float(v or 0)
     return f"${v / 1e6:,.1f} million" if v >= 1e6 else f"${v:,.0f}"
+
+
+def price_str(v): return f"${float(v):,.2f}"
 
 
 def price_total(lines):
@@ -500,14 +523,16 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         tot, _ = price_total(price_lines)
         body = [f"{name} is pleased to submit this {'quotation' if base == 'quote_letter' else 'offer'} in response to solicitation {sol}, {title_n}."]
         if base == "quote_letter":
-            body.append(f"Our total quoted price is {_money(tot)}, as itemized in the price schedule." if tot else "Our quoted price is itemized in the price schedule. [[ADD: total price]]")
+            body.append(f"Our total quoted price is {price_str(tot)}, as itemized in the price schedule." if tot else "Our quoted price is itemized in the price schedule. [[ADD: total price]]")
         if amend: body.append(f"We acknowledge amendment{'s' if len(amend) > 1 else ''} {', '.join(i['id'][6:] for i in amend)}. [[CONFIRM: every amendment is acknowledged the way the solicitation requires]]")
         body.append(f"This {'quotation' if base == 'quote_letter' else 'offer'} remains valid for {A['validity_days']} calendar days from the due date." if A.get("validity_days")
                     else "This offer remains valid for [[ADD: number of days the solicitation requires]] calendar days from the due date.")
         body.append(f"Please direct questions about this {'quotation' if base == 'quote_letter' else 'offer'} to {need('poc', 'point of contact: name, phone and email')}.")
         ids = ", ".join(x for x in (f"UEI {cd['uei']}" if cd.get("uei") else "", f"CAGE {cd['cage_code']}" if cd.get("cage_code") else "") if x)
         sig = A.get("signer") or "[[ADD: name and title of the person authorized to sign]]"
-        return "\n\n".join(["Contracting Officer\n" + (agency or "[[ADD: agency]]"), f"Subject: Solicitation {sol}, {title_n}"] + body
+        from datetime import datetime, timezone, timedelta as _td
+        today_et = (datetime.now(timezone.utc) - _td(hours=5)).date()
+        return "\n\n".join([today_et.strftime("%B %-d, %Y"), "Contracting Officer\n" + (agency or "[[ADD: agency]]"), f"Subject: Solicitation {sol}, {title_n}"] + body
                            + ["Sincerely,", f"{sig}\n{name}" + (f"\n{ids}" if ids else "\n[[ADD: UEI and CAGE code]]")]), src
     if base == "overview":
         src += ["company profile", "your answers"]
@@ -536,7 +561,7 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         if cons:
             byq = {}
             for i in cons[:8]: byq.setdefault(i["quote"], []).append(i["text"].rstrip("."))
-            lines += ["", "Conditions that shape how the work is done:"] + [f"- {' and '.join(v)}: \u201c{_shorten(q, 180)}\u201d" for q, v in byq.items()]
+            lines += ["", "Conditions that shape how the work is done:"] + [f"- {'; '.join([v[0]] + [x[0].lower() + x[1:] for x in v[1:]])}: \u201c{_shorten(q, 180)}\u201d" for q, v in byq.items()]
         site = notes_to_prose(A.get("site_known", ""))
         if site: lines += ["", "What we know about the site:"] + ["- " + s for s in site]
         if A.get("site_visit_done", "").lower() in ("yes", "y", "true"): lines += ["", "Our team attended the site visit. [[CONFIRM: who attended and when]]"]
@@ -546,10 +571,10 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         src += ["your answers"]
         out = []
         ap = notes_to_prose(A.get("approach", ""))
-        out += (["Approach"] + ["- " + s for s in ap]) if ap else ["Approach", "[[ADD: how you will do the work, step by step]]"]
+        out += (["## Approach"] + ["- " + s for s in ap]) if ap else ["## Approach", "[[ADD: how you will do the work, step by step]]"]
         for qid, head in (("materials", "Materials"), ("equipment", "Equipment"), ("protection", "Protection of the building, occupants and work area"), ("inspections", "Inspections and testing")):
             ln = notes_to_prose(A.get(qid, ""))
-            if ln: out += ["", head] + ["- " + s for s in ln]
+            if ln: out += ["", "## " + head] + ["- " + s for s in ln]
         if base == "technical" and not any(A.get(q) for q in ("materials", "equipment", "protection", "inspections")):
             out += ["", "[[ADD: optional: materials, equipment, protection and inspections, only what you will actually do]]"]
         return "\n".join(out), src
@@ -604,7 +629,7 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         tot, ok = price_total(price_lines)
         out = []
         if price_lines:
-            out.append("Our price, by line item, is shown in the price schedule." + (f" Total: {_money(tot)}." if ok else ""))
+            out.append("Our price, by line item, is shown in the price schedule above." + (f" Total: {price_str(tot)}." if ok else ""))
         else:
             out.append("[[ADD: your price lines (enter them in the price schedule below)]]")
         if any(i["cat"] == "pricing" and "wage determination" in i["text"] for i in items):
@@ -642,7 +667,7 @@ CLAIM_RULES = [
     ("material", BRANDS + r"|\b\d{2,3}[- ]mil\b"),
     ("pricing", r"\$\s?\d[\d,]*(\.\d\d)?\b(?![^.]{0,40}(bonding|aggregate|capacity))|\b(lowest price|discount|no additional cost|at no cost)\b"),
     ("capability", r"\b(industry[- ]leading|best[- ]in[- ]class|unmatched|unparalleled|leading provider|premier|world[- ]class|proven track record)\b"),
-    ("technical_commitment", r"\b(guarantee[ds]?|warrant(y|ies) of \d+|\d+[- ]year warranty|24/7|around[- ]the[- ]clock|within \d+ hours|same[- ]day response|we will exceed)\b"),
+    ("technical_commitment", r"\b((?<!bid )guarantee[ds]?|warrant(y|ies) of \d+|\d+[- ]year warranty|24/7|around[- ]the[- ]clock|within \d+ hours|same[- ]day response|we will exceed)\b"),
     ("site_visit", r"\b(we|our team|our (project )?manager|our superintendent)\b[^.]{0,30}\b(visited|attended the site visit|walked the site|toured the site|inspected the site)\b"),
     ("acknowledgment", r"\b(we|this offer)\b[^.]{0,20}\backnowledges?\b[^.]{0,40}\bamendments?\b"),
 ]
@@ -670,6 +695,11 @@ def claim_check(text, cd, support_text="", answers=None, acks=None, notice_text=
     nums = _num_tokens(sup); certs = {c.lower() for c in cd.get("certifications") or []}
     out = []
     clean = MARK.sub(" ", text or "")
+    nt = " ".join((notice_text or "").split()).lower()
+    def _drop_quotes(m_):
+        q = " ".join(m_.group(1).split()).rstrip("\u2026").lower()
+        return " " if q[:60] and q[:60] in nt else m_.group(0)
+    clean = re.sub(r"\u201c([^\u201d]{12,})\u201d", _drop_quotes, clean)       # the solicitation's own words, quoted, are not our claims
     for para in clean.split("\n"):
         for s in _sentences(para):
             for kind, pat in CLAIM_RULES:
@@ -709,7 +739,7 @@ def claim_check(text, cd, support_text="", answers=None, acks=None, notice_text=
                     ok = bool(words) and sum(1 for w in words if w in sup) >= max(1, len(words) // 2)
                     why = "It matches a past performance record you entered." if ok else "No past performance record you entered matches it."
                 else:
-                    ok = False; why = "Nothing you entered supports it."
+                    ok = frag.lower() in sup; why = "You wrote this in your own answers or records." if ok else "Nothing you entered supports it."
                 out.append({"kind": kind, "label": CLAIM_LABEL[kind], "sentence": s[:400], "match": frag[:80], "supported": ok, "reason": why})
     return out
 

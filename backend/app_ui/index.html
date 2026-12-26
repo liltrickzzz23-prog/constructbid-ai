@@ -478,6 +478,37 @@ button.ans-i:not(:disabled):hover{border-color:var(--line-strong)}.ans-i:disable
 .row.unread{border-left:3px solid var(--brand)}.pickrow{width:100%;background:none;border:0;border-top:1px solid var(--line);padding:10px 4px;cursor:pointer;font:inherit;color:inherit}.pickrow:hover{background:var(--surf2)}
 input.inp{height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--surf);color:var(--text);font:inherit;font-size:14px;min-width:180px}
 @media (max-width:860px){.pwgrid{grid-template-columns:1fr}.pwnav{position:static}.pedit{min-height:260px}}
+
+/* Dec 26 proposal workspace */
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 16px}
+.step{display:flex;gap:8px;align-items:center;justify-content:center;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surf);color:var(--muted);font-weight:500;font-size:13.5px;text-align:left;line-height:1.2}
+.step .sn{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--bg);font-size:12px;font-weight:700;flex:none}
+.step.on{border-color:var(--brand);color:var(--text);font-weight:600;box-shadow:inset 0 -2px 0 var(--brand)}.step.on .sn{background:var(--brand);color:#fff}
+.ptitle{font-size:22px;overflow-wrap:anywhere}.crumbs{overflow-wrap:anywhere}
+.rqgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin:10px 0}
+.rql{list-style:none;margin:0;padding:0}.rqi{padding:8px 0;border-top:1px solid var(--line)}.rqi:first-child{border-top:0}
+.rqh{display:flex;gap:8px;align-items:flex-start}.rqh .tag{flex:none}.rqt{font-size:13.5px;overflow-wrap:anywhere}.rqq{font-size:12.5px;margin:4px 0 0;overflow-wrap:anywhere}.rqc{margin-top:6px}
+.tgl.sm{font-size:12.5px;align-items:center}.tgl input{width:18px;height:18px;flex:none}
+.nextbar{display:flex;justify-content:flex-end;margin:12px 0}
+.guide{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:8px 0 12px;background:var(--bg)}.guide summary{cursor:pointer;font-size:13.5px;min-height:28px;line-height:28px}
+.gg{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;font-size:13px}.gg h4{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:10px 0 2px}.gg p{margin:0}.gg ul{margin:0;padding-left:18px}
+.qs{margin:4px 0 6px}.qf{margin:8px 0}.qf textarea{width:100%;box-sizing:border-box;font:14px/1.45 inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surf);color:var(--text);resize:vertical}
+.ptbl{border:1px solid var(--line);border-radius:8px;overflow:hidden}.ptr{display:grid;grid-template-columns:70px minmax(0,1fr) 64px 60px 110px 36px;gap:4px;padding:4px;align-items:center;border-top:1px solid var(--line)}
+.ptr.pth{background:var(--bg);font-size:12px;font-weight:600;color:var(--muted);border-top:0}.ptr input{min-width:0;width:100%;box-sizing:border-box;padding:6px 7px}
+.ptfoot{display:flex;justify-content:space-between;align-items:center;padding:8px;border-top:1px solid var(--line);background:var(--bg)}
+.cand{border:2px solid var(--brand);padding:12px 14px;margin:8px 0 12px}.candtxt{white-space:pre-wrap;font:13.5px/1.5 inherit;background:var(--bg);border-radius:8px;padding:10px 12px;max-height:360px;overflow:auto;margin:8px 0}
+.banner.warn{align-items:flex-start}
+.rdhead{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:14px}.rdbig{font-size:18px;font-weight:700}
+.bar{height:8px;border-radius:4px;background:var(--bg);overflow:hidden;max-width:420px}.bar span{display:block;height:100%;background:var(--brand)}
+.rdgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-bottom:12px}.rdg.opt{opacity:.9}.rdg .ul2 li{align-items:flex-start}
+.flash{outline:3px solid var(--brand);outline-offset:3px;transition:outline-color 1.5s}
+.pwsel{display:none;width:100%}
+.mklist{border-top:1px solid var(--line);margin-top:8px}.mk{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}.mkt{overflow-wrap:anywhere}.mka{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:520px){.mk{grid-template-columns:1fr}.mka{justify-content:flex-start}}
+@media (max-width:860px){.pwsel{display:block;margin-bottom:6px}.pwlist{display:none}.pwnav form{display:none}.gg{grid-template-columns:1fr}.rqgrid,.rdgrid{grid-template-columns:1fr}
+ .ptr{grid-template-columns:52px minmax(0,1fr) 44px 46px 84px 32px;font-size:13px}.rdhead{flex-direction:column;align-items:flex-start}}
+@media (max-width:520px){.steps{gap:4px}.step{flex-direction:column;gap:2px;font-size:11.5px;padding:4px 2px;text-align:center}.step .sn{width:20px;height:20px}
+ .ptr{grid-template-columns:1fr 1fr;grid-auto-rows:auto}.ptr.pth{display:none}.ptr input[data-plk=description]{grid-column:1/-1;order:-1}.ptitle{font-size:19px}}
 </style>
 </head>
 <body>
@@ -674,10 +705,10 @@ function enrich(o){
 const OPPS = () => S.opps.map(enrich);
 const IDSETS = {}; let _idn=0;
 function idSet(ids,label){ const k='s'+(++_idn); IDSETS[k]={ids:[...ids],label}; return k; }
-function stageClass(x){ if(x.closed) return 'closed'; if(x.stage.accepting) return 'open'; if(x.stage.key==='presolicitation') return 'soon'; return 'info'; }
+function stageClass(x){ if(x.closed) return 'closed'; if((x.stage.accepting||(!x.sam_notice_id&&!x.closed))) return 'open'; if(x.stage.key==='presolicitation') return 'soon'; return 'info'; }
 function stageTag(x){
   const k=stageClass(x);
-  const txt = x.closed ? (x.fit.label==='Appears cancelled'?'Cancelled':'Closed') : x.stage.accepting ? (x.days===null?`${x.stage.label}, deadline not listed`:x.stage.label) : x.stage.key==='presolicitation' ? 'Presolicitation, not taking bids yet' : x.stage.label;
+  const txt = x.closed ? (x.fit.label==='Appears cancelled'?'Cancelled':'Closed') : (x.stage.accepting||(!x.sam_notice_id&&!x.closed)) ? (x.days===null?`${x.stage.label}, deadline not listed`:x.stage.label) : x.stage.key==='presolicitation' ? 'Presolicitation, not taking bids yet' : x.stage.label;
   return `<span class="stg ${k}">${esc(txt)}</span>`;
 }
 
@@ -815,7 +846,7 @@ function fitBlock(x){
 }
 function dueKV(x){
   const dl=x.rec.deadline||{}; const resp = dl.kind==='response';
-  if(x.days===null) return `<div class="kv"><div class="k">${esc(dl.label||'Bids due')}</div><div class="v muted" style="font-weight:500">Not published</div><div class="s">${x.stage.accepting?'Check the notice':''}</div></div>`;
+  if(x.days===null) return `<div class="kv"><div class="k">${esc(dl.label||'Bids due')}</div><div class="v muted" style="font-weight:500">Not published</div><div class="s">${(x.stage.accepting||(!x.sam_notice_id&&!x.closed))?'Check the notice':''}</div></div>`;
   const u = x.days<=7 && x.days>=0 && !resp;
   const left = x.days<0? 'Passed' : x.days===0? 'Today' : x.days===1? '1 day left' : `${x.days} days left`;
   const tm = fmtTime(x.response_deadline_raw);
@@ -976,10 +1007,10 @@ function filterList(all){
     if (S.chg==='amended' && !amendInfo(x)) return false;
     if (S.chg==='new' && !(x.created_at && S.lastVisit && x.created_at>S.lastVisit)) return false;
     if (S.near==='within'){ const tr=((x.rec.assess||{}).checks||[]).find(c=>c.dim==='travel'); if (!tr || tr.status!=='ok') return false; }
-    if (S.stage==='open' && !(x.stage.accepting && !x.closed)) return false;
+    if (S.stage==='open' && !((x.stage.accepting||(!x.sam_notice_id&&!x.closed)) && !x.closed)) return false;
     if (S.stage==='soon' && x.stage.key!=='presolicitation') return false;
     if (S.stage==='research' && !['sources_sought','rfi','special'].includes(x.stage.key)) return false;
-    if (S.stage==='unknown_deadline' && !(x.days===null && x.stage.accepting)) return false;
+    if (S.stage==='unknown_deadline' && !(x.days===null && (x.stage.accepting||(!x.sam_notice_id&&!x.closed)))) return false;
     if (['actionable','uncertain','blocked'].includes(S.rf) && x.insight_group!==S.rf) return false;
     if (S.rf==='act_clear' && !(x.insight_group==='actionable' && (x.rec.assess||{}).eligibility!=='unconfirmed')) return false;
     if (S.rf==='act_confirm' && !(x.insight_group==='actionable' && (x.rec.assess||{}).eligibility==='unconfirmed')) return false;
@@ -1140,7 +1171,7 @@ function viewCalendar(){
   let agenda='', lastG='';
   for (const e of upcoming){ const g=weekLabel(e.date); if(g!==lastG){ agenda+=`<div class="ag">${g}</div>`; lastG=g; }
     agenda+=`<button class="arow" ${e.id?`data-open="${e.id}"`:'data-go="recomp"'}><span class="bar2 ${e.k}"></span><span style="flex:1;min-width:0"><span class="muted" style="font-size:12.5px">${esc(fmtDate(e.date))}${e.time?' · '+e.time:''}</span><br><b>${e.due?'Bid due: ':e.resp?'Response date (not a bid): ':''}${esc(e.title)}</b><br><span class="muted" style="font-size:12px">Source: ${esc(e.src)}</span></span></button>`; }
-  const unknown = OPPS().filter(x=>!x.closed && x.days===null && x.stage.accepting && (x.status==='pursuing'||x.saved)).length;
+  const unknown = OPPS().filter(x=>!x.closed && x.days===null && (x.stage.accepting||(!x.sam_notice_id&&!x.closed)) && (x.status==='pursuing'||x.saved)).length;
   return `<div class="top"><div><h1>Calendar</h1><div class="sub">Deadlines and key dates for contracts you pursue, save, or that are actionable. Each date shows where it came from: SAM.gov, the notice text, or documents the AI reviewed.</div></div>
     <div class="acts"><button class="btn" data-ics>${ic('cal')}Export to your calendar (.ics)</button></div></div>
     <div class="grid2"><div><div class="calh"><button class="btn sm icon" data-calnav="-1" aria-label="Previous month">‹</button><h2>${base.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><button class="btn sm icon" data-calnav="1" aria-label="Next month">›</button><button class="btn sm" data-calnav="0">Today</button></div>
@@ -1194,7 +1225,7 @@ function glance(x){
   const tm=fmtTime(x.response_deadline_raw); const u=x.days!==null&&x.days<=7&&x.days>=0;
   const cell=(k,label,val,sub,badge,extra='')=>`<div class="gl ${extra}"><div class="glk">${label}${badge}</div><div class="glv">${val}</div>${sub?`<div class="gls">${sub}</div>`:''}</div>`;
   return `<div class="glance">
-    ${x.days===null? cell('due','Submissions due','<span class="muted">Not listed</span>', x.stage.accepting?'Check the notice before you rely on a date':'Not taking bids yet', pv('m'))
+    ${x.days===null? cell('due','Submissions due','<span class="muted">Not listed</span>', (x.stage.accepting||(!x.sam_notice_id&&!x.closed))?'Check the notice before you rely on a date':'Not taking bids yet', pv('m'))
       : cell('due','Submissions due', esc(fmtDate(x.due_date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})), `${tm?esc(tm)+' · ':''}${x.days<0?'Deadline passed':x.days===0?'Due today':plural(x.days,'day')+' left'}`, pv('v'), u?'urgent':'')}
     ${city||st? cell('loc','Where the work is', esc(city?`${smartCase(city)}${st?', '+st:''}`:stateName(st)), zip?'ZIP '+esc(zip):(city?'':'City not published'), pv('v')) : cell('loc','Where the work is','<span class="muted">Not published</span>','Read the notice for the site', pv('m'))}
     ${x.value? cell('val','Contract value', esc(moneyL(x.value)), 'Listed on SAM.gov', pv('v'))
@@ -1271,12 +1302,12 @@ function stepsFor(x){
   const site=kd.find(k=>/site visit|bid walk|walk[- ]?through|pre-?bid/i.test(k.label||'') && !/respon|regist|confirm|rsvp|request|deadline/i.test(k.label||''))||(kd.length?null:reqs.find(r=>r.category==='site_visit'));
   if(site){ const when=site.date||site.text||''; if(isPast(when)) s.push({t:`The site visit (${looseDate(when).toLocaleDateString('en-US',{month:'long',day:'numeric'})}) has already happened. Check SAM.gov for any visit notes or questions and answers.`,k:'a'}); else s.push({t:`Plan for the site visit: ${site.date?site.label+', '+site.date:site.text}`,k:'a'}); }
   const qd=kd.find(k=>/question|inquir|rfi/i.test(k.label||'')); if(qd && !isPast(qd.date)) s.push({t:`Send questions to the contracting officer by ${qd.date}.`,k:'a'});
-  if(!x.stage.accepting) s.push({t:x.stage.action||'Watch for the solicitation.',k:'v'});
+  if(!(x.stage.accepting||(!x.sam_notice_id&&!x.closed))) s.push({t:x.stage.action||'Watch for the solicitation.',k:'v'});
   else s.push({t:'Download the solicitation package and every attachment from SAM.gov. '+(p&&p.attachments_note?'ConstructBid hasn’t reviewed the attachments.':''),k:'v'});
-  if(!x.value && x.stage.accepting) s.push({t:'Estimate the job size from the scope; the value isn’t published, so check it against your bonding.',k:'m'});
+  if(!x.value && (x.stage.accepting||(!x.sam_notice_id&&!x.closed))) s.push({t:'Estimate the job size from the scope; the value isn’t published, so check it against your bonding.',k:'m'});
   if(c&&c.next_action) s.push({t:c.next_action,k:'a'});
   if(x.rec && x.rec.key==='blocker' && x.rec.blocker) s.unshift({t:x.rec.next,k:'c'});
-  if(x.stage.accepting && !x.decided) s.push({t:x.days!==null&&x.days<=7&&x.days>=0?`Decide today: only ${x.days===0?'hours':plural(x.days,'day')} left to prepare.`:'Decide whether to pursue. Pursuing adds a bid checklist and puts the deadline on your calendar.',k:'c'});
+  if((x.stage.accepting||(!x.sam_notice_id&&!x.closed)) && !x.decided) s.push({t:x.days!==null&&x.days<=7&&x.days>=0?`Decide today: only ${x.days===0?'hours':plural(x.days,'day')} left to prepare.`:'Decide whether to pursue. Pursuing adds a bid checklist and puts the deadline on your calendar.',k:'c'});
   return s.slice(0,6);
 }
 function docsBlock(x){
@@ -1410,8 +1441,8 @@ function renderPanel(){
     : x.status==='passed'? {t:'You passed on this contract.', b:`<button class="btn primary" data-status="new" data-id="${x.id}">${ic('undo')}Move back to review</button>`}
     : ['won','lost'].includes(x.status)? {t:`Result recorded: ${x.status}.`, b:`<button class="btn" data-status="submitted" data-id="${x.id}">${ic('undo')}Change result</button>`}
     : x.closed ? {t:'This notice is closed.', b:`<button class="btn" data-status="passed" data-id="${x.id}">Pass</button>`}
-    : {t: x.fit.flags.disq? 'Your profile doesn’t meet this set-aside.' : x.stage.accepting ? (x.days!==null&&x.days<=7&&x.days>=0? `Due in ${x.days===0?'less than a day':plural(x.days,'day')}.` : 'Ready to decide?') : 'Not taking bids yet.',
-       b: x.stage.accepting ? `<button class="btn primary" data-status="pursuing" data-id="${x.id}">${ic('check')}Pursue</button><button class="btn" data-status="passed" data-id="${x.id}">Pass</button>` :
+    : {t: x.fit.flags.disq? 'Your profile doesn’t meet this set-aside.' : (x.stage.accepting||(!x.sam_notice_id&&!x.closed)) ? (x.days!==null&&x.days<=7&&x.days>=0? `Due in ${x.days===0?'less than a day':plural(x.days,'day')}.` : 'Ready to decide?') : 'Not taking bids yet.',
+       b: (x.stage.accepting||(!x.sam_notice_id&&!x.closed)) ? `<button class="btn primary" data-status="pursuing" data-id="${x.id}">${ic('check')}Pursue</button><button class="btn" data-status="passed" data-id="${x.id}">Pass</button>` :
           `<button class="btn primary ${x.saved?'on':''}" data-save="${x.id}">${ic(x.saved?'saved':'save')}${x.saved?'Watching':'Watch for the solicitation'}</button><button class="btn quiet" data-status="passed" data-id="${x.id}">Pass</button>`};
   const steps=stepsFor(x); const inCmp=S.cmp.includes(x.id);
   const same = p.dataset.sel===x.id; p.dataset.sel=x.id;
@@ -1533,7 +1564,7 @@ document.addEventListener('click', e=>{
   if('addclose' in d){ P.addOpen=false; render(); return; }
   if(d.ids){ const st=IDSETS[d.ids]; if(st){ go('opps',{tab:'all',onlyIds:st.ids,onlyLabel:st.label}); } return; }
   if(d.fact!==undefined){ const i=+d.fact; go('opps',{tab:i<2?'review':'all',onlyIds:factIds(i)}); return; }
-  if(d.att!==undefined){ const ids=OPPS().filter(x=>!x.closed && x.days===null && x.stage.accepting && (x.status==='pursuing'||x.saved||(!x.decided&&x.fit.practical))).map(x=>x.id); go('opps',{tab:'all',onlyIds:ids}); return; }
+  if(d.att!==undefined){ const ids=OPPS().filter(x=>!x.closed && x.days===null && (x.stage.accepting||(!x.sam_notice_id&&!x.closed)) && (x.status==='pursuing'||x.saved||(!x.decided&&x.fit.practical))).map(x=>x.id); go('opps',{tab:'all',onlyIds:ids}); return; }
   if('clearonly' in d){ S.onlyIds=null; render(); return; }
   if(d.tab){ go('opps',{tab:d.tab,onlyIds:null,rf:d.rf||'all'}); return; }
   if(d.settab){ S.tab=d.settab; S.onlyIds=null; S.limit=60; render(); return; }
@@ -1861,7 +1892,7 @@ function viewCompare(){
   const mob = `<div class="cmpm">${rows.map(([l,f])=>`<section class="cmpm-r"><h3>${l}</h3>${xs.map((x,i)=>`<div class="cmpm-c"><button class="t" data-open="${x.id}"><span class="cmpm-n">${i+1}</span>${esc(clip(x.titleClean,60))}</button><div>${f(x)}</div></div>`).join('')}</section>`).join('')}</div>`;
   return head+mob+`<div class="cmpwrap"><table class="cmpt"><thead><tr><th></th>${xs.map(x=>`<th><button class="t" data-open="${x.id}">${esc(x.titleClean)}</button><button class="btn sm quiet icon" data-cmp="${x.id}" aria-label="Remove from compare">${ic('x')}</button></th>`).join('')}</tr></thead>
     <tbody>${rows.map(([l,f])=>`<tr><th scope="row">${l}</th>${xs.map(x=>`<td>${f(x)}</td>`).join('')}</tr>`).join('')}
-    <tr><th scope="row"></th>${xs.map(x=>`<td><div style="display:flex;gap:6px;flex-wrap:wrap">${x.decided?`<span class="tag brand">${esc(x.status[0].toUpperCase()+x.status.slice(1))}</span>`:x.stage.accepting&&!x.closed?`<button class="btn sm primary" data-status="pursuing" data-id="${x.id}">Pursue</button><button class="btn sm" data-status="passed" data-id="${x.id}">Pass</button>`:''}<button class="btn sm quiet" data-open="${x.id}">Brief</button></div></td>`).join('')}</tr></tbody></table></div>`;
+    <tr><th scope="row"></th>${xs.map(x=>`<td><div style="display:flex;gap:6px;flex-wrap:wrap">${x.decided?`<span class="tag brand">${esc(x.status[0].toUpperCase()+x.status.slice(1))}</span>`:(x.stage.accepting||(!x.sam_notice_id&&!x.closed))&&!x.closed?`<button class="btn sm primary" data-status="pursuing" data-id="${x.id}">Pursue</button><button class="btn sm" data-status="passed" data-id="${x.id}">Pass</button>`:''}<button class="btn sm quiet" data-open="${x.id}">Brief</button></div></td>`).join('')}</tr></tbody></table></div>`;
 }
 
 /* ---------- Settings ---------- */

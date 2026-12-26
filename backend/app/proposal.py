@@ -67,6 +67,7 @@ _ACRO = {"NASA", "USACE", "NAVFAC", "NAVSEA", "FEMA", "USDA", "USAF", "NOAA", "N
 
 def agency_name(a):
     """Last part of a SAM agency path, with acronyms kept: 'DEPT OF DEFENSE.DEFENSE LOGISTICS AGENCY.DLA' -> 'DLA'."""
+    if a and re.search(r"[a-z]", a) and "." not in a.replace("U.S.", "US"): return a.strip()      # already written the way people write it
     last = (a or "").split(".")[-1].strip()
     if not last: return ""
     small = {"of", "and", "the", "for", "on", "in"}
@@ -208,7 +209,7 @@ def company_facts(cd):
 
 
 def pp_block(p):
-    lines = [f"{p.get('project_name') or '[[ADD: project name]]'}"]
+    lines = [f"## {p.get('project_name') or '[[ADD: project name]]'}"]
     def row(lab, v, add):
         lines.append(f"- {lab}: {v}" if v else f"- {lab}: [[ADD: {add}]]")
     row("Customer", p.get("customer"), "customer or agency")
@@ -417,7 +418,7 @@ def to_docx(prop, rv, cd, final=False, readiness=None):
     st = doc.styles["Normal"]; st.font.name = font; st.font.size = Pt(size)
     st.element.rPr.rFonts.set(qn("w:eastAsia"), font)
     st.paragraph_format.space_after = Pt(6); st.paragraph_format.line_spacing = 1.1
-    for nm, sz, col in (("Heading 1", size + 4, NAVY), ("Heading 2", size + 1, NAVY), ("Title", 24, NAVY)):
+    for nm, sz, col in (("Heading 1", size + 4, NAVY), ("Heading 2", size + 1, NAVY), ("Heading 3", size, NAVY), ("Title", 24, NAVY)):
         h = doc.styles[nm]; h.font.name = font; h.font.size = Pt(sz); h.font.bold = True; h.font.color.rgb = col
         h.element.rPr.rFonts.set(qn("w:asciiTheme"), "") if False else None
         rf = h.element.rPr.find(qn("w:rFonts"))
@@ -438,9 +439,9 @@ def to_docx(prop, rv, cd, final=False, readiness=None):
         sec.left_margin = sec.right_margin = Inches(1); sec.top_margin = sec.bottom_margin = Inches(1)
         sec.different_first_page_header_footer = kind == "proposal"
         hp = sec.header.paragraphs[0]; hp.text = ""
-        hp.paragraph_format.tab_stops.add_tab_stop(Inches(6.5), WD_TAB_ALIGNMENT.RIGHT)
+        hp.paragraph_format.tab_stops.add_tab_stop(Inches(6.45), WD_TAB_ALIGNMENT.RIGHT)
         r = hp.add_run(name[:70]); r.font.size = Pt(8.5); r.font.color.rgb = GREY
-        r = hp.add_run("\t" + (f"Solicitation {sol}" if sol else "")); r.font.size = Pt(8.5); r.font.color.rgb = GREY
+        r = hp.add_run("\t\t" + (f"Solicitation {sol}" if sol else "")); r.font.size = Pt(8.5); r.font.color.rgb = GREY
         fp = sec.footer.paragraphs[0]; fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
         if not final:
             r = fp.add_run("WORKING DRAFT, NOT FOR SUBMISSION   "); r.font.size = Pt(8.5); r.bold = True; r.font.color.rgb = RED
@@ -488,8 +489,9 @@ def to_docx(prop, rv, cd, final=False, readiness=None):
     for x in secs:
         if kind == "proposal" and x.get("origin") == "solicitation" and x is not secs[0]:
             doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
-        letter = x["key"] in ("quote_letter", "cover") and kind != "proposal"
-        if not letter: doc.add_heading(x["title"], level=1)
+        letter = x["key"] in ("quote_letter", "cover")
+        if letter and kind == "proposal" and x is not secs[0]: doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+        if not letter: doc.add_heading(x["title"], level=2 if x.get("parent") else 1)
         body = x.get("body") or ""
         if not body.strip(): body = "[[ADD: this section has not been written yet]]"
         from app.propgen import base_key
@@ -499,10 +501,13 @@ def to_docx(prop, rv, cd, final=False, readiness=None):
             line = raw.rstrip()
             if not line.strip(): continue
             m_num = re.match(r"^\s*(\d+)[.)]\s+(.*)", line); m_b = re.match(r"^\s*[-*\u2022]\s+(.*)", line)
+            m_h = re.match(r"^\s*#{2,3}\s+(.*)", line)
+            if m_h and not MARK.search(m_h.group(1)): doc.add_heading(m_h.group(1).strip(), level=3 if x.get("parent") else 2); continue
+            if m_h: line = m_h.group(1)
             if m_b: p_ = doc.add_paragraph(style="List Bullet"); content = m_b.group(1)
             elif m_num: p_ = doc.add_paragraph(style="List Number"); content = m_num.group(2)
-            elif len(line) < 70 and not line.endswith((".", ":", ",", ")")) and line == line.strip() and not MARK.search(line) and line[0].isupper() and len(line.split()) <= 8 and not letter:
-                doc.add_heading(line, level=2); continue
+            elif len(line) < 60 and not line.endswith((".", ":", ",", ")", "?")) and line == line.strip() and not MARK.search(line) and line[0].isupper() and len(line.split()) <= 6 and not letter and not re.search(r"\d", line):
+                doc.add_heading(line, level=3 if x.get("parent") else 2); continue
             else: p_ = doc.add_paragraph(); content = line
             pos = 0
             for mm in MARK.finditer(content):
@@ -535,8 +540,9 @@ def _price_table(doc, lines, font, size, NAVY):
     from docx.shared import Pt, Inches
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     heads = ["Item", "Description", "Qty", "Unit", "Unit price", "Amount"]
-    t = doc.add_table(rows=1, cols=6); t.style = "Table Grid"
-    widths = [Inches(.6), Inches(2.9), Inches(.55), Inches(.55), Inches(.95), Inches(1.0)]
+    t = doc.add_table(rows=1, cols=6); t.style = "Table Grid"; t.autofit = False
+    widths = [Inches(.55), Inches(2.55), Inches(.6), Inches(.5), Inches(1.05), Inches(1.2)]
+    for col, w in zip(t.columns, widths): col.width = w
     for i, h in enumerate(heads):
         c = t.rows[0].cells[i]; c.width = widths[i]; _shade(c, "1F3A5F")
         r = c.paragraphs[0].add_run(h); r.bold = True; r.font.size = Pt(size - 1); r.font.color.rgb = __import__("docx").shared.RGBColor(255, 255, 255)
@@ -567,6 +573,11 @@ def to_print_html(prop, rv, cd, final=False, readiness=None):
         out, lst = [], None
         for raw in (txt or "").split("\n"):
             line = raw.rstrip()
+            mh = re.match(r"^\s*#{2,3}\s+(.*)", line)
+            if mh and not MARK.search(mh.group(1)):
+                if lst: out.append(f"</{lst}>"); lst = None
+                out.append(f"<h3>{H.escape(mh.group(1))}</h3>"); continue
+            if mh: line = mh.group(1)
             mb = re.match(r"^\s*[-*\u2022]\s+(.*)", line); mn = re.match(r"^\s*(\d+)[.)]\s+(.*)", line)
             want = "ul" if mb else "ol" if mn else None
             if lst and want != lst: out.append(f"</{lst}>"); lst = None
@@ -574,7 +585,7 @@ def to_print_html(prop, rv, cd, final=False, readiness=None):
             content = (mb or mn).group(1 if mb else 2) if want else line
             esc = MARK.sub(lambda m: f"<mark>{H.escape(m.group(0))}</mark>", H.escape(content))
             if want: out.append(f"<li>{esc}</li>")
-            elif line.strip() and len(line) < 70 and not line.endswith((".", ":", ",", ")")) and line[0].isupper() and len(line.split()) <= 8 and not MARK.search(line) and not letter: out.append(f"<h3>{esc}</h3>")
+            elif line.strip() and len(line) < 60 and not line.endswith((".", ":", ",", ")", "?")) and line[0].isupper() and len(line.split()) <= 6 and not MARK.search(line) and not letter and not re.search(r"\d", line): out.append(f"<h3>{esc}</h3>")
             elif line.strip(): out.append(f"<p>{esc}</p>")
         if lst: out.append(f"</{lst}>")
         return "".join(out)
@@ -589,9 +600,10 @@ def to_print_html(prop, rv, cd, final=False, readiness=None):
         return f"<table class=pt><thead><tr><th>Item</th><th>Description</th><th>Qty</th><th>Unit</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>{''.join(rows)}</tbody><tfoot><tr><td colspan=5 class=n><b>Total</b></td><td class=n><b>{_money2(tot)}</b></td></tr></tfoot></table>"
     parts = []
     for i, x in enumerate(secs):
-        letter = x["key"] in ("quote_letter", "cover") and kind != "proposal"
-        brk = " class=brk" if kind == "proposal" and x.get("origin") == "solicitation" and i else ""
-        parts.append(f"<section{brk}>{'' if letter else '<h2>' + H.escape(x['title']) + '</h2>'}{ptable() if __import__('app.propgen', fromlist=['x']).base_key(x['key'], x.get('title', '')) == 'pricing' else ''}{body(x.get('body') or '[[ADD: this section has not been written yet]]', letter)}</section>")
+        letter = x["key"] in ("quote_letter", "cover")
+        brk = " class=brk" if kind == "proposal" and (x.get("origin") == "solicitation" or letter) and i else ""
+        hd = "" if letter else (f"<h3 class=h3s>{H.escape(x['title'])}</h3>" if x.get("parent") else f"<h2>{H.escape(x['title'])}</h2>")
+        parts.append(f"<section{brk}>{hd}{ptable() if __import__('app.propgen', fromlist=['x']).base_key(x['key'], x.get('title', '')) == 'pricing' else ''}{body(x.get('body') or '[[ADD: this section has not been written yet]]', letter)}</section>")
     open_items = [it for g in (readiness or {}).get("groups") or [] if g["mandatory"] for it in g["items"]]
     draft_box = "" if final else (f"<div class=todo><b>Working draft: {len(open_items)} item(s) still to do before submission.</b><ul>{''.join('<li>' + H.escape(it['text'][:180]) + '</li>' for it in open_items[:12])}</ul></div>" if open_items else "<div class=todo><b>Working draft.</b></div>")
     name = H.escape(cd.get("name") or ""); sol = H.escape(rv.get("sol_number") or "")

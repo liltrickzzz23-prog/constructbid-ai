@@ -113,84 +113,145 @@ function viewProposals(){
     +(pur.length?`<div class="sect" style="margin-top:20px"><h2 style="font-size:15px">Pursued contracts without a proposal</h2></div><div class="tbl" role="table">${pur.map(x=>`<div class="tr" role="row"><div><b>${esc(x.titleClean)}</b><div class="muted" style="font-size:12.5px">${x.days===null?'Deadline not listed':'Due '+esc(fmtD(x.due_date))}</div></div><div style="display:flex;justify-content:flex-end"><button class="btn sm" data-propstart="${x.id}">Start proposal</button></div></div>`).join('')}</div>`:'');
 }
 
-/* ---------- proposal workspace ---------- */
+/* ---------- proposal workspace (Dec 26: requirements with sources, guided writing, readiness, draft/final export) ---------- */
+const LV={required:['Required','urgent'],recommended:['Recommended','warn'],unknown:['Unknown',''],confirm:['Confirm','warn'],attachment:['Read attachments','warn']};
+const KINDW={quote:'quote',sealed_bid:'bid',proposal:'proposal'};
 function PD(){ const id=S.viewArg; return (P.prop||{})[id]; }
 async function loadProp(id, keepDraft){
   try{ const d=await api('/api/proposals/'+id); P.prop={...(P.prop||{}),[id]:d};
-    if(!keepDraft||!P.pdraft||P.pdraft.id!==id) P.pdraft={id, version:d.version, sections:JSON.parse(JSON.stringify(d.sections)), forms:JSON.parse(JSON.stringify(d.forms)), acks:JSON.parse(JSON.stringify(d.acks||{})), picks:JSON.parse(JSON.stringify(d.picks||{})), title:d.title, status:d.status, dirty:false};
+    if(!keepDraft||!P.pdraft||P.pdraft.id!==id) P.pdraft={id, version:d.version, sections:JSON.parse(JSON.stringify(d.sections)), forms:JSON.parse(JSON.stringify(d.forms)), acks:JSON.parse(JSON.stringify(d.acks||{})), picks:JSON.parse(JSON.stringify(d.picks||{})),
+      answers:JSON.parse(JSON.stringify(d.answers||{})), price_lines:JSON.parse(JSON.stringify(d.price_lines||[])), signatures:[...(d.signatures||[])], title:d.title, status:d.status, dirty:false};
     else P.pdraft.version=d.version;
     if(!P.psec||!d.sections.some(s=>s.key===P.psec)) P.psec=(d.sections.find(s=>s.included!==false)||d.sections[0]||{}).key;
   }catch(e){ P.prop_err=e.message; }
   render();
 }
 function dirty(){ if(P.pdraft){ P.pdraft.dirty=true; const el=document.getElementById('psaveState'); if(el) el.textContent='Unsaved changes'; } }
-async function saveProp(quiet){
-  const dr=P.pdraft; if(!dr) return; if(P.psaving) return; P.psaving=true;
-  try{ const r=await api('/api/proposals/'+dr.id,{method:'PUT',body:JSON.stringify({version:dr.version,title:dr.title,sections:dr.sections,forms:dr.forms,acks:dr.acks,picks:dr.picks,status:dr.status==='submitted'?undefined:dr.status})});
-    dr.version=r.version; dr.dirty=false; P.pconflict=false; if(!quiet) toast('Saved'); await loadProp(dr.id,true); loadProposals(); }
+async function saveProp(quiet, extra){
+  const dr=P.pdraft; if(!dr) return false; if(P.psaving) return false; P.psaving=true; let ok=false;
+  try{ const r=await api('/api/proposals/'+dr.id,{method:'PUT',body:JSON.stringify({version:dr.version,title:dr.title,sections:dr.sections,forms:dr.forms,acks:dr.acks,picks:dr.picks,answers:dr.answers,price_lines:dr.price_lines,signatures:dr.signatures,...(extra||{})})});
+    dr.version=r.version; dr.dirty=false; P.pconflict=false; ok=true; if(!quiet) toast('Saved'); await loadProp(dr.id,true); loadProposals(); }
   catch(e){ if(/another window/.test(e.message)) P.pconflict=true; toast(e.message); render(); }
-  P.psaving=false;
+  P.psaving=false; return ok;
 }
-setInterval(()=>{ if(P.pdraft&&P.pdraft.dirty&&String(S.view).startsWith('proposal/')&&!P.pconflict) saveProp(true); }, 25000);
+setInterval(()=>{ if(P.pdraft&&P.pdraft.dirty&&String(S.view).startsWith('proposal/')&&!P.pconflict&&!P.pcand) saveProp(true); }, 25000);
 window.addEventListener('beforeunload', e=>{ if(P.pdraft&&P.pdraft.dirty){ e.preventDefault(); e.returnValue=''; } });
-function reqItems(list, empty){ return list&&list.length?`<ul class="ul2">${list.map(r=>`<li><span class="li-t">${esc(r.text||r.name)}${r.quote?`<span class="li-s q2">“${esc(r.quote)}”</span>`:''}</span>${srcTag(r.source)}</li>`).join('')}</ul>`:`<p class="muted" style="font-size:13px;margin:0">${empty}</p>`; }
+const secState=s=>!(s.body||'').trim()?['Not started','']:(s.status==='generated'&&!s.reviewed)?['Generated: review it','warn']:(s.status==='suggested'&&!s.reviewed)?['Suggested: review it','warn']:markers(s.body)?[plural(markers(s.body),'item')+' to fill','warn']:s.reviewed?['Reviewed','good']:['Written','good'];
+function srcLabel(s){ return {notice_text:'Notice text',notice_field:'SAM.gov field',missing:'Not found',ai:'AI reading',verified:'Verified',profile:'Your profile'}[s]||s; }
+function reqTab(d,dr){
+  const rq=d.req; const by={}; rq.items.forEach(i=>(by[i.cat]=by[i.cat]||[]).push(i));
+  const sig=new Set(dr.signatures||[]); const ack=new Set((dr.acks||{}).amendments||[]);
+  const row=i=>{ let ctl='';
+    if(i.cat==='forms'){ const fi=dr.forms.findIndex(f=>f.name===i.text); if(fi>=0) ctl=`<label class="tgl sm"><input type="checkbox" data-pform="${fi}" ${dr.forms[fi].have?'checked':''}><span>Ready</span></label>`; }
+    if(i.cat==='signatures') ctl=`<label class="tgl sm"><input type="checkbox" data-psig="${esc(i.id)}" ${sig.has(i.id)?'checked':''}><span>Signed by an authorized person</span></label>`;
+    if(i.id.startsWith('amend_')) ctl=`<label class="tgl sm"><input type="checkbox" data-pack="${esc(i.id.slice(6))}" ${ack.has(i.id.slice(6))?'checked':''}><span>Acknowledged</span></label>`;
+    if(i.cat==='attachments'&&i.level==='attachment') ctl=`<label class="tgl sm"><input type="checkbox" data-patt ${(dr.acks||{}).attachments_read?'checked':''}><span>I have read them</span></label>`;
+    return `<li class="rqi" id="rq_${esc(i.id)}"><div class="rqh"><span class="tag ${LV[i.level][1]}">${LV[i.level][0]}</span><span class="rqt">${esc(i.text)}</span></div>${i.quote?`<div class="q2 rqq">“${esc(clip(i.quote,320))}” <span class="muted">· ${esc(srcLabel(i.source))}</span></div>`:''}${ctl?`<div class="rqc">${ctl}</div>`:''}</li>`; };
+  const cats=rq.categories.filter(c=>c.n);
+  return `<div class="note" style="margin-bottom:12px"><b>${esc(rq.kind.label)}.</b> ${rq.kind.kind==='quote'?'A short quote: letter, price and the forms asked for. No long technical proposal.':rq.kind.kind==='sealed_bid'?'A sealed bid: the bid form, price schedule and required forms.':'A written proposal with the sections the solicitation asks for.'}${rq.kind.quote?` <span class="q2">“${esc(clip(rq.kind.quote,200))}”</span>`:''}</div>
+    <div class="legend" style="margin-top:0">${Object.entries(LV).map(([k,v])=>`<span><span class="tag ${v[1]}">${v[0]}</span> ${esc(rq.levels[k])}</span>`).join('')}</div>
+    <div class="rqgrid">${cats.map(c=>`<section class="card fcard rqcard"><div class="sect"><h2>${esc(c.label)}</h2></div><ul class="rql">${by[c.cat].map(row).join('')}</ul></section>`).join('')}</div>
+    <p class="muted" style="font-size:12px">Only what the notice text shows, with its words. ConstructBid has not read attachments that aren't text here. Always read the full solicitation.</p>
+    <div class="nextbar"><button class="btn primary" data-ptab="work">Next: write the ${KINDW[rq.kind.kind]||'proposal'} →</button></div>`;
+}
+function qField(q,v){ const val=v==null?'':String(v);
+  const inp=q.kind==='yesno'?`<select class="sel" data-pans="${esc(q.id)}"><option value="">Not answered</option><option ${val==='yes'?'selected':''} value="yes">Yes</option><option ${val==='no'?'selected':''} value="no">No</option></select>`
+    :q.kind==='number'?`<input inputmode="numeric" data-pans="${esc(q.id)}" value="${esc(val)}" style="max-width:160px">`
+    :`<textarea rows="${val.length>120?4:2}" data-pans="${esc(q.id)}" data-keepfocus="pans_${esc(q.id)}" placeholder="Rough notes are fine">${esc(val)}</textarea>`;
+  return `<label class="fld qf" id="qf_${esc(q.id)}"><span class="fl">${esc(q.q)}${q.required?' <span class="tag urgent">Needed</span>':''}${q.scope==='company'?' <span class="tag">Saved for every proposal</span>':''}</span>${inp}${q.help?`<span class="fh">${esc(q.help)}</span>`:''}</label>`; }
+function priceEditor(dr){
+  const L=dr.price_lines; let tot=0; L.forEach(l=>{ const q=l.qty===''||l.qty==null?1:+l.qty; if(l.unit_price!==''&&l.unit_price!=null) tot+=q*(+l.unit_price||0); });
+  return `<div class="sect" style="margin-top:12px"><h2 style="font-size:14px">Price schedule</h2></div><div class="ptbl" id="qf_price_lines"><div class="ptr pth"><span>Item</span><span>Description</span><span>Qty</span><span>Unit</span><span>Unit price</span><span></span></div>
+    ${L.map((l,i)=>`<div class="ptr"><input aria-label="Item" data-pl="${i}" data-plk="clin" value="${esc(l.clin||'')}" placeholder="0001"><input aria-label="Description" data-pl="${i}" data-plk="description" value="${esc(l.description||'')}"><input aria-label="Quantity" inputmode="decimal" data-pl="${i}" data-plk="qty" value="${l.qty==null?'':esc(l.qty)}"><input aria-label="Unit" data-pl="${i}" data-plk="unit" value="${esc(l.unit||'')}" placeholder="LS"><input aria-label="Unit price" inputmode="decimal" data-pl="${i}" data-plk="unit_price" value="${l.unit_price==null?'':esc(l.unit_price)}" placeholder="0.00"><button class="btn sm quiet icon" data-pldel="${i}" aria-label="Remove line">×</button></div>`).join('')}
+    <div class="ptfoot"><button class="btn sm" data-pladd>${ic('plus')}Add line</button><b>Total ${money(tot)}</b></div></div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Enter prices exactly as in the solicitation's schedule. The Word export shows this as a table. The agency's own form (SF 1442, SF 1449 or bid schedule) is still what you sign and submit.</p>`; }
+function candBox(c){
+  const bad=c.flags.filter(f=>!f.supported);
+  return `<div class="cand card" id="pcand"><div class="sect"><h2 style="font-size:14px">${c.source==='simulated_ai'?'Simulated AI draft':c.source==='ai'?'AI-assisted draft':'Draft from your answers'} for “${esc(c.title)}”</h2><span class="muted" style="font-size:12px">Not saved yet</span></div>
+    <p class="muted" style="font-size:12.5px;margin:0 0 6px">${esc(c.note)} Sources: ${esc(c.sources.join(', '))}.</p>
+    ${bad.length?`<div class="banner warn" style="margin:6px 0">${ic('alert')}<div><b>${plural(bad.length,'claim')} nothing you entered supports.</b> ${c.source==='deterministic'?'':'They are wrapped in [[CONFIRM]] so they can’t pass as facts.'}<ul class="ul2" style="margin-top:4px">${bad.slice(0,8).map(f=>`<li><span class="li-t"><b>${esc(f.label)}:</b> “${esc(clip(f.sentence,140))}” <span class="muted">${esc(f.reason)}</span></span></li>`).join('')}</ul></div></div>`:''}
+    <pre class="candtxt">${esc(c.text)}</pre>
+    <div class="factions">${c.empty?`<button class="btn primary" data-pcand="use">Use this text</button>`:`<button class="btn primary" data-pcand="append">Add below my text</button><button class="btn" data-pcand="replace">Replace my text…</button>`}<button class="btn quiet" data-pcand="discard">Discard</button></div></div>`; }
+function workTab(d,dr){
+  const secs=dr.sections; const cur=secs.find(s=>s.key===P.psec)||secs[0]; if(!cur) return '<p class="muted">No sections.</p>';
+  const g=d.guidance[cur.key]||{questions:[],have:[],missing:[],reuse:[],verify:[]}; const lib=d.library; const facts=d.facts;
+  const isPrice=/^(pricing)$/.test(cur.key)||(cur.key.startsWith('sol_')&&/price|cost/i.test(cur.title));
+  const nav=`<aside class="card fcard pwnav"><div class="sect"><h2>Sections</h2><span class="muted" style="font-size:12px">${secs.filter(s=>s.included!==false).length} included</span></div>
+    <select class="sel pwsel" data-psecsel aria-label="Section">${secs.map(s=>`<option value="${esc(s.key)}" ${s.key===cur.key?'selected':''}>${esc(s.title)}${s.included===false?' (left out)':s.required?' (required)':''} · ${secState(s)[0]}</option>`).join('')}</select>
+    <div class="pwlist">${secs.map((s,i)=>`<div class="pwrow ${s.key===cur.key?'on':''} ${s.included===false?'off':''}"><button class="pwsec" data-psec="${esc(s.key)}">${esc(s.title)}<span class="muted" style="display:block;font-size:11.5px">${s.included===false?'Left out':`${s.required?'Required · ':''}${secState(s)[0]}`}</span></button>
+      <span class="pwmv"><button class="btn sm quiet icon" data-pmove="${i}" data-dir="-1" aria-label="Move ${esc(s.title)} up">↑</button><button class="btn sm quiet icon" data-pmove="${i}" data-dir="1" aria-label="Move ${esc(s.title)} down">↓</button></span></div>`).join('')}</div>
+    <form data-paddsec style="display:flex;gap:6px;margin-top:10px"><input name="t" placeholder="Add a section" aria-label="New section title"><button class="btn sm" aria-label="Add section">${ic('plus')}</button></form></aside>`;
+  const st=secState(cur);
+  const guide=`<details class="guide" ${!(cur.body||'').trim()?'open':''}><summary><b>What goes here</b> <span class="muted">${esc(clip(g.what||'',90))}</span></summary>
+    <div class="gg"><div><h4>What belongs here</h4><p>${esc(g.what||'')}</p><h4>Why it's needed</h4><p>${esc(g.why||cur.why||'')}</p></div>
+    <div>${g.have.length?`<h4>Already available</h4><ul>${g.have.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${g.missing.length?`<h4>Still needed</h4><ul>${g.missing.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+    ${g.reuse.length?`<h4>You can reuse</h4><ul>${g.reuse.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${g.verify.length?`<h4>Verify before submitting</h4><ul>${g.verify.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</div></div>
+    ${cur.why&&cur.origin==='solicitation'?`<p class="q2" style="font-size:12.5px">From the notice: “${esc(cur.why)}”</p>`:''}</details>`;
+  const qs=g.questions.length?`<div class="qs"><div class="sect"><h2 style="font-size:14px">Your answers for this section</h2><span class="muted" style="font-size:12px">Plain English or rough notes. Nothing is added that you don't write.</span></div>${g.questions.map(q=>qField(q,dr.answers[q.id])).join('')}</div>`:'';
+  const aiLab=d.ai_mode==='simulated'?'Help me write (simulated AI)':d.ai_available?'Help me write (AI)':'Help me write';
+  const tools=`<div class="ptools"><button class="btn sm primary" data-pdraft="draft">${ic('spark')}${(cur.body||'').trim()?'Draft again from my answers':'Start a draft'}</button>
+      <button class="btn sm" data-pdraft="ai" title="${d.ai_available?'':'AI help is off here; this builds the text from your answers instead'}">${aiLab}</button>
+      <button class="btn sm" data-pdraft="improve" ${(cur.body||'').trim()?'':'disabled'}>Improve my wording</button>
+      <select class="sel" data-pinsert aria-label="Insert into this section"><option value="">Insert…</option>${lib.past_performance.length?`<optgroup label="Past performance">${lib.past_performance.map(p=>`<option value="pp:${esc(p.id)}">${esc(p.project_name)}${p.confidential?' (confidential)':''}</option>`).join('')}</optgroup>`:''}${lib.snippets.length?`<optgroup label="Library">${lib.snippets.map(s=>`<option value="sn:${esc(s.id)}">${esc(s.title)}</option>`).join('')}</optgroup>`:''}${facts.length?`<optgroup label="Company information">${facts.map((f,i)=>`<option value="fact:${i}">${esc(f.label)}: ${esc(clip(f.value,40))}</option>`).join('')}</optgroup>`:''}</select>
+      <button class="btn sm quiet" data-pcheck>Review this section</button></div>`;
+  const chk=P.pchk&&P.pchk.key===cur.key?`<div class="note" style="margin:6px 0">${P.pchk.flags.filter(f=>!f.supported).length?`<b>Claims to check:</b><ul class="ul2">${P.pchk.flags.filter(f=>!f.supported).map(f=>`<li><span class="li-t"><b>${esc(f.label)}:</b> “${esc(clip(f.sentence,140))}” <span class="muted">${esc(f.reason)}</span></span></li>`).join('')}</ul>`:'<b>No unsupported claims found</b> in this section.'} ${P.pchk.markers?plural(P.pchk.markers,'marker')+' still to resolve.':''}</div>`:'';
+  const main=`<section class="card fcard"><div class="sect"><h2>${esc(cur.title)}</h2><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${cur.required?'<span class="tag urgent">Required by the solicitation</span>':'<span class="tag">Not required by the notice</span>'}<span class="tag ${st[1]}">${st[0]}</span><label class="tgl sm" style="margin:0"><input type="checkbox" data-pinc ${cur.included!==false?'checked':''}><span>Include</span></label></div></div>
+    ${guide}${qs}${isPrice?priceEditor(dr):''}
+    <div class="sect" style="margin-top:14px"><h2 style="font-size:14px">Section text</h2></div>${tools}
+    ${P.pcand&&P.pcand.key===cur.key?candBox(P.pcand):''}${chk}
+    <textarea class="pedit" id="pedit" data-keepfocus="pedit" rows="16" aria-label="${esc(cur.title)} text" placeholder="Answer the questions above and choose Start a draft, or write here.">${esc(cur.body||'')}</textarea>
+    <div class="muted" style="font-size:12px;margin-top:6px" id="pmarkinfo">${markers(cur.body)?`${plural(markers(cur.body),'item')} still marked [[ADD: …]] or [[CONFIRM: …]].`:'No [[ADD]] or [[CONFIRM]] markers in this section.'} “- ” makes a bullet, “1. ” a numbered item.</div>
+    ${markerList(cur)}
+    <div class="factions" style="margin-top:8px"><label class="tgl" style="margin:0"><input type="checkbox" data-previewed ${cur.reviewed?'checked':''} ${(cur.body||'').trim()?'':'disabled'}><span>I've reviewed this section</span></label><button class="btn sm quiet" data-ptab="export" data-pversgo>Earlier versions</button></div>
+    <div class="legend"><span><b>[[ADD: …]]</b> information you still need to write</span><span><b>[[CONFIRM: …]]</b> a statement you must check and approve</span></div></section>`;
+  return `<div class="pwgrid">${nav}${main}</div>`;
+}
+function markerList(cur){
+  const ms=[...String(cur.body||'').matchAll(/\[\[(ADD|CONFIRM):\s*([^\]]+?)\]\]/g)]; if(!ms.length) return '';
+  return `<div class="mklist"><div class="muted" style="font-size:12.5px;margin:8px 0 4px"><b>Items in this section</b> · resolve each one; write missing information into the text above.</div>${ms.slice(0,30).map((m,i)=>{ const claim=m[1]==='CONFIRM'&&/\(unsupported /.test(m[2]);
+    return `<div class="mk"><span class="tag ${m[1]==='ADD'?'urgent':'warn'}">${m[1]==='ADD'?'Write':claim?'Unsupported claim':'Confirm'}</span><span class="mkt">${esc(clip(m[2].replace(/\s*\(unsupported [^)]*\)\s*$/,''),200))}</span>
+      <span class="mka">${m[1]==='ADD'?`<button class="btn sm quiet" data-mk="${i}" data-mka="drop">Leave out</button>`:claim?`<button class="btn sm" data-mk="${i}" data-mka="keep">It's true, keep it</button><button class="btn sm quiet" data-mk="${i}" data-mka="drop">Delete it</button>`:`<button class="btn sm" data-mk="${i}" data-mka="ok">Confirmed</button>`}</span></div>`; }).join('')}</div>`;
+}
+function readyTab(d,dr){
+  const r=d.readiness; const pr=r.progress; const pct=pr.total?Math.round(100*pr.done/pr.total):0;
+  const grp=g=>`<section class="card fcard rdg ${g.mandatory?'':'opt'}"><div class="sect"><h2>${esc(g.label)} <span class="muted" style="font-size:13px">${g.items.length}</span></h2>${g.mandatory?'':'<span class="tag">Not blocking</span>'}</div>
+    ${g.items.length?`<ul class="ul2">${g.items.map(it=>`<li><span class="li-t">${esc(it.text)}</span><button class="btn sm" data-pgo='${esc(JSON.stringify(it.go))}'>Go</button></li>`).join('')}</ul>`:'<p class="muted" style="font-size:13px;margin:0">Nothing here.</p>'}</section>`;
+  return `<div class="rdhead card fcard"><div><div class="rdbig">${r.ready?'Ready for a final export':`${plural(r.blocking,'item')} before this is ready`}</div><div class="muted" style="font-size:13px">${pr.done} of ${pr.total} solicitation requirements done. ${esc(pr.note)}</div>
+      <div class="bar" style="margin-top:8px"><span style="width:${pct}%"></span></div></div>${r.ready?`<button class="btn primary" data-ptab="export">Export →</button>`:''}</div>
+    ${dr.dirty?'<div class="banner">'+ic('alert')+'You have unsaved changes. <button class="linkbtn" data-psave>Save</button> to update this list.</div>':''}
+    <div class="rdgrid">${r.groups.filter(g=>g.mandatory).map(grp).join('')}</div>
+    <div class="rdgrid">${r.groups.filter(g=>!g.mandatory).map(grp).join('')}</div>
+    <p class="muted" style="font-size:12px">${esc(r.disclaimer)}</p>`;
+}
+function exportTab(d,dr){
+  const r=d.readiness; const id=S.viewArg;
+  return `<div class="cgrid"><section class="card fcard"><div class="sect"><h2>Export</h2><span class="tag ${r.ready?'good':'warn'}">${r.ready?'Ready':'Working draft'}</span></div>
+      <p style="font-size:13.5px;margin-top:0">${r.ready?'Everything on the readiness list is done. The final export has no markers, no draft labels and no ConstructBid notes.':`A working draft can be downloaded at any time. It is labeled “Working draft, not for submission” on every page and lists the ${plural(r.blocking,'item')} still open.`}</p>
+      <div class="factions"><button class="btn ${r.ready?'':'primary'}" data-pexport="docx">${ic('doc')}Working draft (.docx)</button><button class="btn" data-pexport="print">Print or save draft as PDF</button></div>
+      <div class="factions" style="margin-top:8px"><button class="btn ${r.ready?'primary':''}" data-pexport="docx-final" ${r.ready?'':'disabled'}>${ic('doc')}Final (.docx)</button><button class="btn" data-pexport="print-final" ${r.ready?'':'disabled'}>Final as PDF</button>${r.ready?'':`<button class="linkbtn" data-ptab="review">See what's left</button>`}</div>
+      <p class="muted" style="font-size:12px">${(d.req.items.find(i=>i.cat==='formatting'&&i.source!=='missing'))?'The export uses the font and size the solicitation names.':'The solicitation names no font, so the export uses 11-point Calibri.'} ConstructBid never signs or submits anything.</p>
+      <div class="sect" style="margin-top:16px"><h2>Status</h2></div><div class="seg">${['draft','ready'].map(s=>`<button class="${dr.status===s?'on':''}" data-pstatus="${s}" ${d.status==='submitted'||(s==='ready'&&!r.ready)?'disabled':''}>${PSTAT[s][0]}</button>`).join('')}</div>
+      ${d.status==='submitted'?'<p class="muted" style="font-size:12.5px">Submitted. The readiness list is kept as a record of what was still open in ConstructBid; it does not change what you submitted.</p>':''}</section>
+    <div class="stack2"><form class="card fcard" id="psubForm"><div class="sect"><h2>Record your submission</h2></div>
+        <p class="muted" style="font-size:12.5px;margin-top:0">For your records, whenever and however you submitted. You can record it even if items here are still open.</p>
+        ${field('Date you submitted',`<input name="at" type="date" max="${todayET()}" value="${esc(d.submitted_at||'')}" required>`)}${field('How',`<input name="method" value="${esc(d.submission_method||((d.req.items.find(i=>i.cat==='submission'&&i.source!=='missing')||{}).text||'').replace(/\.$/,''))}" placeholder="Email to the contracting officer">`)}${field('Confirmation or note',`<input name="ref" value="${esc(d.submission_ref||'')}" placeholder="Confirmation email received">`)}
+        <div class="factions"><button class="btn ${d.status==='submitted'?'':'primary'}">${d.status==='submitted'?'Update record':'Record submission'}</button></div></form>
+      <section class="card fcard" id="pversCard"><div class="sect"><h2>Earlier versions</h2><button class="btn sm" data-pvers>Show</button></div>${P.pvers&&P.pvers.id===id?(P.pvers.list.length?P.pvers.list.map(v=>`<div class="docrow"><div style="flex:1">Version ${v.version} · ${esc(new Date(v.saved_at).toLocaleString())}<div class="muted" style="font-size:12px">${v.words} words${v.note?' · '+esc(v.note):''}</div></div><button class="btn sm" data-prestore="${esc(v.id)}">Restore</button></div>`).join(''):'<p class="muted" style="font-size:13px;margin:0">No earlier versions yet.</p>'):'<p class="muted" style="font-size:13px;margin:0">Every save that changes your text keeps the previous version (up to 50).</p>'}</section></div></div>`;
+}
 function viewProposal(){
   const id=S.viewArg; const d=PD();
   if(!d){ if(!P['pl_'+id]){ P['pl_'+id]=1; loadProp(id); } return `<div class="top"><div><h1>Proposal</h1></div></div>`+(P.prop_err?`<div class="banner">${ic('alert')}${esc(P.prop_err)}</div>`:pageLoading()); }
   const dr=P.pdraft&&P.pdraft.id===id?P.pdraft:null; if(!dr){ loadProp(id); return pageLoading(); }
-  const rv=d.requirements; const tab=P.ptab||'req';
-  const tabs=[['req','1. Requirements'],['work','2. Workspace'],['review',`3. Review${d.review.blockers?` (${d.review.blockers} to fix)`:''}`],['export','4. Export and submit']];
-  const head=`<div class="top"><div style="min-width:0"><div class="muted" style="font-size:12.5px"><button class="linkbtn" data-go="props">Proposals</button> / <button class="linkbtn" data-open="${d.opportunity.id}">${esc(clip(cleanTitle(d.opportunity.title),60))}</button></div>
-      <h1 style="font-size:22px">${esc(dr.title)}</h1><div class="sub">${rv.sol_number?'Solicitation '+esc(rv.sol_number)+' · ':''}${esc(rv.deadline.text)}${rv.deadline.days_left!=null&&rv.deadline.days_left>=0?` (${plural(rv.deadline.days_left,'day')} left)`:''} · <span class="tag ${PSTAT[d.status][1]}">${PSTAT[d.status][0]}</span></div></div>
+  const rv=d.requirements; const tab=P.ptab||'req'; const r=d.readiness;
+  const steps=[['req','1','Requirements'],['work','2','Write'],['review','3',r.ready?'Ready':`Readiness (${r.blocking})`],['export','4','Export']];
+  const subSt=d.status==='submitted'?`<span class="tag brand">Submitted ${esc(fmtD(d.submitted_at))}</span>${r.blocking?` <span class="muted" style="font-size:12px">(${plural(r.blocking,'item')} were still open in ConstructBid)</span>`:''}`:`<span class="tag ${PSTAT[d.status][1]}">${PSTAT[d.status][0]}</span>`;
+  const head=`<div class="top"><div style="min-width:0"><div class="muted crumbs" style="font-size:12.5px"><button class="linkbtn" data-go="props">Proposals</button> / <button class="linkbtn" data-open="${d.opportunity.id}">${esc(clip(cleanTitle(d.opportunity.title),60))}</button></div>
+      <h1 class="ptitle">${esc(dr.title)}</h1><div class="sub">${rv.sol_number?'Solicitation '+esc(rv.sol_number)+' · ':''}${esc(rv.deadline.text)}${rv.deadline.days_left!=null&&rv.deadline.days_left>=0?` (${plural(rv.deadline.days_left,'day')} left)`:''} · ${subSt}</div></div>
     <div class="acts"><span class="muted" id="psaveState" style="font-size:12.5px">${dr.dirty?'Unsaved changes':'Saved '+fmtD(d.updated_at)}</span><button class="btn primary" data-psave ${P.psaving?'disabled':''}>Save</button></div></div>
     ${P.pconflict?`<div class="banner">${ic('alert')}This proposal was saved in another window. Your text is still here. <button class="linkbtn" data-preload>Load the latest version</button> (copy anything you need first).</div>`:''}
-    ${d.requirements_changed?`<div class="banner">${ic('alert')}The solicitation's details changed since you started (deadline, amendment, forms or requirements). Your text was not changed. Review the Requirements tab.</div>`:''}
-    <div class="tabs">${tabs.map(([k,l])=>`<button class="tab ${tab===k?'on':''}" data-ptab="${k}">${l}</button>`).join('')}</div>`;
-  let body='';
-  if(tab==='req'){
-    const am=rv.amendments||[]; const ack=new Set((dr.acks||{}).amendments||[]);
-    body=`<div class="cgrid">
-      <section class="card fcard"><div class="sect"><h2>How to submit</h2></div>${reqItems(rv.submission,'Not found in the notice text. Check the solicitation documents.')}
-        <div class="sect" style="margin-top:14px"><h2>Required proposal sections</h2></div>${reqItems(rv.sections_required,'The notice text doesn\'t name proposal sections or volumes. The solicitation documents may. The workspace suggests common sections, marked as not required.')}
-        <div class="sect" style="margin-top:14px"><h2>How offers are evaluated</h2></div>${reqItems(rv.evaluation,'Not found in the notice text.')}</section>
-      <div class="stack2">
-      <section class="card fcard"><div class="sect"><h2>Forms</h2></div>${rv.forms.length?dr.forms.map((f,i)=>{ const r=rv.forms.find(x=>x.name===f.name)||{}; return `<label class="tgl"><input type="checkbox" data-pform="${i}" ${f.have?'checked':''}><span><b>${esc(f.name)}</b>${r.signature?' <span class="tag warn">Needs a signature</span>':''}${r.quote?`<br><span class="li-s q2">“${esc(r.quote)}”</span>`:''}</span></label>`; }).join(''):'<p class="muted" style="font-size:13px;margin:0">No forms named in the notice text. Check the solicitation documents.</p>'}</section>
-      <section class="card fcard"><div class="sect"><h2>Amendments and attachments</h2></div>
-        ${am.length?am.map(a=>`<label class="tgl"><input type="checkbox" data-pack="${esc(a.number)}" ${ack.has(a.number)?'checked':''}><span>Amendment ${esc(a.number)} reviewed and acknowledged as the solicitation requires<br><span class="li-s q2">“${esc(a.quote)}”</span></span></label>`).join(''):'<p class="muted" style="font-size:13px;margin:0 0 8px">No amendments mentioned in the notice text. Check SAM.gov for the latest version.</p>'}
-        ${rv.attachments.listed||rv.attachments.note?`<p style="font-size:13px">${esc(rv.attachments.note||'')}</p><label class="tgl"><input type="checkbox" data-patt ${(dr.acks||{}).attachments_read?'checked':''}><span>I have read all solicitation attachments</span></label>`:''}</section>
-      <section class="card fcard"><div class="sect"><h2>Who may bid and what could disqualify</h2></div>${reqItems(rv.qualifications,'No specific requirements found in the notice text.')}${rv.disqualifiers.length?`<div class="sect" style="margin-top:12px"><h2 style="font-size:14px">Could disqualify an offer</h2></div>${reqItems(rv.disqualifiers,'')}`:''}</section>
-      </div></div><p class="muted" style="font-size:12px">Only what the notice text${rv.preliminary?'':' and its verified AI reading'} shows. ${rv.text_available?'':'The notice text isn\'t available here; '}Always read the full solicitation.</p>`;
-  } else if(tab==='work'){
-    const secs=dr.sections; const cur=secs.find(s=>s.key===P.psec)||secs[0];
-    const lib=d.library; const facts=d.facts;
-    body=`<div class="pwgrid"><aside class="card fcard pwnav"><div class="sect"><h2>Sections</h2></div>${secs.map((s,i)=>`<div class="pwrow ${s.key===P.psec?'on':''} ${s.included===false?'off':''}"><button class="pwsec" data-psec="${esc(s.key)}">${esc(s.title)}<span class="muted" style="display:block;font-size:11.5px">${s.included===false?'Left out':`${s.required?'Required · ':''}${SECST[secStat(s)][0]}${markers(s.body)?' · '+plural(markers(s.body),'item')+' to do':''}`}</span></button>
-        <span class="pwmv"><button class="btn sm quiet icon" data-pmove="${i}" data-dir="-1" aria-label="Move up">↑</button><button class="btn sm quiet icon" data-pmove="${i}" data-dir="1" aria-label="Move down">↓</button></span></div>`).join('')}
-      <form data-paddsec style="display:flex;gap:6px;margin-top:10px"><input name="t" placeholder="Add a section" aria-label="New section title"><button class="btn sm">${ic('plus')}</button></form></aside>
-      <section class="card fcard">${cur?`<div class="sect"><h2>${esc(cur.title)}</h2><div style="display:flex;gap:6px;flex-wrap:wrap">${cur.required?'<span class="tag urgent">Required</span>':'<span class="tag">Not required by the notice</span>'}<label class="tgl" style="margin:0"><input type="checkbox" data-pinc ${cur.included!==false?'checked':''}><span>Include</span></label></div></div>
-        ${cur.why?`<p class="muted" style="font-size:12.5px;margin:0 0 8px">${cur.origin==='solicitation'?'From the notice: “'+esc(cur.why)+'”':esc(cur.why)}</p>`:''}
-        <div class="ptools"><button class="btn sm" data-psuggest>${ic('spark')}Suggested wording</button>
-          <select class="sel" data-pinsert aria-label="Insert"><option value="">Insert…</option>${lib.past_performance.length?`<optgroup label="Past performance">${lib.past_performance.map(p=>`<option value="pp:${esc(p.id)}">${esc(p.project_name)}${p.confidential?' (confidential)':''}</option>`).join('')}</optgroup>`:''}${lib.snippets.length?`<optgroup label="Library">${lib.snippets.map(s=>`<option value="sn:${esc(s.id)}">${esc(s.title)}</option>`).join('')}</optgroup>`:''}${facts.length?`<optgroup label="Company facts">${facts.map((f,i)=>`<option value="fact:${i}">${esc(f.label)}: ${esc(clip(f.value,40))}</option>`).join('')}</optgroup>`:''}</select>
-          ${!lib.past_performance.length?`<button class="linkbtn" style="font-size:12.5px" data-go="library" data-libgo="pp">Add past performance</button>`:''}</div>
-        <textarea class="pedit" id="pedit" data-keepfocus="pedit" rows="18" aria-label="${esc(cur.title)} text">${esc(cur.body||'')}</textarea>
-        <div class="muted" style="font-size:12px;margin-top:6px" id="pmarkinfo">${markers(cur.body)?`${plural(markers(cur.body),'item')} still marked [[ADD: …]] or [[CONFIRM: …]].`:'No [[ADD]] or [[CONFIRM]] markers in this section.'} Use “- ” for bullets and “1. ” for numbered lists; they become real lists in Word.</div>
-        <div class="legend" style="margin-top:10px"><span><b>[[ADD: …]]</b> missing information you must write</span><span><b>[[CONFIRM: …]]</b> a statement you must approve</span><span>Suggested wording uses only your profile, your selected Library items and the notice</span></div>`:'<p class="muted">Add a section to start.</p>'}</section></div>`;
-  } else if(tab==='review'){
-    const g={blocker:[],warn:[],info:[]}; d.review.issues.forEach(i=>g[i.severity].push(i));
-    body=`<div class="note" style="margin-bottom:12px">${esc(d.review.disclaimer)}${dr.dirty?' Save to review your latest changes.':''}</div>`
-      +['blocker','warn','info'].map(k=>g[k].length?`<section class="card fcard" style="margin-bottom:12px"><div class="sect"><h2>${SEV[k][0]} <span class="muted" style="font-size:13px">${g[k].length}</span></h2></div><ul class="ul2">${g[k].map(i=>`<li><span class="li-t"><span class="tag ${SEV[k][1]}">${SEV[k][0]}</span> ${esc(i.text)}</span>${i.section?`<button class="btn sm" data-psec="${esc(i.section)}" data-ptabgo="work">Go to section</button>`:''}</li>`).join('')}</ul></section>`:'').join('')
-      +(d.review.issues.length?'':`<div class="empty"><h3>No gaps found in what you wrote</h3><p style="margin:0">That isn't a compliance check. Read the solicitation's instructions once more before you submit.</p></div>`);
-  } else {
-    body=`<div class="cgrid"><section class="card fcard"><div class="sect"><h2>Export</h2></div>
-      <p style="font-size:13.5px;margin-top:0">An editable Word document with a title page, one heading per section, real bullet and numbered lists, and page numbers. Items still marked [[ADD]] or [[CONFIRM]] are highlighted in yellow so nothing incomplete slips through.</p>
-      <div class="factions"><button class="btn primary" data-pexport="docx">${ic('doc')}Download Word (.docx)</button><button class="btn" data-pexport="print">Print or save as PDF</button></div>
-      ${d.review.blockers?`<p class="fmsg bad" style="margin-top:8px">${plural(d.review.blockers,'item')} in the review must be fixed before this is ready.</p>`:''}
-      <div class="sect" style="margin-top:16px"><h2>Status</h2></div><div class="seg">${['draft','ready'].map(s=>`<button class="${dr.status===s?'on':''}" data-pstatus="${s}" ${d.status==='submitted'?'disabled':''}>${PSTAT[s][0]}</button>`).join('')}</div></section>
-      <div class="stack2"><form class="card fcard" id="psubForm"><div class="sect"><h2>Record your submission</h2></div>
-        <p class="muted" style="font-size:12.5px;margin-top:0">For your records. ConstructBid doesn't submit or sign anything; you submit the offer the way the solicitation says.</p>
-        ${field('Date you submitted',`<input name="at" type="date" max="${todayET()}" value="${esc(d.submitted_at||'')}" required>`)}${field('How',`<input name="method" value="${esc(d.submission_method||((rv.submission[0]||{}).text||''))}" placeholder="Email to the contracting officer">`)}${field('Confirmation or note',`<input name="ref" value="${esc(d.submission_ref||'')}" placeholder="Confirmation email received 1/5">`)}
-        <div class="factions"><button class="btn ${d.status==='submitted'?'':'primary'}">${d.status==='submitted'?'Update record':'Record submission'}</button></div></form>
-      <section class="card fcard"><div class="sect"><h2>Earlier versions</h2><button class="btn sm" data-pvers>Show</button></div>${P.pvers&&P.pvers.id===id?(P.pvers.list.length?P.pvers.list.map(v=>`<div class="docrow"><div style="flex:1">Version ${v.version} · ${esc(new Date(v.saved_at).toLocaleString())}<div class="muted" style="font-size:12px">${v.words} words${v.note?' · '+esc(v.note):''}</div></div><button class="btn sm" data-prestore="${esc(v.id)}">Restore</button></div>`).join(''):'<p class="muted" style="font-size:13px;margin:0">No earlier versions yet. Each save that changes your text keeps the previous version.</p>'):'<p class="muted" style="font-size:13px;margin:0">Every save that changes your text keeps the previous version (up to 50).</p>'}</section></div></div>`;
-  }
+    ${d.requirements_changed?`<div class="banner">${ic('alert')}The solicitation changed since you started (deadline, amendment, forms or requirements). Your text was not changed. Check the Requirements step.</div>`:''}
+    <nav class="steps" aria-label="Proposal steps">${steps.map(([k,n,l])=>`<button class="step ${tab===k?'on':''}" data-ptab="${k}" ${tab===k?'aria-current="step"':''}><span class="sn">${n}</span><span class="sl">${l}</span></button>`).join('')}</nav>`;
+  const body=tab==='req'?reqTab(d,dr):tab==='work'?workTab(d,dr):tab==='review'?readyTab(d,dr):exportTab(d,dr);
   return head+body;
 }
 
@@ -285,20 +346,34 @@ document.addEventListener('click', async e=>{
   const t=e.target.closest('button,a'); if(!t) return; const d=t.dataset;
   if(d.propstart){ startProposal(d.propstart); return; }
   if(d.propopen){ closePanel(true); if(d.propsec){ P.psec=d.propsec; P.ptab='work'; } go('proposal/'+d.propopen); return; }
-  if(d.ptab){ if(P.pdraft&&P.pdraft.dirty&&d.ptab==='review') await saveProp(true); P.ptab=d.ptab; render(); return; }
-  if(d.psec!==undefined){ P.psec=d.psec; if(d.ptabgo) P.ptab=d.ptabgo; render(); return; }
+  if(d.ptab){ if(P.pdraft&&P.pdraft.dirty&&(d.ptab==='review'||d.ptab==='export')) await saveProp(true); P.ptab=d.ptab; render(); if(!('pversgo' in d)) window.scrollTo({top:0}); else { try{ P.pvers={id:S.viewArg,list:await api(`/api/proposals/${S.viewArg}/versions`)}; render(); document.getElementById('pversCard')?.scrollIntoView({block:'center'}); }catch{} } return; }
+  if(d.psec!==undefined){ P.psec=d.psec; P.pcand=null; P.pchk=null; if(d.ptabgo) P.ptab=d.ptabgo; render(); return; }
   if('psave' in d){ saveProp(); return; }
   if('preload' in d){ P.pconflict=false; P.pdraft=null; loadProp(S.viewArg); return; }
   if(d.pmove!==undefined){ const a=P.pdraft.sections; const i=+d.pmove, j=i+(+d.dir); if(j<0||j>=a.length) return; [a[i],a[j]]=[a[j],a[i]]; dirty(); render(); return; }
-  if('psuggest' in d){ const dr=P.pdraft; const s=dr.sections.find(x=>x.key===P.psec); if(!s) return;
-    try{ const r=await api(`/api/proposals/${dr.id}/suggest`,{method:'POST',body:JSON.stringify({key:s.key,title:s.title})});
-      if((s.body||'').trim()){ if(!confirm('This section already has text. Add the suggested wording below it? (Your text is kept.)')) return; s.body=s.body.trimEnd()+'\n\n'+r.text; s.suggested_hash=''; }
-      else { s.body=r.text; s.suggested_hash=r.suggested_hash; }
-      dirty(); render(); toast('Suggested wording added. Fill in the [[ADD]] items and confirm the [[CONFIRM]] items.'); }catch(err){ toast(err.message); } return; }
-  if(d.pexport){ const dr=P.pdraft; if(dr&&dr.dirty) await saveProp(true);
-    try{ const r=await fetch(`/api/proposals/${S.viewArg}/${d.pexport==='docx'?'export.docx':'print'}`,{headers:{Authorization:'Bearer '+S.token}}); if(!r.ok) throw new Error('Export failed');
-      const b=await r.blob(); if(d.pexport==='docx'){ download(((PD()||{}).title||'Proposal').replace(/[^a-z0-9 ._-]/gi,'').slice(0,80)+'.docx', b); } else { const w=window.open(URL.createObjectURL(b),'_blank'); if(!w) toast('Allow pop-ups to open the print view.'); } }catch(err){ toast(err.message); } return; }
-  if(d.pstatus){ P.pdraft.status=d.pstatus; dirty(); await saveProp(true); render(); return; }
+  if(d.pstatus){ const prev=P.pdraft.status; P.pdraft.status=d.pstatus; const ok=await saveProp(true,{status:d.pstatus}); if(!ok) P.pdraft.status=prev; render(); return; }
+  if(d.pdraft){ const dr=P.pdraft; const s=dr.sections.find(x=>x.key===P.psec); if(!s) return; t.disabled=true;
+    try{ const r=await api(`/api/proposals/${dr.id}/suggest`,{method:'POST',body:JSON.stringify({key:s.key,title:s.title,mode:d.pdraft==='improve'?'improve':'draft',text:d.pdraft==='improve'?s.body:undefined,use_ai:d.pdraft==='ai',answers:dr.answers})});
+      P.pcand={...r,key:s.key,title:s.title,empty:!(s.body||'').trim()}; P.pchk=null; render(); const c=document.getElementById('pcand'); if(c) c.scrollIntoView({block:'nearest'}); }
+    catch(err){ toast(err.message); t.disabled=false; } return; }
+  if(d.pcand){ const c=P.pcand; const s=P.pdraft.sections.find(x=>x.key===c.key); if(!s){ P.pcand=null; render(); return; }
+    if(d.pcand==='discard'){ P.pcand=null; render(); return; }
+    if(d.pcand==='replace'&&!confirm('Replace the text in this section? Your current text is kept as an earlier version when you save.')) return;
+    s.body=d.pcand==='append'?(s.body||'').trimEnd()+'\n\n'+c.text:c.text;
+    s.status=c.source==='deterministic'&&d.pcand!=='append'&&!s._edited?'suggested':'generated'; if(c.source!=='deterministic') s.gen_source='ai';
+    s.suggested_hash=d.pcand==='append'?'':c.suggested_hash; s.reviewed=false; P.pcand=null; dirty(); await saveProp(true); toast('Added. Read it, fill the highlighted items, then mark the section reviewed.'); return; }
+  if(d.mk!==undefined){ const s=P.pdraft.sections.find(x=>x.key===P.psec); if(!s) return; let i=-1; const want=+d.mk;
+    s.body=String(s.body||'').replace(/\[\[(ADD|CONFIRM):\s*([^\]]+?)\]\]/g,(all,k,v)=>{ i++; if(i!==want) return all;
+      if(d.mka==='keep') return v.replace(/\s*\(unsupported [^)]*\)\s*$/,''); return ''; });
+    s.body=s.body.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').replace(/ {2,}/g,' ').trim(); s.reviewed=false; dirty(); render(); return; }
+  if('pcheck' in d){ const s=P.pdraft.sections.find(x=>x.key===P.psec); if(!s) return; try{ const r=await api(`/api/proposals/${S.viewArg}/check`,{method:'POST',body:JSON.stringify({text:s.body||''})}); P.pchk={key:s.key,...r}; render(); }catch(err){ toast(err.message); } return; }
+  if(d.pgo){ let g; try{ g=JSON.parse(d.pgo); }catch{ return; } P.ptab=g.tab; if(g.section) P.psec=g.section; render(); setTimeout(()=>{ const el=document.getElementById(g.field==='price_lines'?'qf_price_lines':g.field?('qf_'+g.field):'')||document.getElementById('rq_'+(g.field||''))||(g.tab==='work'?document.getElementById('pedit'):null); if(el){ el.scrollIntoView({block:'center'}); const f=el.querySelector&&el.querySelector('input,textarea,select'); (f||el).focus&&(f||el).focus({preventScroll:true}); el.classList&&el.classList.add('flash'); setTimeout(()=>el.classList&&el.classList.remove('flash'),1600); } },60); return; }
+  if('pladd' in d){ P.pdraft.price_lines.push({clin:String(P.pdraft.price_lines.length+1).padStart(4,'0'),description:'',qty:1,unit:'LS',unit_price:''}); dirty(); render(); return; }
+  if(d.pldel!==undefined){ P.pdraft.price_lines.splice(+d.pldel,1); dirty(); render(); return; }
+  if('pversgo' in d){ try{ P.pvers={id:S.viewArg,list:await api(`/api/proposals/${S.viewArg}/versions`)}; }catch{} return; }
+  if(d.pexport){ const dr=P.pdraft; if(dr&&dr.dirty) await saveProp(true); const fin=d.pexport.endsWith('-final'); const kind=d.pexport.replace('-final','');
+    try{ const r=await fetch(`/api/proposals/${S.viewArg}/${kind==='docx'?'export.docx':'print'}${fin?'?final=1':''}`,{headers:{Authorization:'Bearer '+S.token}}); if(!r.ok){ let m='Export failed'; try{ m=(await r.json()).detail||m; }catch{} throw new Error(m); }
+      const b=await r.blob(); if(kind==='docx'){ download(((PD()||{}).title||'Proposal').replace(/[^a-z0-9 ._-]/gi,'').slice(0,80)+(fin?'':' - WORKING DRAFT')+'.docx', b); } else { const w=window.open(URL.createObjectURL(b),'_blank'); if(!w) toast('Allow pop-ups to open the print view.'); } }catch(err){ toast(err.message); } return; }
   if('pvers' in d){ try{ P.pvers={id:S.viewArg,list:await api(`/api/proposals/${S.viewArg}/versions`)}; render(); }catch(err){ toast(err.message); } return; }
   if(d.prestore){ if(P.pdraft.dirty&&!confirm('You have unsaved changes. Restore anyway? Your current saved text is kept as a version.')) return;
     try{ await api(`/api/proposals/${S.viewArg}/restore`,{method:'POST',body:JSON.stringify({version_id:d.prestore,version:P.pdraft.version})}); P.pdraft=null; P.pvers=null; await loadProp(S.viewArg); toast('Restored. The text you had is kept as a version too.'); }catch(err){ toast(err.message); } return; }
@@ -333,7 +408,9 @@ document.addEventListener('click', async e=>{
 });
 document.addEventListener('input', e=>{
   const t=e.target; const d=t.dataset||{};
-  if(t.id==='pedit'&&P.pdraft){ const s=P.pdraft.sections.find(x=>x.key===P.psec); if(s){ s.body=t.value; if(s.suggested_hash){ s.status='draft'; s.suggested_hash=''; } dirty(); const n=markers(t.value); const el=$('#pmarkinfo'); if(el) el.firstChild&&(el.innerHTML=(n?`${plural(n,'item')} still marked [[ADD: …]] or [[CONFIRM: …]].`:'No [[ADD]] or [[CONFIRM]] markers in this section.')+' Use “- ” for bullets and “1. ” for numbered lists; they become real lists in Word.'); } return; }
+  if(d.pans!==undefined&&P.pdraft){ P.pdraft.answers[d.pans]=t.value; dirty(); return; }
+  if(d.pl!==undefined&&P.pdraft){ const l=P.pdraft.price_lines[+d.pl]; if(l){ l[d.plk]=t.value; dirty(); clearTimeout(P._plT); P._plT=setTimeout(()=>{ const tot=document.querySelector('.ptfoot b'); if(tot){ let s=0; P.pdraft.price_lines.forEach(x=>{ const q=x.qty===''||x.qty==null?1:+x.qty; if(x.unit_price!==''&&x.unit_price!=null) s+=q*(+String(x.unit_price).replace(/[$,]/g,'')||0); }); tot.textContent='Total '+money(s); } },150); } return; }
+  if(t.id==='pedit'&&P.pdraft){ const s=P.pdraft.sections.find(x=>x.key===P.psec); if(s){ s.body=t.value; s._edited=true; if(s.suggested_hash){ s.status=s.status==='generated'?'generated':'draft'; s.suggested_hash=''; } dirty(); const n=markers(t.value); const el=$('#pmarkinfo'); if(el) el.firstChild&&(el.innerHTML=(n?`${plural(n,'item')} still marked [[ADD: …]] or [[CONFIRM: …]].`:'No [[ADD]] or [[CONFIRM]] markers in this section.')+' Use “- ” for bullets and “1. ” for numbered lists; they become real lists in Word.'); } return; }
   if(d.frin){ frForm()[d.frin]=t.value; saveFrForm(); return; }
   if(d.frsec!==undefined&&P.frcur){ P.frcur.sections[+d.frsec].text=t.value; return; }
   if(d.frq!==undefined){ P.frq=t.value; clearTimeout(P._frqT); P._frqT=setTimeout(render,250); return; }
@@ -345,6 +422,10 @@ document.addEventListener('change', async e=>{
   if(d.pform!==undefined){ P.pdraft.forms[+d.pform].have=t.checked; dirty(); return; }
   if(d.pack!==undefined){ const a=new Set(P.pdraft.acks.amendments||[]); t.checked?a.add(d.pack):a.delete(d.pack); P.pdraft.acks.amendments=[...a]; dirty(); return; }
   if(d.patt!==undefined){ P.pdraft.acks.attachments_read=t.checked; dirty(); return; }
+  if(d.pans!==undefined&&t.tagName==='SELECT'&&P.pdraft){ P.pdraft.answers[d.pans]=t.value; dirty(); return; }
+  if(d.psig!==undefined){ const a=new Set(P.pdraft.signatures||[]); t.checked?a.add(d.psig):a.delete(d.psig); P.pdraft.signatures=[...a]; dirty(); return; }
+  if(d.previewed!==undefined){ const s=P.pdraft.sections.find(x=>x.key===P.psec); if(s){ s.reviewed=t.checked; if(t.checked&&s.status==='generated') s.status='draft'; dirty(); saveProp(true); } return; }
+  if(d.psecsel!==undefined){ P.psec=t.value; P.pcand=null; render(); window.scrollTo({top:0}); return; }
   if(d.pinc!==undefined){ const s=P.pdraft.sections.find(x=>x.key===P.psec); s.included=t.checked; dirty(); render(); return; }
   if(d.pinsert!==undefined&&t.value){ const v=t.value; t.value=''; const s=P.pdraft.sections.find(x=>x.key===P.psec); if(!s) return; let text='';
     try{ if(v.startsWith('fact:')){ const f=PD().facts[+v.slice(5)]; text=`${f.label}: ${f.value}`; }
