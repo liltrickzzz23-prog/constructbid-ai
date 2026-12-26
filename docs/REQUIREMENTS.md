@@ -130,11 +130,34 @@ Test names: `v3` = tests/test_zz_v3.py, `e2e3` = tests/test_zz_e2e_v3.py (browse
 | ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
 |---|---|---|---|---|---|---|---|
 | E1 | 1 | The contractor flow, failure, empty and isolation cases, AI unavailable, phone and desktop, realistic data | Classic scenario | `e2e`, `e2e3`, `life`, `resp`; `v3` covers isolation, conflicts and empty states | VC | 277 tests Dec 26 (273 passed in one run plus 4 date-boundary reruns passed; see N2) | Seed data is fictional plus real pre-Dec 22 notices. 256 vs 257 on Dec 25: 257 was the count after the agency-name test was added following the tracker update; both were correct at their time |
-| E2 | 1 | Deployed to staging and checked | Older build | 74dbe01 deployed to staging (Railway status SUCCESS, application startup logged, Dec 25 04:30 UTC) | IV | Deployment 43928c2e | Not clicked through in a browser on staging this cycle; the same build passed the local browser tests |
+| E2 | 1 | Deployed to staging and checked | Older build | Each commit of this cycle deployed from redesign-phase1 (Railway SUCCESS). The deployed site was walked in a real Chromium by `walk` with four fictional contractors; /api/status reports the commit and the walk compares it | VC | Walks Dec 26 04:39 to 05:24 UTC (builds 1325ea2, cadbb47, fdc8179) and the final one recorded in E3 | Runs from inside the staging container because the sandbox can't reach the staging address and Claude in Chrome wasn't connected. Screenshots of the deployed site are not exported (log only); the local browser tests produce the screenshots |
 
-## Counts (reconciled Dec 25, counted from the tables above)
-- Total requirements: 58.
-- Verified complete: 49. Implemented, verification outstanding: 5 (B4, B5, B6, B8, E2). Partially implemented: 1 (S1).
-  Not implemented: 0. Blocked by external dependency: 1 (R8). Deferred with documented justification: 2 (R10, S3).
-- Nothing was removed from the earlier lists. Items that the Dec 24 audit called gaps are M1, M2, M3, P1, P4, N1, F1,
-  R9 and R10 above.
+## C3. Added in cycle 3 (Dec 25 assignment)
+
+| ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
+|---|---|---|---|---|---|---|---|
+| B10 | 1 | Collection integrity for the benchmark windows: where notices are collected, stored, kept and retrieved; per-day collection since Dec 22 | Not measured | benchmark/READINESS.md: all daily runs succeeded; production keeps only customer-NAICS notices (about 55% of construction notices) and strips text after 14 days inactive | PI | READINESS.md; `[COLLECT]` staging logs | Needs Mac's decisions D1 (keep text 180 days, by Jan 5) and D2 (store all notices) on production. Not changed: production changes need separate approval |
+| B11 | 1 | A rehearsal of both benchmark pipelines on synthetic data | None | benchmark/rehearsal/rehearse.py runs export, sampling, stand-in judging and scoring in a temp copy; the benchmark folder hash is unchanged afterward | VC | rehearsal output in READINESS.md | Found: score_v2 leaves out profiles with no items (recorded, frozen script not changed) |
+| P10 | 1 | Solicitation-specific requirements with level (required, recommended, unknown, confirm, attachment) and source | Generic list | propgen.requirement_items, 19 categories, each with the notice wording it came from | VC | `pg`; demo run | Reads notice text only, not attachments |
+| P11 | 1 | Guided sections with questions, guidance and notes-to-prose; practical controls (use, append, replace with confirm, discard) | Free text | Work tab with questions per section, guidance, candidate box | VC | `pg`; `e2e3`; `resp` at 320 to 1920 px | none |
+| P12 | 1 | Readiness that never inflates progress, never says ready with mandatory items open, with go-to links; working-draft download kept | Percent of sections | Counts only solicitation requirements; status "ready" refused (409) while items are open; Go buttons | VC | `pg`; `v3`; demo example 1 (21 open items) | No compliance guarantee |
+| P13 | 1 | Three examples built through the app: incomplete draft, complete proposal, simple quote | None | qa/demo_proposals.py drives the UI; Word and print/PDF of each rendered and checked page by page | VC | demo_log.json; files in the deliverables | Built on a local server with fictional companies; without live AI |
+| W6 | 1 | Separate status model (review, pursuit, proposal, submission, outcome, checklist, eligibility), consistent across views, through refresh and logout | One status | Lifecycle phases, outcome mirrors status, reopening resets the submitted proposal to draft | VC | `life` (14 scenarios in a browser, refresh and logout) | none |
+| N4 | 1 | Notifications say what changed, cover your own tasks, mark reminders for work already submitted, Eastern time with DST | Generic text | facts/diff_facts, task_due (custom tasks), superseded flag | VC | `n2`; rendered previews | Built and tested; live delivery needs email turned on (not authorized) |
+| U1 | 1 | Phone, tablet, laptop and large-desktop widths with real interactions and dark mode | Spot checks | 320, 375, 390, 430, 768, 1280, 1920 px, light and dark | VC | `resp`; `walk` at 320, 375, 390, 1280, 1440 | Found and fixed: titles with no spaces widened phones by 65 to 276 px; step labels at 320 px |
+| U2 | 1 | Scroll and open sections kept when AI, award history, checklist, autosave, amendment or a notification arrives | Jumped to top | keepView keeps scroll and open or closed sections | VC | `resp` (async test); `scroll`; `walk` (award history kept its place on deployed staging) | Found and fixed: the award history box closed itself after loading; opening a pursued contract froze the browser |
+| E3 | 1 | Contractor walkthrough on deployed staging with four fictional accounts and the historical cases | Local only | `walk`: A Atlantic Mechanical & Construction (VA/MD/DC, HVAC, renovation, roofing, $2M), B small roofing sub, C established GC with fictional past performance, D minimal profile; cases 70 ton AC rental, NIH MACC, DSCR Building 70 (120 mi), DSCR B201 (125 mi) | VC | Railway logs `[SWALK]` Dec 26 | No AI and no government request during the walk (both answered in the browser) |
+| E4 | 1 | No 502s or failed requests in normal use | 502 on every panel open without AI | /analyze returns 200 with ai_unavailable when AI isn't configured | VC | `wf`; `walk` reports 0 problems per account | Fonts from Google are blocked in the sandbox only |
+| M7 | 1 | A ZIP distance never establishes eligibility; a missing value never becomes a financial determination | Implied | Mileage rules stay "confirm"; missing bonding is "add your bonding", never a blocker | VC | `walk` RULE lines PASS for all four accounts; `wf` | ZIP centroids, straight line |
+| M8 | 1 | Every bonding requirement in the notice is read, including amounts without "single" or "aggregate" and bid/performance bond mentions | Some dropped | See M5 | VC | `wf`; `walk` | Wording outside the patterns can still be missed; the panel says to confirm with the surety |
+
+## Counts (re-audited Dec 26 against the eight conditions, counted from the tables above)
+- Total requirements: 72 (58 earlier plus 14 new in C3; no ID was removed or renumbered).
+- Verified complete: 63. Implemented, verification outstanding: 4 (B4, B5, B6, B8: they complete when the scheduled
+  benchmark tasks run). Partially implemented: 2 (S1, B10). Blocked by external dependency: 1 (R8).
+  Deferred with documented justification: 2 (R10, S3). Not implemented: 0.
+- Re-audit changes: E2 moved from IV to VC (deployed staging walked in a browser). M5 was found wrong on deployed
+  staging (two bonding cases) and was not VC until fdc8179; details in its row. M1, P5, P8, N2 and E1 were rewritten for
+  this cycle's code and re-verified. No other status changed: each VC row was checked for a test, a browser check,
+  isolation where data is stored, AI-off behavior, nothing misleading, a staging deploy and written limitations.
+- Dec 25 said 256 tests; a 257th (agency names) was added after that tracker update. Today: 277 tests.
