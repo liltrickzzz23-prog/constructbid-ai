@@ -277,8 +277,18 @@ def notif_list(request: Request, refresh: bool = False):
     from app.database import Notification
     try:
         _scan(se, u["company_id"], force=refresh)
-        rows = se.query(Notification).filter(Notification.company_id == u["company_id"]).order_by(Notification.created_at.desc()).limit(100).all()
-        return {"items": [n2d(n) for n in rows if n.delivery != "skipped" or n.read_at is None or n.kind], "unread": sum(1 for n in rows if not n.read_at)}
+        from app.database import Opportunity
+        rows = se.query(Notification).filter(Notification.company_id == u["company_id"]).order_by(Notification.created_at.desc(), Notification.id).limit(100).all()
+        st = {o.id: (o.status or "new") for o in se.query(Opportunity.id, Opportunity.status).filter(Opportunity.company_id == u["company_id"],
+                                                                                                    Opportunity.id.in_([n.opportunity_id for n in rows if n.opportunity_id] or ["-"]))}
+        items = []
+        for n in rows:
+            d = n2d(n); s_ = st.get(n.opportunity_id)
+            # a date reminder is out of date once the bid is in, decided or passed: kept for history, never counted as unread
+            d["superseded"] = bool(n.kind in ("deadline", "questions", "site_visit") and s_ in ("submitted", "won", "lost", "passed"))
+            d["opportunity_status"] = s_
+            items.append(d)
+        return {"items": items, "unread": sum(1 for d in items if not d["read"] and not d["superseded"])}
     finally: se.close()
 
 

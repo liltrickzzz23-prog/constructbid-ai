@@ -78,16 +78,21 @@ window.viewPipeline=function(){
   const all=OPPS();
   const cols=[['pursuing','Pursuing','When you decide to pursue a contract it lands here with its checklist and proposal.'],['submitted','Submitted','Bids you submit move here. Record the result when you hear back.'],['won','Won','Record wins with the award amount to track federal revenue.'],['lost','Lost','Record losses with debrief notes so the next bid is stronger.']];
   const nextTask=x=>{ const c=S.checklist[x.id]; if(!c) return ''; const o=c.filter(i=>(i.state||(i.done?'done':'open'))==='open'); const r=o.find(i=>i.kind==='required')||o[0]; return r?r.text:''; };
-  const card = x => { const c=S.checklists[x.id]; const pct=c&&c.total?Math.round(c.done/c.total*100):0; const u=x.days!==null&&x.days<=7&&x.days>=0; const pr=propFor(x.id);
-    const risk=(x.rec.assess||{}).eligibility==='unconfirmed'?'Eligibility to confirm':(x.rec.key==='blocker'?'Potential blocker':'');
-    const nt=nextTask(x);
-    return `<button class="pcard" data-open="${x.id}"><div class="t2">${esc(x.titleClean)}</div><div class="m2">${ic('pin')}${esc(x.place||'Location not listed')}</div>
-      <div class="m3"><span style="${u?'color:var(--urgent);font-weight:600':''}">${x.days===null?'Deadline not listed':x.days<0?'Deadline passed '+fmtDate(x.due_date):'Due '+fmtDate(x.due_date)+' · '+plural(x.days,'day')}</span><span>${c?`${c.done} of ${c.total} tasks`:'Checklist not started'}</span></div>
-      ${x.status==='pursuing'?`<div class="prog"><i style="width:${pct}%;background:var(--brand)"></i></div>`:''}
-      <div class="m3"><span>${pr?`Proposal: ${esc(PSTAT[pr.status][0].toLowerCase())}, ${pr.progress.done} of ${pr.progress.total} sections`:x.status==='pursuing'?'No proposal yet':''}</span>${risk?`<span class="tag warn">${esc(risk)}</span>`:''}</div>
-      ${x.status==='pursuing'&&nt?`<div class="m3"><span class="muted">Next: ${esc(clip(nt,70))}</span></div>`:''}
-      ${x.status==='submitted'?`<div class="m3"><span>${x.submitted_at?'Submitted '+esc(fmtDate(x.submitted_at,{month:'short',day:'numeric'})):'Submission date not recorded'}</span><span>${x.bid_amount?moneyL(x.bid_amount):'Bid amount not recorded'}</span></div>`:''}
-      ${['won','lost'].includes(x.status)?`<div class="m3"><span>${x.status==='won'?(x.outcome_value?'Awarded '+moneyL(x.outcome_value):'Award amount not recorded'):(x.outcome_notes?'Debrief notes saved':'No debrief notes')}</span><span>${x.bid_amount?'Bid '+moneyL(x.bid_amount):''}</span></div>`:''}</button>`; };
+  const card = x => { const c=S.checklists[x.id]; const pct=c&&c.total?Math.round(c.done/c.total*100):0; const pr=propFor(x.id);
+    const act=x.phase==='pursuing'; const u=act&&x.days!==null&&x.days<=7&&x.days>=0;
+    const risk=act?((x.rec.assess||{}).eligibility==='unconfirmed'?'Eligibility to confirm':(x.rec.key==='blocker'?'Potential blocker':'')):'';
+    const nt=act?nextTask(x):'';
+    const dateLine = act ? `<span style="${u?'color:var(--urgent);font-weight:600':''}">${x.days===null?'Deadline not listed':x.days<0?'Deadline passed '+fmtDate(x.due_date):'Due '+fmtDate(x.due_date)+' · '+plural(x.days,'day')}</span><span>${c?`${c.done} of ${c.total} tasks`:'Checklist not started'}</span>`
+      : x.phase==='submitted' ? `<span>${x.submitted_at?'Submitted '+esc(fmtDate(x.submitted_at,{month:'short',day:'numeric',year:'numeric'})):'Submission date not recorded'}</span><span>${x.bid_amount?'Bid '+moneyL(x.bid_amount):'Bid amount not recorded'}</span>`
+      : `<span>${x.status==='won'?(x.outcome_value?'Awarded '+moneyL(x.outcome_value):'Award amount not recorded'):(x.outcome_notes?'Debrief notes saved':'No debrief notes')}</span><span class="muted">${x.submitted_at?'Submitted '+esc(fmtDate(x.submitted_at,{month:'short',day:'numeric',year:'numeric'})):''}</span>`;
+    const propLine = act ? (pr?`Proposal: ${esc(PSTAT[pr.status][0].toLowerCase())}`:'No proposal yet')
+      : x.phase==='submitted' ? (pr?(pr.status==='submitted'?'Proposal recorded as submitted':'Submitted outside ConstructBid'):'Submitted outside ConstructBid')+(c&&c.done<c.total?` <span class="muted">· ${c.done} of ${c.total} tasks marked done</span>`:'')
+      : (x.bid_amount?'Bid '+moneyL(x.bid_amount):'');
+    return `<button class="pcard ${act?'':'hist'}" data-open="${x.id}"><div class="t2">${esc(x.titleClean)}</div><div class="m2">${ic('pin')}${esc(x.place||'Location not listed')}</div>
+      <div class="m3">${dateLine}</div>
+      ${act?`<div class="prog"><i style="width:${pct}%;background:var(--brand)"></i></div>`:''}
+      <div class="m3"><span>${propLine}</span>${risk?`<span class="tag warn">${esc(risk)}</span>`:''}</div>
+      ${nt?`<div class="m3"><span class="muted">Next: ${esc(clip(nt,70))}</span></div>`:''}</button>`; };
   const by=k=>all.filter(x=>x.status===k); const pur=by('pursuing'), sub=by('submitted'), won=by('won'), lost=by('lost');
   const due7=pur.filter(x=>x.days!==null&&x.days>=0&&x.days<=7).length; const next=pur.filter(x=>x.days!==null&&x.days>=0).sort((a,b)=>a.days-b.days)[0];
   const bidTot=sub.reduce((t,x)=>t+(+x.bid_amount||0),0), wonTot=won.reduce((t,x)=>t+(+x.outcome_value||0),0);
@@ -96,9 +101,9 @@ window.viewPipeline=function(){
     <div><div class="v">${sub.length}</div><div class="s">Submitted${bidTot?`, ${moneyL(bidTot)} bid`:''}${sub.some(x=>!x.bid_amount)?`<br>${plural(sub.filter(x=>!x.bid_amount).length,'bid')} without an amount recorded`:''}</div></div>
     <div><div class="v">${won.length}</div><div class="s">Won${wonTot?`, ${moneyL(wonTot)} awarded`:''}${won.some(x=>!x.outcome_value)?`<br>${plural(won.filter(x=>!x.outcome_value).length,'win')} without an award amount`:''}</div></div>
     <div><div class="v">${won.length+lost.length?Math.round(won.length/(won.length+lost.length)*100)+'%':'None yet'}</div><div class="s">${won.length+lost.length?`Win rate (${won.length} of ${won.length+lost.length} decided)`:'Win rate appears once you record a result'}</div></div></div>`;
-  pur.forEach(x=>{ if(!S.checklist[x.id]&&!(P.clLoading||{})[x.id]){ P.clLoading={...(P.clLoading||{}),[x.id]:1}; loadChecklist(x.id).then(()=>{ if(S.view==='pipe') render(); }); } });
+  [...pur,...sub].forEach(x=>{ if(!S.checklist[x.id]&&!(P.clLoading||{})[x.id]){ P.clLoading={...(P.clLoading||{}),[x.id]:1}; loadChecklist(x.id).then(()=>{ if(S.view==='pipe') render(); }); } });
   return `<div class="top"><div><h1>Pipeline</h1><div class="sub">Contracts you decided to pursue, from first look to result. Values are what you recorded.</div></div><div class="acts"><button class="btn" data-go="props">${ic('props')}Proposals</button><button class="btn" data-go="opps">${ic('opps')}Find more</button></div></div>
-    ${summary}<div class="board">${cols.map(([k,l,empty])=>{ const items=all.filter(x=>x.status===k).sort((a,b)=>(a.days??9999)-(b.days??9999));
+    ${summary}<div class="board">${cols.map(([k,l,empty])=>{ const items=all.filter(x=>x.status===k).sort(k==='pursuing'?((a,b)=>(a.days??9999)-(b.days??9999)):((a,b)=>String(b.submitted_at||b.due_date||'').localeCompare(String(a.submitted_at||a.due_date||''))));
       return `<section class="col"><div class="ch"><h2>${l}</h2><span class="cnt2">${items.length}</span></div>${items.length?items.map(card).join(''):`<div class="empty sm">${esc(empty)}</div>`}</section>`; }).join('')}</div>`;
 };
 

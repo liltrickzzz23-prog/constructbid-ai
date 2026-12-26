@@ -135,6 +135,7 @@ def scan(se, company_id, now=None, force=False):
         w.due_date = o.due_date or ""; w.deadline_raw = raw; w.sam_type = o.sam_type or ""; w.active = o.sam_active or ""
         w.amendments = list(range(_amend_count(o))); w.content_hash = _ohash(o) + ("|cancel" if _cancelled(o) else ""); w.seen_at = now
         if not tracked or _cancelled(o): continue
+        if status == "submitted": continue          # offer is in: no more date reminders (change alerts above still come)
         # --- date reminders for tracked, open work
         if p["deadline"] and due and due >= today:
             left = (due - today).days

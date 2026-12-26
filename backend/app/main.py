@@ -1708,8 +1708,13 @@ def update_opp(oid:str,data:OppUpdate,request:Request):
         if not o:raise HTTPException(404)
         if data.status is not None:
             if data.status not in("new","pursuing","submitted","passed","won","lost"):raise HTTPException(400,"Unknown status")
-            o.status=data.status
+            prev=o.status or "new";o.status=data.status
             if data.status=="submitted" and not getattr(o,"submitted_at",None) and data.submitted_at is None:o.submitted_at=BUCKETS.today_et()
+            o.outcome=data.status if data.status in("won","lost") else None      # the outcome always follows the pipeline status
+            if prev in("submitted","won","lost") and data.status in("new","pursuing","passed"):
+                # moved back before submission (a correction): the proposal goes back to draft; its submission record is kept for history
+                from app.database import Proposal
+                for pr in se.query(Proposal).filter(Proposal.company_id==u["company_id"],Proposal.opportunity_id==o.id,Proposal.status=="submitted").all():pr.status="draft"
         if data.submitted_at is not None:
             if data.submitted_at and not re.fullmatch(r"\d{4}-\d{2}-\d{2}",data.submitted_at):raise HTTPException(400,"Submission date must be YYYY-MM-DD")
             o.submitted_at=data.submitted_at or None
@@ -1718,7 +1723,10 @@ def update_opp(oid:str,data:OppUpdate,request:Request):
             o.bid_amount=data.bid_amount or None
         if data.submission_ref is not None:o.submission_ref=data.submission_ref.strip()[:200] or None
         if data.notes is not None:o.notes=data.notes
-        if data.outcome is not None:o.outcome=data.outcome
+        if data.outcome is not None and data.status is None:
+            if data.outcome not in("","won","lost"):raise HTTPException(400,"Outcome is won or lost")
+            o.outcome=data.outcome or None
+            if data.outcome:o.status=data.outcome
         if data.outcome_value is not None:
             if data.outcome_value<0:raise HTTPException(400,"Award amount can't be negative")
             o.outcome_value=data.outcome_value
@@ -2364,7 +2372,7 @@ def contract_checklist(se,o,company_id):
     co=se.query(Company).filter(Company.id==company_id).first();cd=c2d(co) if co else {}
     pa=se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id==o.sam_notice_id).order_by(NoticeAnalysis.created_at.desc()).first() if o.sam_notice_id else None
     d=o2d(o);d["stage"]=stage_info(d)
-    rec=rec_for(d,cd,pa.data if pa and pa.data else None,None,text=o.description_text or "")
+    rec=rec_for(d,cd,pa.data if pa and pa.data else None,None,text=o.description_text or o.scope or "")
     try:return CHECKLIST_.build(d,cd,rec,pa.data if pa and pa.data else None)
     except Exception as e:
         print("[CHECKLIST] fell back",type(e).__name__,str(e)[:120],flush=True)
@@ -2387,7 +2395,8 @@ def put_checklist(oid:str,data:ChecklistReq,request:Request):
 @app.get("/api/checklists")
 def all_checklists(request:Request):
     u=gu(request);se=SessionLocal()
-    try:return{c.opportunity_id:{"done":sum(1 for i in (c.items or []) if i.get("done")),"total":len(c.items or [])} for c in se.query(BidChecklist).filter(BidChecklist.company_id==u["company_id"])}
+    # same rule as the checklist itself: done and not-applicable items are handled; open ones are not
+    try:return{c.opportunity_id:{"done":sum(1 for i in (c.items or []) if (i.get("state") or ("done" if i.get("done") else "open"))!="open"),"total":len(c.items or [])} for c in se.query(BidChecklist).filter(BidChecklist.company_id==u["company_id"])}
     finally:se.close()
 
 @app.get("/api/ai-usage")

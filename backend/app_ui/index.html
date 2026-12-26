@@ -503,6 +503,7 @@ input.inp{height:36px;padding:0 12px;border:1px solid var(--line);border-radius:
 .rdgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-bottom:12px}.rdg.opt{opacity:.9}.rdg .ul2 li{align-items:flex-start}
 .flash{outline:3px solid var(--brand);outline-offset:3px;transition:outline-color 1.5s}
 .pwsel{display:none;width:100%}
+.pcard.hist{background:var(--bg)}
 .pwgrid>section,.pwgrid>aside{min-width:0}.pwgrid .sect{flex-wrap:wrap;gap:6px 10px}.pwgrid .sect>div{flex-wrap:wrap}
 .mklist{border-top:1px solid var(--line);margin-top:8px}.mk{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}.mkt{overflow-wrap:anywhere}.mka{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
 @media (max-width:520px){.mk{grid-template-columns:1fr}.mka{justify-content:flex-start}}
@@ -694,6 +695,9 @@ function enrich(o){
   x.isNew = !seen().includes(o.id) && !(o.merged_ids||[]).some(id=>seen().includes(id));
   x.saved = pinned().includes(o.id) || (o.merged_ids||[]).some(id=>pinned().includes(id));
   x.decided = ['pursuing','submitted','won','lost','passed'].includes(o.status);
+  // One lifecycle for every view: review -> pursuing -> submitted -> won/lost (or passed). Only review and pursuing work is "upcoming".
+  x.phase = ['won','lost'].includes(o.status)?'decided':o.status==='passed'?'passed':o.status==='submitted'?'submitted':o.status==='pursuing'?'pursuing':'review';
+  x.active = x.phase==='review'||x.phase==='pursuing';
   x.closed = o.base_bucket ? o.base_bucket==='closed' : (x.fit.label==='Closed' || x.fit.label==='Appears cancelled' || (x.days!==null && x.days<0) || (o.rec && o.rec.key==='closed'));
   x.rec = o.rec || REC_FALLBACK(x);
   if(!x.place && x.rec.geo){ const g=x.rec.geo; const from={zip:'from the ZIP code',title:'named in the title',text:'stated in the notice text',inferred:'inferred from the site in the title',ai:'from the notice text'}[g.source];
@@ -907,22 +911,22 @@ function pickCard(x){
 function viewToday(){
   const all = OPPS(); const co = S.me?.company||{}; const c=counts(all);
   const picks = bestPicks(all, 5);
-  const tracked = all.filter(x=>['pursuing','submitted'].includes(x.status) || x.saved);
+  const tracked = all.filter(x=>['pursuing','submitted'].includes(x.status) || (x.saved && x.active));
   const ev = (S.today && S.today.events) || [];
   const changed = [...new Set(ev.filter(e=>['updated','stage_changed','deadline_changed'].includes(e.kind)).map(e=>e.opportunity_id))].map(id=>all.find(o=>o.id===id)).filter(x=>x && tracked.includes(x));
-  const soon = all.filter(x=>!x.closed && x.days!==null && x.days>=0 && x.days<=7 && x.rec.deadline.kind==='bid' && (['pursuing'].includes(x.status) || x.saved || (bucket(x)==='review' && x.rec.key==='strong')));
+  const soon = all.filter(x=>x.active && !x.closed && x.days!==null && x.days>=0 && x.days<=7 && x.rec.deadline.kind==='bid' && (['pursuing'].includes(x.status) || x.saved || (bucket(x)==='review' && x.rec.key==='strong')));
   const att=[];
   soon.sort((a,b)=>a.days-b.days).forEach(x=>att.push({k:'urgent',i:'clock',a:`${x.titleClean}`,b:`${x.days===0?'Due today':'Due '+fmtDate(x.due_date,{weekday:'long',month:'short',day:'numeric'})}. ${x.status==='pursuing'?'You are pursuing this.':x.saved?'You saved this.':'Strong fit, not decided yet.'}`,open:x.id,btn:x.status==='pursuing'?'Open':'Decide'}));
   changed.forEach(x=>{ const e=ev.find(e=>e.opportunity_id===x.id); att.push({k:'warn',i:'hist',a:x.titleClean,b:e.kind==='deadline_changed'?`Deadline changed to ${fmtDate(e.detail.to)||'not published'}`:e.kind==='stage_changed'?`Moved from ${e.detail.from} to ${e.detail.to}`:'A new notice or amendment was posted',open:x.id,btn:'See change'}); });
   tracked.filter(x=>x.status==='pursuing' && !x.closed && (['blocker','ineligible','outside'].includes(x.rec.key) || (x.rec.evidence||[]).some(e=>e.kind==='blocker'))).forEach(x=>{ const bl=(x.rec.evidence||[]).find(e=>e.kind==='blocker')||x.rec.blocker; const t='Possible problem: '+(bl?bl.text:x.rec.label).replace(/\.$/,'')+'.'; const ex=att.find(a=>a.open===x.id); if(ex){ ex.b+=' '+t; } else att.push({k:'warn',i:'alert',a:x.titleClean,b:'You are pursuing this. '+t,open:x.id,btn:'Review'}); });
   if(!P.docs && !P.docs_err && S.loaded) pageLoad('docs', ()=>api('/api/documents'));
   (P.docs||[]).filter(d=>['expired','soon'].includes(d.expiry)).forEach(d=>att.push({k:d.expiry==='expired'?'urgent':'warn',i:'doc',a:d.name,b:`${d.expiry==='expired'?'Expired':'Expires'} ${fmtDate(d.expires_on,{month:'short',day:'numeric'})}. Bids usually ask for a current copy.`,open:'',go:'library'}));
-  const dlTracked = all.filter(x=>!x.closed && x.days!==null && x.days>=0 && (['pursuing','submitted'].includes(x.status) || x.saved)).sort((a,b)=>a.days-b.days).slice(0,4);
+  const dlTracked = all.filter(x=>x.active && !x.closed && x.days!==null && x.days>=0 && (x.status==='pursuing' || x.saved)).sort((a,b)=>a.days-b.days).slice(0,4);
   const dlRec = all.filter(x=>!x.closed && x.days!==null && x.days>=0 && !(['pursuing','submitted'].includes(x.status) || x.saved) && bucket(x)==='review' && ['strong','review'].includes(x.rec.key) && x.rec.deadline.kind==='bid').sort((a,b)=>a.days-b.days).slice(0,4);
   const dlRow = x => { const u=x.days<=7&&x.rec.deadline.kind==='bid'; const d=parseDate(x.due_date); return `<button class="dl ${u?'u':''}" data-open="${x.id}"><div class="d"><div class="w">${d.toLocaleDateString('en-US',{weekday:'short'})}</div><div class="n">${d.getDate()}</div></div><div style="min-width:0;flex:1"><div class="nm">${esc(x.titleClean)}</div><div class="sub">${x.rec.deadline.kind==='response'?'Response date · ':''}${esc(fmtDate(x.due_date,{month:'short',day:'numeric'}))} · ${x.days===0?'today':plural(x.days,'day')}${x.status==='pursuing'?' · pursuing':x.status==='submitted'?' · submitted':x.saved?' · saved':' · '+esc(x.rec.label.toLowerCase())}</div></div></button>`; };
-  const dls = all.filter(x=>!x.closed && x.days!==null && x.days>=0 && (['pursuing','submitted'].includes(x.status) || x.saved || (bucket(x)==='review' && x.rec.key==='strong'))).sort((a,b)=>a.days-b.days).slice(0,5);
+  const dls = all.filter(x=>x.active && !x.closed && x.days!==null && x.days>=0 && (x.status==='pursuing' || x.saved || (bucket(x)==='review' && x.rec.key==='strong'))).sort((a,b)=>a.days-b.days).slice(0,5);
   // The numbers at the top. Each opens exactly the records it counts.
-  const isTracked = x => x.status==='pursuing' || x.saved;
+  const isTracked = x => x.status==='pursuing' || (x.saved && x.active);
   const wk = x => !x.closed && x.days!==null && x.days>=0 && x.days<=7 && x.rec.deadline.kind==='bid';
   const strongIds = all.filter(x=>bucket(x)==='review' && x.rec.key==='strong').map(x=>x.id);
   const worthIds = all.filter(x=>bucket(x)==='review' && x.rec.key==='review').map(x=>x.id);
@@ -1115,9 +1119,11 @@ function viewPipeline(){
 function calEvents(){
   const all=OPPS(); const ev=[];
   for (const x of all){
+    if (x.phase==='decided'||x.phase==='passed') continue;            // results are history, not upcoming dates
     if (x.closed && x.status!=='submitted') continue;
     const care = x.status==='pursuing'||x.status==='submitted'||x.saved||(!x.decided&&x.insight_group==='actionable')||(!x.decided&&x.fit.practical);
     if (!care) continue;
+    if (x.status==='submitted'){ if(x.due_date) ev.push({date:x.due_date,time:'',raw:'',title:`Bid submitted${x.submitted_at?' '+fmtDate(x.submitted_at,{month:'short',day:'numeric'}):''}: ${x.titleClean}`,id:x.id,k:'muted',src:'Your record'}); continue; }
     const raw=x.deadline_raw||x.response_deadline_raw||'';
     if (x.due_date) ev.push({date:x.due_date,time:fmtTime(raw),raw,title:x.titleClean,due:x.rec.deadline.kind==='bid',resp:x.rec.deadline.kind==='response',id:x.id,k:x.status==='pursuing'?'brand':(x.days!==null&&x.days<=7?'urgent':'muted'),src:'SAM.gov'});
     for (const d of ((x.rec.assess||{}).dates||[])) if(!d.passed) ev.push({date:d.date,time:'',raw:'',title:`${d.kind==='site_visit'?(d.mandatory?'Mandatory site visit':'Site visit'):'Questions due'}: ${x.titleClean}`,id:x.id,k:d.mandatory?'urgent':'muted',src:'Notice text',kind:d.kind});
@@ -1127,7 +1133,7 @@ function calEvents(){
       if (iso) ev.push({date:iso,time:'',title:`${d.label}: ${x.titleClean}`,id:x.id,k:'muted',src:d.source}); }
   }
   // Your own internal deadlines: checklist tasks with a date on contracts you pursue.
-  for (const x of all){ if(!['pursuing','submitted'].includes(x.status)) continue; for (const it of (S.checklist[x.id]||[])){ const st=it.state||(it.done?'done':'open'); if(it.due&&st==='open'&&(it.custom||!['submit','site','questions'].includes(it.key))) ev.push({date:it.due,time:'',raw:'',title:`${it.custom?'Your task':'Checklist'}: ${it.text} (${x.titleClean})`,id:x.id,k:'brand',src:'Your checklist',kind:'task'}); } }
+  for (const x of all){ if(x.status!=='pursuing') continue; for (const it of (S.checklist[x.id]||[])){ const st=it.state||(it.done?'done':'open'); if(it.due&&st==='open'&&(it.custom||!['submit','site','questions'].includes(it.key))) ev.push({date:it.due,time:'',raw:'',title:`${it.custom?'Your task':'Checklist'}: ${it.text} (${x.titleClean})`,id:x.id,k:'brand',src:'Your checklist',kind:'task'}); } }
   // Same day: timed items in time order (converted to UTC so mixed time zones compare correctly), then untimed ones.
   for (const w of (P.rcw||[])) if(w.end_date) ev.push({date:w.end_date,time:'',raw:'',title:`Contract ends (watch for the follow-on): ${agencyShort(w.sub_agency||w.agency)||'Agency'}${w.incumbent?', held by '+smartCase(w.incumbent):''}`,id:'',k:'muted',src:'USAspending.gov',kind:'recompete'});
   const seenK=new Set();
