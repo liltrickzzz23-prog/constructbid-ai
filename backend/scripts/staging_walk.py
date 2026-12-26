@@ -92,6 +92,13 @@ def match_and_copy(M):
                     key = "mileage" if "mileage" not in src else ("mileage2" if lim[0]["miles"] != A.distance_limits(src["mileage"].description_text or "")[0]["miles"] else None)
                     if key: src[key] = o
         P("historical cases found in staging:", {k: (v.title[:60], v.sam_notice_id) for k, v in src.items()})
+        # NIH MACC: which stored versions carry the bonding paragraph (the walk picked one without it on Dec 26)
+        from app import assess as A
+        for o in others:
+            if re.search(CASES[1][1], o.title or "", re.I):
+                t = o.description_text or ""; i = t.upper().find("BONDING")
+                P("  nih version", o.sam_notice_id, o.sam_type, (o.sam_posted_date or "")[:10], "company", o.company_id[:10], "len", len(t), "| bonding parsed", json.dumps(A.bonding_requirements(t))[:400],
+                  "| text:", re.sub(r"\s+", " ", t[i:i + 700]) if i >= 0 else "no 'bonding' in text")
         for k in ACCOUNTS:
             cid = f"co-walk-{k}"
             have = {o.sam_notice_id for o in se.query(Opportunity).filter(Opportunity.company_id == cid).all()}
@@ -131,6 +138,7 @@ def api_checks(base, cookie, pw, cases):
 
 
 def shot(pg, name, full=False):
+    if os.environ.get("WALK_SHOTS") != "1": return   # off by default: the log is the only way out of staging and images bloat it
     try:
         b = pg.screenshot(type="jpeg", quality=45, full_page=full, scale="css")
         s = base64.b64encode(b).decode(); n = (len(s) + 3499) // 3500
@@ -171,7 +179,11 @@ def browser(base, cookie, pw, cases):
                 over = pg.evaluate("() => document.documentElement.scrollWidth - innerWidth")
                 P(tag, "signed in | today view | horizontal overflow px", over); shot(pg, f"{tag}-today")
                 pg.evaluate("() => go('opps',{tab:'all'})"); pg.wait_for_timeout(1200)
-                P(tag, "opportunities page overflow px", pg.evaluate("() => document.documentElement.scrollWidth - innerWidth")); shot(pg, f"{tag}-opps")
+                ov = pg.evaluate("() => document.documentElement.scrollWidth - innerWidth")
+                P(tag, "opportunities page overflow px", ov); shot(pg, f"{tag}-opps")
+                if ov > 0:
+                    P(tag, "widest elements:", json.dumps(pg.evaluate("""() => [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1 && e.getBoundingClientRect().width > 0)
+                        .map(e => (e.tagName + '.' + (e.className && e.className.baseVal === undefined ? String(e.className).slice(0,40) : '') + ' ' + Math.round(e.getBoundingClientRect().right) + ' ' + (e.innerText||'').slice(0,50).replace(/\\n/g,' '))).slice(0,12)"""))[:1500])
                 for name, nid in cases.items():
                     oid = pg.evaluate("nid => (S.opps.find(o => o.sam_notice_id === nid) || {}).id || null", nid)
                     if not oid: P(tag, name, "not in the list"); continue
