@@ -195,3 +195,10 @@ Resume notes (read first if the session restarts):
   D3 report addition, D4 second judge. Nothing changed in production.
 - Next: Phase 2 proposals (requirements with sources, guided sections, notes to prose, simulated AI claim checks,
   readiness, export quality, three demo documents), then Phases 3 to 7.
+- Phase 2 done (commits 66f7be3, 3ba68b7): app/propgen.py (requirements with levels and sources, quote/sealed bid/proposal
+  plans, guidance and questions, notes-to-prose drafting, claim checks, readiness), UI rewrite of the proposal workspace in
+  app_ui/v3.js, draft/final export in app/proposal.py. Demo: `python qa/demo_proposals.py local <dir>` (or a staging URL).
+  AI modes: off (default), PROPOSAL_AI_SIMULATE=1 (fixed fake response, no network), PROPOSAL_AI=on + key (budgeted, never used).
+- Found and fixed: imported/manual opportunities could not be pursued from the panel (stage unknown); proposal text came
+  only from SAM description (now pasted/imported text too); section header overflow on phones.
+- Next: Phase 3 status model.
