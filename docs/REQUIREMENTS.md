@@ -1,6 +1,7 @@
 # ConstructBid AI requirements tracker
 
-Sources: master assignment (Dec 22), implementation audit (Dec 24), development-cycle approval (Dec 24, 22:03 ET).
+Sources: master assignment (Dec 22), implementation audit (Dec 24), development-cycle approval (Dec 24, 22:03 ET),
+cycle 3 assignment (Dec 25, 21:23 ET). Re-audited Dec 26 against the eight conditions below.
 Staging only. Production `main` (7da475e) is untouched. Branch `improve-v2`, staging branch `redesign-phase1`.
 
 ## Definition of done (a requirement is "Verified complete" only if all eight hold)
@@ -19,7 +20,9 @@ NI = Not implemented. BX = Blocked by external dependency. DJ = Deferred with do
 
 Test names: `v3` = tests/test_zz_v3.py, `e2e3` = tests/test_zz_e2e_v3.py (browser), `e2e` = tests/test_zz_e2e.py
 (browser), `cons` = tests/test_zz_checker_consistency.py, `assess` = tests/test_assess.py,
-`integ` = tests/test_integrity.py, `scroll` = tests/test_zz_browser_scroll.py.
+`integ` = tests/test_integrity.py, `scroll` = tests/test_zz_browser_scroll.py, `pg` = tests/test_zz_propgen.py,
+`life` = tests/test_zz_lifecycle.py (browser), `n2` = tests/test_zz_notify2.py, `resp` = tests/test_zz_responsive.py (browser),
+`wf` = tests/test_zz_walkfix.py, `walk` = backend/scripts/staging_walk.py run on deployed staging (real Chromium, four fictional companies).
 
 ## B. Benchmark protection
 
@@ -39,11 +42,11 @@ Test names: `v3` = tests/test_zz_v3.py, `e2e3` = tests/test_zz_e2e_v3.py (browse
 
 | ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
 |---|---|---|---|---|---|---|---|
-| M1 | 1 | Proposals and capability statements make no unsupported claims (4A) | "As a certified firm" with no certifications, "proven experience" | Evidence-only drafting with [[ADD]] and [[CONFIRM]] markers; review flags certifications not in the profile, "proven", "guarantee", UEI or CAGE conflicts; AI prompt forbids unlisted claims; certifications printed as "none listed (do not claim any)" | VC | 06004ba; `v3` proposal test checks the docx; `e2e3` checks the suggestion has no "certified" | AI output is checked by review, not blocked |
+| M1 | 1 | Proposals and capability statements make no unsupported claims (4A) | "As a certified firm" with no certifications, "proven experience" | Evidence-only drafting from the contractor's own answers and records; claim_check marks every certification, past performance, safety record, technical commitment, schedule, staffing, bonding or price claim with no support in the company's data or the contractor's own words; AI candidates are shown beside the draft, never saved, with unsupported sentences marked | VC | `pg` (simulated AI invents a certification, past performance, an EMR and a 24-hour response: all four marked); `e2e3` | Changed this cycle: AI text was only flagged at review before; now each unsupported sentence is marked in the candidate itself. Live AI wording not measured (no paid calls) |
 | M2 | 1 | The market checker uses the improved logic, with consistency tests (4B) | Frozen engine only | engine.py is the one pipeline for the app and the checker | VC | 2914681; `cons` | none |
 | M3 | 1 | Recompete wording (4C) | "Often re-solicited" on one-time construction | Work-type labels: multiple-order, recurring maintenance or service, one-time construction ("finished work isn't usually competed again"), or not enough information | VC | `integ` | none |
 | M4 | 1 | DSCR 120 vs 125 miles (4D) | Audit conflated them | Three solicitations: SP470327Q0006 says 120 miles of DSCR; Q0009 and Q0007 say 125 miles of Defense Supply Center Richmond. Each notice shows its own rule | VC | Staging probe Dec 25 03:34 UTC | none |
-| M5 | 1 | Separate trade relevance, formal eligibility, geographic eligibility, financial feasibility, bonding, missing information and readiness (4E) | One combined verdict | Seven dimensions (assess-2) shown as a grid on each contract; missing value is missing information, never a reason you can't bid | VC | `assess`; `e2e3` checks "Geographic eligibility" and "Financial feasibility" in the panel | none |
+| M5 | 1 | Separate trade relevance, formal eligibility, geographic eligibility, financial feasibility, bonding, missing information and readiness (4E) | One combined verdict | Seven dimensions (assess-2) shown as a grid on each contract; missing value is missing information, never a reason you can't bid | VC | `assess`; `wf`; `e2e3`; `walk` Dec 26 | Important change Dec 26: the bonding answer was wrong in two cases found by the staging walk and was briefly not VC: amounts without "single project" or "aggregate" wording were dropped ("doesn't state a bonding requirement"), and a company copy with no text was judged without the stored notice text (NIH MACC $3M small business minimum missed). Both fixed (1325ea2, fdc8179) |
 | M6 | 2 | Distance questions are not read as rules | A labor questionnaire ("within 50 miles of Watervliet?") was read as a rule | Sentences with "?" or without contractor or location words are skipped | VC | `assess` | none |
 
 ## P. Proposal workflow
@@ -54,10 +57,10 @@ Test names: `v3` = tests/test_zz_v3.py, `e2e3` = tests/test_zz_e2e_v3.py (browse
 | P2 | 1 | Step 1: requirement review | None | Deadline in Eastern time, amendments, submission method, required sections, forms with signature flags, evaluation, qualifications, attachments, disqualifiers, what wasn't found | VC | `v3`; `e2e3` checks "Who may bid" | Reads the notice text only; attachments that aren't text aren't read |
 | P3 | 1 | Step 2: workspace with sections, progress and editing | None | Sections from the solicitation plus standard sections; autosave every 25 s, Ctrl+S, leave warning, version conflict (409) | VC | `v3`, `e2e3` | none |
 | P4 | 1 | Step 3: company and Library; structured past performance records, selectable; confidential records not included automatically | Projects table nothing could write to | PastPerformance records with CRUD; insert menu; confidential excluded from auto-insert and the capability statement | VC | `v3`; `e2e3` creates one in the UI and inserts it | none |
-| P5 | 1 | Step 4: deterministic drafting; AI optional, budget-protected, simulated in development; no private documents sent to AI | Template with claims | draft_section uses company facts and markers. The AI path is unchanged behind the existing cap, and only profile fields are sent, never uploaded documents | VC | `v3` (no key); `e2e3` runs with AI unavailable | AI drafting quality not re-measured (no paid analysis authorized) |
+| P5 | 1 | Step 4: deterministic drafting; AI optional, budget-protected, simulated in development; no private documents sent to AI | Template with claims | Guided questions per section; notes turned into plain sentences without adding facts; AI modes off (default), simulated, or live behind the cap; Library and past performance never sent to AI | VC | `pg`; `v3`; demo run (qa/demo_proposals.py) | Live AI drafting quality not measured (no paid calls) |
 | P6 | 1 | Distinguish facts, requirements, entered information, suggestions, missing information and approvals | Not distinguished | Facts tab, requirement list, [[ADD]] = missing, [[CONFIRM]] = needs approval, suggested wording marked until edited | VC | `v3` review checks | none |
 | P7 | 1 | Step 5: review checklist with no compliance guarantee | None | Review lists empty required sections, markers, unsupported claims, forms, signatures, amendments, attachments and deadline, plus "does not check compliance" | VC | `v3`, `e2e3` | none |
-| P8 | 1 | Step 6: Word export plus PDF or print; the downloaded file itself verified | None | Word file with title page, headings, page numbers and highlighted markers; print view to save as PDF | VC | `v3` and `e2e3` open the downloaded docx with python-docx | PDF comes from the browser's print dialog, not a server-made PDF |
+| P8 | 1 | Step 6: Word export plus PDF or print; the downloaded file itself verified | None | Solicitation font and size, cover page for proposals, letterhead for quotes, volumes on new pages, price table, page X of Y; working draft carries labels and an open-items box; final export refused (409) while required items are open and contains no markers or guidance | VC | `v3`; `e2e3`; three demo files rendered and inspected page by page | PDF comes from the browser's print dialog, not a server-made PDF. No compliance guarantee |
 | P9 | 1 | Step 7: save, resume, versions, external submission record; never overwrite contractor content; never submit or sign | None | Versions (50 kept, restore), 409 on conflict, inserts append, submission record moves the contract to Submitted; no submit or sign actions exist | VC | `v3`; `e2e3` signs out and back in and recovers the text | none |
 
 ## W. Bid preparation and pipeline
@@ -75,7 +78,7 @@ Test names: `v3` = tests/test_zz_v3.py, `e2e3` = tests/test_zz_e2e_v3.py (browse
 | ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
 |---|---|---|---|---|---|---|---|
 | N1 | 1 | Deadline, question, site visit and document reminders with 14/7/3/1-day preferences | None | Reminder at the tightest threshold crossed; preferences in Settings | VC | `v3` | none |
-| N2 | 1 | Safeguards: duplicates, stale and out-of-order updates, time zones, DST, missing and changed deadlines, cancellations, preference changes, backlog, disabled delivery, retries | None | Dedupe keys, stale guard, Eastern-time deadlines, deadline_moved and cancelled alerts, first scan sends no email, 48-hour delivery cutoff, 3 attempts, suppressed while CUSTOMER_EMAIL_MODE=off | VC | `v3` notification and capture tests | DST tested through Eastern-time formatting, not a full calendar sweep |
+| N2 | 1 | Safeguards: duplicates, stale and out-of-order updates, time zones, DST, missing and changed deadlines, cancellations, preference changes, backlog, disabled delivery, retries | None | Dedupe keys, stale guard, Eastern-time deadlines and day counts, deadline_moved and cancelled alerts, first scan sends no email, 48-hour delivery cutoff, 3 attempts, suppressed while CUSTOMER_EMAIL_MODE=off | VC | `v3`; `n2` (both DST changes, missing and stale dates, duplicates) | Live delivery not tested (email is off by instruction). Tests that start before and finish after midnight Eastern fail once (they compute today at import); rerun passes |
 | N3 | 1 | Changes shown in the app, rendered examples, links verified | None | Notifications page with unread count, email preview per notification, deep link to the contract | VC | `v3` checks the link; `e2e3` loads the page at phone width | No email is sent; previews only |
 
 ## F. Field Reports
@@ -126,7 +129,7 @@ Test names: `v3` = tests/test_zz_v3.py, `e2e3` = tests/test_zz_e2e_v3.py (browse
 
 | ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
 |---|---|---|---|---|---|---|---|
-| E1 | 1 | The contractor flow, failure, empty and isolation cases, AI unavailable, phone and desktop, realistic data | Classic scenario | `e2e` (signup to submission) and `e2e3` (pursue to win, proposal export, field report, phone width); `v3` covers isolation, conflicts and empty states | VC | 256 tests passed Dec 25 | Seed data is fictional plus real pre-Dec 22 notices |
+| E1 | 1 | The contractor flow, failure, empty and isolation cases, AI unavailable, phone and desktop, realistic data | Classic scenario | `e2e`, `e2e3`, `life`, `resp`; `v3` covers isolation, conflicts and empty states | VC | 277 tests Dec 26 (273 passed in one run plus 4 date-boundary reruns passed; see N2) | Seed data is fictional plus real pre-Dec 22 notices. 256 vs 257 on Dec 25: 257 was the count after the agency-name test was added following the tracker update; both were correct at their time |
 | E2 | 1 | Deployed to staging and checked | Older build | 74dbe01 deployed to staging (Railway status SUCCESS, application startup logged, Dec 25 04:30 UTC) | IV | Deployment 43928c2e | Not clicked through in a browser on staging this cycle; the same build passed the local browser tests |
 
 ## Counts (reconciled Dec 25, counted from the tables above)

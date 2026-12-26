@@ -202,3 +202,21 @@ Resume notes (read first if the session restarts):
 - Found and fixed: imported/manual opportunities could not be pursued from the panel (stage unknown); proposal text came
   only from SAM description (now pasted/imported text too); section header overflow on phones.
 - Next: Phase 3 status model.
+- Phase 3 done (366864c): lifecycle-aware pipeline cards, outcome mirrors status, reopening resets a submitted proposal to
+  draft, Today/Calendar/Pipeline filter by phase. tests/test_zz_lifecycle.py runs 14 scenarios in a browser.
+- Phase 4/5 (cf4a550): browser freeze fixed (opening a pursued contract before Documents or Library loaded re-rendered
+  forever: a re-render was chained onto pageLoad, which returns at once while a load is in flight). Notifications say
+  what an amendment changed, remind about your own tasks, mark reminders for submitted work as out of date, Eastern
+  times. tests/test_zz_notify2.py and tests/test_zz_responsive.py.
+- Phase 6: the staging site can't be reached from the development sandbox (proxy 403) and Claude in Chrome was not
+  connected, so the walkthrough runs from the staging container itself: backend/scripts/staging_walk.py, turned on with
+  staging variable STAGING_WALK=1 (on now). It runs in the pre-deploy against the site that is live at that moment and
+  prints both commits. Four fictional companies co-walk-a..d (walk-*@constructbid.invalid), real Chromium, AI reading
+  and award-history requests answered inside the browser so there is no AI spend and no government request.
+  Read it with railql `logs{service=constructbid-preview "[SWALK]"}`. Screenshots off (WALK_SHOTS=1 puts JPEGs in
+  the log; there is no other way out of staging without a new bucket, which would add cost).
+- Found by the walk and fixed: bonding amounts without "single project"/"aggregate" wording were dropped and the panel
+  said the notice states no bonding requirement (1325ea2); bid/performance bond mentions likewise; /analyze answered
+  502 when AI is not configured (now 200 with ai_unavailable); award-history box closed itself after loading (my
+  keepView change); company copies with empty text were judged without the stored notice's text, so NIH MACC's
+  $3M small business bonding minimum was missed (fdc8179); 65 px page overflow at 375 px (being diagnosed).

@@ -29,6 +29,8 @@ def test_widths_interactions_and_async_preservation(env):
     h = {"Authorization": "Bearer " + tok}
     httpx.put(base + "/api/company", headers=h, json={"naics": ["238160", "236220"], "services": ["roofing", "renovation"], "regions": ["MD", "VA"], "bonding_capacity": 12_500_000, "uei": "ATLMC4K7Q2N8"})
     buf = io.StringIO(); w = csv.writer(buf); w.writerow(["Title", "Agency", "Solicitation", "Due date", "Location", "NAICS", "Set-aside", "Value", "Description"])
+    # a title with no spaces to break at (staging walk Dec 26: it widened the page by 65 px at 375 px)
+    w.writerow(["Post-Wide Roofing Maintenance/Repair/Reconstruction/Demolition/Replacement/Inspection", "DLA (fictional)", "SP4703-27-Q-9999", (T + timedelta(days=20)).isoformat(), "VA", "238160", "", "", "Roof work"])
     w.writerow([LONG_T, "US Army Corps of Engineers, Baltimore District (fictional solicitation)", "W912DR27R9001", (T + timedelta(days=30)).isoformat(), "MD", "238160", "Total Small Business", "48750000", ROOF_RFP_TEXT])
     httpx.post(base + "/api/opportunities/import", headers=h, json={"csv": buf.getvalue(), "filename": "long.csv"}).raise_for_status()
     oid = next(o["id"] for o in httpx.get(base + "/api/opportunities", headers=h).json() if o["title"] == LONG_T)
@@ -48,8 +50,10 @@ def test_widths_interactions_and_async_preservation(env):
                 def check(name):
                     ov = pg.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
                     if ov > 1:
-                        wide = pg.evaluate("() => [...document.querySelectorAll('main *')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0,3).map(e => e.tagName + '.' + e.className)")
-                        problems.append(f"{theme} {W}px {name}: {ov}px sideways scroll {wide}")
+                        wide = pg.evaluate("""() => { const clip = e => { for (let a = e.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') return true; return false };
+                            return [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 && r.width > 0 && !clip(e) && !e.closest('#panel') }).slice(0,4).map(e => e.tagName + '.' + String(e.className).slice(0,30) + ' ' + (e.textContent||'').slice(0,40)) }""")
+                        dbg = pg.evaluate("() => { const p=document.querySelector('#panel'); const d=p.style.display; p.style.display='none'; const a=document.documentElement.scrollWidth-innerWidth; p.style.display=d; return [a, location.hash, document.body.scrollWidth, [...document.querySelectorAll('#root *')].filter(e => e.scrollWidth > innerWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1).slice(-6).map(e => e.tagName + '.' + String(e.className).slice(0,25) + ' sw' + e.scrollWidth + ' r' + Math.round(e.getBoundingClientRect().right) + ' ' + (e.textContent||'').slice(0,30)).join(' | '), [...document.body.children].map(e=>e.tagName+'#'+e.id+':'+Math.round(e.getBoundingClientRect().right)).join(',')] }")
+                        problems.append(f"{theme} {W}px {name}: {ov}px sideways scroll {wide} {dbg}")
                 for v in ("today", "opps", "pipe", "props", "cal", "notif", "library", "settings", "field", "insights", "recomp"):
                     pg.evaluate("v => { closePanel(true); go(v); }", v); pg.wait_for_timeout(250); check(v)
                     if W in (375, 1280) and v in ("today", "pipe", "props"): _shot(pg, f"r-{theme}-{W}-{v}")
