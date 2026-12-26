@@ -80,7 +80,7 @@ def file_vs_stored(frm="2026-12-08"):
     if not ok: return
     # NAICS codes listed by the 22 benchmark profiles (benchmark/profiles.json; only backend/ is deployed)
     PROFILE_NAICS = {"236220", "237110", "237310", "237990", "238110", "238160", "238210", "238220", "238320", "238330", "238910", "238990", "561730", "562910"}
-    per = collections.defaultdict(collections.Counter); sols = collections.defaultdict(list); naics_missing = collections.Counter()
+    per = collections.defaultdict(collections.Counter); sols = collections.defaultdict(list); naics_missing = collections.Counter(); active_ids = set()
     f, rd, mapping, missing = SYNC._mapped_rows(tmp.name)
     with f:
         for raw in rd:
@@ -89,7 +89,7 @@ def file_vs_stored(frm="2026-12-08"):
             day = (n.get("sam_posted_date") or "")[:10]
             if day < frm: continue
             con = is_construction(n) and ING.stage_key(n.get("sam_type"), n.get("title")) != "award"
-            nid = n["sam_notice_id"]; ins = nid in stored
+            nid = n["sam_notice_id"]; ins = nid in stored; active_ids.add(nid)
             per[day]["file_all"] += 1; per[day]["file_construction"] += con
             per[day]["stored_all"] += ins; per[day]["stored_construction"] += (con and ins)
             if con: sols[ING.group_key(n)].append(day)
@@ -102,7 +102,40 @@ def file_vs_stored(frm="2026-12-08"):
     for day in sorted(per):
         P("file_vs_stored", day, json.dumps(dict(per[day])), "construction_later_notices_of_an_earlier_procurement", later.get(day, 0))
     P("construction_not_stored_by_naics_top25", json.dumps(naics_missing.most_common(25)))
+    archive_check(eng, stored, active_ids, frm)
     P("benchmark_profile_naics_not_stored", json.dumps({k: v for k, v in naics_missing.items() if k in PROFILE_NAICS}))
+
+
+def archive_check(eng, stored, active_ids, frm):
+    """Is SAM.gov's public archived-opportunities file (FY2027, refreshed weekly) a usable recovery source? Counts only."""
+    import asyncio, tempfile
+    from sqlalchemy import text
+    from app import sync as SYNC, ingest as ING, archive as ARCH
+    from coverage_audit import is_construction
+    with eng.connect() as c:
+        inactive = {r[0] for r in c.execute(text("SELECT notice_id FROM public_notices WHERE posted_date >= :f AND active = 'No'"), {"f": frm})}
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".csv"); tmp.close()
+    got = asyncio.run(ARCH.download("FY2027_archived_opportunities.csv", tmp.name))
+    P("archive_file", got)
+    if not isinstance(got, int): return
+    per = collections.defaultdict(collections.Counter); arch_ids = set()
+    f, rd, mapping, missing = SYNC._mapped_rows(tmp.name)
+    with f:
+        for raw in rd:
+            try: n = SYNC.row_to_notice({mapping[k]: v for k, v in raw.items() if k in mapping and mapping[k]})
+            except Exception: continue
+            if not n: continue
+            day = (n.get("sam_posted_date") or "")[:10]
+            if day < frm: continue
+            nid = n["sam_notice_id"]; arch_ids.add(nid)
+            con = is_construction(n) and ING.stage_key(n.get("sam_type"), n.get("title")) != "award"
+            per[day]["archived_construction"] += con; per[day]["archived_construction_not_in_production"] += (con and nid not in stored)
+            per[day]["archived_construction_with_description"] += (con and bool(n.get("_description_full")))
+    os.unlink(tmp.name)
+    for day in sorted(per): P("archive_by_posted_day", day, json.dumps(dict(per[day])))
+    P("production_inactive_since_frm", len(inactive), "found_in_archive_file", len(inactive & arch_ids), "still_in_active_file", len(inactive & active_ids),
+      "in_neither", len(inactive - arch_ids - active_ids))
+    P("production_stored_since_frm", len(stored), "in_neither_public_file", len(stored - arch_ids - active_ids))
 
 
 if __name__ == "__main__":
