@@ -220,3 +220,8 @@ Resume notes (read first if the session restarts):
   502 when AI is not configured (now 200 with ai_unavailable); award-history box closed itself after loading (my
   keepView change); company copies with empty text were judged without the stored notice's text, so NIH MACC's
   $3M small business bonding minimum was missed (fdc8179); 65 px page overflow at 375 px (being diagnosed).
+- Final walk Dec 26 05:38 UTC on live 7f773b5: 0 problems for all accounts, no sideways scroll. STAGING_WALK set to 0
+  (no redeploy). Staging now runs 78fb90b (backend identical to 7f773b5). Report: cycle 3 section of the audit doc.
+- Phase 7 done: 277 tests; tracker re-audited (72 requirements, 63 VC); docs/FROZEN_VS_APP.md; FROZEN-OK.
+- Open for Mac: D1, D2, D3, D4 (production decisions). Next work if approved: onboarding that requires location,
+  bonding and trades; "Strong fit" wording when eligibility is unconfirmed; attachment reading.
