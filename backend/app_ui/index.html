@@ -504,6 +504,9 @@ input.inp{height:36px;padding:0 12px;border:1px solid var(--line);border-radius:
 .flash{outline:3px solid var(--brand);outline-offset:3px;transition:outline-color 1.5s}
 .pwsel{display:none;width:100%}
 .pcard.hist{background:var(--bg)}
+.pwgrid select{max-width:100%;min-width:0}.ptools .sel{flex:1 1 180px;width:auto}
+.nrow{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.nacts{display:flex;gap:6px;flex:0 0 auto}.row.old{opacity:.75}
+@media (max-width:520px){.nrow{flex-direction:column}.nacts{flex-wrap:wrap}}
 .pwgrid>section,.pwgrid>aside{min-width:0}.pwgrid .sect{flex-wrap:wrap;gap:6px 10px}.pwgrid .sect>div{flex-wrap:wrap}
 .mklist{border-top:1px solid var(--line);margin-top:8px}.mk{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}.mkt{overflow-wrap:anywhere}.mka{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
 @media (max-width:520px){.mk{grid-template-columns:1fr}.mka{justify-content:flex-start}}
@@ -1379,7 +1382,7 @@ function submissionBlock(x){
 }
 /* Library entries that may help with this bid, matched by plain word overlap with the contract. No AI, nothing written for you. */
 function libraryBlock(x){
-  if(!P.snips && !P.snips_err) pageLoad('snips', ()=>api('/api/content-snippets')).then(()=>{ if(S.sel===x.id) renderPanel(); });
+  if(!P.snips && !P.snips_err && !P.snips_busy) pageLoad('snips', ()=>api('/api/content-snippets')).then(()=>{ if(S.sel===x.id) renderPanel(); });
   const sn=P.snips||[]; if(!sn.length) return `<section class="dsec"><h3>From your library</h3><p class="muted" style="font-size:13px;margin:0">Save past performance, safety and management write-ups in the <button class="linkbtn" data-go="library">Library</button> and the ones that match this contract will show here.</p></section>`;
   const words=new Set((x.titleClean+' '+(x.rec.assess&&x.rec.assess.scope?x.rec.assess.scope.label:'')+' '+(x.agency||'')).toLowerCase().match(/[a-z]{4,}/g)||[]);
   const scored=sn.map(s=>{ const w=((s.title||'')+' '+(s.content||'')).toLowerCase().match(/[a-z]{4,}/g)||[]; const hit=[...new Set(w.filter(t=>words.has(t)))]; return {s,hit,base:['past_performance','safety','management','quality'].includes(s.category)?1:0}; })
@@ -1430,12 +1433,14 @@ function evidenceBlock(x){
 function keepView(root, fn){
   if(!root){ fn(); return; }
   const scrollers=[root, ...root.querySelectorAll('.scroll,[data-keepscroll]')].map((el,i)=>({key:el.id||el.dataset.keepscroll||('i'+i), top:el.scrollTop}));
-  const opened=[...root.querySelectorAll('details')].map((d,i)=>d.open?(d.dataset.k||d.querySelector('summary')?.textContent.trim().slice(0,40)||'d'+i):null).filter(Boolean);
+  const dk=(d,i)=>d.dataset.k||d.querySelector('summary')?.textContent.trim().slice(0,40)||'d'+i;
+  const opened=[...root.querySelectorAll('details')].map((d,i)=>d.open?dk(d,i):null).filter(Boolean);
+  const closed=[...root.querySelectorAll('details')].map((d,i)=>!d.open?dk(d,i):null).filter(Boolean);
   const winY=window.scrollY; const a=document.activeElement; const focusId=a&&root.contains(a)?a.id:'';
   fn();
   const now=[root, ...root.querySelectorAll('.scroll,[data-keepscroll]')];
   // Reopen sections first: reopening after scrolling would shift the view (browser scroll anchoring).
-  root.querySelectorAll('details').forEach((d,i)=>{ const k=d.dataset.k||d.querySelector('summary')?.textContent.trim().slice(0,40)||'d'+i; if(opened.includes(k)) d.open=true; });
+  root.querySelectorAll('details').forEach((d,i)=>{ const k=dk(d,i); if(opened.includes(k)) d.open=true; else if(closed.includes(k)) d.open=false; });
   now.forEach((el,i)=>{ const k=el.id||el.dataset.keepscroll||('i'+i); const s0=scrollers.find(x=>x.key===k); if(s0) el.scrollTop=s0.top; });
   if(Math.abs(window.scrollY-winY)>2) window.scrollTo(0,winY);
   if(focusId){ const f=document.getElementById(focusId); if(f&&f!==document.activeElement) f.focus({preventScroll:true}); }

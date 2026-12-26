@@ -38,7 +38,9 @@ window.checksBlock=function(A){
 };
 const KIND={required:['Required','urgent'],recommended:['Recommended',''],optional:['Optional',''],verify:['Verify','warn']};
 window.checklistBlock=function(x,cl){
-  if(!P.docs&&!P.docs_err) pageLoad('docs',()=>api('/api/documents')).then(()=>{ if(S.sel===x.id) renderPanel(); });
+  // only the call that starts the load re-renders when it finishes (pageLoad returns at once while a load is in flight,
+  // and chaining a re-render onto that made an endless loop that froze the browser on a pursued contract)
+  if(!P.docs&&!P.docs_err&&!P.docs_busy) pageLoad('docs',()=>api('/api/documents')).then(()=>{ if(S.sel===x.id) renderPanel(); });
   const items=cl||[]; const pr=propFor(x.id);
   const done=items.filter(i=>(i.state||(i.done?'done':'open'))!=='open').length;
   const sg=(S.clSuggest||{})[x.id]||[];
@@ -139,6 +141,7 @@ async function saveProp(quiet, extra){
   catch(e){ if(/another window/.test(e.message)) P.pconflict=true; toast(e.message); render(); }
   P.psaving=false; return ok;
 }
+window.__saveProp=saveProp;   // used by the browser tests to trigger the autosave path
 setInterval(()=>{ if(P.pdraft&&P.pdraft.dirty&&String(S.view).startsWith('proposal/')&&!P.pconflict&&!P.pcand) saveProp(true); }, 25000);
 window.addEventListener('beforeunload', e=>{ if(P.pdraft&&P.pdraft.dirty){ e.preventDefault(); e.returnValue=''; } });
 const secState=s=>!(s.body||'').trim()?['Not started','']:(s.status==='generated'&&!s.reviewed)?['Generated: review it','warn']:(s.status==='suggested'&&!s.reviewed)?['Suggested: review it','warn']:markers(s.body)?[plural(markers(s.body),'item')+' to fill','warn']:s.reviewed?['Reviewed','good']:['Written','good'];
@@ -187,7 +190,7 @@ function workTab(d,dr){
       <span class="pwmv"><button class="btn sm quiet icon" data-pmove="${i}" data-dir="-1" aria-label="Move ${esc(s.title)} up">↑</button><button class="btn sm quiet icon" data-pmove="${i}" data-dir="1" aria-label="Move ${esc(s.title)} down">↓</button></span></div>`).join('')}</div>
     <form data-paddsec style="display:flex;gap:6px;margin-top:10px"><input name="t" placeholder="Add a section" aria-label="New section title"><button class="btn sm" aria-label="Add section">${ic('plus')}</button></form></aside>`;
   const st=secState(cur);
-  const guide=`<details class="guide" ${!(cur.body||'').trim()?'open':''}><summary><b>What goes here</b> <span class="muted">${esc(clip(g.what||'',90))}</span></summary>
+  const guide=`<details class="guide" data-k="guide:${esc(cur.key)}" ${!(cur.body||'').trim()?'open':''}><summary><b>What goes here</b> <span class="muted">${esc(clip(g.what||'',90))}</span></summary>
     <div class="gg"><div><h4>What belongs here</h4><p>${esc(g.what||'')}</p><h4>Why it's needed</h4><p>${esc(g.why||cur.why||'')}</p></div>
     <div>${g.have.length?`<h4>Already available</h4><ul>${g.have.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${g.missing.length?`<h4>Still needed</h4><ul>${g.missing.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
     ${g.reuse.length?`<h4>You can reuse</h4><ul>${g.reuse.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${g.verify.length?`<h4>Verify before submitting</h4><ul>${g.verify.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</div></div>
@@ -204,7 +207,7 @@ function workTab(d,dr){
     ${guide}${qs}${isPrice?priceEditor(dr):''}
     <div class="sect" style="margin-top:14px"><h2 style="font-size:14px">Section text</h2></div>${tools}
     ${P.pcand&&P.pcand.key===cur.key?candBox(P.pcand):''}${chk}
-    <textarea class="pedit" id="pedit" data-keepfocus="pedit" rows="16" aria-label="${esc(cur.title)} text" placeholder="Answer the questions above and choose Start a draft, or write here.">${esc(cur.body||'')}</textarea>
+    <textarea class="pedit" id="pedit" data-keepfocus="pedit" data-keepscroll="pedit" rows="16" aria-label="${esc(cur.title)} text" placeholder="Answer the questions above and choose Start a draft, or write here.">${esc(cur.body||'')}</textarea>
     <div class="muted" style="font-size:12px;margin-top:6px" id="pmarkinfo">${markers(cur.body)?`${plural(markers(cur.body),'item')} still marked [[ADD: …]] or [[CONFIRM: …]].`:'No [[ADD]] or [[CONFIRM]] markers in this section.'} “- ” makes a bullet, “1. ” a numbered item.</div>
     ${markerList(cur)}
     <div class="factions" style="margin-top:8px"><label class="tgl" style="margin:0"><input type="checkbox" data-previewed ${cur.reviewed?'checked':''} ${(cur.body||'').trim()?'':'disabled'}><span>I've reviewed this section</span></label><button class="btn sm quiet" data-ptab="export" data-pversgo>Earlier versions</button></div>
@@ -261,15 +264,17 @@ function viewProposal(){
 }
 
 /* ---------- notifications ---------- */
-const NK={new_match:'New match',deadline:'Deadline',questions:'Questions',site_visit:'Site visit',amendment:'Amendment',deadline_moved:'Deadline changed',cancelled:'Cancelled',changed:'Updated',doc_expiry:'Document'};
+const NK={new_match:'New match',deadline:'Deadline',questions:'Questions',site_visit:'Site visit',amendment:'Amendment',deadline_moved:'Deadline changed',cancelled:'Cancelled',changed:'Updated',doc_expiry:'Document',task_due:'Task'};
+const nbody=t=>{ const L=String(t||'').split('\n'); const head=L.filter(l=>!l.startsWith('- ')); const items=L.filter(l=>l.startsWith('- '));
+  return `<p style="margin:4px 0 0;font-size:13.5px">${esc(head.join(' '))}</p>${items.length?`<ul class="ul2" style="margin:4px 0 0">${items.map(l=>`<li><span class="li-t">${esc(l.slice(2))}</span></li>`).join('')}</ul>`:''}`; };
 function viewNotifs(){
   if(!P.nprefs&&!P.nprefs_err) pageLoad('nprefs',()=>api('/api/notification-prefs'));
   const n=S.notif; const head=`<div class="top"><div><h1>Notifications</h1><div class="sub">Deadlines, site visits, question dates and changes to the contracts you pursue or save, plus expiring documents.</div></div><div class="acts"><button class="btn" data-nrefresh>${ic('refresh')}Check now</button><button class="btn" data-nreadall>Mark all read</button><button class="btn" data-go="settings">Alert settings</button></div></div>`;
   if(!n) return head+pageLoading();
   const del=x=>({suppressed:'Email paused: shown here only',captured:'Email captured for review, not sent',sent:'Emailed',failed:'Email failed',skipped:'In app only',pending:'Email pending'}[x.delivery]||'');
   return head+`<div class="note" style="margin-bottom:12px">${P.nprefs&&P.nprefs.email_mode==='on'?'Email delivery is on.':'Email delivery is paused: notifications appear only here until it starts.'}</div>`
-    +(n.items.length?`<div class="rows">${n.items.map(x=>`<div class="row ${x.read?'':'unread'}"><div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div style="min-width:0"><span class="tag ${['deadline_moved','cancelled','amendment'].includes(x.kind)?'warn':x.kind==='deadline'?'urgent':''}">${esc(NK[x.kind]||x.kind)}</span> <b>${esc(x.title)}</b><p style="margin:4px 0 0;font-size:13.5px">${esc(x.body)}</p><div class="muted" style="font-size:12px;margin-top:4px">${esc(new Date(x.created_at+'Z').toLocaleString())} · ${esc(del(x))}</div></div>
-      <div style="display:flex;gap:6px;flex:0 0 auto">${x.opportunity_id?`<button class="btn sm" data-nopen="${esc(x.opportunity_id)}" data-nid="${esc(x.id)}">Open</button>`:`<button class="btn sm" data-go="library">Library</button>`}<button class="btn sm quiet" data-nemail="${esc(x.id)}">Email preview</button></div></div></div>`).join('')}</div>`
+    +(n.items.length?`<div class="rows">${n.items.map(x=>`<div class="row ${x.read||x.superseded?'':'unread'} ${x.superseded?'old':''}"><div class="nrow"><div style="min-width:0"><span class="tag ${x.superseded?'':['deadline_moved','cancelled','amendment'].includes(x.kind)?'warn':['deadline','task_due'].includes(x.kind)?'urgent':''}">${esc(NK[x.kind]||x.kind)}</span> <b>${esc(x.title)}</b>${x.superseded?` <span class="muted" style="font-size:12.5px">· out of date: ${esc({submitted:'you submitted this bid',won:'result recorded (won)',lost:'result recorded (lost)',passed:'you passed on this'}[x.opportunity_status]||'')}</span>`:''}${nbody(x.body)}<div class="muted" style="font-size:12px;margin-top:4px">${esc(new Date(x.created_at+'Z').toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))} ET · ${esc(del(x))}</div></div>
+      <div class="nacts">${x.opportunity_id?`<button class="btn sm" data-nopen="${esc(x.opportunity_id)}" data-nid="${esc(x.id)}">Open</button>`:`<button class="btn sm" data-go="library">Library</button>`}<button class="btn sm quiet" data-nemail="${esc(x.id)}">Email preview</button></div></div></div>`).join('')}</div>`
       :`<div class="empty"><h3>Nothing yet</h3><p style="margin:0">Pursue or save contracts and you'll see their deadlines and changes here. The first check shows upcoming dates here but sends no email, so you won't get a backlog.</p></div>`)
     +(P.nprev?`<div class="modal" role="dialog" aria-label="Email preview"><div class="modalbox"><div class="sect"><h2>${esc(P.nprev.subject)}</h2><button class="btn sm" data-nprevclose>Close</button></div><p class="muted" style="font-size:12.5px">Delivery: ${esc(P.nprev.delivery)}${P.nprev.note?' ('+esc(P.nprev.note)+')':''}. Link: ${esc(P.nprev.url)}</p><iframe title="Email" sandbox="" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:8px" srcdoc="${esc(P.nprev.html)}"></iframe></div></div>`:'');
 }

@@ -14,11 +14,11 @@ import os, re, json, uuid, hashlib
 from datetime import datetime, date, timedelta
 
 DEFAULTS = {"new_strong": True, "deadline": True, "deadline_days": [7, 3, 1], "questions": True, "site_visit": True,
-            "amendment": True, "deadline_moved": True, "cancelled": True, "changed": True, "doc_expiry": True, "doc_days": [30, 7],
+            "amendment": True, "deadline_moved": True, "cancelled": True, "changed": True, "doc_expiry": True, "doc_days": [30, 7], "tasks": True,
             "email": True}
 ALLOWED_DAYS = (14, 7, 3, 1)
 KIND_LABEL = {"new_match": "New strong match", "deadline": "Bid deadline", "questions": "Questions deadline", "site_visit": "Site visit",
-              "amendment": "Amendment", "deadline_moved": "Deadline changed", "cancelled": "Cancelled", "changed": "Notice changed", "doc_expiry": "Document expiring"}
+              "amendment": "Amendment", "deadline_moved": "Deadline changed", "cancelled": "Cancelled", "changed": "Notice changed", "doc_expiry": "Document expiring", "task_due": "Task due"}
 
 
 def prefs(st):
@@ -78,6 +78,38 @@ def _cancelled(o):
     return bool(re.search(r"\bcancel+ed\b|\bcancellation\b", (o.title or "") + " " + (o.sam_type or ""), re.I))
 
 
+def facts(o):
+    """A small, comparable summary of what the solicitation requires, from its text and SAM.gov fields."""
+    from app import propgen as G
+    try: req = G.requirement_items({"due_date": o.due_date, "response_deadline_raw": o.response_deadline_raw, "set_aside": o.set_aside,
+                                     "sam_type": o.sam_type, "title": o.title}, {}, None, o.description_text or o.scope or "")
+    except Exception: return None
+    pick = lambda cat: sorted({i["text"] for i in req["items"] if i["cat"] == cat and i["source"] != "missing"})
+    return {"due": o.due_date or "", "time": _time(o.response_deadline_raw or ""), "set_aside": o.set_aside or "", "forms": pick("forms"),
+            "amendments": sorted(i["id"][6:] for i in req["items"] if i["id"].startswith("amend_")), "site_visit": [i["quote"][:160] for i in req["items"] if i["cat"] == "site_visit" and i["source"] != "missing"],
+            "page_limits": [i["quote"][:160] for i in req["items"] if i["cat"] == "page_limits" and i["source"] != "missing"],
+            "bonding": pick("bonding"), "evaluation": pick("evaluation"), "submission": pick("submission")}
+
+
+def diff_facts(a, b):
+    """Plain sentences for what changed between two snapshots. Empty when nothing comparable changed."""
+    if not a or not b: return []
+    out = []
+    if a.get("due") != b.get("due"):
+        out.append(f"Deadline: {_fmt(_d(a.get('due'))) or 'not published'} \u2192 {_fmt(_d(b.get('due'))) or 'not published'}" + (f" ({'later' if (b.get('due') or '') > (a.get('due') or '') else 'earlier'})" if a.get("due") and b.get("due") else ""))
+    elif a.get("time") != b.get("time") and a.get("time") and b.get("time"): out.append(f"Deadline time: {a['time']} \u2192 {b['time']}")
+    if a.get("set_aside") != b.get("set_aside"): out.append(f"Set-aside: {a.get('set_aside') or 'none'} \u2192 {b.get('set_aside') or 'none'}")
+    new_am = [x for x in b.get("amendments") or [] if x not in (a.get("amendments") or [])]
+    if new_am: out.append("New amendment" + ("s " if len(new_am) > 1 else " ") + ", ".join(new_am) + ": acknowledge " + ("them" if len(new_am) > 1 else "it") + " with your offer")
+    for k, lab in (("forms", "Forms"), ("bonding", "Bonding and insurance"), ("evaluation", "Evaluation"), ("submission", "How to submit")):
+        add_ = [x for x in b.get(k) or [] if x not in (a.get(k) or [])]; rem = [x for x in a.get(k) or [] if x not in (b.get(k) or [])]
+        if add_: out.append(f"{lab} added: " + "; ".join(x.rstrip('.') for x in add_))
+        if rem: out.append(f"{lab} no longer listed: " + "; ".join(x.rstrip('.') for x in rem))
+    for k, lab in (("site_visit", "Site visit"), ("page_limits", "Page limit")):
+        if (a.get(k) or []) != (b.get(k) or []): out.append(f"{lab} wording changed: \u201c{((b.get(k) or ['removed'])[0])[:140]}\u201d")
+    return out
+
+
 def scan(se, company_id, now=None, force=False):
     """Create the notifications due for one company. Returns the new Notification rows."""
     from app.database import Opportunity, Notification, NoticeWatch, CompanySetting, Document, Company
@@ -122,20 +154,38 @@ def scan(se, company_id, now=None, force=False):
                 add("deadline_moved", o, f"Deadline {'extended' if later else 'moved earlier'}: {o.title[:120]}",
                     f"The deadline moved from {_fmt(old_due)} to {_fmt(due)}{(' at ' + _time(raw)) if _time(raw) else ''}." + ("" if later else " You have less time than before."),
                     f"moved:{o.id}:{w.due_date}->{o.due_date}", o.due_date)
-            if p["amendment"] and _amend_count(o) > len(w.amendments or []):
-                add("amendment", o, f"Amendment posted: {o.title[:120]}", "A new version of this notice was posted. Read the amendment on SAM.gov and check your checklist and proposal for anything it changes.",
-                    f"amend:{o.id}:{_amend_count(o)}", o.due_date)
+            fnow = facts(o); ch = diff_facts(w.facts, fnow)
+            new_am = [x for x in (fnow or {}).get("amendments") or [] if x not in ((w.facts or {}).get("amendments") or [])]
+            if p["amendment"] and (_amend_count(o) > len(w.amendments or []) or new_am):
+                what = [c for c in ch if not c.startswith("Deadline")] if (old_due and due and old_due != due) else ch
+                add("amendment", o, f"Amendment{(' ' + ', '.join(new_am)) if new_am else ''} posted: {o.title[:120]}",
+                    ("What changed, from the notice text:\n- " + "\n- ".join(what) + "\nYour checklist and proposal were not changed; review them." if what
+                     else "A new version of this notice was posted. The text available here doesn't show what changed; read the amendment on SAM.gov and check your checklist and proposal."),
+                    f"amend:{o.id}:{_amend_count(o)}:{','.join(new_am)}", o.due_date)
             if p["cancelled"] and _cancelled(o) and not re.search(r"cancel", (w.sam_type or "") + " ", re.I) and "cancel" not in (w.content_hash or ""):
                 add("cancelled", o, f"Appears cancelled: {o.title[:120]}", "SAM.gov now shows this notice as cancelled. Check the notice before spending more time on it.", f"cancel:{o.id}", o.due_date)
-            elif p["changed"] and w.content_hash and w.content_hash.split('|')[0] != _ohash(o) and not (old_due and due and old_due != due) and _amend_count(o) == len(w.amendments or []):
-                add("changed", o, f"Notice updated: {o.title[:120]}", "The notice's details changed on SAM.gov. Open it to see the current version.", f"changed:{o.id}:{_ohash(o)}", o.due_date)
+            elif p["changed"] and w.content_hash and w.content_hash.split('|')[0] != _ohash(o) and not (old_due and due and old_due != due) and _amend_count(o) == len(w.amendments or []) and not new_am:
+                add("changed", o, f"Notice updated: {o.title[:120]}", ("What changed:\n- " + "\n- ".join(ch)) if ch else "The notice's details changed on SAM.gov. Open it to see the current version.", f"changed:{o.id}:{_ohash(o)}", o.due_date)
         # --- snapshot (also for untracked, so tracking later doesn't alert about history)
         if not w:
             w = NoticeWatch(id=f"{company_id}:{o.id}", company_id=company_id, opportunity_id=o.id); se.add(w)
         w.due_date = o.due_date or ""; w.deadline_raw = raw; w.sam_type = o.sam_type or ""; w.active = o.sam_active or ""
         w.amendments = list(range(_amend_count(o))); w.content_hash = _ohash(o) + ("|cancel" if _cancelled(o) else ""); w.seen_at = now
+        if tracked: w.facts = facts(o)
         if not tracked or _cancelled(o): continue
         if status == "submitted": continue          # offer is in: no more date reminders (change alerts above still come)
+        # --- your own tasks with a due date (pursued work)
+        if p.get("tasks", True) and status == "pursuing":
+            from app.database import BidChecklist
+            bc = se.get(BidChecklist, f"{company_id}:{o.id}")
+            for it in (bc.items if bc and bc.items else []):
+                td = _d(it.get("due")); stt = it.get("state") or ("done" if it.get("done") else "open")
+                if not it.get("custom"): continue          # dates from the notice already have their own reminders
+                if not td or stt != "open" or td < today or (td - today).days > 3: continue
+                left = (td - today).days
+                add("task_due", o, f"Task due {'today' if left == 0 else 'tomorrow' if left == 1 else f'in {left} days'}: {it.get('text', '')[:100]}",
+                    f"For {o.title[:120]}. Due {_fmt(td)}. Mark it done or not applicable in the checklist when it's handled.",
+                    f"task:{o.id}:{(it.get('key') or it.get('text', ''))[:60]}:{it.get('due')}:{0 if left == 0 else 1 if left == 1 else 3}", it.get("due"))
         # --- date reminders for tracked, open work
         if p["deadline"] and due and due >= today:
             left = (due - today).days
