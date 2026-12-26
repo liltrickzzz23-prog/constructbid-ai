@@ -98,6 +98,10 @@ class Proposal(Base):
     acks = Column(JSON, default=dict)                  # {amendments: ["0001"], attachments_read: bool}
     picks = Column(JSON, default=dict)                 # {past_performance: [ids], snippets: [ids]}
     req_hash = Column(String, default="")              # requirement review fingerprint when the draft started
+    kind = Column(String, default="")                  # quote / sealed_bid / proposal (app/propgen.response_kind)
+    answers = Column(JSON, default=dict)               # contractor's answers to the section questions
+    price_lines = Column(JSON, default=list)           # [{clin, description, qty, unit, unit_price}]
+    signatures = Column(JSON, default=list)            # requirement ids the contractor marked as signed by an authorized person
     version = Column(Integer, default=1)
     submitted_at = Column(String, nullable=True)
     submission_method = Column(String, default="")
@@ -410,6 +414,7 @@ class CompanySetting(Base):
     geo_scope = Column(String, nullable=True)         # None = default for the company's regions
     weekly_report = Column(Boolean, default=True)     # Monday weekly report email
     notify_prefs = Column(JSON, nullable=True)        # deadline and change alert preferences and saved ids (see app/notify.py)
+    proposal_defaults = Column(JSON, nullable=True)   # company-level proposal answers reused by every proposal (signer, contact, years...)
     updated_at = Column(DateTime, default=datetime.utcnow)
 
 class CompanySync(Base):
@@ -437,7 +442,8 @@ class Project(Base):
 ADDED_COLUMNS = {"opportunities": ["sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
     "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","pop_country VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
     "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP","submitted_at VARCHAR","bid_amount FLOAT","submission_ref VARCHAR","outcome_notes TEXT"],
-    "documents": ["expires_on VARCHAR"], "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN", "uei VARCHAR", "cage_code VARCHAR", "website VARCHAR", "max_travel_miles INTEGER"], "users": ["session_version INTEGER DEFAULT 0"], "company_settings": ["notify_prefs JSON"],
+    "documents": ["expires_on VARCHAR"], "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN", "uei VARCHAR", "cage_code VARCHAR", "website VARCHAR", "max_travel_miles INTEGER"], "users": ["session_version INTEGER DEFAULT 0"], "company_settings": ["notify_prefs JSON", "proposal_defaults JSON"],
+    "proposals": ["kind VARCHAR", "answers JSON", "price_lines JSON", "signatures JSON"],
     "coverage_leads": ["consent_at TIMESTAMP", "removal_hash VARCHAR", "updated_at TIMESTAMP"]}
 
 def migrate():

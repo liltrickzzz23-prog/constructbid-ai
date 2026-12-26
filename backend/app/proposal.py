@@ -379,81 +379,236 @@ def section_progress(prop):
 
 
 # ---------------------------------------------------------------- Word export
-def to_docx(prop, rv, cd):
-    """Editable Word document: title page, one heading per section, real bullet and numbered lists, page breaks,
-    header with the solicitation number and page numbers in the footer. Markers stay visible and highlighted."""
+def _fmt(req):
+    """Font, size and margins the solicitation asks for, when the notice text says so."""
+    txt = " ".join(i["quote"] for i in (req or {}).get("items", []) if i["cat"] == "formatting").lower()
+    font = "Times New Roman" if "times new roman" in txt else "Arial" if "arial" in txt else "Calibri"
+    m = re.search(r"\b(1[0-2])[- ]?(point|pt)\b", txt); size = int(m.group(1)) if m else 11
+    return font, size, ("solicitation" if txt else "default")
+
+
+def _money2(v):
+    return f"${float(v):,.2f}"
+
+
+def doc_state(prop, readiness):
+    """'final' only when the readiness list is clear and no marker remains anywhere."""
+    secs = [s for s in prop.get("sections") or [] if s.get("included", True)]
+    markers = sum(len(MARK.findall(s.get("body") or "")) for s in secs)
+    return "final" if readiness and readiness.get("ready") and not markers else "draft"
+
+
+def to_docx(prop, rv, cd, final=False, readiness=None):
+    """Editable Word document. A working draft says so on every page, lists what remains and highlights markers.
+    A final export is allowed only when the readiness list is clear; it contains no markers or software guidance.
+    Quotes and sealed bids get a letter-style document without a cover page; proposals get a cover page."""
     from docx import Document
     from docx.shared import Pt, RGBColor, Inches
-    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX, WD_BREAK
+    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX, WD_BREAK, WD_TAB_ALIGNMENT
+    from docx.enum.table import WD_TABLE_ALIGNMENT
     from docx.oxml.ns import qn
     from docx.oxml import OxmlElement
+    req = rv.get("req") or {}
+    kind = prop.get("kind") or (req.get("kind") or {}).get("kind") or "proposal"
+    if final and doc_state(prop, readiness) != "final": raise ValueError("not ready")
+    font, size, fsrc = _fmt(req)
+    NAVY = RGBColor(0x1F, 0x3A, 0x5F); GREY = RGBColor(0x55, 0x5F, 0x6B); RED = RGBColor(0xB0, 0x24, 0x18)
     doc = Document()
-    st = doc.styles["Normal"]; st.font.name = "Calibri"; st.font.size = Pt(11)
-    for s in doc.sections:
-        s.left_margin = s.right_margin = Inches(1); s.top_margin = s.bottom_margin = Inches(1)
-        hp = s.header.paragraphs[0]; hp.text = f"{cd.get('name') or ''}  |  {rv.get('sol_number') or ''}".strip(" |"); hp.runs[0].font.size = Pt(9) if hp.runs else None
-        fp = s.footer.paragraphs[0]; fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        r = fp.add_run("Page "); r.font.size = Pt(9)
-        for kind, txt in (("begin", None), ("instr", "PAGE"), ("end", None)):
-            run = fp.add_run(); run.font.size = Pt(9)
-            if kind == "instr":
+    st = doc.styles["Normal"]; st.font.name = font; st.font.size = Pt(size)
+    st.element.rPr.rFonts.set(qn("w:eastAsia"), font)
+    st.paragraph_format.space_after = Pt(6); st.paragraph_format.line_spacing = 1.1
+    for nm, sz, col in (("Heading 1", size + 4, NAVY), ("Heading 2", size + 1, NAVY), ("Title", 24, NAVY)):
+        h = doc.styles[nm]; h.font.name = font; h.font.size = Pt(sz); h.font.bold = True; h.font.color.rgb = col
+        h.element.rPr.rFonts.set(qn("w:asciiTheme"), "") if False else None
+        rf = h.element.rPr.find(qn("w:rFonts"))
+        if rf is not None:
+            for a in ("w:asciiTheme", "w:hAnsiTheme", "w:eastAsiaTheme", "w:cstheme"): rf.attrib.pop(qn(a), None)
+            rf.set(qn("w:ascii"), font); rf.set(qn("w:hAnsi"), font)
+        h.paragraph_format.space_before = Pt(14 if nm == "Heading 1" else 10); h.paragraph_format.space_after = Pt(4); h.paragraph_format.keep_with_next = True
+    for lst in ("List Bullet", "List Number"):
+        ls = doc.styles[lst]; ls.font.name = font; ls.font.size = Pt(size); ls.paragraph_format.space_after = Pt(3)
+    def field(run, code):
+        for kind_, txt in (("begin", None), ("instr", code), ("end", None)):
+            if kind_ == "instr":
                 it = OxmlElement("w:instrText"); it.set(qn("xml:space"), "preserve"); it.text = txt; run._r.append(it)
             else:
-                fc = OxmlElement("w:fldChar"); fc.set(qn("w:fldCharType"), kind); run._r.append(fc)
-    t = doc.add_paragraph(); t.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    t.paragraph_format.space_before = Pt(120)
-    r = t.add_run(prop.get("title") or rv.get("title") or "Proposal"); r.bold = True; r.font.size = Pt(22)
-    for line in [f"Solicitation {rv['sol_number']}" if rv.get("sol_number") else "", agency_name(rv.get("agency")),
-                 "", f"Submitted by {cd.get('name')}" if cd.get("name") else "",
-                 " · ".join(x for x in (f"UEI {cd['uei']}" if cd.get("uei") else "", f"CAGE {cd['cage_code']}" if cd.get("cage_code") else "", cd.get("website") or "") if x)]:
-        p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        if line: rr = p.add_run(line); rr.font.size = Pt(13)
-    secs = [s for s in prop.get("sections") or [] if s.get("included", True)]
-    if secs: doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)      # title page on its own; sections flow
-    for s in secs:
-        doc.add_heading(s["title"], level=1)
-        body = s.get("body") or ""
-        if not body.strip(): body = "[[ADD: this section has not been written yet]]"   # an empty section never looks finished
+                fc = OxmlElement("w:fldChar"); fc.set(qn("w:fldCharType"), kind_); run._r.append(fc)
+    sol = rv.get("sol_number") or ""; name = cd.get("name") or ""
+    for sec in doc.sections:
+        sec.left_margin = sec.right_margin = Inches(1); sec.top_margin = sec.bottom_margin = Inches(1)
+        sec.different_first_page_header_footer = kind == "proposal"
+        hp = sec.header.paragraphs[0]; hp.text = ""
+        hp.paragraph_format.tab_stops.add_tab_stop(Inches(6.5), WD_TAB_ALIGNMENT.RIGHT)
+        r = hp.add_run(name[:70]); r.font.size = Pt(8.5); r.font.color.rgb = GREY
+        r = hp.add_run("\t" + (f"Solicitation {sol}" if sol else "")); r.font.size = Pt(8.5); r.font.color.rgb = GREY
+        fp = sec.footer.paragraphs[0]; fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        if not final:
+            r = fp.add_run("WORKING DRAFT, NOT FOR SUBMISSION   "); r.font.size = Pt(8.5); r.bold = True; r.font.color.rgb = RED
+        r = fp.add_run("Page "); r.font.size = Pt(8.5)
+        r = fp.add_run(); r.font.size = Pt(8.5); field(r, "PAGE")
+        r = fp.add_run(" of "); r.font.size = Pt(8.5)
+        r = fp.add_run(); r.font.size = Pt(8.5); field(r, "NUMPAGES")
+        if kind == "proposal" and not final:
+            fpf = sec.first_page_footer.paragraphs[0]; fpf.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            r = fpf.add_run("WORKING DRAFT, NOT FOR SUBMISSION"); r.font.size = Pt(8.5); r.bold = True; r.font.color.rgb = RED
+    secs = [x for x in prop.get("sections") or [] if x.get("included", True)]
+    agency = agency_name(rv.get("agency"))
+    A = prop.get("answers") or {}
+    if kind == "proposal":
+        t = doc.add_paragraph(); t.alignment = WD_ALIGN_PARAGRAPH.CENTER; t.paragraph_format.space_before = Pt(110)
+        r = t.add_run(rv.get("title") or prop.get("title") or "Proposal"); r.bold = True; r.font.size = Pt(22); r.font.color.rgb = NAVY
+        for line, sz, bold in ((f"Solicitation {sol}" if sol else "", 13, False), (agency, 13, False), ("", 6, False),
+                               ("Technical and price proposal", 12, False), ("", 6, False), (f"Submitted by {name}" if name else "", 13, True),
+                               (" \u00b7 ".join(x for x in (f"UEI {cd['uei']}" if cd.get("uei") else "", f"CAGE {cd['cage_code']}" if cd.get("cage_code") else "") if x), 11, False),
+                               (A.get("poc") or "", 11, False)):
+            p_ = doc.add_paragraph(); p_.alignment = WD_ALIGN_PARAGRAPH.CENTER; p_.paragraph_format.space_after = Pt(2)
+            if line: rr = p_.add_run(line); rr.font.size = Pt(sz); rr.bold = bold; rr.font.color.rgb = NAVY if bold else GREY
+        if not final:
+            p_ = doc.add_paragraph(); p_.alignment = WD_ALIGN_PARAGRAPH.CENTER; p_.paragraph_format.space_before = Pt(40)
+            rr = p_.add_run("WORKING DRAFT. Not ready for submission."); rr.bold = True; rr.font.color.rgb = RED; rr.font.size = Pt(12)
+        doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+    else:
+        lh = doc.add_paragraph(); r = lh.add_run(name or "[[ADD: company name]]"); r.bold = True; r.font.size = Pt(16); r.font.color.rgb = NAVY
+        ids = " \u00b7 ".join(x for x in (f"UEI {cd['uei']}" if cd.get("uei") else "", f"CAGE {cd['cage_code']}" if cd.get("cage_code") else "", cd.get("website") or "") if x)
+        if ids or A.get("poc"):
+            p_ = doc.add_paragraph(); rr = p_.add_run(" \u00b7 ".join(x for x in (ids, A.get("poc") or "") if x)); rr.font.size = Pt(9); rr.font.color.rgb = GREY
+        _rule(doc)
+        if not final:
+            p_ = doc.add_paragraph(); rr = p_.add_run("WORKING DRAFT. Not ready for submission."); rr.bold = True; rr.font.color.rgb = RED
+    if not final and readiness:
+        open_items = [it for g in readiness.get("groups") or [] if g["mandatory"] for it in g["items"]]
+        if open_items:
+            box = doc.add_table(rows=1, cols=1); box.style = "Table Grid"; c = box.rows[0].cells[0]
+            _shade(c, "FFF4E5")
+            c.paragraphs[0].add_run(f"Still to do before this can be submitted ({len(open_items)})").bold = True
+            for it in open_items[:12]:
+                pp = c.add_paragraph(style="List Bullet"); pp.add_run(re.sub(r"\s+", " ", it["text"])[:180]).font.size = Pt(9)
+            if len(open_items) > 12: c.add_paragraph(f"and {len(open_items) - 12} more on the readiness list in ConstructBid.").runs[0].font.size = Pt(9)
+            doc.add_paragraph()
+    for x in secs:
+        if kind == "proposal" and x.get("origin") == "solicitation" and x is not secs[0]:
+            doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+        letter = x["key"] in ("quote_letter", "cover") and kind != "proposal"
+        if not letter: doc.add_heading(x["title"], level=1)
+        body = x.get("body") or ""
+        if not body.strip(): body = "[[ADD: this section has not been written yet]]"
+        from app.propgen import base_key
+        if base_key(x["key"], x.get("title", "")) == "pricing" and prop.get("price_lines"):
+            _price_table(doc, prop["price_lines"], font, size, NAVY)
         for raw in body.split("\n"):
             line = raw.rstrip()
             if not line.strip(): continue
-            m_num = re.match(r"^\s*(\d+)[.)]\s+(.*)", line); m_b = re.match(r"^\s*[-*•]\s+(.*)", line)
-            if m_b: p = doc.add_paragraph(style="List Bullet"); content = m_b.group(1)
-            elif m_num: p = doc.add_paragraph(style="List Number"); content = m_num.group(2)
-            elif len(line) < 70 and not line.endswith((".", ":", ",")) and line == line.strip() and not MARK.search(line) and line[0].isupper() and len(line.split()) <= 8:
+            m_num = re.match(r"^\s*(\d+)[.)]\s+(.*)", line); m_b = re.match(r"^\s*[-*\u2022]\s+(.*)", line)
+            if m_b: p_ = doc.add_paragraph(style="List Bullet"); content = m_b.group(1)
+            elif m_num: p_ = doc.add_paragraph(style="List Number"); content = m_num.group(2)
+            elif len(line) < 70 and not line.endswith((".", ":", ",", ")")) and line == line.strip() and not MARK.search(line) and line[0].isupper() and len(line.split()) <= 8 and not letter:
                 doc.add_heading(line, level=2); continue
-            else: p = doc.add_paragraph(); content = line
+            else: p_ = doc.add_paragraph(); content = line
             pos = 0
             for mm in MARK.finditer(content):
-                if mm.start() > pos: p.add_run(content[pos:mm.start()])
-                rr = p.add_run(mm.group(0)); rr.font.highlight_color = WD_COLOR_INDEX.YELLOW; rr.bold = True
+                if mm.start() > pos: p_.add_run(content[pos:mm.start()])
+                rr = p_.add_run(mm.group(0)); rr.font.highlight_color = WD_COLOR_INDEX.YELLOW; rr.bold = True
                 pos = mm.end()
-            if pos < len(content): p.add_run(content[pos:])
+            if pos < len(content): p_.add_run(content[pos:])
+    if not final:
+        p_ = doc.add_paragraph(); p_.paragraph_format.space_before = Pt(18)
+        rr = p_.add_run("Working draft generated by ConstructBid from the contractor's own information. Highlighted [[ADD]] and [[CONFIRM]] items need the contractor. "
+                        "ConstructBid does not check compliance with the solicitation and never signs or submits anything."); rr.italic = True; rr.font.size = Pt(8.5); rr.font.color.rgb = GREY
     b = io.BytesIO(); doc.save(b); return b.getvalue()
 
 
-def to_print_html(prop, rv, cd):
+def _rule(doc):
+    from docx.oxml.ns import qn
+    from docx.oxml import OxmlElement
+    p_ = doc.add_paragraph(); pPr = p_._p.get_or_add_pPr(); bd = OxmlElement("w:pBdr"); b = OxmlElement("w:bottom")
+    for k, v in (("w:val", "single"), ("w:sz", "8"), ("w:space", "1"), ("w:color", "1F3A5F")): b.set(qn(k), v)
+    bd.append(b); pPr.append(bd)
+
+
+def _shade(cell, hexcolor):
+    from docx.oxml.ns import qn
+    from docx.oxml import OxmlElement
+    tcPr = cell._tc.get_or_add_tcPr(); sh = OxmlElement("w:shd"); sh.set(qn("w:val"), "clear"); sh.set(qn("w:color"), "auto"); sh.set(qn("w:fill"), hexcolor); tcPr.append(sh)
+
+
+def _price_table(doc, lines, font, size, NAVY):
+    from docx.shared import Pt, Inches
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    heads = ["Item", "Description", "Qty", "Unit", "Unit price", "Amount"]
+    t = doc.add_table(rows=1, cols=6); t.style = "Table Grid"
+    widths = [Inches(.6), Inches(2.9), Inches(.55), Inches(.55), Inches(.95), Inches(1.0)]
+    for i, h in enumerate(heads):
+        c = t.rows[0].cells[i]; c.width = widths[i]; _shade(c, "1F3A5F")
+        r = c.paragraphs[0].add_run(h); r.bold = True; r.font.size = Pt(size - 1); r.font.color.rgb = __import__("docx").shared.RGBColor(255, 255, 255)
+    tot = 0.0
+    for l in lines:
+        q = l.get("qty"); up = l.get("unit_price")
+        amt = (float(q if q is not None else 1) * float(up)) if up is not None else None
+        if amt is not None: tot += amt
+        row = t.add_row().cells
+        vals = [l.get("clin") or "", l.get("description") or "", (f"{q:g}" if isinstance(q, (int, float)) else ""), l.get("unit") or "",
+                _money2(up) if up is not None else "[[ADD: price]]", _money2(amt) if amt is not None else ""]
+        for i, v in enumerate(vals):
+            row[i].width = widths[i]; pr = row[i].paragraphs[0]; r = pr.add_run(str(v)); r.font.size = Pt(size - 1)
+            if i >= 2: pr.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    row = t.add_row().cells
+    m = row[0].merge(row[4]); m.paragraphs[0].add_run("Total").bold = True; m.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    r = row[5].paragraphs[0].add_run(_money2(tot)); r.bold = True; row[5].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    doc.add_paragraph()
+
+
+def to_print_html(prop, rv, cd, final=False, readiness=None):
     import html as H
+    req = rv.get("req") or {}
+    kind = prop.get("kind") or "proposal"
+    font, size, _ = _fmt(req)
     secs = [s for s in prop.get("sections") or [] if s.get("included", True)]
-    def body(txt):
+    def body(txt, letter=False):
         out, lst = [], None
         for raw in (txt or "").split("\n"):
             line = raw.rstrip()
-            mb = re.match(r"^\s*[-*•]\s+(.*)", line); mn = re.match(r"^\s*(\d+)[.)]\s+(.*)", line)
+            mb = re.match(r"^\s*[-*\u2022]\s+(.*)", line); mn = re.match(r"^\s*(\d+)[.)]\s+(.*)", line)
             want = "ul" if mb else "ol" if mn else None
             if lst and want != lst: out.append(f"</{lst}>"); lst = None
             if want and not lst: out.append(f"<{want}>"); lst = want
             content = (mb or mn).group(1 if mb else 2) if want else line
             esc = MARK.sub(lambda m: f"<mark>{H.escape(m.group(0))}</mark>", H.escape(content))
             if want: out.append(f"<li>{esc}</li>")
+            elif line.strip() and len(line) < 70 and not line.endswith((".", ":", ",", ")")) and line[0].isupper() and len(line.split()) <= 8 and not MARK.search(line) and not letter: out.append(f"<h3>{esc}</h3>")
             elif line.strip(): out.append(f"<p>{esc}</p>")
         if lst: out.append(f"</{lst}>")
         return "".join(out)
-    sec_html = "".join(f'<section><h2>{H.escape(s["title"])}</h2>{body(s.get("body"))}</section>' for s in secs)
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>{H.escape(prop.get('title') or 'Proposal')}</title>
-<style>body{{font:11pt/1.45 Calibri,Arial,sans-serif;color:#111;max-width:7in;margin:0 auto;padding:.5in 0}}h1{{font-size:22pt;text-align:center;margin-top:2.5in}}
-.sub{{text-align:center;font-size:13pt}}section{{page-break-before:always}}h2{{font-size:15pt;border-bottom:1px solid #999;padding-bottom:4px}}mark{{background:#ff0;font-weight:700}}
-@media print{{.noprint{{display:none}}}}.noprint{{background:#fff7e0;border:1px solid #e0b000;padding:8px 12px;font-size:10pt}}</style></head><body>
-<div class="noprint">Use your browser's Print command and choose "Save as PDF". Highlighted [[...]] items still need your input.</div>
-<h1>{H.escape(prop.get('title') or rv.get('title') or 'Proposal')}</h1><div class="sub">{('Solicitation ' + H.escape(rv['sol_number'])) if rv.get('sol_number') else ''}</div>
-<div class="sub">{H.escape((cd.get('name') or ''))}</div>{sec_html}</body></html>"""
+    def ptable():
+        lines = prop.get("price_lines") or []
+        if not lines: return ""
+        rows, tot = [], 0.0
+        for l in lines:
+            q = l.get("qty"); up = l.get("unit_price"); amt = (float(q if q is not None else 1) * float(up)) if up is not None else None
+            tot += amt or 0
+            rows.append(f"<tr><td>{H.escape(l.get('clin') or '')}</td><td>{H.escape(l.get('description') or '')}</td><td class=n>{'' if q is None else f'{q:g}'}</td><td>{H.escape(l.get('unit') or '')}</td><td class=n>{_money2(up) if up is not None else '<mark>[[ADD: price]]</mark>'}</td><td class=n>{_money2(amt) if amt is not None else ''}</td></tr>")
+        return f"<table class=pt><thead><tr><th>Item</th><th>Description</th><th>Qty</th><th>Unit</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>{''.join(rows)}</tbody><tfoot><tr><td colspan=5 class=n><b>Total</b></td><td class=n><b>{_money2(tot)}</b></td></tr></tfoot></table>"
+    parts = []
+    for i, x in enumerate(secs):
+        letter = x["key"] in ("quote_letter", "cover") and kind != "proposal"
+        brk = " class=brk" if kind == "proposal" and x.get("origin") == "solicitation" and i else ""
+        parts.append(f"<section{brk}>{'' if letter else '<h2>' + H.escape(x['title']) + '</h2>'}{ptable() if __import__('app.propgen', fromlist=['x']).base_key(x['key'], x.get('title', '')) == 'pricing' else ''}{body(x.get('body') or '[[ADD: this section has not been written yet]]', letter)}</section>")
+    open_items = [it for g in (readiness or {}).get("groups") or [] if g["mandatory"] for it in g["items"]]
+    draft_box = "" if final else (f"<div class=todo><b>Working draft: {len(open_items)} item(s) still to do before submission.</b><ul>{''.join('<li>' + H.escape(it['text'][:180]) + '</li>' for it in open_items[:12])}</ul></div>" if open_items else "<div class=todo><b>Working draft.</b></div>")
+    name = H.escape(cd.get("name") or ""); sol = H.escape(rv.get("sol_number") or "")
+    ids = " · ".join(x for x in (f"UEI {cd['uei']}" if cd.get("uei") else "", f"CAGE {cd['cage_code']}" if cd.get("cage_code") else "") if x)
+    cover = (f"<div class=cover><h1>{H.escape(rv.get('title') or prop.get('title') or 'Proposal')}</h1><div class=sub>{('Solicitation ' + sol) if sol else ''}</div><div class=sub>{H.escape(agency_name(rv.get('agency')))}</div>"
+             f"<div class=sub style='margin-top:40px'><b>Submitted by {name}</b></div><div class=sub>{H.escape(ids)}</div></div>") if kind == "proposal" else \
+            f"<div class=lh><div class=co>{name}</div><div class=ids>{H.escape(ids)}{(' · ' + H.escape((prop.get('answers') or {}).get('poc', ''))) if (prop.get('answers') or {}).get('poc') else ''}</div></div>"
+    wm = "" if final else "<div class=wm>WORKING DRAFT, NOT FOR SUBMISSION</div>"
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{H.escape(prop.get('title') or 'Proposal')}</title>
+<style>@page{{size:letter;margin:1in}}body{{font:{size}pt/1.4 '{font}',Calibri,Arial,sans-serif;color:#111;max-width:6.5in;margin:0 auto;padding:.4in 16px}}
+h1{{font-size:22pt;color:#1f3a5f;text-align:center;margin:1.6in 0 10px}}.cover{{page-break-after:always;text-align:center}}.sub{{font-size:12pt;color:#555;margin:4px 0}}
+h2{{font-size:{size + 4}pt;color:#1f3a5f;margin:18px 0 6px;page-break-after:avoid}}h3{{font-size:{size + 1}pt;color:#1f3a5f;margin:12px 0 4px;page-break-after:avoid}}
+section.brk{{page-break-before:always}}p{{margin:0 0 6px}}li{{margin:0 0 3px}}mark{{background:#ff0;font-weight:700}}
+.lh{{border-bottom:2px solid #1f3a5f;padding-bottom:6px;margin-bottom:14px}}.co{{font-size:16pt;font-weight:700;color:#1f3a5f}}.ids{{font-size:9pt;color:#555}}
+.todo{{border:1px solid #e0a000;background:#fff4e5;padding:8px 12px;font-size:9.5pt;margin:0 0 14px}}.todo ul{{margin:4px 0 0 18px;padding:0}}
+.wm{{position:fixed;bottom:.3in;left:0;right:0;text-align:center;color:#b02418;font:700 9pt Arial}}
+table.pt{{border-collapse:collapse;width:100%;margin:6px 0 12px;font-size:{size - 1}pt}}.pt th{{background:#1f3a5f;color:#fff;text-align:left;padding:4px 6px}}.pt td{{border:1px solid #999;padding:4px 6px}}.n{{text-align:right}}
+.noprint{{background:#eef4fb;border:1px solid #9bb7d6;padding:8px 12px;font-size:10pt;margin-bottom:12px}}@media print{{.noprint{{display:none}}body{{padding:0}}}}</style></head><body>
+<div class="noprint">Use your browser's Print command and choose "Save as PDF".{'' if final else ' This is a working draft: highlighted [[...]] items still need you.'}</div>{wm}
+{cover}{draft_box}{''.join(parts)}</body></html>"""

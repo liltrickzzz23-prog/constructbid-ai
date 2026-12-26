@@ -1,0 +1,814 @@
+"""Proposal preparation, second generation (Dec 26 assignment, Phase 2).
+
+What this adds on top of app/proposal.py:
+- requirement_items(): every requirement the notice supports, each with a category, a level (explicitly required,
+  recommended, unknown, needs confirmation, needs attachment review), the notice's own words and where they came from.
+- response_kind(): quote, sealed bid or proposal, so a simple request for quotes gets a short response and not a
+  twelve-section technical proposal.
+- plan(): sections for that kind of response, each with guidance (what belongs, why, what is known, what is missing,
+  what can be reused, what to verify) and project-specific questions in plain English.
+- notes_to_prose() and draft(): turn the contractor's own answers and notes, the company profile, selected records and
+  the solicitation's documented scope into working proposal language. Nothing is invented: anything a section needs
+  that the contractor hasn't supplied stays a visible [[ADD: ...]] marker.
+- claim_check(): finds statements that need proof (certifications, licenses, past performance, references, years,
+  employee counts, safety statistics, equipment ownership, bonding, insurance, schedules, materials, pricing,
+  capabilities, technical commitments, site visits, acknowledgments) and says whether anything the contractor entered
+  supports them. Used on AI output, suggested text and the contractor's own text alike.
+- readiness(): what is left, grouped the way a contractor works through it, each item linked to where it is fixed.
+  Progress counts only what this solicitation requires.
+
+Nothing here calls an AI service, signs, submits or sends anything.
+"""
+import re
+from datetime import date
+
+MARK = re.compile(r"\[\[(ADD|CONFIRM):\s*([^\]]+?)\]\]")
+
+# ================================================================== requirements
+LEVELS = {
+    "required": "Explicitly required",
+    "recommended": "Recommended",
+    "unknown": "Unknown: not in the notice text",
+    "confirm": "Requires confirmation",
+    "attachment": "Requires attachment review",
+}
+CATS = [
+    ("format", "Response format"), ("submission", "How and where to submit"), ("deadline", "Deadline"),
+    ("questions", "Questions deadline"), ("site_visit", "Site visit"), ("amendments", "Amendments and acknowledgments"),
+    ("forms", "Required forms"), ("signatures", "Signatures"), ("pricing", "Pricing"), ("technical", "Scope and technical requirements"),
+    ("evaluation", "How offers are evaluated"), ("past_performance", "Past performance"), ("experience", "Experience and licensing"),
+    ("bonding", "Bonding and insurance"), ("eligibility", "Set-aside and eligibility"), ("page_limits", "Page limits"),
+    ("formatting", "Formatting"), ("attachments", "Attachments"), ("disqualifiers", "Could disqualify an offer"),
+]
+CAT_LABEL = dict(CATS)
+
+MUST = re.compile(r"\b(shall|must|is required|are required|required to|mandatory|will not be (considered|accepted|evaluated)|failure to)\b", re.I)
+SHOULD = re.compile(r"\b(should|encouraged|recommended|strongly suggest|may wish)\b", re.I)
+
+
+def _sentences(text):
+    t = " ".join((text or "").replace("\u2019", "'").split())
+    parts = re.split(r"(?<=[.;!?])\s+(?=[A-Z0-9(\"'*])", t)
+    return [p.strip() for p in parts if len(p.strip()) > 3]
+
+
+def _find(sents, pat, limit=3):
+    rx = re.compile(pat, re.I); out = []
+    for s in sents:
+        if rx.search(s) and s not in out:
+            out.append(s[:320])
+            if len(out) >= limit: break
+    return out
+
+
+def _level(s, default="required"):
+    if MUST.search(s): return "required"
+    if SHOULD.search(s): return "recommended"
+    return default
+
+
+def response_kind(o, text):
+    """'quote', 'sealed_bid' or 'proposal', with the words that decided it. 'proposal' when nothing says otherwise."""
+    t = text or ""; typ = (o.get("sam_type") or o.get("type") or "").lower()
+    tests = [
+        ("sealed_bid", r"\binvitation for bids?\b|\bIFB\b|\bsealed bids?\b|\bbid opening\b|publicly opened"),
+        ("quote", r"\brequest for quot\w+\b|\bRFQ\b|\bquot(e|es|ation|ations)\b[^.]{0,30}\b(must|shall|will|are|is)\b[^.]{0,12}\b(submitted|received|requested|due|accepted|evaluated|emailed)\b|\bsubmit (a |your )?quot\w+|\bSF[\s-]*18\b|simplified acquisition|\bFAR (part )?13\b"),
+        ("proposal", r"\brequest for proposals?\b|\bRFP\b|\bproposals? (are|is|will be|shall be) (due|evaluated|submitted)|\bvolume\s+(?:[ivx]+|\d)\b|best value|trade-?off"),
+    ]
+    found = {}
+    for k, pat in tests:
+        m = re.search(pat, t, re.I)
+        if m: found[k] = " ".join(t[max(0, m.start() - 80): m.end() + 120].split())
+    if "sealed_bid" in found: return {"kind": "sealed_bid", "label": "Sealed bid", "quote": found["sealed_bid"]}
+    if "quote" in found and "proposal" not in found: return {"kind": "quote", "label": "Request for quotes", "quote": found["quote"]}
+    if "combined synopsis" in typ and "proposal" not in found:
+        return {"kind": "quote", "label": "Request for quotes", "quote": f"Notice type: {o.get('sam_type') or o.get('type')}"}
+    if "proposal" in found: return {"kind": "proposal", "label": "Proposal", "quote": found["proposal"]}
+    if "quote" in found: return {"kind": "quote", "label": "Request for quotes", "quote": found["quote"]}
+    return {"kind": "proposal", "label": "Proposal (assumed: the notice text doesn't say)", "quote": ""}
+
+
+WORK_VERBS = r"(remov\w*|replac\w*|install\w*|repair\w*|renovat\w*|construct\w*|demolish\w*|demolition|furnish\w*|provid\w* (all )?(labor|material)|upgrad\w*|abat\w*|pav\w*|re-?roof\w*|paint\w*|excavat\w*|modif\w*|refurbish\w*|retrofit\w*)"
+
+
+def scope_points(text, limit=6):
+    """Sentences that describe the physical work, in the notice's words."""
+    out = []
+    for s in _sentences(text):
+        if any(re.search(p, s, re.I) for p, _ in CONSTRAINTS): continue
+        if re.search(WORK_VERBS, s, re.I) and not re.search(r"\b(this is a|request for (proposals?|quot\w+)|set-?aside|combined synopsis|amendment|questions?|e-?mail|submit|due date|offeror|quot(e|er)s? (must|shall)|sam\.gov|registration|clause|FAR \d|DFARS)\b", s, re.I) and 25 < len(s) < 420:
+            out.append(s)
+            if len(out) >= limit: break
+    return out
+
+
+CONSTRAINTS = [
+    (r"\boccupied\b|remain(s)? in (operation|use|service)|during normal (business|working) hours|occupants?", "Work in an occupied or operating facility"),
+    (r"working hours|work hours|hours of (work|operation)|between \d{1,2}(:\d\d)?\s*(a\.?m\.?|p\.?m\.?)|weekends?|after[- ]hours", "Limits on working hours"),
+    (r"base access|installation access|security (clearance|escort|badge)|background check|DBIDS|escort(ed)? at all times|REAL ID", "Site access and security requirements"),
+    (r"\bphas(e|es|ed|ing)\b|sequenc(e|ing)", "Phasing or sequencing"),
+    (r"period of performance|within \d+ (calendar |working )?days|completion (date|time)|days after (notice to proceed|award|receipt)", "Period of performance"),
+    (r"asbestos|lead[- ]based paint|hazardous (material|waste)|\bmold\b|PCBs?", "Hazardous materials"),
+    (r"warrant(y|ies)", "Warranty requirements"),
+    (r"submittals?|shop drawings|product data", "Submittals"),
+    (r"EM[- ]?385|accident prevention plan|activity hazard analys|site safety", "Safety plan requirements (EM 385-1-1 or similar)"),
+    (r"davis[- ]bacon|wage determination|prevailing wage", "Prevailing wage (wage determination)"),
+]
+
+
+def requirement_items(o, cd, rec, text, today=None, attachments=None):
+    """Every requirement the evidence supports. Each item: cat, label, text, level, quote, source."""
+    today = today or date.today(); text = text or ""
+    S = _sentences(text); items = []
+    def add(cat, txt, level, quote="", source="notice_text", key=None):
+        items.append({"id": key or f"{cat}_{len([i for i in items if i['cat'] == cat]) + 1}", "cat": cat, "cat_label": CAT_LABEL[cat],
+                      "text": txt, "level": level, "level_label": LEVELS[level], "quote": quote, "source": source})
+    rk = response_kind(o, text)
+    add("format", f"Response type: {rk['label']}.", "required" if rk["quote"] else "unknown", rk["quote"], "notice_text" if rk["quote"] else "missing", "format_kind")
+    # submission
+    subs = 0
+    for pat, lab in (
+        (r"(submit|send|e-?mail)\w*[^.]{0,80}?\b([\w.+-]+@[\w-]+(?:\.[\w-]+)+)", "By email"),
+        (r"\bPIEE\b|piee\.eb\.mil", "Through PIEE"), (r"(through|via|in) (sam\.gov|the sam)", "Through SAM.gov"),
+        (r"hand[- ]?deliver|hand[- ]?carried|sealed envelope|(?<!e-)(?<!e)\bmail(ed)? to\b|by (u\.?s\.? )?mail\b", "Hard copy (hand delivery or mail)"),
+        (r"(fedconnect|bonfire|\beva\b|\bemma\b|jaggaer)", "Through an agency portal")):
+        m = re.search(pat, text, re.I)
+        if m:
+            s = next((x for x in S if m.group(0)[:30] in x), m.group(0))
+            extra = f" to {m.group(2)}" if lab == "By email" and m.lastindex and m.lastindex >= 2 else ""
+            add("submission", lab + extra + ".", "required", s[:320]); subs += 1
+    if not subs: add("submission", "How and where to submit isn't in the notice text.", "unknown", "", "missing")
+    # deadline
+    raw = o.get("response_deadline_raw") or ""; due = (o.get("due_date") or "")[:10]
+    if due:
+        tz = raw[19:22] if len(raw) >= 22 else ""
+        zone = {"-05": "Eastern", "-04": "Eastern", "-06": "Central", "-07": "Mountain", "-08": "Pacific"}.get(tz, "")
+        when = date.fromisoformat(due).strftime("%A, %B %-d, %Y")
+        if len(raw) >= 16 and raw[10:11] == "T":
+            h, mi = int(raw[11:13]), raw[14:16]; ap = "PM" if h >= 12 else "AM"; h = h % 12 or 12
+            when += f" at {h}:{mi} {ap}" + (f" {zone} time" if zone else "")
+        add("deadline", f"Offers due {when}.", "required" if zone or len(raw) < 16 else "confirm", f"SAM.gov response date: {raw or due}", "notice_field", "deadline")
+        if len(raw) >= 16 and not zone: add("deadline", "The deadline's time zone isn't stated in a way we can read. Confirm it in the solicitation.", "confirm", raw, "notice_field", "deadline_tz")
+    else:
+        add("deadline", "No response deadline is published.", "confirm", "", "missing", "deadline")
+    for s in _find(S, r"(questions|inquiries|RFIs?|requests for information)[^.]{0,140}(no later than|by|due|before|deadline)", 2):
+        add("questions", "Questions must be sent by the date the notice gives.", "required" if MUST.search(s) or "no later than" in s.lower() else "recommended", s)
+    for s in _find(S, r"site visit|pre-?bid (conference|meeting|walk)|pre-?proposal (conference|meeting)|site walk|organized site", 2):
+        mand = re.search(r"mandatory|required|must attend|shall attend", s, re.I) and not re.search(r"not (mandatory|required)", s, re.I)
+        add("site_visit", "Site visit: " + ("attendance is mandatory." if mand else "offered; attending is strongly advised."), "required" if mand else "recommended", s)
+    ams = {}
+    for m in re.finditer(r"\bamendment\s*(?:no\.?\s*)?(0*\d{1,4})\b", text, re.I):
+        n = int(m.group(1))
+        if 0 < n < 1000 and n not in ams: ams[n] = next((x for x in S if m.group(0) in x), m.group(0))[:320]
+    for n, q in sorted(ams.items()):
+        add("amendments", f"Amendment {n:04d} must be acknowledged with your offer.", "required", q, key=f"amend_{n:04d}")
+    for s in _find(S, r"acknowledg\w* (receipt of )?(all )?amendments?", 1):
+        if not ams: add("amendments", "Acknowledge every amendment as the solicitation instructs.", "required", s)
+    FORMS = [
+        (r"\bSF[\s-]*1442\b", "SF 1442 (Solicitation, Offer and Award, construction)", True),
+        (r"\bSF[\s-]*1449\b", "SF 1449 (Solicitation/Contract/Order for Commercial Products and Services)", True),
+        (r"\bSF[\s-]*33\b", "SF 33 (Solicitation, Offer and Award)", True), (r"\bSF[\s-]*18\b", "SF 18 (Request for Quotations)", True),
+        (r"\bSF[\s-]*24\b|\bbid bond\b|\bbid guarantee\b", "Bid guarantee (bid bond, SF 24)", True),
+        (r"\bSF[\s-]*30\b", "SF 30 (amendment acknowledgment)", True),
+        (r"52\.204-24|52\.204-26|52\.212-3|representations and certifications|reps (and|&) certs", "Representations and certifications (FAR 52.204-24/26, 52.212-3)", False),
+        (r"past performance questionnaire|\bPPQ\b", "Past performance questionnaires", False),
+        (r"subcontracting plan", "Subcontracting plan", False),
+    ]
+    for pat, name, sig in FORMS:
+        m = re.search(pat, text, re.I)
+        if m:
+            s = next((x for x in S if re.search(pat, x, re.I)), m.group(0))
+            add("forms", name, "required" if MUST.search(s) or sig else _level(s, "recommended"), s[:320], key="form_" + re.sub(r"[^a-z0-9]+", "_", name.lower())[:24])
+            if sig: add("signatures", f"{name.split(' (')[0]} must be signed by a person authorized to bind your company. ConstructBid never signs anything.", "required", s[:320], key="sig_" + re.sub(r"[^a-z0-9]+", "_", name.lower())[:24])
+    for s in _find(S, r"(signed|signature)[^.]{0,40}(authorized|official|binding)", 1):
+        add("signatures", "An authorized person must sign the offer.", "required", s)
+    PRICE = [(r"firm[- ]fixed[- ]price|\bFFP\b", "Firm-fixed price."), (r"lump[- ]sum", "Lump-sum price."), (r"unit price", "Unit prices are required for some items."),
+             (r"bid schedule|price schedule|schedule of (prices|items)|\bCLINs?\b|line items?", "Price every line item (CLIN) in the solicitation's schedule."),
+             (r"davis[- ]bacon|wage determination|prevailing wage", "Pricing must use the attached wage determination."),
+             (r"\boptions?\b[^.]{0,40}(priced|evaluated|years?)", "Option periods or option items must be priced.")]
+    for pat, lab in PRICE:
+        s = _find(S, pat, 1)
+        if s: add("pricing", lab, _level(s[0]), s[0])
+    if not any(i["cat"] == "pricing" for i in items): add("pricing", "Pricing format isn't in the notice text. Every offer needs a price; use the solicitation's schedule.", "unknown", "", "missing")
+    for s in scope_points(text, 6): add("technical", s, _level(s, "required"), s)
+    for lab, s in [(lab, _find(S, pat, 1)) for pat, lab in CONSTRAINTS]:
+        if s: add("technical", lab + ".", _level(s[0], "required"), s[0], key="constraint_" + re.sub(r"[^a-z]+", "_", lab.lower())[:24])
+    EVAL = [(r"lowest price technically acceptable|\bLPTA\b", "Lowest price technically acceptable: the lowest-priced offer that meets every technical requirement wins."),
+            (r"best value|trade-?off", "Best value: technical merit and past performance can outweigh a lower price."),
+            (r"lowest (responsive,? )?(and )?responsible (bidder|offeror)|sealed bid", "Sealed bid: price decides among responsive bids."),
+            (r"technically acceptable|technical acceptability|acceptable/unacceptable", "Technical acceptability is judged pass or fail."),
+            (r"price (will|shall) be evaluated|price evaluation", "Price is evaluated.")]
+    for pat, lab in EVAL:
+        s = _find(S, pat, 1)
+        if s: add("evaluation", lab, "required", s[0])
+    if not any(i["cat"] == "evaluation" for i in items): add("evaluation", "How offers are evaluated isn't in the notice text.", "unknown", "", "missing")
+    pps = _find(S, r"past performance", 4)
+    specific = [x for x in pps if re.search(r"\b(one|two|three|four|five|\d+)\s*(\(\d+\)\s*)?(similar|comparable|relevant|recent)?\s*(projects|contracts|references)\b|(within|in) the (last|past)", x, re.I)]
+    for s in (specific or pps[:1]):
+        n = re.search(r"\b(one|two|three|four|five|\d+)\s*(\(\d+\)\s*)?(similar|comparable|relevant|recent)?\s*(projects|contracts|references)\b", s, re.I)
+        yrs = re.search(r"(within|in) the (last|past) (\w+|\d+)\s*(\(\d+\)\s*)?years", s, re.I)
+        lab = "Past performance is part of the evaluation" + (f": {n.group(0)}" if n else "") + (f", {yrs.group(0)}" if yrs else "") + "."
+        add("past_performance", lab, _level(s), s)
+    for s in _find(S, r"(minimum of|at least|no less than)\s+(\w+|\d+)\s*(\(\d+\)\s*)?years?|licensed (in|by) the (state|commonwealth)|contractor'?s licen[cs]e|state licen[cs]e|certified (installer|applicator)|manufacturer[- ]certified", 3):
+        add("experience", "Experience or licensing requirement.", _level(s), s)
+    BOND = [(r"bid (bond|guarantee)[^.]{0,80}(\d+\s*(%|percent))", "Bid guarantee required (amount as stated)."), (r"bid (bond|guarantee)", "Bid guarantee required."),
+            (r"performance (and|&) payment bonds?|payment (and|&) performance bonds?|miller act", "Performance and payment bonds after award."),
+            (r"insurance|certificate of insurance|general liability|workers'? compensation", "Insurance requirements.")]
+    seen_b = set()
+    for pat, lab in BOND:
+        s = _find(S, pat, 1)
+        if s and s[0] not in seen_b: seen_b.add(s[0]); add("bonding", lab, _level(s[0]), s[0])
+    sa = (o.get("set_aside") or "").strip()
+    if sa and sa.lower() not in ("none", "n/a", "full & open", "no set aside used"):
+        add("eligibility", f"Set-aside: {sa}. Only eligible firms may submit.", "required", f"SAM.gov set-aside field: {sa}", "notice_field", "setaside")
+    elif sa: add("eligibility", f"Set-aside: {sa} (open to any responsible firm).", "required", f"SAM.gov set-aside field: {sa}", "notice_field", "setaside")
+    for s in _find(S, r"(active|current) (registration )?in (sam|the system for award management)|registered in sam", 1):
+        add("eligibility", "Active SAM.gov registration is required.", "required", s)
+    for c in ((rec or {}).get("assess") or {}).get("checks") or []:
+        if c.get("dim") == "eligibility" and c.get("source") in ("notice_text",) and c.get("quote"):
+            add("eligibility", c["text"], "required" if c.get("status") == "blocker" else "confirm", c["quote"][:320])
+    for s in _find(S, r"(not (to )?exceed|no more than|maximum of|limited to|shall not exceed)\s+(\w+|\d+)\s*(\(\d+\)\s*)?(single[- ]sided )?pages?|page limit", 3):
+        add("page_limits", "Page limit.", "required", s)
+    for s in _find(S, r"\b(1[0-2])[- ]?(point|pt)\b|times new roman|\barial\b|single[- ]spaced|double[- ]spaced|8\.5\s*(x|by|×)\s*11|(one|1)[- ]inch margins|searchable pdf|pdf format|file size|\.pdf\b", 3):
+        add("formatting", "Formatting instruction.", _level(s, "required"), s)
+    att = attachments or {}
+    if att.get("listed") and not att.get("reviewed"):
+        add("attachments", f"{att['listed']} attachment(s) are listed on SAM.gov and haven't been read here. Required forms, sections, pricing schedules and page limits are often only in them.", "attachment", "", "notice_field", "attachments")
+    elif re.search(r"statement of work|\bSOW\b|scope of work|drawings|specifications|see attach", text, re.I):
+        add("attachments", "The notice refers to documents (statement of work, drawings or specifications) that aren't part of the text here. Read them before pricing.", "attachment",
+            _find(S, r"statement of work|\bSOW\b|scope of work|drawings|specifications|see attach", 1)[0] if _find(S, r"statement of work|\bSOW\b|scope of work|drawings|specifications|see attach", 1) else "", key="attachments")
+    for s in _find(S, r"will not be (considered|accepted|evaluated)|shall be (rejected|deemed non-?responsive)|non-?responsive|late (proposals?|quotes?|offers?|bids?)|failure to [^.]{3,80}(will|shall|may) (result|render|be)", 4):
+        add("disqualifiers", "Could make an offer ineligible.", "required", s)
+    for cat in ("page_limits", "formatting", "site_visit", "questions"):
+        if not any(i["cat"] == cat for i in items):
+            add(cat, {"page_limits": "No page limit in the notice text.", "formatting": "No formatting instructions in the notice text.",
+                      "site_visit": "No site visit mentioned in the notice text.", "questions": "No questions deadline in the notice text."}[cat],
+                "attachment" if att.get("listed") else "unknown", "", "missing")
+    return {"kind": rk, "items": items, "categories": [{"cat": c, "label": l, "n": sum(1 for i in items if i["cat"] == c)} for c, l in CATS],
+            "levels": LEVELS}
+
+
+# ================================================================== plan and guidance
+Q = lambda qid, text, required=False, scope="proposal", help="", kind="text": {"id": qid, "q": text, "required": required, "scope": scope, "help": help, "kind": kind}
+
+QUESTIONS = {
+    "cover": [Q("signer", "Who signs offers for your company? Name and title.", True, "company", "Only a person authorized to bind the company."),
+              Q("poc", "Point of contact for this offer: name, phone and email.", True, "company"),
+              Q("validity_days", "How many days will your offer stay valid?", False, "proposal", "Use what the solicitation requires (often 60 or 90 days).", "number")],
+    "overview": [Q("years", "How many years has the company been in business?", False, "company", "Leave blank rather than guess. It will only appear if you fill it in.", "number"),
+                 Q("employees", "How many people do you employ (or typical crew size)?", False, "company", "Only an accurate number.", "number"),
+                 Q("strengths", "What should a contracting officer know about your company? Rough notes are fine.", False, "company")],
+    "understanding": [Q("site_known", "Anything you know about this site or building that affects the work? (access, occupancy, condition)", False),
+                      Q("site_visit_done", "Did you attend the site visit?", False, "proposal", "Only answer yes if you actually attended.", "yesno")],
+    "technical": [Q("approach", "How will you do the work, step by step? Rough notes are fine.", True, "proposal", "Example: tear off existing roof to deck; replace wet insulation; install 60-mil TPO; flash curbs; final inspection with the COR."),
+                  Q("materials", "Which materials or products will you use?", False, "proposal", "Only what you will actually use or what the specification names."),
+                  Q("equipment", "What equipment will you use? Say whether you own or rent it.", False),
+                  Q("protection", "How will you protect occupants, the building and the work area?", False),
+                  Q("inspections", "Which inspections or tests will you do?", False)],
+    "management": [Q("pm", "Who manages the project and how do you report progress?", False)],
+    "staffing": [Q("pm_name", "Project manager: name and relevant experience.", False, "proposal"),
+                 Q("super_name", "Site superintendent: name and relevant experience.", False, "proposal"),
+                 Q("crew", "Crew size at peak.", False, "proposal", "", "number"),
+                 Q("subs", "Which work will you subcontract, if any?", False)],
+    "schedule": [Q("duration", "How long will the work take after notice to proceed? (calendar days)", True, "proposal", "Must fit the period of performance in the solicitation.", "number"),
+                 Q("phases", "Main phases and rough durations.", False), Q("long_lead", "Any long-lead materials or equipment?", False)],
+    "quality": [Q("qc", "How do you check work before the government inspects it?", False, "company")],
+    "safety": [Q("safety_lead", "Who is responsible for safety on site?", False),
+               Q("hazards", "Hazards on this job and how you'll control them.", False),
+               Q("safety_stats", "EMR or other safety statistics to include. Only accurate, documented numbers.", False, "company")],
+    "subcontracting": [Q("subs", "Which work will you subcontract, if any?", False)],
+    "pricing": [Q("wd_used", "Does your price use the wage determination rates in the solicitation?", False, "proposal", "", "yesno")],
+    "capability": [Q("approach", "In a few lines, what will you provide and how?", True, "proposal", "A short description is enough for most quotes.")],
+    "past_performance": [],
+    "acknowledgments": [],
+    "documents": [],
+}
+
+GUIDE = {
+    "cover": ("A short letter that identifies the offer, the solicitation, any amendments you acknowledge, how long the offer stays valid and who to contact.",
+              "Contracting officers use it to log your offer and find your contact details.",
+              ["Who signs offers for your company", "Point of contact", "Offer validity"]),
+    "quote_letter": ("A one-page quotation letter: what you are quoting, the total price, amendments acknowledged, how long the quote is valid and who to contact.",
+                     "Small purchases are often awarded from a short quote; a full proposal is not expected.", ["Who signs", "Point of contact", "Total price"]),
+    "overview": ("Who you are, what you do, where, and the facts an evaluator needs: certifications, size status and bonding, only those you hold.",
+                 "It establishes you as a capable, eligible firm before the evaluator reads the details.", ["Years in business, only if accurate", "Employees, only if accurate"]),
+    "understanding": ("The agency's need in your words, the conditions that shape the work, and the risks you see.",
+                      "Evaluators look for proof you read the scope and understand the site, not a copy of it.", ["What you know about the site"]),
+    "technical": ("How you will perform the work, in order, with the materials, equipment, protection and inspections you will use.",
+                  "This is usually the main technical evaluation factor.", ["Your approach", "Materials", "Equipment", "Protection", "Inspections"]),
+    "management": ("Who runs the job, how decisions and changes are handled and how you report progress.", "Shows the agency who is accountable.", ["Project management approach"]),
+    "staffing": ("Key people you will actually assign and their relevant experience.", "Key personnel are often evaluated and may need to be named.", ["Project manager", "Superintendent", "Crew size"]),
+    "schedule": ("Duration after notice to proceed, major phases and long-lead items, within the required period of performance.", "Agencies check that your plan fits their timeline.", ["Duration", "Phases", "Long-lead items"]),
+    "quality": ("How you check your own work: inspections, testing, submittals and punch lists.", "Construction contracts usually require a contractor quality control program.", ["Your QC process"]),
+    "safety": ("Site safety for this job: who is responsible, hazards and controls. Safety statistics only if accurate and requested.", "Safety is often a pass/fail requirement on federal sites.", ["Safety lead", "Job hazards"]),
+    "past_performance": ("Comparable projects you completed, with customer, value, dates, scope and outcome.", "Past performance shows you have done this before; agencies may call your references.", ["Records from your Library"]),
+    "subcontracting": ("What you self-perform and what you subcontract.", "Agencies want to know who does the work.", ["Subcontracted work"]),
+    "pricing": ("Your price in the solicitation's format: lump sum, line items (CLINs) or unit prices.", "Every offer needs a price; most small awards are decided on it.", ["Your price lines"]),
+    "capability": ("A short statement of what you will provide and how.", "For quotes, a short technical description is usually enough to show your offer meets the requirement.", ["What you will provide"]),
+    "acknowledgments": ("Required forms, representations and certifications, and amendment acknowledgments.", "Missing forms or acknowledgments can make an offer ineligible.", ["Forms marked ready", "Amendments acknowledged"]),
+    "documents": ("Forms and supporting documents the solicitation requires.", "A missing form can make an offer non-responsive.", ["Forms marked ready"]),
+}
+
+STANDARD_TITLES = {
+    "cover": "Cover letter", "quote_letter": "Quotation letter", "overview": "Company overview", "understanding": "Understanding of the project",
+    "technical": "Technical approach", "management": "Project management", "staffing": "Staffing and key personnel", "schedule": "Schedule",
+    "quality": "Quality control", "safety": "Safety", "past_performance": "Relevant past performance", "subcontracting": "Subcontracting approach",
+    "pricing": "Price", "capability": "Technical capability", "acknowledgments": "Forms, representations and acknowledgments",
+    "documents": "Required supporting documents",
+}
+
+
+def plan(req, rv_old=None):
+    """Sections for this kind of response. 'required' only with evidence. 'included' = shown by default."""
+    kind = req["kind"]["kind"]; items = req["items"]
+    has = lambda cat, lvl=None: any(i["cat"] == cat and i["source"] != "missing" and (lvl is None or i["level"] == lvl) for i in items)
+    ev = " ".join(i["text"].lower() + " " + i["quote"].lower() for i in items if i["cat"] == "evaluation")
+    def sec(key, required, why, included=True, origin="standard", title=None):
+        return {"key": key, "title": title or STANDARD_TITLES[key], "origin": origin, "required": required, "why": why, "body": "", "status": "empty",
+                "included": included or required, "reviewed": False}
+    out = []
+    if kind == "quote":
+        out.append(sec("quote_letter", True, "A quote must identify your firm, the solicitation, your price and how long it is valid."))
+        out.append(sec("pricing", True, "Every quote needs a price in the format the solicitation asks for."))
+        tech = has("evaluation") and re.search(r"technical|acceptab|capabilit", ev)
+        out.append(sec("capability", bool(tech), "The notice evaluates technical acceptability." if tech else "Short description of what you will provide. Include it if the solicitation asks for one.", bool(tech)))
+        pp = has("past_performance")
+        out.append(sec("past_performance", pp, "The notice evaluates past performance." if pp else "Include only if the solicitation asks for it.", pp))
+        out.append(sec("acknowledgments", has("forms") or has("amendments"), "The notice names forms or amendments to return with the quote." if (has("forms") or has("amendments")) else "Forms and acknowledgments, if any.", True))
+        return out
+    if kind == "sealed_bid":
+        out.append(sec("pricing", True, "A sealed bid is the completed bid form and price schedule. Price decides among responsive bids."))
+        out.append(sec("acknowledgments", True, "Bid forms, bid guarantee, representations and amendment acknowledgments make the bid responsive."))
+        out.append(sec("cover", False, "Optional for sealed bids; some contractors include a short transmittal letter.", False))
+        return out
+    # proposal: solicitation volumes first (from the old review), then evidenced sections, then optional ones left out
+    vols = (rv_old or {}).get("sections_required") or []
+    if any(re.match(r"volume\s+([ivx]+|\d)", v["name"], re.I) for v in vols):
+        vols = [v for v in vols if re.match(r"volume\s+([ivx]+|\d)", v["name"], re.I)]      # named volumes win over passing mentions
+    for v in vols:
+        out.append({"key": "sol_" + re.sub(r"[^a-z0-9]+", "_", v["name"].lower()).strip("_")[:30], "title": v["name"], "origin": "solicitation", "required": True,
+                    "why": v["quote"], "body": "", "status": "empty", "included": True, "reviewed": False})
+    named = " ".join(s["title"].lower() for s in out)
+    WORD = {"past_performance": "past performance", "pricing": "price", "technical": "technical", "staffing": "staff", "management": "management",
+            "schedule": "schedule", "quality": "quality", "safety": "safety", "understanding": "understanding", "overview": "overview",
+            "cover": "cover", "subcontracting": "subcontract", "acknowledgments": "acknowledg"}
+    def want(key, required, why, included):
+        if out and WORD.get(key, key) in named: return
+        out.append(sec(key, required, why, included))
+    want("cover", False, "Commonly included with a proposal; the notice text doesn't require it.", True)
+    want("overview", False, "Commonly included; the notice text doesn't require it.", True)
+    tech_req = bool(re.search(r"technical", ev))
+    want("understanding", False, "Shows you read the scope. Included because a technical approach is expected." if tech_req else "Optional; helps a best-value evaluation.", tech_req or kind == "proposal")
+    want("technical", tech_req, next((i["quote"] for i in items if i["cat"] == "evaluation" and "technical" in (i["text"] + i["quote"]).lower()), "Most construction proposals describe the approach. Not named in the notice text."), True)
+    pp = has("past_performance")
+    want("past_performance", pp, next((i["quote"] for i in items if i["cat"] == "past_performance"), "Include only if the solicitation asks for it."), pp)
+    want("schedule", False, "Usually expected for construction; not named in the notice text.", has("technical"))
+    want("staffing", False, "Include if the solicitation asks for key personnel.", False)
+    want("management", False, "Include if the solicitation asks for a management approach.", False)
+    want("quality", False, "Often required for construction contracts (contractor quality control).", False)
+    want("safety", False, "Often required on federal sites; include if the solicitation asks.", bool(any(i["cat"] == "technical" and "Safety plan" in i["text"] for i in items)))
+    want("subcontracting", False, "Include if the solicitation asks.", False)
+    want("pricing", True, "Every offer needs a price in the format the solicitation requires.", True)
+    want("acknowledgments", has("forms") or has("amendments"), "Forms, representations and amendment acknowledgments named in the notice.", True)
+    return out
+
+
+def base_key(key, title=""):
+    """The standard kind of section a solicitation-named section is: 'Volume III - Price' -> pricing."""
+    if not key.startswith("sol_"): return key
+    t = (title or key).lower()
+    for pat, b in ((r"price|cost|pricing", "pricing"), (r"past performance|experience|references", "past_performance"), (r"staff|personnel", "staffing"),
+                   (r"management", "management"), (r"schedule", "schedule"), (r"safety", "safety"), (r"quality", "quality"), (r"small business|subcontract", "subcontracting")):
+        if re.search(pat, t): return b
+    return "technical"
+
+
+def guidance(key, req, cd, answers, picks, lib, title=""):
+    """What belongs, why, what's known, what's missing, what can be reused, what to verify."""
+    base = base_key(key, title)
+    base = base if base in GUIDE else "documents"
+    what, why, _ = GUIDE.get(base, GUIDE["documents"])
+    qs = QUESTIONS.get(base, [])
+    have, missing, reuse, verify = [], [], [], []
+    for q in qs:
+        v = (answers or {}).get(q["id"])
+        (have if (v not in (None, "", [])) else missing).append(q["q"] + (" (needed)" if q["required"] else ""))
+    if base in ("overview", "cover", "quote_letter"):
+        for lab, v in (("Company name", cd.get("name")), ("UEI", cd.get("uei")), ("CAGE", cd.get("cage_code")), ("Services", ", ".join(cd.get("services") or [])),
+                       ("Service area", ", ".join(cd.get("regions") or [])), ("Certifications", ", ".join(cd.get("certifications") or [])), ("Bonding", cd.get("bonding_capacity"))):
+            if v: have.append(f"{lab} (from your company profile)")
+        if not cd.get("uei"): missing.append("UEI (add it in Settings so every proposal can use it)")
+    if base == "past_performance":
+        n = len((picks or {}).get("past_performance") or [])
+        (have if n else missing).append(f"{n} past performance record(s) selected" if n else "Select comparable projects from your Library")
+        reuse += [p.get("project_name") for p in (lib or {}).get("past_performance") or []][:6]
+    if base == "understanding":
+        sp = [i for i in req["items"] if i["cat"] == "technical"]
+        if sp: have.append(f"{len(sp)} scope statement(s) and conditions from the solicitation")
+        else: missing.append("The scope of work isn't in the notice text; read the statement of work")
+    if base == "pricing": verify += ["Every line item in the solicitation's schedule is priced", "Wage determination rates are used where required", "Totals add up"]
+    if base == "acknowledgments": verify += ["Every required form is complete and signed by an authorized person", "Every amendment is acknowledged the way the solicitation says"]
+    if base in ("technical", "capability", "understanding"): verify += ["Methods and materials match the specifications", "Nothing promises more than you will do"]
+    if base == "overview": verify += ["Certifications listed are current in SAM.gov", "Size status is right for this NAICS code"]
+    if base == "safety": verify += ["Safety statistics are accurate and documented"]
+    if base == "schedule": verify += ["Duration fits the period of performance"]
+    for s in (lib or {}).get("snippets") or []:
+        if s.get("category") in {"overview": ("capability",), "safety": ("safety",), "quality": ("quality",), "staffing": ("personnel",), "management": ("management",)}.get(base, ()):
+            reuse.append(s.get("title"))
+    return {"what": what, "why": why, "have": have, "missing": missing, "reuse": [r for r in reuse if r], "verify": verify, "questions": qs}
+
+
+# ================================================================== notes to prose
+ABBR = [(r"\bw/o\b", "without"), (r"\bw/(?=\s|\w)", "with "), (r"\binsul\.?(?=\s|$|,|;)", "insulation"), (r"\bBUR\b", "built-up roof"),
+        (r"\bmfr\.?\b", "manufacturer"), (r"\bequip\.?(?=\s|$)", "equipment"), (r"\bapprox\.?\b", "approximately"), (r"\bmin\.?\b(?=\s*\d)", "minimum"),
+        (r"\bea\.?\b", "each"), (r"\bqty\b", "quantity"), (r"\bincl\.?\b", "including"), (r"\bthru\b", "through"), (r"\s&\s", " and "),
+        (r"\bb/c\b", "because"), (r"\bbldg\.?\b", "building"), (r"\bsq\.? ?ft\.?\b", "square feet"), (r"\bLF\b", "linear feet"),
+        (r"\bpm\b(?![:\d])", "project manager"), (r"\bsupt\.?\b", "superintendent"), (r"\bmgr\b", "manager"), (r"\bdept\.?\b", "department"),
+        (r"\bgovt\b", "government"), (r"\bntp\b", "notice to proceed"), (r"\bqc\b", "quality control"), (r"\bppe\b", "PPE")]
+VERBS = ("remove", "install", "replace", "provide", "protect", "coordinate", "demolish", "dispose", "haul", "inspect", "test", "repair", "flash", "seal",
+         "prime", "paint", "patch", "clean", "set", "furnish", "mobilize", "demobilize", "submit", "schedule", "verify", "survey", "tear", "strip",
+         "pour", "form", "excavate", "backfill", "compact", "frame", "hang", "tape", "finish", "wire", "pull", "terminate", "commission", "balance",
+         "start", "train", "document", "photograph", "restore", "patch", "erect", "maintain", "monitor", "stage", "secure", "fence", "cover",
+         "notify", "meet", "review", "obtain", "apply", "lay", "cut", "weld", "anchor", "fasten", "insulate", "caulk", "grind", "sand", "shore",
+         "rent", "use", "hoist", "load", "lift", "deliver", "dry-in", "assign", "perform", "complete", "conduct", "hold", "keep", "work")
+
+
+def _clean_line(s):
+    s = s.strip().strip("-•*").strip()
+    s = re.sub(r"^\d+[.)]\s*", "", s)
+    for pat, rep in ABBR: s = re.sub(pat, rep, s, flags=re.I)
+    s = re.sub(r"\s+", " ", s).strip(" ;,")
+    return s
+
+
+def notes_to_prose(notes, subject="we"):
+    """Contractor's rough notes -> proposal sentences. Keeps every fact as written; adds no new ones."""
+    pre = notes or ""
+    for pat, rep in ABBR: pre = re.sub(pat, rep, pre, flags=re.I)
+    raw = [x for x in re.split(r"\n|;|(?<=[a-z]{3}\.)\s+(?=[A-Z])", pre) if x.strip()]
+    lines = []
+    for r in raw:
+        s = _clean_line(r)
+        if not s: continue
+        first = s.split()[0].lower()
+        if first in ("own", "owns"):
+            s = f"{subject.capitalize()} own {' '.join(s.split()[1:])}"
+        elif first in VERBS or (first.endswith("e") and first[:-1] in VERBS):
+            s = f"{subject.capitalize()} will {s[0].lower() + s[1:]}"
+        elif re.match(r"^(i|we)\b", s, re.I):
+            s = re.sub(r"^i\b", "We", s, flags=re.I); s = s[0].upper() + s[1:]
+        else:
+            s = s[0].upper() + s[1:]
+        if not s.endswith((".", "!", "?", ":")): s += "."
+        lines.append(s)
+    return lines
+
+
+def _para(lines, bullets_from=3):
+    if not lines: return ""
+    return "\n".join("- " + l for l in lines) if len(lines) >= bullets_from else " ".join(lines)
+
+
+# ================================================================== drafting
+def _money(v):
+    v = float(v or 0)
+    return f"${v / 1e6:,.1f} million" if v >= 1e6 else f"${v:,.0f}"
+
+
+def price_total(lines):
+    tot = 0.0; ok = True
+    for l in lines or []:
+        try: tot += float(l.get("qty") or 1) * float(l.get("unit_price") or 0)
+        except (TypeError, ValueError): ok = False
+    return round(tot, 2), ok
+
+
+def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, agency=""):
+    """Working proposal text from the contractor's answers, profile and records plus the solicitation's own scope.
+    Returns (text, sources) where sources lists what each part came from."""
+    A = {k: (str(v).strip() if v is not None else "") for k, v in (answers or {}).items()}
+    name = cd.get("name") or "[[ADD: company name]]"
+    sol = (rv_old or {}).get("sol_number") or "[[ADD: solicitation number]]"
+    title_n = (rv_old or {}).get("title") or "[[ADD: project title]]"
+    src = []
+    items = req["items"]
+    amend = [i for i in items if i["cat"] == "amendments" and i["id"].startswith("amend_")]
+    base = base_key(key, title)
+    def need(qid, label): return A.get(qid) or f"[[ADD: {label}]]"
+    if base in ("cover", "quote_letter"):
+        src += ["company profile", "your answers", "solicitation (number, title, amendments)"]
+        tot, _ = price_total(price_lines)
+        body = [f"{name} is pleased to submit this {'quotation' if base == 'quote_letter' else 'offer'} in response to solicitation {sol}, {title_n}."]
+        if base == "quote_letter":
+            body.append(f"Our total quoted price is {_money(tot)}, as itemized in the price schedule." if tot else "Our quoted price is itemized in the price schedule. [[ADD: total price]]")
+        if amend: body.append(f"We acknowledge amendment{'s' if len(amend) > 1 else ''} {', '.join(i['id'][6:] for i in amend)}. [[CONFIRM: every amendment is acknowledged the way the solicitation requires]]")
+        body.append(f"This {'quotation' if base == 'quote_letter' else 'offer'} remains valid for {A['validity_days']} calendar days from the due date." if A.get("validity_days")
+                    else "This offer remains valid for [[ADD: number of days the solicitation requires]] calendar days from the due date.")
+        body.append(f"Please direct questions about this {'quotation' if base == 'quote_letter' else 'offer'} to {need('poc', 'point of contact: name, phone and email')}.")
+        ids = ", ".join(x for x in (f"UEI {cd['uei']}" if cd.get("uei") else "", f"CAGE {cd['cage_code']}" if cd.get("cage_code") else "") if x)
+        sig = A.get("signer") or "[[ADD: name and title of the person authorized to sign]]"
+        return "\n\n".join(["Contracting Officer\n" + (agency or "[[ADD: agency]]"), f"Subject: Solicitation {sol}, {title_n}"] + body
+                           + ["Sincerely,", f"{sig}\n{name}" + (f"\n{ids}" if ids else "\n[[ADD: UEI and CAGE code]]")]), src
+    if base == "overview":
+        src += ["company profile", "your answers"]
+        svc = ", ".join(cd.get("services") or []) or "[[ADD: the work you perform]]"
+        p1 = f"{name} provides {svc}" + (f" for public and private clients in {', '.join(cd.get('regions'))}." if cd.get("regions") else ".")
+        facts = []
+        if A.get("years"): facts.append(f"The company has been in business for {A['years']} years.")
+        if A.get("employees"): facts.append(f"We employ {A['employees']} people.")
+        if cd.get("bonding_capacity"): facts.append(f"Our single-project bonding capacity is {_money(cd['bonding_capacity'])}" + (f" and our aggregate capacity is {_money(cd['aggregate_bonding'])}." if cd.get("aggregate_bonding") else ".") + " [[CONFIRM: your surety will support this amount for this project]]")
+        if cd.get("certifications"): facts.append(f"{name} holds the following certifications: {', '.join(cd['certifications'])}. [[CONFIRM: each is current in SAM.gov]]")
+        if cd.get("small_business") is True: facts.append(f"{name} is a small business. [[CONFIRM: small under the size standard for this solicitation's NAICS code]]")
+        ids = ", ".join(x for x in (f"UEI {cd['uei']}" if cd.get("uei") else "", f"CAGE code {cd['cage_code']}" if cd.get("cage_code") else "") if x)
+        if ids: facts.append(f"Registration: {ids}.")
+        strengths = _para(notes_to_prose(A.get("strengths", "")), 3)
+        parts = [p1, " ".join(facts)] + ([strengths] if strengths else [])
+        if not A.get("years") and not A.get("employees") and not strengths:
+            parts.append("[[ADD: optional: years in business, employees and recent comparable work, only what is accurate]]")
+        return "\n\n".join(p for p in parts if p), src
+    if base == "understanding":
+        scope = [i for i in items if i["cat"] == "technical" and not i["id"].startswith("constraint_")]
+        cons = [i for i in items if i["id"].startswith("constraint_")]
+        src += ["solicitation scope (quoted)", "your answers"]
+        ag = agency or "The agency"
+        lines = [f"{ag} requires the following work under solicitation {sol}:"]
+        lines += ["- " + _shorten(i["quote"]) for i in scope[:6]] if scope else ["- [[ADD: the work described in the statement of work]]"]
+        if cons:
+            byq = {}
+            for i in cons[:8]: byq.setdefault(i["quote"], []).append(i["text"].rstrip("."))
+            lines += ["", "Conditions that shape how the work is done:"] + [f"- {' and '.join(v)}: \u201c{_shorten(q, 180)}\u201d" for q, v in byq.items()]
+        site = notes_to_prose(A.get("site_known", ""))
+        if site: lines += ["", "What we know about the site:"] + ["- " + s for s in site]
+        if A.get("site_visit_done", "").lower() in ("yes", "y", "true"): lines += ["", "Our team attended the site visit. [[CONFIRM: who attended and when]]"]
+        lines += ["", "[[ADD: optional: in two or three sentences, the risks you see on this job and how your approach addresses them]]"]
+        return "\n".join(lines), src
+    if base in ("technical", "capability"):
+        src += ["your answers"]
+        out = []
+        ap = notes_to_prose(A.get("approach", ""))
+        out += (["Approach"] + ["- " + s for s in ap]) if ap else ["Approach", "[[ADD: how you will do the work, step by step]]"]
+        for qid, head in (("materials", "Materials"), ("equipment", "Equipment"), ("protection", "Protection of the building, occupants and work area"), ("inspections", "Inspections and testing")):
+            ln = notes_to_prose(A.get(qid, ""))
+            if ln: out += ["", head] + ["- " + s for s in ln]
+        if base == "technical" and not any(A.get(q) for q in ("materials", "equipment", "protection", "inspections")):
+            out += ["", "[[ADD: optional: materials, equipment, protection and inspections, only what you will actually do]]"]
+        return "\n".join(out), src
+    if base == "staffing":
+        src += ["your answers"]
+        out = []
+        if A.get("pm_name"): out.append(f"Project manager: {_clean_line(A['pm_name'])}.")
+        if A.get("super_name"): out.append(f"Site superintendent: {_clean_line(A['super_name'])}.")
+        if A.get("crew"): out.append(f"Peak crew size: {A['crew']} workers.")
+        sub = notes_to_prose(A.get("subs", ""))
+        if sub: out += ["", "Subcontracted work:"] + ["- " + s for s in sub]
+        return "\n".join(out) if out else "[[ADD: key people you will assign, with their relevant experience]]", src
+    if base == "schedule":
+        src += ["your answers", "solicitation"]
+        pop = next((i for i in items if i["id"] == "constraint_period_of_performance"), None)
+        out = [f"We will complete the work within {A['duration']} calendar days after notice to proceed." if A.get("duration") else "[[ADD: duration in calendar days after notice to proceed]]"]
+        if pop: out.append(f"The solicitation states: \u201c{_shorten(pop['quote'], 200)}\u201d" + (" [[CONFIRM: your duration fits this]]" if A.get("duration") else ""))
+        ph = notes_to_prose(A.get("phases", ""))
+        if ph: out += ["", "Phases:"] + ["- " + s for s in ph]
+        ll = notes_to_prose(A.get("long_lead", ""))
+        if ll: out += ["", "Long-lead items:"] + ["- " + s for s in ll]
+        return "\n".join(out), src
+    if base == "quality":
+        src += ["your answers"]
+        q = notes_to_prose(A.get("qc", ""))
+        return (_para(q, 2) if q else "[[ADD: how you check work: inspections, testing, submittals and punch lists]]"), src
+    if base == "safety":
+        src += ["your answers"]
+        out = []
+        if A.get("safety_lead"): out.append(f"{_clean_line(A['safety_lead'])} is responsible for safety on site.")
+        hz = notes_to_prose(A.get("hazards", ""))
+        if hz: out += ["", "Job hazards and controls:"] + ["- " + s for s in hz]
+        if A.get("safety_stats"): out += ["", f"Safety record: {_clean_line(A['safety_stats'])}. [[CONFIRM: documented and current]]"]
+        if any(i["id"].startswith("constraint_safety") for i in items): out += ["", "[[CONFIRM: you will submit the safety plan the solicitation requires (for example an EM 385-1-1 accident prevention plan)]]"]
+        return ("\n".join(out) if out else "[[ADD: who is responsible for safety and how you will control this job's hazards]]"), src
+    if base == "management":
+        src += ["your answers"]
+        m = notes_to_prose(A.get("pm", ""))
+        return (_para(m, 3) if m else "[[ADD: who manages the project and how you report progress]]"), src
+    if base == "subcontracting":
+        src += ["your answers"]
+        s_ = notes_to_prose(A.get("subs", ""))
+        return (_para(s_, 2) if s_ else "[[ADD: which work you self-perform and which you subcontract]]"), src
+    if base == "past_performance":
+        pps = (picks or {}).get("past_performance") or []
+        src += ["Library past performance records"]
+        if not pps: return "[[ADD: select comparable projects from your Library. Only real projects.]]", src
+        from app.proposal import pp_block
+        return "\n\n".join(pp_block(p) for p in pps), src
+    if base == "pricing":
+        src += ["your price lines"]
+        tot, ok = price_total(price_lines)
+        out = []
+        if price_lines:
+            out.append("Our price, by line item, is shown in the price schedule." + (f" Total: {_money(tot)}." if ok else ""))
+        else:
+            out.append("[[ADD: your price lines (enter them in the price schedule below)]]")
+        if any(i["cat"] == "pricing" and "wage determination" in i["text"] for i in items):
+            out.append("Our price uses the wage determination included in the solicitation." if A.get("wd_used", "").lower() in ("yes", "y", "true")
+                       else "[[CONFIRM: your price uses the wage determination included in the solicitation]]")
+        return "\n\n".join(out), src
+    if base in ("acknowledgments", "documents"):
+        src += ["solicitation (forms and amendments)"]
+        forms = [i for i in items if i["cat"] == "forms"]
+        out = ["The following are included with this offer:"] if (forms or amend) else ["[[ADD: forms and documents the solicitation requires]]"]
+        out += [f"- {i['text']}" for i in forms] + [f"- Acknowledgment of amendment {i['id'][6:]}" for i in amend]
+        return "\n".join(out), src
+    return f"[[ADD: content for {title}, following the solicitation's instructions for this section]]", src
+
+
+def _shorten(s, n=240):
+    s = " ".join((s or "").split())
+    return s if len(s) <= n else s[: n - 1].rsplit(" ", 1)[0] + "\u2026"
+
+
+# ================================================================== claim check
+BRANDS = r"\b(GAF|Carlisle|Firestone|Johns Manville|Sika|Sarnafil|Duro-?Last|Versico|Tremco|Trane|Carrier|Lennox|York|Daikin|Mitsubishi|Liebert|Siemens|Honeywell|Johnson Controls|Schneider|Kohler|Sherwin[- ]Williams|Benjamin Moore|PPG|Owens Corning)\b"
+CLAIM_RULES = [
+    ("certification", r"\b(8\(a\)|hubzone|sdvosb|service[- ]disabled|vosb|veteran[- ]owned|edwosb|wosb|women[- ]owned|minority[- ]owned|\bDBE\b|\bMBE\b|\bISO\s?9001\b|certified)\b"),
+    ("license", r"\b(licensed|license (no|number|#)|licen[cs]e holder|class a contractor)\b"),
+    ("past_performance", r"\b([Ww]e|[Oo]ur (company|team|firm)|[A-Z][a-z]+ (Construction|Mechanical|Roofing|Contracting))\b\s+(have |has |previously |recently |successfully |already )+(completed|delivered|performed|done|built|renovated|replaced|installed)\b[^.]{0,120}\b(projects?|contracts?|buildings?|facilit\w+|roofs?|systems?|for (the )?[A-Z])|\b([Ww]e|[Oo]ur (company|team|firm))\s+(completed|delivered|performed)\b[^.]{0,120}\b(projects?|contracts?|for (the )?[A-Z])"),
+    ("references", r"\b(references? (available|include|from)|reference:|point of contact at|POC at)\b"),
+    ("years", r"\b(\d+|one|two|three|five|ten|fifteen|twenty|thirty)\+?\s+years?\b[^.]{0,30}\b(experience|in business|serving|of service)\b|\bsince (19|20)\d\d\b|\bdecades? of\b"),
+    ("employees", r"\b(\d{1,4}|dozens of|hundreds of)\s+(full[- ]time\s+)?(employees|staff|workers|craftsmen|tradesmen|professionals|technicians)\b"),
+    ("safety_stats", r"\b(EMR|experience modification|TRIR|DART|lost[- ]time|recordable|zero (incidents|accidents|injuries)|no (lost[- ]time )?(incidents|accidents|injuries)|accident[- ]free|perfect safety record|OSHA 30)\b"),
+    ("equipment", r"\b(we|our company|our firm)\s+(own|owns|operate|maintain)s?\b[^.]{0,60}\b(equipment|fleet|crane|lift|trucks?|excavators?|machinery)\b|\bcompany[- ]owned (equipment|fleet)\b"),
+    ("bonding", r"\b(bonded|bonding (is )?(approved|secured|in place|confirmed)|surety (has )?(approved|committed|confirmed))\b"),
+    ("insurance", r"\b(fully insured|insured (up )?to|insurance (coverage )?of \$|general liability (of|coverage)|\$\d[\d,.]*\s*(million )?(in )?(general liability|coverage))\b"),
+    ("schedule", r"\b(complete|completion|finish|deliver)\w*\b[^.]{0,40}\b(within|in)\s+\d+\s+(calendar |working )?(days|weeks|months)\b|\bahead of schedule\b|\bon time\b"),
+    ("material", BRANDS + r"|\b\d{2,3}[- ]mil\b"),
+    ("pricing", r"\$\s?\d[\d,]*(\.\d\d)?\b(?![^.]{0,40}(bonding|aggregate|capacity))|\b(lowest price|discount|no additional cost|at no cost)\b"),
+    ("capability", r"\b(industry[- ]leading|best[- ]in[- ]class|unmatched|unparalleled|leading provider|premier|world[- ]class|proven track record)\b"),
+    ("technical_commitment", r"\b(guarantee[ds]?|warrant(y|ies) of \d+|\d+[- ]year warranty|24/7|around[- ]the[- ]clock|within \d+ hours|same[- ]day response|we will exceed)\b"),
+    ("site_visit", r"\b(we|our team|our (project )?manager|our superintendent)\b[^.]{0,30}\b(visited|attended the site visit|walked the site|toured the site|inspected the site)\b"),
+    ("acknowledgment", r"\b(we|this offer)\b[^.]{0,20}\backnowledges?\b[^.]{0,40}\bamendments?\b"),
+]
+CLAIM_LABEL = {"certification": "certification or socioeconomic status", "license": "license", "past_performance": "past performance",
+               "references": "references", "years": "years of experience", "employees": "employee count", "safety_stats": "safety statistics",
+               "equipment": "equipment ownership", "bonding": "bonding approval", "insurance": "insurance coverage", "schedule": "schedule commitment",
+               "material": "material or product", "pricing": "price", "capability": "capability claim", "technical_commitment": "technical commitment",
+               "site_visit": "completed site visit", "acknowledgment": "amendment acknowledgment"}
+
+
+def _num_tokens(s):
+    out = set()
+    for t in re.findall(r"\d[\d,]*(?:\.\d+)?", s or ""):
+        t = t.replace(",", "")
+        if "." in t: t = t.rstrip("0").rstrip(".")
+        out.add(t)
+    return out
+
+
+def claim_check(text, cd, support_text="", answers=None, acks=None, notice_text=""):
+    """Sentences that make a claim needing proof, and whether anything the contractor entered supports it.
+    Returns [{kind, label, sentence, supported, reason}]. Text inside [[CONFIRM: ...]] markers is already flagged."""
+    A = {k: str(v or "") for k, v in (answers or {}).items()}
+    sup = " ".join([support_text or "", " ".join(A.values()), " ".join(cd.get("certifications") or []), " ".join(cd.get("services") or [])]).lower()
+    nums = _num_tokens(sup); certs = {c.lower() for c in cd.get("certifications") or []}
+    out = []
+    clean = MARK.sub(" ", text or "")
+    for para in clean.split("\n"):
+        for s in _sentences(para):
+            for kind, pat in CLAIM_RULES:
+                m = re.search(pat, s, re.I) if kind not in ("past_performance",) else re.search(pat, s)
+                if not m: continue
+                frag = m.group(0); low = s.lower(); ok, why = False, ""
+                if kind == "certification":
+                    word = frag.lower()
+                    ok = any(c in low or word in c for c in certs) and word != "certified" or (word == "certified" and any(c in low for c in certs))
+                    why = "Your profile lists it." if ok else "Your company profile doesn't list this certification or status."
+                elif kind in ("years", "employees", "safety_stats", "insurance", "pricing"):
+                    n = _num_tokens(frag) or _num_tokens(s)
+                    ok = bool(n) and n <= nums | _num_tokens(notice_text if kind == "pricing" else "")
+                    if kind == "pricing" and re.search(r"bonding|capacity|aggregate", s, re.I): continue
+                    if kind == "pricing" and re.search(r"lowest price|discount|no additional cost|at no cost", frag, re.I): ok = False
+                    why = "The number matches something you entered." if ok else "No number you entered supports it."
+                elif kind == "material":
+                    ok = frag.lower() in sup or frag.lower() in (notice_text or "").lower()
+                    why = "You named it, or the solicitation does." if ok else "Neither your answers nor the solicitation names it."
+                elif kind == "schedule":
+                    n = _num_tokens(frag); ok = bool(n) and n <= _num_tokens(A.get("duration", "") + " " + A.get("phases", ""))
+                    if frag.lower() in ("on time", "ahead of schedule"): ok = False
+                    why = "It matches your schedule answers." if ok else "Your schedule answers don't say this."
+                elif kind == "site_visit":
+                    ok = A.get("site_visit_done", "").lower() in ("yes", "y", "true"); why = "You said you attended." if ok else "You haven't said you attended the site visit."
+                elif kind == "acknowledgment":
+                    ok = bool((acks or {}).get("amendments")); why = "You marked amendments as acknowledged." if ok else "No amendment is marked acknowledged."
+                elif kind == "bonding":
+                    ok = False; why = "Bonding for a specific job is confirmed by your surety, not by your profile capacity."
+                elif kind == "equipment":
+                    noun = re.search(r"(equipment|fleet|crane|lift|truck|excavator|machinery)", frag, re.I)
+                    stem = noun.group(1).lower() if noun else "equipment"
+                    ok = bool(re.search(r"\bown\w*\b[^.;\n]{0,40}" + stem, A.get("equipment", "").lower()))
+                    why = "You said you own it." if ok else "You haven't said you own this equipment."
+                elif kind == "past_performance":
+                    words = {w.lower() for w in re.findall(r"[A-Z][A-Za-z]{3,}", s)} - {"we", "our", "the", "this", "that"}
+                    ok = bool(words) and sum(1 for w in words if w in sup) >= max(1, len(words) // 2)
+                    why = "It matches a past performance record you entered." if ok else "No past performance record you entered matches it."
+                else:
+                    ok = False; why = "Nothing you entered supports it."
+                out.append({"kind": kind, "label": CLAIM_LABEL[kind], "sentence": s[:400], "match": frag[:80], "supported": ok, "reason": why})
+    return out
+
+
+def mark_unsupported(text, flags):
+    """Wrap each unsupported claim sentence in a [[CONFIRM: ...]] marker so it can't pass as an approved fact."""
+    out = text; by = {}
+    for f in flags:
+        if not f["supported"]: by.setdefault(f["sentence"], []).append(f["label"])
+    for s, labs in by.items():
+        if s in out and f"[[CONFIRM: {s}" not in out:
+            out = out.replace(s, f"[[CONFIRM: {s.replace(']', ')')} (unsupported {', '.join(dict.fromkeys(labs))}: keep only if true and documented)]]", 1)
+    return out
+
+
+# ================================================================== readiness
+GROUPS = [
+    ("sections", "Required sections remaining", True), ("questions", "Unanswered required questions", True),
+    ("documents", "Missing documents and forms", True), ("signatures", "Missing signatures", True),
+    ("amendments", "Amendments not acknowledged", True), ("placeholders", "Unresolved placeholders", True),
+    ("claims", "Unsupported claims", True), ("generated", "Generated content not yet reviewed", True),
+    ("optional", "Optional improvements", False), ("manual", "Can't be checked automatically", False),
+]
+
+
+def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
+    """What remains before this proposal is ready, grouped, each with where to fix it. 'ready' only when every
+    mandatory group is empty. Progress counts only what this solicitation requires."""
+    today = today or date.today()
+    G = {g: [] for g, _, _ in GROUPS}
+    secs = [s for s in prop.get("sections") or [] if s.get("included", True)]
+    answers = prop.get("answers") or {}; acks = prop.get("acks") or {}
+    sigs = set(prop.get("signatures") or [])
+    def go(tab, section=None, field=None): return {"tab": tab, **({"section": section} if section else {}), **({"field": field} if field else {})}
+    req_total = 0; req_done = 0
+    for s in secs:
+        base = base_key(s["key"], s.get("title", ""))
+        body = s.get("body") or ""
+        marks = MARK.findall(body)
+        if s.get("required"):
+            req_total += 1
+            if not body.strip(): G["sections"].append({"text": f"\u201c{s['title']}\u201d is required and not written yet.", "go": go("work", s["key"])})
+            elif any(k == "ADD" for k, _ in marks): G["sections"].append({"text": f"\u201c{s['title']}\u201d is required and still has {sum(1 for k, _ in marks if k == 'ADD')} item(s) to write.", "go": go("work", s["key"])})
+            else: req_done += 1
+        elif not body.strip():
+            G["optional"].append({"text": f"\u201c{s['title']}\u201d is included but empty. Write it or leave it out.", "go": go("work", s["key"])})
+        for q in QUESTIONS.get(base, []):
+            if q["required"] and s.get("required", False) and not str(answers.get(q["id"]) or "").strip() and not body.strip():
+                G["questions"].append({"text": f"{s['title']}: {q['q']}", "go": go("work", s["key"], q["id"])})
+        for k, v in marks:
+            G["placeholders"].append({"text": f"{s['title']}: [[{k}: {v[:120]}]]", "go": go("work", s["key"])})
+        if s.get("status") in ("generated", "suggested") and not s.get("reviewed"):
+            G["generated"].append({"text": f"\u201c{s['title']}\u201d contains {'AI-assisted' if s.get('gen_source') == 'ai' else 'suggested'} wording you haven't marked as reviewed.", "go": go("work", s["key"])})
+        for f in claim_check(body, cd, support_text, answers, acks, notice_text):
+            if not f["supported"]:
+                G["claims"].append({"text": f"{s['title']}: {f['label']}: \u201c{_shorten(f['sentence'], 140)}\u201d. {f['reason']}", "go": go("work", s["key"])})
+    have = {f.get("name") for f in prop.get("forms") or [] if f.get("have")}
+    for i in req["items"]:
+        if i["cat"] == "forms":
+            req_total += 1
+            if i["text"] not in have: G["documents"].append({"text": f"{i['text']} isn't marked ready.", "go": go("req", field="forms")})
+            else: req_done += 1
+        if i["cat"] == "signatures":
+            req_total += 1
+            if i["id"] not in sigs: G["signatures"].append({"text": i["text"], "go": go("req", field=i["id"])})
+            else: req_done += 1
+        if i["cat"] == "amendments" and i["id"].startswith("amend_"):
+            req_total += 1
+            if i["id"][6:] not in set(acks.get("amendments") or []): G["amendments"].append({"text": f"Amendment {i['id'][6:]} isn't marked acknowledged.", "go": go("req", field=i["id"])})
+            else: req_done += 1
+        if i["cat"] == "attachments" and i["level"] == "attachment":
+            req_total += 1
+            if not acks.get("attachments_read"): G["documents"].append({"text": "Solicitation attachments aren't marked as read.", "go": go("req", field="attachments")})
+            else: req_done += 1
+        if i["cat"] == "site_visit" and i["level"] == "required" and str(answers.get("site_visit_done", "")).lower() not in ("yes", "y", "true"):
+            G["manual"].append({"text": "A mandatory site visit is listed. Answer whether you attended (Understanding of the project).", "go": go("work", "understanding", "site_visit_done")})
+    psec = next((s for s in secs if base_key(s["key"], s.get("title", "")) == "pricing"), None)
+    if psec and not (prop.get("price_lines") or []):
+        G["sections"].append({"text": "No price entered. Add your price lines.", "go": go("work", psec["key"], "price_lines")})
+    pl = [i for i in req["items"] if i["cat"] == "page_limits" and i["source"] != "missing"]
+    if pl:
+        words = sum(len((s.get("body") or "").split()) for s in secs)
+        G["manual"].append({"text": f"Page limit in the solicitation: \u201c{_shorten(pl[0]['quote'], 140)}\u201d. Your text is about {max(1, round(words / 500))} page(s) at 11-point; check the exported file.", "go": go("export")})
+    d = None
+    for i in req["items"]:
+        if i["id"] == "deadline" and (prop.get("due_date") or ""):
+            pass
+    due = prop.get("due_date") or ""
+    if due:
+        try:
+            d = (date.fromisoformat(due[:10]) - today).days
+            if d < 0: G["manual"].append({"text": "The deadline has passed.", "go": go("req", field="deadline")})
+        except ValueError: pass
+    G["manual"] += [{"text": "Compliance with every instruction in the full solicitation (ConstructBid reads only the notice text it has).", "go": go("req")},
+                    {"text": "Your SAM.gov registration is active and your representations are current.", "go": go("req", field="eligibility")},
+                    {"text": "Prices match the solicitation's schedule and arithmetic in the agency's own form.", "go": go("work", "pricing")}]
+    mandatory = [g for g, _, m in GROUPS if m]
+    blocking = sum(len(G[g]) for g in mandatory)
+    return {"ready": blocking == 0, "blocking": blocking,
+            "groups": [{"id": g, "label": l, "mandatory": m, "items": G[g]} for g, l, m in GROUPS],
+            "progress": {"done": req_done, "total": req_total, "note": "Counts only what this solicitation requires: required sections, forms, signatures, amendments and attachments."},
+            "disclaimer": "This checklist finds common gaps. It does not check compliance with the solicitation and cannot guarantee the agency will accept your offer."}

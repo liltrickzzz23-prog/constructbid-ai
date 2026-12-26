@@ -49,25 +49,26 @@ def test_proposal_workflow_end_to_end():
     keys = [s["key"] for s in g["sections"]]
     assert "past_performance" in keys and "pricing" in keys
     pr = next(s for s in g["sections"] if s["key"] == "past_performance"); assert pr["required"]   # the notice evaluates past performance
-    assert not next(s for s in g["sections"] if s["key"] == "subcontracting")["required"]          # standard sections are never claimed as required
+    assert g["kind"] == "quote" and keys[:2] == ["quote_letter", "pricing"]                        # a request for quotes gets a short response
+    assert "technical" not in keys and "subcontracting" not in keys and "staffing" not in keys
     # suggested wording: only confirmed facts, everything else a marker
     sg = client.post(f"/api/proposals/{p['id']}/suggest", headers=h, json={"key": "overview"}).json()
-    assert "certified" not in sg["text"].lower() and "[[ADD: certifications" in sg["text"] and "$2.0 million" in sg["text"]
-    cover = client.post(f"/api/proposals/{p['id']}/suggest", headers=h, json={"key": "cover"}).json()["text"]
-    assert "UEI ABCDEFGHJK12" in cover and "amendment(s) 0001" in cover and "[[CONFIRM:" in cover
+    assert "certified" not in sg["text"].lower() and "certification" not in sg["text"].lower() and "$2.0 million" in sg["text"] and sg["source"] == "deterministic"
+    cover = client.post(f"/api/proposals/{p['id']}/suggest", headers=h, json={"key": "quote_letter"}).json()["text"]
+    assert "UEI ABCDEFGHJK12" in cover and "amendment 0001" in cover and "[[CONFIRM:" in cover and "[[ADD: name and title of the person authorized to sign]]" in cover
     ins = client.post(f"/api/proposals/{p['id']}/insert", headers=h, json={"kind": "past_performance", "id": pp["id"]}).json()
     assert "USACE Norfolk" in ins["text"] and "$640,000" in ins["text"] and "[[ADD: reference" in ins["text"]
     secs = g["sections"]
     for s in secs:
-        if s["key"] == "overview": s["body"] = sg["text"]; s["suggested_hash"] = sg["suggested_hash"]
-        if s["key"] == "past_performance": s["body"] = "1. " + ins["text"]
-        if s["key"] == "technical": s["body"] = "We are a certified 8(a) firm with 25 years of experience and zero lost-time incidents."
+        if s["key"] == "quote_letter": s["body"] = cover; s["suggested_hash"] = client.post(f"/api/proposals/{p['id']}/suggest", headers=h, json={"key": "quote_letter"}).json()["suggested_hash"]
+        if s["key"] == "past_performance": s["body"] = "1. " + ins["text"]; s["included"] = True
+        if s["key"] == "capability": s["body"] = "We are a certified 8(a) firm with 25 years of experience and zero lost-time incidents."
     r = client.put(f"/api/proposals/{p['id']}", headers=h, json={"version": g["version"], "sections": secs, "picks": {"past_performance": [pp["id"]]}}).json()
     assert r["ok"] and r["version"] == g["version"] + 1
     stale = client.put(f"/api/proposals/{p['id']}", headers=h, json={"version": g["version"], "title": "x"})
     assert stale.status_code == 409                                                  # never overwrites a newer save
     g2 = client.get(f"/api/proposals/{p['id']}", headers=h).json()
-    assert next(s for s in g2["sections"] if s["key"] == "overview")["status"] == "suggested"
+    assert next(s for s in g2["sections"] if s["key"] == "quote_letter")["status"] == "suggested"
     texts = [i["text"] for i in g2["review"]["issues"]]
     assert any("8(a)" in t and "doesn't list it" in t for t in texts)                # unsupported certification claim
     assert any("years of experience" in t for t in texts) and any("a safety record" in t for t in texts)
@@ -86,13 +87,15 @@ def test_proposal_workflow_end_to_end():
     from docx import Document
     doc = Document(io.BytesIO(resp.content))
     heads = [p_.text for p_ in doc.paragraphs if p_.style.name.startswith("Heading 1")]
-    assert "Company overview" in heads and "Relevant past performance" in heads
+    assert "Price" in heads and "Relevant past performance" in heads and "Quotation letter" not in heads   # the letter has no heading
+    assert any("WORKING DRAFT" in r_.text for r_ in doc.sections[0].footer.paragraphs[0].runs)               # an incomplete export says so
+    assert client.get(f"/api/proposals/{p['id']}/export.docx?final=1", headers=h).status_code == 409         # no final export while items remain
     assert any(p_.style.name == "List Bullet" and "Customer: USACE Norfolk" in p_.text for p_ in doc.paragraphs)
     marked = [r_ for p_ in doc.paragraphs for r_ in p_.runs if r_.text.startswith("[[")]
     assert marked and all(r_.font.highlight_color is not None for r_ in marked)       # unresolved items stay visible
     assert "SP470327Q0006" in doc.sections[0].header.paragraphs[0].text
     html = client.get(f"/api/proposals/{p['id']}/print", headers=h).text
-    assert "<mark>[[" in html and "page-break-before" in html
+    assert "<mark>[[" in html and "WORKING DRAFT" in html
     # record the external submission
     bad = client.post(f"/api/proposals/{p['id']}/submitted", headers=h, json={"submitted_at": (T + timedelta(days=2)).isoformat()})
     assert bad.status_code == 400
