@@ -769,7 +769,7 @@ async function loadIntel(id, run){
   try{
     let d = run ? null : await api(`/api/opportunities/${id}/intel`);
     if (!d || !d.public || !d.company) d = await api(`/api/opportunities/${id}/analyze`, {method:'POST'});   // proactive: analyze on first open
-    S.intel[id] = {...d, loading:false};
+    S.intel[id] = {...d, loading:false, ...(d.ai_unavailable&&!d.public?{error:'unavailable'}:{})};
     const o=S.opps.find(x=>x.id===id);
     if (o && d.public && d.public.display_title){ o.ai = {...(o.ai||{}), display_title:d.public.display_title, status:d.public.status}; }
     if (o && d.company){ o.ai = {...(o.ai||{}), verdict:d.company.verdict, headline:d.company.headline}; }
@@ -1645,7 +1645,7 @@ document.addEventListener('submit', async e=>{
   if(e.target.matches('[data-askform]')){ e.preventDefault(); const q=new FormData(e.target).get('q'); askAI(S.sel, String(q||'').trim()); }
 });
 $('#scrim').addEventListener('click', ()=>closePanel());
-document.addEventListener('click', e=>{ const sm=e.target.closest('summary[data-firms]'); if(sm && !S.firms[sm.dataset.firms]) loadFirms(sm.dataset.firms); });
+document.addEventListener('click', e=>{ const sm=e.target.closest('summary[data-firms]'); if(sm && !S.firms[sm.dataset.firms]){ const id=sm.dataset.firms; setTimeout(()=>loadFirms(id),0); } });   // after the browser opens the box, so the re-render keeps it open
 document.addEventListener('change', e=>{ const d=e.target.dataset||{}; if(!S.view||S.view!=='onboarding') return; const o=obState();
   if(d.obnaics){ obCollect(); const i=o.naics.indexOf(d.obnaics); e.target.checked? (i<0&&o.naics.push(d.obnaics)) : (i>=0&&o.naics.splice(i,1)); render(); }
   if('obnation' in d){ o.regions=e.target.checked?['Nationwide']:[]; render(); }

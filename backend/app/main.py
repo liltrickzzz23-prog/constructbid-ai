@@ -815,7 +815,7 @@ def public_config():
     return{"price_usd":advertised_price(),"trial_days":TRIAL_DAYS,"legal_pages":legal_pages_on(),"support_email":SUPPORT_EMAIL or ""}
 
 @app.get("/api/status")
-def status():return{"app":"ConstructBid AI","version":"8.0.0","status":"running"}
+def status():return{"app":"ConstructBid AI","version":"8.0.0","status":"running","build":(os.environ.get("RAILWAY_GIT_COMMIT_SHA") or "")[:7] or None}
 
 @app.get("/dashboard",response_class=HTMLResponse)
 def dashboard():
@@ -2323,7 +2323,12 @@ async def analyze_opp(oid:str,request:Request,force:Optional[bool]=False):
         except INTEL.BudgetExceeded as e:
             se.rollback();raise HTTPException(429,str(e))
         except RuntimeError as e:
-            se.rollback();raise HTTPException(502,str(e)[:200])
+            se.rollback()
+            # No AI on this environment: an expected state, not a server failure. Answer with the rule-based reading so the
+            # browser shows no failed request (staging walk, Dec 25: every panel open logged a 502 here).
+            if "not configured" in str(e):
+                p_=_intel_payload(o,None,None,cd);p_["ai_unavailable"]="not_configured";return p_
+            raise HTTPException(502,str(e)[:200])
         co_=se.query(Company).filter(Company.id==u["company_id"]).first()
         return _intel_payload(o,pub,comp,c2d(co_) if co_ else None)
     finally:se.close()

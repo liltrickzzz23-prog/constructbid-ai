@@ -108,17 +108,22 @@ def bonding_requirements(text):
         seg = seg[: 30 + stop.start() + 1] if stop else seg
         single = re.search(MONEY + r"[^$;]{0,40}?(single|per[- ]project|any one project|individual project)", seg, re.I)
         agg = re.search(MONEY + r"[^$;]{0,25}?aggregate", seg, re.I)
-        if not single and not agg: continue
+        plain = None if (single or agg) else re.search(MONEY, seg, re.I)
+        if not single and not agg and not plain: continue
         before = text[max(0, m.start() - 220): m.start()]
-        first_money = (single or agg).start()
+        first_money = (single or agg or plain).start()
         tr = TRACK_W.findall(before + " " + seg[:first_money])
         track = tr[-1] if tr else ""
         tk = "small" if re.search(r"small|8\(a\)|hubzone|sdvosb|service|wosb|women", track, re.I) else "unrestricted" if track else ""
         out.append({"track": tk, "track_text": track, "single": _money(single.group(1), single.group(2)) if single else None,
-                    "aggregate": _money(agg.group(1), agg.group(2)) if agg else None, "quote": _clean(before[-120:].split(".")[-1] + seg)[:420]})
+                    "aggregate": _money(agg.group(1), agg.group(2)) if agg else None,
+                    # an amount with no "single project" or "aggregate" wording (staging walk, Dec 25: it used to be dropped
+                    # and the panel then said the notice states no bonding requirement)
+                    "unspecified": _money(plain.group(1), plain.group(2)) if plain else None,
+                    "quote": _clean(before[-120:].split(".")[-1] + seg)[:420]})
     seen, uniq = set(), []
     for r in out:
-        key = (r["track"], r["single"], r["aggregate"])
+        key = (r["track"], r["single"], r["aggregate"], r.get("unspecified"))
         if key in seen: continue
         seen.add(key); uniq.append(r)
     return uniq
@@ -326,6 +331,22 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
                 add("size", "ok", f"Bonding required: {desc}. Within your {_fm(bonding)} single project capacity.", "notice_text", q)
             else:
                 add("size", "check", f"Bonding required: {desc}. Add your bonding capacity to compare.", "notice_text", q)
+        loose = [b for b in bonds if not b.get("single") and not b.get("aggregate") and b.get("unspecified")]
+        if not tracks and loose:
+            need = min(b["unspecified"] for b in loose); q = loose[0]["quote"]
+            base = f"Bonding required: {_fm(need)} bonding capacity (the notice doesn't say whether single project or aggregate)."
+            if bonding and need > bonding:
+                add("size", "check", base + f" Your profile lists {_fm(bonding)} single project; confirm with your surety which limit applies.", "notice_text", q)
+            elif bonding:
+                add("size", "ok", base + f" Within your {_fm(bonding)} single project capacity.", "notice_text", q)
+            else:
+                add("size", "check", base + " Add your bonding capacity to compare.", "notice_text", q)
+        elif not tracks and [b for b in bonds if b.get("aggregate")]:
+            b0 = [b for b in bonds if b.get("aggregate")][0]
+            add("size", "check", f"Bonding required: {_fm(b0['aggregate'])} aggregate (no single project amount stated). Confirm with your surety.", "notice_text", b0["quote"])
+    elif re.search(r"\b(bid|performance|payment)\s+(bond|guarantee)", ft, re.I):
+        m_ = re.search(r"\b(bid|performance|payment)\s+(bond|guarantee)", ft, re.I)
+        add("size", "check", "Bonding required: the notice asks for bid, performance or payment bonds, but no bonding capacity amount was found in the text. Confirm the amounts with your surety.", "notice_text", _sentence(ft, m_.start(), m_.end())[:300])
     v = rec.get("value") or {}
     if not bonds:
         if v.get("kind") == "vehicle_ceiling": add("size", "unknown", "Only the total ceiling for the whole contract vehicle is published, not the size of each job.", "verified")
