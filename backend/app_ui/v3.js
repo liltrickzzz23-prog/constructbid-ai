@@ -258,7 +258,7 @@ function viewProposal(){
     <div class="acts"><span class="muted" id="psaveState" style="font-size:12.5px">${dr.dirty?'Unsaved changes':'Saved '+fmtD(d.updated_at)}</span><button class="btn primary" data-psave ${P.psaving?'disabled':''}>Save</button></div></div>
     ${P.pconflict?`<div class="banner">${ic('alert')}This proposal was saved in another window. Your text is still here. <button class="linkbtn" data-preload>Load the latest version</button> (copy anything you need first).</div>`:''}
     ${d.requirements_changed?`<div class="banner">${ic('alert')}The solicitation changed since you started (deadline, amendment, forms or requirements). Your text was not changed. Check the Requirements step.</div>`:''}
-    <nav class="steps" aria-label="Proposal steps">${steps.map(([k,n,l])=>`<button class="step ${tab===k?'on':''}" data-ptab="${k}" ${tab===k?'aria-current="step"':''}><span class="sn">${n}</span><span class="sl">${l}</span></button>`).join('')}</nav>`;
+    <nav class="steps" aria-label="Proposal steps">${steps.map(([k,n,l])=>`<button class="step ${tab===k?'on':''}" data-ptab="${k}" ${tab===k?'aria-current="step"':''}><span class="sn">${n}</span><span class="sl">${k==='req'?'<span class="lgw">Requirements</span><span class="smw" aria-hidden="true">Needs</span>':l}</span></button>`).join('')}</nav>`;
   const body=tab==='req'?reqTab(d,dr):tab==='work'?workTab(d,dr):tab==='review'?readyTab(d,dr):exportTab(d,dr);
   return head+body;
 }
