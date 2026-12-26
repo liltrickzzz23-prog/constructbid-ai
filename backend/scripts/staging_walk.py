@@ -182,8 +182,9 @@ def browser(base, cookie, pw, cases):
                 ov = pg.evaluate("() => document.documentElement.scrollWidth - innerWidth")
                 P(tag, "opportunities page overflow px", ov); shot(pg, f"{tag}-opps")
                 if ov > 0:
-                    P(tag, "widest elements:", json.dumps(pg.evaluate("""() => [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1 && e.getBoundingClientRect().width > 0)
-                        .map(e => (e.tagName + '.' + (e.className && e.className.baseVal === undefined ? String(e.className).slice(0,40) : '') + ' ' + Math.round(e.getBoundingClientRect().right) + ' ' + (e.innerText||'').slice(0,50).replace(/\\n/g,' '))).slice(0,12)"""))[:1500])
+                    P(tag, "widest unclipped elements:", json.dumps(pg.evaluate("""() => { const clip = e => { for (let a = e.parentElement; a; a = a.parentElement) { const o = getComputedStyle(a).overflowX; if (o !== 'visible') return true } return false };
+                        return [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 && r.width > 0 && !clip(e) })
+                        .map(e => e.tagName + '.' + String(e.className && e.className.baseVal === undefined ? e.className : '').slice(0,40) + ' w' + Math.round(e.getBoundingClientRect().width) + ' r' + Math.round(e.getBoundingClientRect().right) + ' ' + (e.innerText||'').slice(0,60).replace(/\\s+/g,' ')).slice(0,15) }"""))[:2000])
                 for name, nid in cases.items():
                     oid = pg.evaluate("nid => (S.opps.find(o => o.sam_notice_id === nid) || {}).id || null", nid)
                     if not oid: P(tag, name, "not in the list"); continue

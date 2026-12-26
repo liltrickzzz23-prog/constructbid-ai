@@ -107,7 +107,7 @@ def _opp_ctx(se, o, company_id):
     pa = se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id == o.sam_notice_id).order_by(NoticeAnalysis.created_at.desc()).first() if o.sam_notice_id else None
     pub = pa.data if pa and pa.data else None
     d = M.o2d(o); d["stage"] = M.stage_info(d)
-    text = o.description_text or o.scope or ""      # SAM.gov text, or the text a contractor pasted or imported
+    text = M.notice_texts(se, [o])[o.id] or o.scope or ""      # SAM.gov text (own copy, else the stored notice), or text a contractor pasted or imported
     rec = M.rec_for(d, cd, pub, None, text=text)
     rv = PR.requirement_review(d, cd, rec, pub, text=text)
     rv["req"] = G.requirement_items(d, cd, rec, text, attachments=rv.get("attachments"))

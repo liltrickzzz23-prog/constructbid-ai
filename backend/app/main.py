@@ -1581,6 +1581,7 @@ def list_opps(request:Request):
         info=notice_info(se,[o.sam_notice_id for o in opps if o.source=="sam.gov"])
         from app import sync as SYNC
         cov=SYNC.covered_naics(se)   # NAICS codes today's file was imported for (None = every notice stored)
+        texts=notice_texts(se,[o for o in opps if not o.superseded_by])
         out=[]
         for o in opps:
             if o.superseded_by:continue
@@ -1600,7 +1601,7 @@ def list_opps(request:Request):
             ca=comps.get(o.id)
             if ca and ca.data:d.setdefault("ai",{}).update(verdict=ca.data.get("verdict"),headline=ca.data.get("headline"))
             if not d.get("pop_country"):d["pop_country"]=ni.get("country") or ""
-            d["rec"]=rec_for(d,cd,pa.data if pa and pa.data else None,ca.data if ca and ca.data else None,text=o.description_text or "")
+            d["rec"]=rec_for(d,cd,pa.data if pa and pa.data else None,ca.data if ca and ca.data else None,text=texts.get(o.id) or "")
             d["base_bucket"]=BUCKETS.base_bucket(d);d["bucket"]=BUCKETS.bucket(d);d["insight_group"]=BUCKETS.insight_group(d)
             d.pop("_text",None);out.append(d)
         return sorted(out,key=REC.sort_key)
@@ -2197,11 +2198,29 @@ def _sam_key_for(cd):
     # The company's own key for its own request, else the platform key. Never another customer's key.
     return cd.get("sam_api_key") or os.environ.get("SAM_PLATFORM_API_KEY","")
 
+def notice_texts(se,opps):
+    """The notice text to judge each opportunity by: its own copy, else the shared public notice's text. A company's
+    copy can be empty while the stored notice has the full text (staging walk, Dec 26: the NIH MACC copy in five
+    companies had no text, so its $3M small business bonding minimum was never checked)."""
+    from app.database import PublicNotice
+    out={o.id:(o.description_text or "") for o in opps}
+    need={o.sam_notice_id for o in opps if not o.description_text and o.sam_notice_id}
+    if need:
+        got={n.notice_id:(n.description_text or "") for n in se.query(PublicNotice.notice_id,PublicNotice.description_text).filter(PublicNotice.notice_id.in_(list(need))).all()}
+        for o in opps:
+            if not out[o.id] and o.sam_notice_id:out[o.id]=got.get(o.sam_notice_id,"")
+    return out
+
 def _intel_payload(opp,pub,comp,cd=None):
     rec=None
     if cd is not None:
         d=o2d(opp);d.update(score(d,cd));d["stage"]=stage_info(d)
-        rec=rec_for(d,cd,pub.data if pub and pub.data else None,comp.data if comp and comp.data else None,text=opp.description_text or "")
+        txt=opp.description_text or ""
+        if not txt and opp.sam_notice_id:
+            _se=SessionLocal()
+            try:txt=notice_texts(_se,[opp])[opp.id]
+            finally:_se.close()
+        rec=rec_for(d,cd,pub.data if pub and pub.data else None,comp.data if comp and comp.data else None,text=txt)
     return{"opportunity_id":opp.id,"rec":rec,"description_status":opp.description_status,
         "public":({"status":pub.status,"model":pub.model,"created_at":pub.created_at.isoformat() if pub.created_at else None,**(pub.data or {})} if pub else None),
         "company":({"model":comp.model,"created_at":comp.created_at.isoformat() if comp.created_at else None,**(comp.data or {})} if comp else None)}
@@ -2377,7 +2396,7 @@ def contract_checklist(se,o,company_id):
     co=se.query(Company).filter(Company.id==company_id).first();cd=c2d(co) if co else {}
     pa=se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id==o.sam_notice_id).order_by(NoticeAnalysis.created_at.desc()).first() if o.sam_notice_id else None
     d=o2d(o);d["stage"]=stage_info(d)
-    rec=rec_for(d,cd,pa.data if pa and pa.data else None,None,text=o.description_text or o.scope or "")
+    rec=rec_for(d,cd,pa.data if pa and pa.data else None,None,text=notice_texts(se,[o])[o.id] or o.scope or "")
     try:return CHECKLIST_.build(d,cd,rec,pa.data if pa and pa.data else None)
     except Exception as e:
         print("[CHECKLIST] fell back",type(e).__name__,str(e)[:120],flush=True)

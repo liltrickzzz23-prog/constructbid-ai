@@ -136,6 +136,7 @@ def scan(se, company_id, now=None, force=False):
         se.add(n); new.append(n)
     watches = {w.opportunity_id: w for w in se.query(NoticeWatch).filter(NoticeWatch.company_id == company_id)}
     opps = se.query(Opportunity).filter(Opportunity.company_id == company_id).all()
+    texts = M.notice_texts(se, opps)
     for o in opps:
         if getattr(o, "superseded_by", None): continue                       # merged duplicate: its survivor carries the alerts
         status = o.status or "new"
@@ -198,7 +199,7 @@ def scan(se, company_id, now=None, force=False):
         if p["questions"] or p["site_visit"]:
             try:
                 d = M.o2d(o); d["stage"] = M.stage_info(d)
-                rec = M.rec_for(d, cd, None, None, text=o.description_text or "")
+                rec = M.rec_for(d, cd, None, None, text=texts.get(o.id) or "")
                 for x in ((rec.get("assess") or {}).get("dates") or []):
                     xd = _d(x["date"])
                     if not xd or xd < today or (xd - today).days > 7: continue
@@ -218,7 +219,7 @@ def scan(se, company_id, now=None, force=False):
             due = _d(o.due_date)
             if due and due < today: continue
             try:
-                d = M.o2d(o); d["stage"] = M.stage_info(d); r = M.rec_for(d, cd, None, None, text=o.description_text or "")
+                d = M.o2d(o); d["stage"] = M.stage_info(d); r = M.rec_for(d, cd, None, None, text=texts.get(o.id) or "")
             except Exception: continue
             if r.get("key") == "strong":
                 add("new_match", o, f"New strong match: {o.title[:120]}", (r.get("headline") or "")[:400], f"new:{o.id}", o.due_date)

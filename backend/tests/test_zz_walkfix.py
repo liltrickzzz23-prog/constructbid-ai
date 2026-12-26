@@ -37,3 +37,18 @@ def test_analyze_without_ai_is_not_a_server_error(monkeypatch):
     h = _acct(); oid = _opp(h)
     r = client.post(f"/api/opportunities/{oid}/analyze", headers=h)
     assert r.status_code == 200 and r.json()["ai_unavailable"] == "not_configured" and r.json()["rec"]
+
+
+def test_empty_copy_is_judged_by_the_stored_notice_text():
+    """NIH MACC on staging: the company's copy had no text, the stored notice had the bonding paragraph."""
+    import app.database as D, uuid
+    h = _acct(bonding_capacity=2_000_000)
+    oid = _opp(h, title="NIH Multiple-Award Construction Contract (fictional)", text="")
+    nid = "walk-" + uuid.uuid4().hex[:8]
+    se = D.SessionLocal()
+    se.add(D.PublicNotice(notice_id=nid, description_text="BONDING CAPACITY Offerors competing under a small business reserve shall demonstrate "
+                          "bonding capacity of: $3 million for a single project; and $10 million aggregate bonding capacity."))
+    row = se.get(D.Opportunity, oid); row.sam_notice_id = nid; row.description_text = None; se.commit(); se.close()
+    x = next(o for o in client.get("/api/opportunities", headers=h).json() if o["id"] == oid)
+    t = " ".join(c["text"] for c in (x["rec"].get("assess") or {}).get("checks") or [])
+    assert "$3M single project" in t
