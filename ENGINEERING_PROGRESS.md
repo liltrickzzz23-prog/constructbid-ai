@@ -225,3 +225,7 @@ Resume notes (read first if the session restarts):
 - Phase 7 done: 277 tests; tracker re-audited (72 requirements, 63 VC); docs/FROZEN_VS_APP.md; FROZEN-OK.
 - Open for Mac: D1, D2, D3, D4 (production decisions). Next work if approved: onboarding that requires location,
   bonding and trades; "Strong fit" wording when eligibility is unconfirmed; attachment reading.
+- Dec 28 (Mac's D1 to D4 decisions): D1 applied on production web: PRUNE_INACTIVE_DAYS=180 (21:43 UTC, redeploy of
+  the same commit 7da475e, verified). D2 assessed, recommendation A with exact approval wording. D3 and D4 prepared in
+  bench_supplemental/ (outside the frozen folder); Jan 12 and Feb 2 task prompts updated. Full report:
+  bench_supplemental/D1_D2_REPORT.md. Follow-up check scheduled Jan 1.
