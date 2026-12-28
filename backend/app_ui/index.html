@@ -348,6 +348,9 @@ body.panel-open main{padding-right:40px}
 .pv{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;flex:0 0 auto;vertical-align:middle}
 .pv-v{background:var(--good-soft);color:var(--good)}.pv-c{background:#E6EEFB;color:#1D4ED8}.pv-a{background:var(--brand-soft);color:var(--brand)}.pv-m{background:var(--chip);color:var(--muted)}.pv-t{background:#EEF2E6;color:#4D6A1F}[data-theme="dark"] .pv-t{background:#232B17;color:#B5D383}
 [data-theme="dark"] .pv-c{background:#17243A;color:#93C5FD}
+.pv-i{background:#FFF1DC;color:#8A4B00}.pv-p{background:#E7F3F1;color:#0F5E57}.pv-q{background:var(--warn-soft);color:var(--warn)}[data-theme="dark"] .pv-i{background:#33240F;color:#F5C27A}[data-theme="dark"] .pv-p{background:#12302D;color:#7FD6CB}
+.offb{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 12px}.offt{font-size:13px}.offr{display:grid;grid-template-columns:110px 1fr 1fr auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}.offh{font-weight:600;color:var(--muted);font-size:12px;border-top:0}
+@media (max-width:600px){.offh{display:none}.offr{grid-template-columns:1fr 1fr}.offr>span:first-child{grid-column:1/-1;font-weight:600}.offr>span[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted)}.offr>span:last-child{grid-column:1/-1}}
 .legend{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:16px 0 10px}.legend span{display:inline-flex;gap:6px;align-items:center}
 .amend{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:11px 14px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-size:13.5px}.amend svg.i{margin-top:2px}
 .glance{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
@@ -481,7 +484,7 @@ input.inp{height:36px;padding:0 12px;border:1px solid var(--line);border-radius:
 @media (max-width:860px){.pwgrid{grid-template-columns:1fr}.pwnav{position:static}.pedit{min-height:260px}}
 
 /* Dec 26 proposal workspace */
-.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 16px}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0 0 16px}
 .step{display:flex;gap:8px;align-items:center;justify-content:center;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surf);color:var(--muted);font-weight:500;font-size:13.5px;text-align:left;line-height:1.2}
 .step .sn{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--bg);font-size:12px;font-weight:700;flex:none}
 .step.on{border-color:var(--brand);color:var(--text);font-weight:600;box-shadow:inset 0 -2px 0 var(--brand)}.step.on .sn{background:var(--brand);color:#fff}
@@ -516,7 +519,19 @@ input.inp{height:36px;padding:0 12px;border:1px solid var(--line);border-radius:
 @media (max-width:520px){.steps{gap:4px}.step{flex-direction:column;gap:2px;font-size:11.5px;padding:4px 2px;text-align:center}.step .sn{width:20px;height:20px}
  .ptr{grid-template-columns:1fr 1fr;grid-auto-rows:auto}.ptr.pth{display:none}.ptr input[data-plk=description]{grid-column:1/-1;order:-1}.ptitle{font-size:19px}}
 @media (max-width:360px){.step{font-size:10.5px;letter-spacing:-.1px}.step .lgw{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
-.step .smw{display:none}@media (max-width:360px){.step .smw{display:inline}}
+.step .smw{display:none}@media (max-width:640px){.step .smw{display:inline}.step .lgw{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+/* Dec 28: compact proposal header, package, readiness */
+.crumbs{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;margin-bottom:4px}.ptop{align-items:flex-start;margin-bottom:16px}.clampt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.ptmore{font-size:12.5px}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.stg{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.stg li{display:flex;gap:9px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surf);font-size:12.5px;min-width:0}.stg b{display:block;font-size:13px}.stg div span{color:var(--muted);overflow-wrap:anywhere}
+.sti{width:20px;height:20px;border-radius:50%;border:2px solid var(--line-strong);flex:none;display:grid;place-items:center}.stg .done .sti{background:var(--good);border-color:var(--good);color:#fff}.sti svg{width:12px;height:12px}
+.rddone{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--muted);margin:2px 0 12px}.rddone svg{color:var(--good);flex:none;width:16px;height:16px;margin-top:2px}.rda{display:flex;gap:4px;flex:none}.rdg.opt{margin-bottom:10px}.rdg.opt summary{cursor:pointer;min-height:28px;line-height:28px;font-size:14px}
+.pkr{padding:14px}.pkh{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;font-size:14px}.pkh .tag{flex:none}.pkc{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.pkc .sel{flex:1 1 150px;min-width:0;max-width:100%}.pkup{position:relative;overflow:hidden;cursor:pointer}.pkup input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0;width:100%}.pkup:focus-within{outline:2px solid var(--brand);outline-offset:2px}
+.pkn{width:100%;margin-top:8px;box-sizing:border-box}.pknx{font-size:12.5px;margin:8px 0 0;color:var(--muted)}.pkt{font-size:15px;margin:4px 0 0}.pkl{font-size:12.5px;margin:12px 0 4px}.pkm{border:0;padding:0;margin:0}.pkz{align-self:start}.fchk{margin-top:10px;font-size:13.5px;overflow-wrap:anywhere}.fchk li .tag{flex:none}
+.drall{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}.drall span{flex:1 1 260px}.pprk{align-items:flex-start}
+@media (max-width:1100px){.stg{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.stg{grid-template-columns:1fr;gap:0;border:1px solid var(--line);border-radius:10px;background:var(--surf)}.stg li{border:0;border-top:1px solid var(--line);border-radius:0;padding:8px 12px}.stg li:first-child{border-top:0}
+ .ptop .sub{font-size:13px}.psv{position:sticky;bottom:0}.top.ptop .psv{width:auto;position:static;justify-content:space-between;width:100%}.step{min-height:48px}.rda .btn,.pkc .btn,.pkc .sel{min-height:40px}.pkh{flex-wrap:wrap}}
 [data-paddsec] input{flex:1;min-width:0;background:var(--surf);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
 </style>
 </head>
@@ -718,6 +733,8 @@ const OPPS = () => S.opps.map(enrich);
 const IDSETS = {}; let _idn=0;
 function idSet(ids,label){ const k='s'+(++_idn); IDSETS[k]={ids:[...ids],label}; return k; }
 function stageClass(x){ if(x.closed) return 'closed'; if((x.stage.accepting||(!x.sam_notice_id&&!x.closed))) return 'open'; if(x.stage.key==='presolicitation') return 'soon'; return 'info'; }
+function originTag(x){ const o=okind(x); if(o==='sam') return ''; const f=(x.origin||{}).file;
+  return `<span class="tag org" title="${esc((x.origin||{}).detail||PV[o][1])}">${o==='import'?'Imported'+(f?' from '+esc(clip(f,28)):''):o==='email'?'Forwarded email':'Added by you'}</span>${x.official&&x.official.discrepancies.length?`<span class="tag warn">${plural(x.official.discrepancies.length,'difference')} from SAM.gov</span>`:''}`; }
 function stageTag(x){
   const k=stageClass(x);
   const txt = x.closed ? (x.fit.label==='Appears cancelled'?'Cancelled':'Closed') : (x.stage.accepting||(!x.sam_notice_id&&!x.closed)) ? (x.days===null?`${x.stage.label}, deadline not listed`:x.stage.label) : x.stage.key==='presolicitation' ? 'Presolicitation, not taking bids yet' : x.stage.label;
@@ -878,7 +895,7 @@ function oppRow(x){
   return `<div class="row ${S.sel===x.id?'sel':''} ${x.closed?'is-closed':''} ${sel?'picked':''}" data-row="${x.id}">
     <div class="g">
       <div style="min-width:0">
-        <div class="tl">${recBadge(r)}${eligTag(x)}${stageTag(x)}${amendInfo(x)?`<span class="tag warn">${ic('hist')}Amended</span>`:''}</div>
+        <div class="tl">${recBadge(r)}${eligTag(x)}${stageTag(x)}${originTag(x)}${amendInfo(x)?`<span class="tag warn">${ic('hist')}Amended</span>`:''}</div>
         <button class="t" data-open="${x.id}">${x.isNew&&!x.decided?'<span class="newdot" title="Not opened yet"></span>':''}${esc(x.titleClean)}</button>
         <div class="meta"><span class="loc">${ic('pin')}${esc(x.place||'Location not published')}${x.placeNote?` <span class="muted">(${esc(x.placeNote)})</span>`:''}</span><span>${ic('bldg')}${esc(x.agencyShort)}</span></div>
       </div>
@@ -908,7 +925,7 @@ function bestPicks(all, n=5){
 }
 function pickCard(x){
   const r=x.rec; const b=r.blocker && ['blocker','concern'].includes(r.blocker.kind) ? r.blocker : (r.evidence||[]).find(e=>e.kind==='verify'&&e.source==='missing'&&/Place of performance/.test(e.text));
-  return `<div class="pick-card" data-row="${x.id}"><div class="pc-top">${recBadge(r)}<span class="muted" style="font-size:12.5px">${x.days===null?'Deadline not published':r.deadline.kind==='response'?'Response date '+esc(fmtDate(x.due_date,{month:'short',day:'numeric'})):(x.days===0?'Due today':'Due '+esc(fmtDate(x.due_date,{month:'short',day:'numeric'}))+' · '+plural(x.days,'day'))}</span></div>
+  return `<div class="pick-card" data-row="${x.id}"><div class="pc-top">${recBadge(r)}${originTag(x)}<span class="muted" style="font-size:12.5px">${x.days===null?'Deadline not published':r.deadline.kind==='response'?'Response date '+esc(fmtDate(x.due_date,{month:'short',day:'numeric'})):(x.days===0?'Due today':'Due '+esc(fmtDate(x.due_date,{month:'short',day:'numeric'}))+' · '+plural(x.days,'day'))}</span></div>
     <button class="t" data-open="${x.id}">${esc(x.titleClean)}</button>
     <div class="meta"><span class="loc">${ic('pin')}${esc(x.place||'Location not published')}${x.placeNote?` <span class="muted">(${esc(x.placeNote)})</span>`:''}</span><span>${esc(r.value.kind==='unknown'?'Value not published':r.value.label+': '+r.value.text)}</span></div>
     <div class="pc-why">${esc(r.headline)}</div>
@@ -1132,8 +1149,8 @@ function calEvents(){
     if (!care) continue;
     if (x.status==='submitted'){ if(x.due_date) ev.push({date:x.due_date,time:'',raw:'',title:`Bid submitted${x.submitted_at?' '+fmtDate(x.submitted_at,{month:'short',day:'numeric'}):''}: ${x.titleClean}`,id:x.id,k:'muted',src:'Your record'}); continue; }
     const raw=x.deadline_raw||x.response_deadline_raw||'';
-    if (x.due_date) ev.push({date:x.due_date,time:fmtTime(raw),raw,title:x.titleClean,due:x.rec.deadline.kind==='bid',resp:x.rec.deadline.kind==='response',id:x.id,k:x.status==='pursuing'?'brand':(x.days!==null&&x.days<=7?'urgent':'muted'),src:'SAM.gov'});
-    for (const d of ((x.rec.assess||{}).dates||[])) if(!d.passed) ev.push({date:d.date,time:'',raw:'',title:`${d.kind==='site_visit'?(d.mandatory?'Mandatory site visit':'Site visit'):'Questions due'}: ${x.titleClean}`,id:x.id,k:d.mandatory?'urgent':'muted',src:'Notice text',kind:d.kind});
+    if (x.due_date) ev.push({date:x.due_date,time:fmtTime(raw),raw,title:x.titleClean,due:x.rec.deadline.kind==='bid',resp:x.rec.deadline.kind==='response',id:x.id,k:x.status==='pursuing'?'brand':(x.days!==null&&x.days<=7?'urgent':'muted'),src:PV[fk(x,'due_date')][0]});
+    for (const d of ((x.rec.assess||{}).dates||[])) if(!d.passed) ev.push({date:d.date,time:'',raw:'',title:`${d.kind==='site_visit'?(d.mandatory?'Mandatory site visit':'Site visit'):'Questions due'}: ${x.titleClean}`,id:x.id,k:d.mandatory?'urgent':'muted',src:isSam(x)?'Notice text':'Description in '+PV[okind(x)][0].toLowerCase(),kind:d.kind});
     const intel=S.intel[x.id]; const kd = intel && intel.public && intel.public.key_dates || [];
     for (const d of kd){ const m=/(\d{4})-(\d{2})-(\d{2})/.exec(d.date)||null; let iso=null;
       if (m) iso=m[0]; else { const t=Date.parse(d.date); if(!isNaN(t)) { const dd=new Date(t); iso=`${dd.getFullYear()}-${String(dd.getMonth()+1).padStart(2,'0')}-${String(dd.getDate()).padStart(2,'0')}`; } }
@@ -1142,7 +1159,7 @@ function calEvents(){
   // Your own internal deadlines: checklist tasks with a date on contracts you pursue.
   for (const x of all){ if(x.status!=='pursuing') continue; for (const it of (S.checklist[x.id]||[])){ const st=it.state||(it.done?'done':'open'); if(it.due&&st==='open'&&(it.custom||!['submit','site','questions'].includes(it.key))) ev.push({date:it.due,time:'',raw:'',title:`${it.custom?'Your task':'Checklist'}: ${it.text} (${x.titleClean})`,id:x.id,k:'brand',src:'Your checklist',kind:'task'}); } }
   // Same day: timed items in time order (converted to UTC so mixed time zones compare correctly), then untimed ones.
-  for (const w of (P.rcw||[])) if(w.end_date) ev.push({date:w.end_date,time:'',raw:'',title:`Contract ends (watch for the follow-on): ${agencyShort(w.sub_agency||w.agency)||'Agency'}${w.incumbent?', held by '+smartCase(w.incumbent):''}`,id:'',k:'muted',src:'USAspending.gov',kind:'recompete'});
+  for (const w of (P.rcw||[])) if(w.end_date) ev.push({date:w.end_date,time:'',raw:'',title:`Contract ends (watch for the follow-on): ${agencyShort(w.sub_agency||w.agency)||'Agency'}${w.incumbent?', held by '+smartCase(w.incumbent):''}`,id:'',k:'muted',src:'Award records (USAspending.gov)',kind:'recompete'});
   const seenK=new Set();
   return ev.filter(e=>{ const k=e.id+'|'+e.date+'|'+e.title; if(seenK.has(k)) return false; seenK.add(k); return true; })
            .sort(calCmp);
@@ -1159,7 +1176,7 @@ function icsFor(ev){
     lines.push('BEGIN:VEVENT',`UID:${e.id}-${day}-${(e.kind||'due')}@constructbidai.com`,`DTSTAMP:${stamp}`,
       timed?`DTSTART:${d.toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'')}`:`DTSTART;VALUE=DATE:${day}`,
       timed?`DTEND:${new Date(d.getTime()+30*60000).toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'')}`:`DTEND;VALUE=DATE:${next.toISOString().slice(0,10).replace(/-/g,'')}`,
-      `SUMMARY:${esc2((e.due?'Bid due: ':e.resp?'Response date: ':'')+e.title)}`,`DESCRIPTION:${esc2('Source: '+e.src+'. Check the notice on SAM.gov for the official date and time.')}`,'END:VEVENT');
+      `SUMMARY:${esc2((e.due?'Bid due: ':e.resp?'Response date: ':'')+e.title)}`,`DESCRIPTION:${esc2('Source: '+e.src+'. '+(/SAM\.gov|Notice text/.test(e.src)?'Check the notice on SAM.gov for the official date and time.':'Confirm the date with the buyer.'))}`,'END:VEVENT');
   }
   lines.push('END:VCALENDAR'); return lines.join('\r\n');
 }
@@ -1186,7 +1203,7 @@ function viewCalendar(){
   for (const e of upcoming){ const g=weekLabel(e.date); if(g!==lastG){ agenda+=`<div class="ag">${g}</div>`; lastG=g; }
     agenda+=`<button class="arow" ${e.id?`data-open="${e.id}"`:'data-go="recomp"'}><span class="bar2 ${e.k}"></span><span style="flex:1;min-width:0"><span class="muted" style="font-size:12.5px">${esc(fmtDate(e.date))}${e.time?' · '+e.time:''}</span><br><b>${e.due?'Bid due: ':e.resp?'Response date (not a bid): ':''}${esc(e.title)}</b><br><span class="muted" style="font-size:12px">Source: ${esc(e.src)}</span></span></button>`; }
   const unknown = OPPS().filter(x=>!x.closed && x.days===null && (x.stage.accepting||(!x.sam_notice_id&&!x.closed)) && (x.status==='pursuing'||x.saved)).length;
-  return `<div class="top"><div><h1>Calendar</h1><div class="sub">Deadlines and key dates for contracts you pursue, save, or that are actionable. Each date shows where it came from: SAM.gov, the notice text, or documents the AI reviewed.</div></div>
+  return `<div class="top"><div><h1>Calendar</h1><div class="sub">Deadlines and key dates for contracts you pursue, save, or that are actionable. Each date shows where it came from.</div></div>
     <div class="acts"><button class="btn" data-ics>${ic('cal')}Export to your calendar (.ics)</button></div></div>
     <div class="grid2"><div><div class="calh"><button class="btn sm icon" data-calnav="-1" aria-label="Previous month">‹</button><h2>${base.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><button class="btn sm icon" data-calnav="1" aria-label="Next month">›</button><button class="btn sm" data-calnav="0">Today</button></div>
       <div class="calg">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="ch2">${d}</div>`).join('')}${cells}</div></div>
@@ -1201,13 +1218,23 @@ function viewClassic(name){
 
 const REQ_LABEL = {magnitude:'Estimated size',bonding:'Bonding',site_visit:'Site visit',registration_deadline:'Registration deadline',questions_deadline:'Questions deadline',submission_instructions:'How to submit',certifications:'Certifications',past_performance:'Past performance',duration:'Contract length',wage_determination:'Wage determination',insurance:'Insurance',evaluation_criteria:'How bids are judged',other:'Other'};
 /* ---------- Detail (the opportunity brief) ----------
-   Every fact carries where it came from: Verified (published on SAM.gov), Calculated (your profile against the notice),
-   AI (read from the notice text, with a quote), Missing (not published). Nothing is filled in by guessing. */
-const PV = {v:['Verified','Published on SAM.gov'], c:['Calculated','Worked out from your company profile'], a:['AI','Read from the notice text by AI, with a quote you can check'], m:['Missing','Not published in the notice'], t:['Notice text','Stated in the notice title or text, not in SAM.gov\'s place-of-performance field']};
+   Every fact carries where it came from (app/sources.py is the single definition). Only a record from SAM.gov can show
+   the SAM.gov label; a comparison is always "Calculated" and says what it compared. Nothing is filled in by guessing. */
+const PV = {sam:['SAM.gov','Published by the government in the notice data on SAM.gov'], text:['Notice text','Written in the notice on SAM.gov, shown with its own words'], award:['Award records','Published in federal award records on USAspending.gov'],
+  import:['Your file','From a spreadsheet you imported. Not checked against SAM.gov'], manual:['You entered','Typed in by your company. Not checked against SAM.gov'], email:['Forwarded email','Read from an email you forwarded. Not checked against SAM.gov'],
+  profile:['Your profile','From your company profile'], confirmed:['You confirmed','Your company marked this as checked'], calc:['Calculated','Worked out by ConstructBid by comparing facts. Not a government statement'],
+  ai:['AI reading','Read from the notice by AI. Check it against the quote'], missing:['Not stated','Not found in the information available here'], confirm:['Confirm this','You need to check this yourself']};
+const PVC = {sam:'v',text:'t',award:'v',import:'i',manual:'i',email:'i',profile:'p',confirmed:'p',calc:'c',ai:'a',missing:'m',confirm:'q'};
+const okind = x => (x.origin||{}).kind || (x.source==='sam.gov'?'sam':String(x.source||'').startsWith('csv')?'import':'manual');
+const isSam = x => okind(x)==='sam';
+const fk = (x,f) => ((x.prov||{})[f]) || okind(x);                  // where one field of this record came from
+const tk = x => isSam(x)?'text':okind(x);                            // where its description came from
+const srck = (c,x) => (c&&c.src&&c.src.k) || ({ai:'ai',missing:'missing',calculated:'calc',notice_text:x?tk(x):'text',verified:x?okind(x):'calc'}[c&&c.source]) || 'calc';
 const clip=(t,n)=>{ t=String(t||'').trim(); if(t.length<=n) return t; const c=t.slice(0,n); return c.slice(0,Math.max(c.lastIndexOf(' '),n-12))+'…'; };
 const looseDate=t=>{ const m=String(t||'').match(/([A-Z][a-z]+\.? \d{1,2},? \d{4})|(\d{1,2}\/\d{1,2}\/\d{2,4})|(\d{4}-\d{2}-\d{2})/); if(!m) return null; const d=new Date(m[0].replace('.','')); return isNaN(d)?null:d; };
 const isPast=t=>{ const d=looseDate(t); if(!d) return false; const n=new Date(); n.setHours(0,0,0,0); return d<n; };
-const pv = k => `<span class="pv pv-${k}" title="${esc(PV[k][1])}">${PV[k][0]}</span>`;
+const pv = (k,basis) => { const d=PV[k]||PV.calc; return `<span class="pv pv-${PVC[k]||'c'}" title="${esc(basis?d[1]+'. Based on '+basis:d[1])}">${d[0]}</span>`; };
+const basisLine = c => c&&c.src&&c.src.k==='calc'&&c.src.basis ? `<span class="li-s">Based on ${esc(c.src.basis)}</span>` : '';
 const REQ_ROWS = [['certifications','Certifications and registrations'],['bonding','Bonding'],['insurance','Insurance'],['past_performance','Past performance'],['wage_determination','Wage rates'],['site_visit','Site visit'],['submission_instructions','How to submit'],['evaluation_criteria','How bids are judged'],['duration','Contract length']];
 async function loadNotice(id){
   if(S.notice[id]) return;
@@ -1239,42 +1266,42 @@ function glance(x){
   const tm=fmtTime(x.response_deadline_raw); const u=x.days!==null&&x.days<=7&&x.days>=0;
   const cell=(k,label,val,sub,badge,extra='')=>`<div class="gl ${extra}"><div class="glk">${label}${badge}</div><div class="glv">${val}</div>${sub?`<div class="gls">${sub}</div>`:''}</div>`;
   return `<div class="glance">
-    ${x.days===null? cell('due','Submissions due','<span class="muted">Not listed</span>', (x.stage.accepting||(!x.sam_notice_id&&!x.closed))?'Check the notice before you rely on a date':'Not taking bids yet', pv('m'))
-      : cell('due','Submissions due', esc(fmtDate(x.due_date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})), `${tm?esc(tm)+' · ':''}${x.days<0?'Deadline passed':x.days===0?'Due today':plural(x.days,'day')+' left'}`, pv('v'), u?'urgent':'')}
-    ${city||st? cell('loc','Where the work is', esc(city?`${smartCase(city)}${st?', '+st:''}`:stateName(st)), zip?'ZIP '+esc(zip):(city?'':'City not published'), pv('v')) : cell('loc','Where the work is','<span class="muted">Not published</span>','Read the notice for the site', pv('m'))}
-    ${x.value? cell('val','Contract value', esc(moneyL(x.value)), 'Listed on SAM.gov', pv('v'))
+    ${x.days===null? cell('due','Submissions due','<span class="muted">Not listed</span>', (x.stage.accepting||(!x.sam_notice_id&&!x.closed))?'Check the notice before you rely on a date':'Not taking bids yet', pv('missing'))
+      : cell('due','Submissions due', esc(fmtDate(x.due_date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})), `${tm?esc(tm)+' · ':''}${x.days<0?'Deadline passed':x.days===0?'Due today':plural(x.days,'day')+' left'}`, pv(fk(x,'due_date')), u?'urgent':'')}
+    ${city||st? cell('loc','Where the work is', esc(city?`${smartCase(city)}${st?', '+st:''}`:stateName(st)), zip?'ZIP '+esc(zip):(city?'':isSam(x)?'City not published':''), pv(x.pop_city||x.pop_state||x.location?fk(x,'place'):'text')) : cell('loc','Where the work is','<span class="muted">Not published</span>','Check the bid documents for the site', pv('missing'))}
+    ${x.value? cell('val','Contract value', esc(moneyL(x.value)), isSam(x)&&fk(x,'value')==='sam'?'Listed on SAM.gov':'From '+PV[fk(x,'value')][0].toLowerCase().replace('you entered','what you entered')+', not a government figure', pv(fk(x,'value')))
       : mag? (()=>{ const src=String(mag.quote||mag.text); const mm=src.match(/\$\s?[\d,]+(?:\.\d+)?(?:\s?(?:K|M|million|thousand|billion))?(?:\s?(?:to|-|–)\s?\$\s?[\d,]+(?:\.\d+)?(?:\s?(?:K|M|million|thousand|billion))?)?/i);
-          return cell('val','Estimated size', esc(mm?mm[0].replace(/\.00\b/g,''):clip(mag.text,64)), esc(clip(mag.text,110)), pv('a')); })()
-      : cell('val','Contract value','<span class="muted">Not published</span>', 'Most solicitations don’t list one', pv('m'))}
-    ${cell('sa','Set-aside', esc(x.set_aside && x.set_aside!=='Full & Open' ? x.set_aside : 'None (open to all)'), x.fit.flags.disq?'<span style="color:var(--urgent)">Your profile doesn’t meet it</span>':'', pv('v'))}
-    ${cell('fit','Profile fit', `<span class="${x.fit.cls}">${esc(x.fit.label)}</span> <span class="muted" style="font-size:13px">${esc(((x.rec.assess||{}).trade_label)||tradeLabel(x.score||0))}</span>`, (((S.intel[x.id]||{}).company||{}).verdict==='Probably not a fit'?'<span style="color:var(--warn)">The AI review found possible blockers below</span>':'Profile match, not a chance of winning'), pv('c'))}
-    ${cell('stage','Stage', esc(x.closed?(x.fit.label==='Appears cancelled'?'Cancelled':'Closed'):x.stage.label), esc(x.closed?(x.days!==null&&x.days<0?'Deadline passed':x.sam_type||''):(x.sam_type&&!x.stage.label.toLowerCase().includes(x.sam_type.toLowerCase())?x.sam_type:'')), pv('v'))}
-    ${cell('naics','NAICS', esc(x.naics||'Not listed'), x.psc_code?'PSC '+esc(x.psc_code):'', x.naics?pv('v'):pv('m'))}
-    ${cell('posted','Posted', esc(x.sam_posted_date?fmtDate(x.sam_posted_date.slice(0,10)):'Not listed'), x.sam_sol_number?'Solicitation '+esc(x.sam_sol_number):'', x.sam_posted_date?pv('v'):pv('m'))}
+          return cell('val','Estimated size', esc(mm?mm[0].replace(/\.00\b/g,''):clip(mag.text,64)), esc(clip(mag.text,110)), pv('ai')); })()
+      : cell('val','Contract value','<span class="muted">Not published</span>', isSam(x)?'Most solicitations don’t list one':'', pv('missing'))}
+    ${cell('sa','Set-aside', esc(x.set_aside && x.set_aside!=='Full & Open' ? x.set_aside : (isSam(x)?'None (open to all)':'Not given')), x.fit.flags.disq?'<span style="color:var(--urgent)">Your profile doesn’t meet it</span>':'', pv(fk(x,'set_aside')))}
+    ${cell('fit','Profile fit', `<span class="${x.fit.cls}">${esc(x.fit.label)}</span> <span class="muted" style="font-size:13px">${esc(((x.rec.assess||{}).trade_label)||tradeLabel(x.score||0))}</span>`, (((S.intel[x.id]||{}).company||{}).verdict==='Probably not a fit'?'<span style="color:var(--warn)">The AI review found possible blockers below</span>':'Profile match, not a chance of winning'), pv('calc'))}
+    ${cell('stage','Stage', esc(x.closed?(x.fit.label==='Appears cancelled'?'Cancelled':'Closed'):x.stage.label), esc(x.closed?(x.days!==null&&x.days<0?'Deadline passed':x.sam_type||''):(x.sam_type&&!x.stage.label.toLowerCase().includes(x.sam_type.toLowerCase())?x.sam_type:'')), pv(isSam(x)?'sam':'calc'))}
+    ${cell('naics','NAICS', esc(x.naics||'Not listed'), x.psc_code?'PSC '+esc(x.psc_code):'', pv(fk(x,'naics')))}
+    ${cell('posted','Posted', esc(x.sam_posted_date?fmtDate(x.sam_posted_date.slice(0,10)):'Not listed'), x.sam_sol_number?'Solicitation '+esc(x.sam_sol_number):'', pv(fk(x,'sam_posted_date')))}
   </div>`;
 }
 function needBlock(x){
   const it=S.intel[x.id]||{}; const p=it.public; const n=S.notice[x.id]||{};
-  const desc=n.description||'';
-  const noticeTxt = desc? `<details class="ntext"><summary>${ic('doc')}Read the notice text as published <span class="muted">(${Math.max(1,Math.round(desc.split(/\s+/).length/200))} min)</span></summary><div class="ntbody">${esc(desc)}${n.truncated?'\n\n[Shortened. The full text is on SAM.gov.]':''}</div></details>`:'';
+  const desc=n.description||(isSam(x)?'':x.scope||'');
+  const noticeTxt = desc? `<details class="ntext"><summary>${ic('doc')}${isSam(x)?'Read the notice text as published':'Read the description you provided'} <span class="muted">(${Math.max(1,Math.round(desc.split(/\s+/).length/200))} min)</span></summary><div class="ntbody">${esc(desc)}${n.truncated?'\n\n[Shortened. The full text is on SAM.gov.]':''}</div></details>`:'';
   let body;
   if(it.loading && !p) body=`<div class="skel" style="height:12px;width:92%;margin-top:6px"></div><div class="skel" style="height:12px;width:78%;margin-top:8px"></div><p class="muted" style="font-size:12.5px;margin:10px 0 0">Reading the notice. The first time takes up to a minute; the result is saved.</p>`;
   else if(p && p.summary) body=`${p.summary.scope?'':`<p class="lead">${esc(p.summary.what||'')}</p>`}${p.summary.scope?`<p style="margin:8px 0 0">${esc(p.summary.scope)}</p>`:''}${p.summary.where?`<p style="margin:8px 0 0"><b>Site:</b> ${esc(p.summary.where)}</p>`:''}`;
-  else if(desc) body=`<p style="margin:0">${esc(firstSentences(desc))}</p><p class="muted" style="font-size:12.5px;margin:8px 0 0">${it.error?(it.errorStatus===429?esc(it.error)+' ':'The AI summary isn’t available right now. '):'No AI summary yet. '}This is the opening of the notice as SAM.gov published it. ${it.error&&it.errorStatus!==429?`<button class="linkbtn" data-reanalyze="${x.id}">Try the summary again</button>`:''}</p>`;
+  else if(desc) body=`<p style="margin:0">${esc(firstSentences(desc))}</p><p class="muted" style="font-size:12.5px;margin:8px 0 0">${it.error?(it.errorStatus===429?esc(it.error)+' ':'The AI summary isn’t available right now. '):'No AI summary yet. '}${isSam(x)?'This is the opening of the notice as SAM.gov published it.':'This is the description from '+PV[okind(x)][0].toLowerCase().replace('you entered','what you entered')+'. It has not been checked against SAM.gov.'} ${it.error&&it.errorStatus!==429?`<button class="linkbtn" data-reanalyze="${x.id}">Try the summary again</button>`:''}</p>`;
   else if(n.loading) body=`<div class="skel" style="height:12px;width:80%"></div>`;
-  else body=`<p class="muted" style="margin:0">SAM.gov published no description for this notice, so there is nothing to summarize. The title and the fields above are all that’s known. Open the notice on SAM.gov to check its attachments.</p>`;
-  const badge = p&&p.summary? pv('a') : desc? pv('v') : pv('m');
+  else body=`<p class="muted" style="margin:0">${isSam(x)?'SAM.gov published no description for this notice, so there is nothing to summarize. The title and the fields above are all that’s known. Open the notice on SAM.gov to check its attachments.':'No description was included. Add what you know from the bid documents to your notes.'}</p>`;
+  const badge = p&&p.summary? pv('ai') : desc? pv(tk(x)) : pv('missing');
   const cov = p&&p.summary? `<div class="cov">${ic('doc')}<span>Summary of the notice description${p.attachments_note?'. <b>Attachments were not reviewed</b>, so check them on SAM.gov before bidding':''}.</span></div>`:'';
   return `<section class="dsec"><h3>What the government needs ${badge}</h3>${body}${cov}${noticeTxt}</section>`;
 }
 function fitBlock2(x){
   const c=(S.intel[x.id]||{}).company;
-  const good=[...x.fit.good.map(g=>({t:g.a,s:g.b,k:'c'})), ...((c&&c.why_it_matches)||[]).filter(t=>!/^NAICS\b|fit score/i.test(t)).slice(0,2).map(t=>({t,k:'a'}))];
-  const bad=[...x.fit.concerns.filter(q=>q.k!=='muted').map(q=>({t:q.a,s:q.b,k:'c',u:q.k==='urgent'})),
-    ...((c&&c.eligibility_concerns)||[]).map(t=>({t,k:'a',u:true})), ...((c&&c.missing_qualifications)||[]).map(t=>({t,k:'a'}))];
-  const unk=[...x.fit.unknown.map(t=>({t,k:'m'})), ...((c&&c.to_verify)||[]).slice(0,4).map(t=>({t,k:'a'}))];
+  const good=[...x.fit.good.map(g=>({t:g.a,s:g.b,k:'calc'})), ...((c&&c.why_it_matches)||[]).filter(t=>!/^NAICS\b|fit score/i.test(t)).slice(0,2).map(t=>({t,k:'ai'}))];
+  const bad=[...x.fit.concerns.filter(q=>q.k!=='muted').map(q=>({t:q.a,s:q.b,k:'calc',u:q.k==='urgent'})),
+    ...((c&&c.eligibility_concerns)||[]).map(t=>({t,k:'ai',u:true})), ...((c&&c.missing_qualifications)||[]).map(t=>({t,k:'ai'}))];
+  const unk=[...x.fit.unknown.map(t=>({t,k:'missing'})), ...((c&&c.to_verify)||[]).slice(0,4).map(t=>({t,k:'ai'}))];
   const li=(a,icon,col)=>a.map(i=>`<li><span class="li-i" style="color:${col}">${ic(icon)}</span><span class="li-t">${esc(i.t)}${i.s?`<span class="li-s">${esc(i.s)}</span>`:''}</span>${pv(i.k)}</li>`).join('');
-  const verdict = c? `<div class="vrow"><span class="verdict v-${c.verdict==='Worth a closer look'?'good':c.verdict==='Probably not a fit'?'bad':'mid'}">${esc(c.verdict)}</span>${pv('a')}<span style="font-weight:600;flex:1 1 300px">${esc(c.headline||'')}</span></div>`:'';
+  const verdict = c? `<div class="vrow"><span class="verdict v-${c.verdict==='Worth a closer look'?'good':c.verdict==='Probably not a fit'?'bad':'mid'}">${esc(c.verdict)}</span>${pv('ai')}<span style="font-weight:600;flex:1 1 300px">${esc(c.headline||'')}</span></div>`:'';
   return `<section class="dsec"><h3>Does it fit your business?</h3>${verdict}
     <div class="fit2"><div><div class="fh2 good">${ic('check')}Why it matches</div><ul class="ul2">${good.length?li(good,'check','var(--good)'):'<li class="muted">Few signals match your profile.</li>'}</ul></div>
     <div><div class="fh2 bad">${ic('alert')}What could rule you out</div><ul class="ul2">${bad.length?li(bad,'alert','var(--urgent)'):'<li class="muted">Nothing found in your profile or the notice text that rules you out.</li>'}</ul></div></div>
@@ -1284,25 +1311,25 @@ function reqBlock(x){
   const it=S.intel[x.id]||{}; const p=it.public; const reqs=(p&&p.requirements)||[]; const nf=new Set((p&&p.not_found)||[]);
   const me=(S.me&&S.me.company)||{};
   const sa = x.set_aside && x.set_aside!=='Full & Open';
-  const rows=[`<div class="rq"><div class="rqk">Set-aside eligibility</div><div class="rqv">${sa?`${esc(((x.rec.eligibility||{}).text)||('Set-aside: '+x.set_aside))}${(x.rec.eligibility||{}).state==='verify'?' <b style="color:var(--warn)">Needs your confirmation.</b>':(x.rec.eligibility||{}).state==='ineligible'?' <b style="color:var(--urgent)">Not eligible.</b>':''}`:'Open to all businesses.'}</div><div>${pv('v')}</div></div>`];
+  const rows=[`<div class="rq"><div class="rqk">Set-aside eligibility</div><div class="rqv">${sa?`${esc(((x.rec.eligibility||{}).text)||('Set-aside: '+x.set_aside))}${(x.rec.eligibility||{}).state==='verify'?' <b style="color:var(--warn)">Needs your confirmation.</b>':(x.rec.eligibility||{}).state==='ineligible'?' <b style="color:var(--urgent)">Not eligible.</b>':''}`:(isSam(x)?'Open to all businesses.':'No set-aside was given.')}</div><div>${pv(sa?((x.rec.eligibility||{}).state?'calc':fk(x,'set_aside')):fk(x,'set_aside'))}</div></div>`];
   const missing=[];
   for(const [cat,label] of REQ_ROWS){
     const items=reqs.filter(r=>r.category===cat);
-    if(items.length) rows.push(`<div class="rq"><div class="rqk">${label}</div><div class="rqv">${items.map(r=>`<div>${esc(r.text)}${r.quote?`<div class="q2">“${esc(r.quote)}”${r.source&&r.source!=='Notice description'?` · ${esc(r.source)}${r.page?', p. '+esc(r.page):''}`:''}</div>`:''}</div>`).join('')}</div><div>${pv('a')}</div></div>`);
+    if(items.length) rows.push(`<div class="rq"><div class="rqk">${label}</div><div class="rqv">${items.map(r=>`<div>${esc(r.text)}${r.quote?`<div class="q2">“${esc(r.quote)}”${r.source&&r.source!=='Notice description'?` · ${esc(r.source)}${r.page?', p. '+esc(r.page):''}`:''}</div>`:''}</div>`).join('')}</div><div>${pv('ai')}</div></div>`);
     else if(p && p.summary) missing.push(label.toLowerCase());
   }
-  if(missing.length) rows.push(`<div class="rq dim"><div class="rqk">Not found in the notice text</div><div class="rqv muted">${esc(missing.join(', ').replace(/^./,c=>c.toUpperCase()))}. ${p.attachments_note?'<b>Not confirmed missing:</b> ConstructBid did not review the attachments, where these are usually stated.':'The notice text says nothing about these.'}</div><div>${pv('m')}</div></div>`);
-  if(!(p&&p.summary)) rows.push(`<div class="rq dim"><div class="rqk">Bonding, insurance, past performance</div><div class="rqv muted">${it.loading?'Checking the notice text…':'Not checked: there is no AI reading of this notice yet.'}</div><div>${pv('m')}</div></div>`);
+  if(missing.length) rows.push(`<div class="rq dim"><div class="rqk">Not found in the ${isSam(x)?'notice text':'description'}</div><div class="rqv muted">${esc(missing.join(', ').replace(/^./,c=>c.toUpperCase()))}. ${p.attachments_note?'<b>Not confirmed missing:</b> ConstructBid did not review the attachments, where these are usually stated.':'The notice text says nothing about these.'}</div><div>${pv('missing')}</div></div>`);
+  if(!(p&&p.summary)) rows.push(`<div class="rq dim"><div class="rqk">Bonding, insurance, past performance</div><div class="rqv muted">${it.loading?'Checking the notice text…':'Not read by AI. The checks at the top show what the text itself says about bonding, site visits and distance.'}</div><div>${pv('missing')}</div></div>`);
   return `<section class="dsec"><h3>Requirements and paperwork</h3><div class="rqs">${rows.join('')}</div></section>`;
 }
 function datesBlock(x){
   const p=(S.intel[x.id]||{}).public; const kd=(p&&p.key_dates)||[];
   const sv=((p&&p.requirements)||[]).filter(r=>['site_visit','questions_deadline','registration_deadline'].includes(r.category));
   const items=[];
-  if(x.sam_posted_date) items.push({d:fmtDate(x.sam_posted_date.slice(0,10)),l:'Notice posted',k:'v'});
-  kd.forEach(k=>items.push({d:k.date+(isPast(k.date)?' (passed)':''),l:(/anticipat|expect|estimat|on or about|tentative/i.test(k.label+' '+k.date)&&!/^anticipated/i.test(k.label)?'Anticipated: ':'')+k.label,k:'a',s:k.source,past:isPast(k.date)}));
-  (kd.length?[]:sv).forEach(r=>items.push({d:'',l:`${REQ_LABEL[r.category]}: ${r.text}`,k:'a'}));
-  if(x.due_date) items.push({d:fmtDate(x.due_date)+(fmtTime(x.response_deadline_raw)?' · '+fmtTime(x.response_deadline_raw):''),l:x.rec.deadline.kind==='response'?x.rec.deadline.label+' (not a bid deadline)':'Bids due',k:'v',hot:x.rec.deadline.kind==='bid'&&x.days!==null&&x.days>=0&&x.days<=7});
+  if(x.sam_posted_date) items.push({d:fmtDate(x.sam_posted_date.slice(0,10)),l:'Notice posted',k:fk(x,'sam_posted_date')});
+  kd.forEach(k=>items.push({d:k.date+(isPast(k.date)?' (passed)':''),l:(/anticipat|expect|estimat|on or about|tentative/i.test(k.label+' '+k.date)&&!/^anticipated/i.test(k.label)?'Anticipated: ':'')+k.label,k:'ai',s:k.source,past:isPast(k.date)}));
+  (kd.length?[]:sv).forEach(r=>items.push({d:'',l:`${REQ_LABEL[r.category]}: ${r.text}`,k:'ai'}));
+  if(x.due_date) items.push({d:fmtDate(x.due_date)+(fmtTime(x.response_deadline_raw)?' · '+fmtTime(x.response_deadline_raw):''),l:x.rec.deadline.kind==='response'?x.rec.deadline.label+' (not a bid deadline)':'Bids due',k:fk(x,'due_date'),hot:x.rec.deadline.kind==='bid'&&x.days!==null&&x.days>=0&&x.days<=7});
   const site = sv.some(r=>r.category==='site_visit') || kd.some(k=>/site visit|walk/i.test(k.label||''));
   return `<section class="dsec"><h3>Important dates</h3><ol class="tl2">${items.map(i=>`<li class="${i.hot?'hot':''} ${i.past?'past':''}"><span class="tld"></span><div><b>${esc(i.l)}</b><div class="muted" style="font-size:12.5px">${esc(i.d||'Date not stated')}</div></div>${pv(i.k)}</li>`).join('')}</ol>
     ${p&&p.summary&&!site?`<p class="muted" style="font-size:12.5px;margin:8px 0 0">No site visit is mentioned in the notice text${p.attachments_note?'; check the attachments':''}.</p>`:''}${!p?`<p class="muted" style="font-size:12.5px;margin:8px 0 0">Site visits and question deadlines appear here once the notice text is read.</p>`:''}</section>`;
@@ -1311,61 +1338,61 @@ function stepsFor(x){
   const it=S.intel[x.id]||{}; const p=it.public; const c=it.company; const reqs=(p&&p.requirements)||[]; const kd=(p&&p.key_dates)||[];
   const s=[];
   if(x.closed) return [{t:'This notice is closed. Keep it for reference or pass on it.'}];
-  if(x.fit.flags.disq) s.push({t:`Confirm you hold the ${x.set_aside} certification before spending time on this. If you don’t, pass.`,k:'c'});
-  if(x.fit.flags.bonding) s.push({t:'Talk to your surety: the listed value is above your bonding capacity.',k:'c'});
+  if(x.fit.flags.disq) s.push({t:`Confirm you hold the ${x.set_aside} certification before spending time on this. If you don’t, pass.`,k:'calc'});
+  if(x.fit.flags.bonding) s.push({t:'Talk to your surety: the listed value is above your bonding capacity.',k:'calc'});
   const site=kd.find(k=>/site visit|bid walk|walk[- ]?through|pre-?bid/i.test(k.label||'') && !/respon|regist|confirm|rsvp|request|deadline/i.test(k.label||''))||(kd.length?null:reqs.find(r=>r.category==='site_visit'));
-  if(site){ const when=site.date||site.text||''; if(isPast(when)) s.push({t:`The site visit (${looseDate(when).toLocaleDateString('en-US',{month:'long',day:'numeric'})}) has already happened. Check SAM.gov for any visit notes or questions and answers.`,k:'a'}); else s.push({t:`Plan for the site visit: ${site.date?site.label+', '+site.date:site.text}`,k:'a'}); }
-  const qd=kd.find(k=>/question|inquir|rfi/i.test(k.label||'')); if(qd && !isPast(qd.date)) s.push({t:`Send questions to the contracting officer by ${qd.date}.`,k:'a'});
-  if(!(x.stage.accepting||(!x.sam_notice_id&&!x.closed))) s.push({t:x.stage.action||'Watch for the solicitation.',k:'v'});
-  else s.push({t:'Download the solicitation package and every attachment from SAM.gov. '+(p&&p.attachments_note?'ConstructBid hasn’t reviewed the attachments.':''),k:'v'});
-  if(!x.value && (x.stage.accepting||(!x.sam_notice_id&&!x.closed))) s.push({t:'Estimate the job size from the scope; the value isn’t published, so check it against your bonding.',k:'m'});
-  if(c&&c.next_action) s.push({t:c.next_action,k:'a'});
-  if(x.rec && x.rec.key==='blocker' && x.rec.blocker) s.unshift({t:x.rec.next,k:'c'});
-  if((x.stage.accepting||(!x.sam_notice_id&&!x.closed)) && !x.decided) s.push({t:x.days!==null&&x.days<=7&&x.days>=0?`Decide today: only ${x.days===0?'hours':plural(x.days,'day')} left to prepare.`:'Decide whether to pursue. Pursuing adds a bid checklist and puts the deadline on your calendar.',k:'c'});
+  if(site){ const when=site.date||site.text||''; if(isPast(when)) s.push({t:`The site visit (${looseDate(when).toLocaleDateString('en-US',{month:'long',day:'numeric'})}) has already happened. Check ${isSam(x)?'SAM.gov':'with the buyer'} for any visit notes or questions and answers.`,k:'ai'}); else s.push({t:`Plan for the site visit: ${site.date?site.label+', '+site.date:site.text}`,k:'ai'}); }
+  const qd=kd.find(k=>/question|inquir|rfi/i.test(k.label||'')); if(qd && !isPast(qd.date)) s.push({t:`Send questions to the contracting officer by ${qd.date}.`,k:'ai'});
+  if(!(x.stage.accepting||(!x.sam_notice_id&&!x.closed))) s.push({t:x.stage.action||'Watch for the solicitation.',k:'calc'});
+  else s.push({t:(isSam(x)?'Download the solicitation package and every attachment from SAM.gov. ':'Get the full bid package from whoever issued it. ')+(p&&p.attachments_note?'ConstructBid hasn’t reviewed the attachments.':''),k:''});
+  if(!x.value && (x.stage.accepting||(!x.sam_notice_id&&!x.closed))) s.push({t:'Estimate the job size from the scope; the value isn’t published, so check it against your bonding.',k:'missing'});
+  if(c&&c.next_action) s.push({t:c.next_action,k:'ai'});
+  if(x.rec && x.rec.key==='blocker' && x.rec.blocker) s.unshift({t:x.rec.next,k:'calc'});
+  if((x.stage.accepting||(!x.sam_notice_id&&!x.closed)) && !x.decided) s.push({t:x.days!==null&&x.days<=7&&x.days>=0?`Decide today: only ${x.days===0?'hours':plural(x.days,'day')} left to prepare.`:'Decide whether to pursue. Pursuing adds a bid checklist and puts the deadline on your calendar.',k:'calc'});
   return s.slice(0,6);
 }
 function docsBlock(x){
   const n=S.notice[x.id]||{}; const versions=(x.versions||[]).slice().reverse(); const contacts=(x.contacts&&x.contacts.length?x.contacts:n.contacts)||[];
   const ap=agencyParts(x.agency); const f=S.firms[x.id];
   return `<section class="dsec"><h3>Documents, notices and contacts</h3>
-    <div class="docrow"><div>${ic('ext')}</div><div style="flex:1"><b>Original notice on SAM.gov</b><div class="muted" style="font-size:12.5px">Full solicitation, attachments, amendments and wage determinations${n.attachments_listed?'':'. Attachments are only on SAM.gov'}</div></div>${x.sam_link?`<a class="btn sm" href="${esc(x.sam_link)}" target="_blank" rel="noopener">Open</a>`:'<span class="muted" style="font-size:12.5px">No link</span>'}</div>
+    ${officialBlock(x)}
+    ${!isSam(x)?`<div class="docrow"><div>${ic('doc')}</div><div style="flex:1"><b>${okind(x)==='import'?'Imported from your file'+(x.origin&&x.origin.file?' '+esc(x.origin.file):''):okind(x)==='email'?'Read from an email you forwarded':'Added by hand'}</b><div class="muted" style="font-size:12.5px">Nothing here has been checked against SAM.gov. Confirm the deadline and requirements with the buyer.</div></div>${pv(okind(x))}</div>`:`<div class="docrow"><div>${ic('ext')}</div><div style="flex:1"><b>Original notice on SAM.gov</b><div class="muted" style="font-size:12.5px">Full solicitation, attachments, amendments and wage determinations${n.attachments_listed?'':'. Attachments are only on SAM.gov'}</div></div>${x.sam_link?`<a class="btn sm" href="${esc(x.sam_link)}" target="_blank" rel="noopener">Open</a>`:'<span class="muted" style="font-size:12.5px">No link</span>'}</div>`}
     ${versions.length>1?versions.map((v,i)=>`<div class="docrow"><div>${ic('hist')}</div><div style="flex:1"><b>${esc(v.sam_type||'Notice')}${i===0?' (current)':''}</b><div class="muted" style="font-size:12.5px">Posted ${esc((v.sam_posted_date||'').slice(0,10))}${v.due_date?' · due '+esc(fmtDate(v.due_date)):''}</div></div>${v.sam_link?`<a class="btn sm quiet" href="${esc(v.sam_link)}" target="_blank" rel="noopener">View</a>`:''}</div>`).join(''):''}
     ${contacts.length?contacts.map(c=>`<div class="docrow"><div>${ic('send')}</div><div style="flex:1"><b>${esc(c.fullName||c.name||'Contact')}</b>${c.title?`<span class="muted"> · ${esc(c.title)}</span>`:''}<div class="muted" style="font-size:12.5px">${c.email?`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:''}${c.phone?' · '+esc(c.phone):''}</div></div></div>`).join(''):x.poc_email?`<div class="docrow"><div>${ic('send')}</div><div style="flex:1"><b>${esc(x.poc_name||'Contact')}</b><div class="muted" style="font-size:12.5px"><a href="mailto:${esc(x.poc_email)}">${esc(x.poc_email)}</a></div></div></div>`:''}
-    <details class="ntext" style="margin-top:12px"><summary>${ic('bldg')}Source fields from SAM.gov</summary><div class="kvs">${[['Notice title',x.title],['Solicitation',x.sam_sol_number],['Notice type',x.sam_type],['Posted',(x.sam_posted_date||'').slice(0,10)],['Deadline as published',x.response_deadline_raw||x.due_date],['NAICS',x.naics],['PSC',x.psc_code],['Agency',ap.join(' › ')]].filter(([,v])=>v).map(([k,v])=>`<div><span>${k}</span><span>${esc(v)}</span></div>`).join('')}</div></details>
-    <details class="ntext" ${f?'open':''}><summary data-firms="${x.id}">${ic('company')}Who has won this kind of work nearby</summary>${!f?'<p class="muted" style="font-size:12.5px">Looks up federal contracts under the same NAICS code in the same state over the last 3 years, on USAspending.gov.</p>':f.loading?'<div class="skel" style="height:12px;width:60%;margin:8px 0"></div>':f.error?`<p class="muted">${esc(f.error)}</p>`:(f.winners||[]).length?`<p class="muted" style="font-size:12.5px;margin:6px 0">${f.scope.size==='all'?'Awards of any size':`Awards up to ${moneyL(f.scope.max_value)} (twice your bonding, at least $2M)`} under NAICS ${esc(f.scope.naics)}${f.scope.state?' performed in '+esc(stateName(f.scope.state)):' anywhere in the US'} since ${esc(fmtDate(f.scope.since,{month:'short',year:'numeric'}))}. Read ${f.scope.awards_read} awards${f.scope.complete?', all that matched':', the largest that matched (not all of them)'}. ${esc(f.method||'')} Source: USAspending.gov.</p>
+    <details class="ntext" style="margin-top:12px"><summary>${ic('bldg')}${isSam(x)?'Source fields from SAM.gov':'Every field and where it came from'}</summary><div class="kvs">${[['Notice title',x.title],['Solicitation',x.sam_sol_number],['Notice type',x.sam_type],['Posted',(x.sam_posted_date||'').slice(0,10)],['Deadline as published',x.response_deadline_raw||x.due_date],['NAICS',x.naics],['PSC',x.psc_code],['Agency',ap.join(' › ')]].filter(([,v])=>v).map(([k,v])=>{ const f={'Notice title':'title','Solicitation':'sam_sol_number','Notice type':'sam_type','Posted':'sam_posted_date','Deadline as published':'due_date','NAICS':'naics','PSC':'psc_code','Agency':'agency'}[k]; return `<div><span>${isSam(x)?k:{'Notice title':'Title','Deadline as published':'Deadline'}[k]||k}</span><span>${esc(v)} ${pv(fk(x,f))}</span></div>`; }).join('')}</div></details>
+    <details class="ntext" ${f?'open':''}><summary data-firms="${x.id}">${ic('company')}Who has won this kind of work nearby ${pv('award')}</summary>${!f?'<p class="muted" style="font-size:12.5px">Looks up federal contracts under the same NAICS code in the same state over the last 3 years, on USAspending.gov.</p>':f.loading?'<div class="skel" style="height:12px;width:60%;margin:8px 0"></div>':f.error?`<p class="muted">${esc(f.error)}</p>`:(f.winners||[]).length?`<p class="muted" style="font-size:12.5px;margin:6px 0">${f.scope.size==='all'?'Awards of any size':`Awards up to ${moneyL(f.scope.max_value)} (twice your bonding, at least $2M)`} under NAICS ${esc(f.scope.naics)}${f.scope.state?' performed in '+esc(stateName(f.scope.state)):' anywhere in the US'} since ${esc(fmtDate(f.scope.since,{month:'short',year:'numeric'}))}. Read ${f.scope.awards_read} awards${f.scope.complete?', all that matched':', the largest that matched (not all of them)'}. ${esc(f.method||'')} Source: USAspending.gov.</p>
       <div class="seg" style="margin:4px 0 8px"><button class="${f.scope.size!=='all'?'on':''}" data-firmsize="similar" data-id="${x.id}">Similar size</button><button class="${f.scope.size==='all'?'on':''}" data-firmsize="all" data-id="${x.id}">Any size</button></div>
       ${f.winners.map(k=>`<div class="docrow"><div></div><div style="flex:1"><b>${esc(smartCase(k.name))}</b><div class="muted" style="font-size:12.5px">${plural(k.awards,'award')} · ${esc(moneyL(k.total))} total · largest ${esc(moneyL(k.largest||0))}${k.latest?' · latest started '+esc(fmtDate(k.latest,{month:'short',year:'numeric'})):''}${k.agencies.length?' · '+esc(k.agencies.map(agencyShort).join(', ')):''}</div></div>${k.example_url?`<a class="btn sm quiet" href="${esc(k.example_url)}" target="_blank" rel="noopener">Latest award</a>`:''}</div>`).join('')}`:`<p class="muted" style="font-size:12.5px">${esc(f.note||'No awards found for this trade and state.')}</p>${f.scope&&f.scope.size!=='all'?`<button class="linkbtn" data-firmsize="all" data-id="${x.id}">Try any size</button>`:''}`}</details>
   </section>`;
 }
 /* ---------- The decision summary at the top of every brief ---------- */
-const SRCK = {verified:'v', calculated:'c', ai:'a', missing:'m', zip:'c', title:'t', text:'t', inferred:'t'};
 function decisionBlock(x){
   const r=x.rec; const it=S.intel[x.id]||{}; const p=it.public; const n=S.notice[x.id]||{};
-  const what = p&&p.summary&&p.summary.what ? [p.summary.what,'a'] : n.description ? [firstSentences(n.description,220),'v'] : [x.titleClean,'v'];
+  const what = p&&p.summary&&p.summary.what ? [p.summary.what,'ai'] : (n.description||(!isSam(x)&&x.scope)) ? [firstSentences(n.description||x.scope,220),tk(x)] : [x.titleClean,fk(x,'title')];
   const g=r.geo||{}; const city=x.pop_city||n.pop_city;
-  const loc = g.country? [`${city?smartCase(city)+', ':''}${g.country}`, SRCK[g.source]||'v'] : x.place||g.state? [x.place||stateName(g.state), SRCK[g.source]||'v'] : ['Not published on SAM.gov','m'];
+  const loc = g.country? [`${city?smartCase(city)+', ':''}${g.country}`, srck(g,x),(g.src||{}).basis] : x.place||g.state? [x.place||stateName(g.state), g.src?g.src.k:fk(x,'place'),(g.src||{}).basis] : [isSam(x)?'Not published on SAM.gov':'Not given','missing'];
   const v=r.value||{}; const dl=r.deadline||{};
   const tm=fmtTime(x.response_deadline_raw);
-  const dlTxt = x.days===null? 'Not published on SAM.gov' : `${fmtDate(x.due_date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}${tm&&dl.kind==='bid'?' · '+tm:''} (${x.days<0?'passed':x.days===0?'today':plural(x.days,'day')+' left'})`;
+  const dlTxt = x.days===null? (isSam(x)?'Not published on SAM.gov':'Not given') : `${fmtDate(x.due_date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}${tm&&dl.kind==='bid'?' · '+tm:''} (${x.days<0?'passed':x.days===0?'today':plural(x.days,'day')+' left'})`;
   const b=r.blocker;
   const A=r.assess||{}; const checks=A.checks||[];
   const pending=[]; if(A.preliminary||(!p&&it.loading)) pending.push('the full notice reading'); if(A.attachments&&A.attachments.listed>A.attachments.reviewed) pending.push(plural(A.attachments.listed-A.attachments.reviewed,'attachment'));
   if(checks.some(c=>c.dim==='info'&&/statement of work|drawings/.test(c.text))) pending.push('the statement of work or drawings');
-  const blk = b && ['blocker','concern'].includes(b.kind) ? [b.text, SRCK[b.source]||'c', b.quote]
-    : pending.length ? [`No blocker found so far. Not checked yet: ${pending.join(', ')}.`, 'c'] : ['No blocker found in your profile or the notice text.', 'c'];
+  const blk = b && ['blocker','concern'].includes(b.kind) ? [b.text, srck(b,x), b.quote, (b.src||{}).basis]
+    : pending.length ? [`No blocker found so far. Not checked yet: ${pending.join(', ')}.`, 'calc'] : [isSam(x)?'No blocker found in your profile or the notice text.':'No blocker found in your profile or the description you provided.', 'calc'];
   const urgent = x.days!==null && x.days>=0 && x.days<=7 && dl.kind==='bid';
-  const row=(k,val,src,extra='',cls='')=>`<div class="dr ${cls}"><div class="dk">${k}</div><div class="dv">${val}${extra}</div><div>${src?pv(src):''}</div></div>`;
+  const row=(k,val,src,extra='',cls='',basis='')=>`<div class="dr ${cls}"><div class="dk">${k}</div><div class="dv">${val}${extra}</div><div>${src?pv(src,basis):''}</div></div>`;
   return `<section class="decision" aria-label="Decision summary">
-    <div class="dhead">${recBadge(r)}${A.preliminary||(!p&&it.loading)?`<span class="tag warn" title="Based on SAM.gov fields and the notice text. The full reading isn't finished.">Preliminary</span>`:''}<span class="dhl">${esc(r.headline)}</span></div>
+    <div class="dhead">${recBadge(r)}${A.preliminary||(!p&&it.loading)?`<span class="tag warn" title="Based on the details shown and the text available here. The full reading isn't finished.">Preliminary</span>`:''}<span class="dhl">${esc(r.headline)}</span></div>
     ${aiDisagree(x)}
     ${row('The job', esc(what[0]), what[1])}
-    ${row('Location', esc(loc[0]), loc[1], '', g.class==='outside'||g.class==='foreign'?'bad':'')}
-    ${row(esc(v.label||'Estimated value'), esc(v.kind==='unknown'?'Not published on SAM.gov or in the notice text':v.text), SRCK[v.source]||'m', v.note?`<div class="dn">${esc(v.note)}</div>`:'')}
-    ${row(esc(dl.kind==='response'?dl.label:dl.kind==='none'?'Bid deadline':'Bids due'), esc(dlTxt), x.days===null?'m':'v', dl.note?`<div class="dn">${esc(dl.note)}</div>`:'', urgent?'bad':'')}
-    ${row(b&&b.kind==='blocker'?'Blocker':'Blockers', esc(blk[0]), blk[1], blk[2]?`<div class="dn q2">“${esc(blk[2])}”</div>`:'', b&&b.kind==='blocker'?'bad':'')}
-    ${A.eligibility?row('Can you bid?', esc({blocked:'Possibly not. See the blocker above.',unconfirmed:'Unconfirmed. '+(((A.must_confirm||[])[0]||'Confirm the requirements below before bidding.').replace(/^Eligibility unconfirmed:\s*/,'').replace(/^./,c=>c.toUpperCase())),no_known_barrier:'No known barrier in the notice text. Still confirm against the full solicitation.'}[A.eligibility]), 'c','',A.eligibility==='blocked'?'bad':''):''}
+    ${row('Location', esc(loc[0]), loc[1], '', g.class==='outside'||g.class==='foreign'?'bad':'', loc[2])}
+    ${row(esc(v.label||'Estimated value'), esc(v.kind==='unknown'?(isSam(x)?'Not published on SAM.gov or in the notice text':'Not given'):v.text), srck(v,x), v.note?`<div class="dn">${esc(v.note)}</div>`:'')}
+    ${row(esc(dl.kind==='response'?dl.label:dl.kind==='none'?'Bid deadline':'Bids due'), esc(dlTxt), fk(x,'due_date'), dl.note?`<div class="dn">${esc(dl.note)}</div>`:'', urgent?'bad':'')}
+    ${row(b&&b.kind==='blocker'?'Blocker':'Blockers', esc(blk[0]), blk[1], blk[2]?`<div class="dn q2">“${esc(blk[2])}”</div>`:'', b&&b.kind==='blocker'?'bad':'', blk[3])}
+    ${A.eligibility?row('Can you bid?', esc({blocked:'Possibly not. See the blocker above.',unconfirmed:'Unconfirmed. '+(((A.must_confirm||[])[0]||'Confirm the requirements below before bidding.').replace(/^Eligibility unconfirmed:\s*/,'').replace(/^./,c=>c.toUpperCase())),no_known_barrier:'No known barrier in the notice text. Still confirm against the full solicitation.'}[A.eligibility].replace(/the notice text/,isSam(x)?'the notice text':'the description you provided')), 'calc','',A.eligibility==='blocked'?'bad':''):''}
     ${row('Next action', `<b>${esc(nextAction(x))}</b>`, '')}
-    ${checksBlock(A)}
+    ${checksBlock(A,x)}
     <div class="dfoot"><span class="muted">${esc(A.trade_label||tradeLabel(r.trade.score))} with your work${r.trade.role==='sub'?', possible subcontract':r.trade.role==='partial'?', part of the work':''}. A trade match is not a chance of winning.</span>${it.loading&&!p?'<span class="muted">Reading the notice text…</span>':''}</div>
   </section>`;
 }
@@ -1376,7 +1403,7 @@ function checksBlock(A){
   const cs=A.checks||[]; if(!cs.length) return '';
   const worst=d=>{ const xs=cs.filter(c=>c.dim===d); if(!xs.length) return null; return ['blocker','check','unknown','ok'].find(s=>xs.some(c=>c.status===s)); };
   return `<details class="ntext" data-k="checks"><summary>${ic('check')}Checks: ${DIMS.map(([d,l])=>{ const w=worst(d); return w?`<span class="tag ${ST[w][1]}" style="margin-left:4px">${l}: ${ST[w][0]}</span>`:''; }).join('')}</summary>
-    <ul class="ul2">${cs.map(c=>`<li><span class="li-t"><b>${esc((DIMS.find(d=>d[0]===c.dim)||[0,c.dim])[1])}, ${esc(ST[c.status][0].toLowerCase())}:</b> ${esc(c.text)}${c.quote?`<span class="li-s q2">“${esc(c.quote)}”</span>`:''}</span>${pv(c.source==='notice_text'?'t':c.source==='verified'?'v':c.source==='missing'?'m':c.source==='ai'?'a':'c')}</li>`).join('')}</ul></details>`;
+    <ul class="ul2">${cs.map(c=>`<li><span class="li-t"><b>${esc((DIMS.find(d=>d[0]===c.dim)||[0,c.dim])[1])}, ${esc(ST[c.status][0].toLowerCase())}:</b> ${esc(c.text)}${c.quote?`<span class="li-s q2">“${esc(c.quote)}”</span>`:''}${basisLine(c)}</span>${pv(srck(c),(c.src||{}).basis)}</li>`).join('')}</ul></details>`;
 }
 function submissionBlock(x){
   return `<section class="dsec"><h3>Your submission</h3><form id="subForm" data-id="${x.id}" class="igrid" style="margin-top:6px">
@@ -1426,7 +1453,7 @@ function evidenceBlock(x){
   const ev=x.rec.evidence||[];
   const groups=[['blocker','Could rule you out','alert','var(--urgent)'],['concern','Concerns','alert','var(--warn)'],['good','Why it matches','check','var(--good)'],['verify','Check before bidding','q','var(--muted)'],['info','Good to know','doc','var(--muted)']];
   const body=groups.map(([k,l,icn,col])=>{ const items=ev.filter(e=>e.kind===k); if(!items.length) return '';
-    return `<div class="evg"><div class="fh2" style="color:${col}">${ic(icn)}${l}</div><ul class="ul2">${items.map(e=>`<li><span class="li-t">${esc(e.text)}${e.quote?`<span class="li-s q2">“${esc(e.quote)}”</span>`:''}</span>${pv(SRCK[e.source]||'c')}</li>`).join('')}</ul></div>`; }).join('');
+    return `<div class="evg"><div class="fh2" style="color:${col}">${ic(icn)}${l}</div><ul class="ul2">${items.map(e=>`<li><span class="li-t">${esc(e.text)}${e.quote?`<span class="li-s q2">“${esc(e.quote)}”</span>`:''}${basisLine(e)}</span>${pv(srck(e,x),(e.src||{}).basis)}</li>`).join('')}</ul></div>`; }).join('');
   const c=(S.intel[x.id]||{}).company;
   return `<section class="dsec"><h3>Why this recommendation</h3>${body}
     ${c&&c.verdict?`<details class="ntext"><summary>${ic('spark')}The AI reviewer’s own notes</summary><div><p style="margin:0 0 6px"><b>${esc(c.verdict)}.</b> ${esc(c.headline||'')}</p><p class="muted" style="margin:0;font-size:12.5px">These notes are shown as written. The recommendation above uses only facts with evidence: SAM.gov fields, your profile, and requirements quoted from the notice text.</p></div></details>`:''}</section>`;
@@ -1449,6 +1476,21 @@ function keepView(root, fn){
   if(Math.abs(window.scrollY-winY)>2) window.scrollTo(0,winY);
   if(focusId){ const f=document.getElementById(focusId); if(f&&f!==document.activeElement) f.focus({preventScroll:true}); }
 }
+function legend(x){
+  const o=okind(x); const ks=isSam(x)?['sam','text','calc','ai','missing']:[o,'calc',...(Object.values(x.prov||{}).includes('sam')?['sam']:[]),'missing'];
+  return `<details class="ntext srcleg" data-k="srcleg"><summary>${isSam(x)?'What the source labels mean':`${pv(o)} ${o==='import'?'This record came from your spreadsheet, not SAM.gov':o==='email'?'This record came from an email you forwarded, not SAM.gov':'You added this record by hand. It is not from SAM.gov'}`}</summary><ul class="ul2">${ks.map(k=>`<li>${pv(k)}<span class="li-t">${esc(PV[k][1])}</span></li>`).join('')}</ul></details>`;
+}
+/* A record you added that shares a solicitation number with an official notice: both values, side by side. */
+function officialBlock(x){
+  const m=x.official; if(!m||isSam(x)) return '';
+  const val=(f,v)=>v===''||v==null||v===0?'<span class="muted">Not given</span>':esc(f==='value'?moneyL(v):f==='due_date'?fmtDate(String(v).slice(0,10)):v);
+  const rows=m.fields.filter(f=>['due_date','set_aside','naics','value','place'].includes(f.field)&&(f.status!=='same'||f.using==='official'));
+  return `<div class="offb" id="offb"><div class="sect" style="margin:0 0 6px"><h3 style="margin:0;font-size:14px">${m.certain?'Matching notice found on SAM.gov':'Possible match on SAM.gov'}</h3>${m.link?`<a class="btn sm" href="${esc(m.link)}" target="_blank" rel="noopener">Open notice</a>`:''}</div>
+    <p class="muted" style="font-size:12.5px;margin:0 0 8px">Same solicitation number (${esc(m.sol)})${m.certain?' and a matching title':', but the titles differ. Check it is the same job before using anything from it'}. ${m.discrepancies.length?`<b style="color:var(--warn)">${plural(m.discrepancies.length,'difference')} from your record.</b> Your values stay as they are unless you change them here.`:'Your record agrees with it.'}</p>
+    ${rows.length?`<div class="offt" role="table"><div class="offr offh" role="row"><span>Field</span><span>Your record</span><span>SAM.gov</span><span></span></div>${rows.map(f=>`<div class="offr" role="row"><span>${esc(f.label)}</span><span data-l="Your record">${f.using==='official'?`<s class="muted">${val(f.field,((x.field_sources||{})[f.field]||{}).was)}</s>`:val(f.field,f.yours)}</span><span data-l="SAM.gov">${f.status==='official_missing'?'<span class="muted">Not published</span>':val(f.field,f.official)}</span><span>${f.using==='official'?`<button class="btn sm quiet" data-offrestore="${f.field}" data-id="${x.id}">Use mine</button>`:f.status==='official_missing'?'':`<button class="btn sm" data-offuse="${f.field}" data-id="${x.id}">Use SAM.gov</button>`}</span></div>`).join('')}</div>`:''}</div>`;
+}
+document.addEventListener('click', async e=>{ const t=e.target.closest('[data-offuse],[data-offrestore]'); if(!t) return; const use=t.dataset.offuse;
+  t.disabled=true; try{ await api('/api/opportunities/'+t.dataset.id+'/official',{method:'POST',body:JSON.stringify({action:use?'use':'restore',fields:[use||t.dataset.offrestore]})}); S.opps=await api('/api/opportunities'); render(); renderPanel(); toast(use?'Using the SAM.gov value. Yours is kept.':'Back to your value.'); }catch(err){ toast(err.message); t.disabled=false; } });
 function renderPanel(){
   const p=$('#panel'); const raw=S.opps.find(x=>x.id===S.sel); if(!raw){ p.innerHTML=''; return; }
   const x=enrich(raw); const ai=S.ai[x.id]||{}; const am=amendInfo(x); const cl=S.checklist[x.id];
@@ -1463,12 +1505,12 @@ function renderPanel(){
   const steps=stepsFor(x); const inCmp=S.cmp.includes(x.id);
   const same = p.dataset.sel===x.id; p.dataset.sel=x.id;
   const html = `<div class="scroll">
-    <div class="ph"><div style="display:flex;gap:6px;flex-wrap:wrap">${stageTag(x)}${am?`<span class="tag warn">${ic('hist')}Amended</span>`:''}${String(x.source||'').startsWith('csv')?`<span class="tag" title="Added from your own spreadsheet, not from SAM.gov">Imported${x.source.length>4?' from '+esc(x.source.slice(4)):''}</span>`:''}${x.status!=='new'?`<span class="tag brand">${esc(x.status[0].toUpperCase()+x.status.slice(1))}</span>`:''}</div>
+    <div class="ph"><div style="display:flex;gap:6px;flex-wrap:wrap">${stageTag(x)}${am?`<span class="tag warn">${ic('hist')}Amended</span>`:''}${originTag(x)}${x.status!=='new'?`<span class="tag brand">${esc(x.status[0].toUpperCase()+x.status.slice(1))}</span>`:''}</div>
       <div style="display:flex;gap:4px"><button class="btn sm quiet ${inCmp?'on':''}" data-cmp="${x.id}" aria-pressed="${inCmp}">${ic('cmp')}${inCmp?'Comparing':'Compare'}</button><button class="btn sm quiet ${x.saved?'on':''}" data-save="${x.id}" aria-pressed="${x.saved}">${ic(x.saved?'saved':'save')}${x.saved?'Saved':'Save'}</button><button class="btn sm quiet icon closeP" aria-label="Close">${ic('x')}</button></div></div>
     <h2 id="ptitle">${esc(x.titleClean)}</h2>
     <div class="dsub">${ic('bldg')}${esc(agencyParts(x.agency).slice(-2).join(' · ')||x.agencyShort)}</div>
-    ${am?`<div class="amend">${ic('hist')}<span><b>${esc(am.text)}.</b> ${am.deadline?'Check the amendment on SAM.gov for what else changed.':'Read the latest amendment on SAM.gov before you price this.'}</span></div>`:''}
-    <div class="legend"><span>${pv('v')} Published on SAM.gov</span><span>${pv('c')} From your profile</span><span>${pv('a')} Read from the notice by AI</span><span>${pv('m')} Not published or not found</span></div>
+    ${am?`<div class="amend">${ic('hist')}<span><b>${esc(am.text)}.</b> ${!isSam(x)?'Get the latest amendment from the buyer before you price this.':am.deadline?'Check the amendment on SAM.gov for what else changed.':'Read the latest amendment on SAM.gov before you price this.'}</span></div>`:''}
+    ${legend(x)}
     ${decisionBlock(x)}
     ${['pursuing','submitted'].includes(x.status)?checklistBlock(x,cl):''}
     ${['submitted','won','lost'].includes(x.status)?submissionBlock(x):''}
@@ -1479,7 +1521,7 @@ function renderPanel(){
     ${reqBlock(x)}
     ${datesBlock(x)}
     ${docsBlock(x)}
-    <section class="dsec ai2"><h3><span style="display:flex;gap:7px;align-items:center">${ic('spark')}Ask about this contract</span>${pv('a')}</h3>
+    <section class="dsec ai2"><h3><span style="display:flex;gap:7px;align-items:center">${ic('spark')}Ask about this contract</span>${pv('ai')}</h3>
       <div class="q">${['What would we need to submit?','What should we verify before bidding?','Is this a good fit for a small contractor?'].map(q=>`<button class="btn sm" data-ask="${esc(q)}" ${ai.loading?'disabled':''}>${esc(q)}</button>`).join('')}</div>
       <form data-askform style="display:flex;gap:8px;margin-top:10px"><input name="q" placeholder="Ask your own question" aria-label="Ask your own question"><button class="btn sm primary" aria-label="Ask" ${ai.loading?'disabled':''}>${ic('send')}</button></form>
       ${ai.loading? `<div class="ans"><div class="skel" style="height:12px;width:90%"></div><div class="skel" style="height:12px;width:70%;margin-top:8px"></div></div>` : ai.answer? `<div class="ans"><b>${esc(ai.q)}</b>\n${esc(ai.answer)}</div>` : ai.error? `<div class="ans" style="color:var(--urgent)">${esc(ai.error)}</div>`:''}

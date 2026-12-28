@@ -111,6 +111,8 @@ def _opp_ctx(se, o, company_id):
     rec = M.rec_for(d, cd, pub, None, text=text)
     rv = PR.requirement_review(d, cd, rec, pub, text=text)
     rv["req"] = G.requirement_items(d, cd, rec, text, attachments=rv.get("attachments"))
+    from app import sources as SRC
+    SRC.requirement_sources(rv["req"], d); rv["origin"] = SRC.origin(d.get("source"))
     rv["agency_name"] = PR.agency_name(d.get("agency"))
     return d, cd, rec, rv
 
@@ -129,6 +131,19 @@ def _price_facts(p):
     return " ".join(f"{l.get('qty') or ''} {l.get('unit_price') or ''}" for l in lines) + f" {tot}"
 
 
+def _doc_meta(se, company_id):
+    """This company's Library files, without their contents."""
+    from app.database import Document
+    from sqlalchemy import func
+    return {i: {"name": n or "Untitled", "file_type": t or "", "size": round((z or 0) * .74), "category": c or "other", "expires_on": e or ""}
+            for i, n, t, z, c, e in se.query(Document.id, Document.name, Document.file_type, func.length(Document.file_data), Document.category, Document.expires_on).filter(Document.company_id == company_id).all() if (z or 0) > 0}
+
+
+def _readiness(se, pd, req, cd, o, company_id):
+    pd = {**pd, "due_date": o.due_date, "_docs": _doc_meta(se, company_id)}
+    return G.readiness(pd, req, cd, _facts_text(se, company_id) + " " + _price_facts(pd), notice_text=o.description_text or o.scope or "")
+
+
 def _facts_text(se, company_id):
     """Everything the contractor wrote that can back a claim: library entries and past performance records."""
     from app.database import PastPerformance, ContentSnippet
@@ -141,7 +156,7 @@ def prop2d(p, progress=True):
     out = {"id": p.id, "opportunity_id": p.opportunity_id, "title": p.title, "status": p.status, "sections": p.sections or [], "forms": p.forms or [],
            "acks": p.acks or {}, "picks": p.picks or {}, "version": p.version or 1, "submitted_at": p.submitted_at, "submission_method": p.submission_method or "",
            "kind": getattr(p, "kind", "") or "proposal", "answers": getattr(p, "answers", None) or {}, "price_lines": getattr(p, "price_lines", None) or [],
-           "signatures": getattr(p, "signatures", None) or [],
+           "signatures": getattr(p, "signatures", None) or [], "package": getattr(p, "package", None) or {},
            "submission_ref": p.submission_ref or "", "created_at": p.created_at.isoformat() if p.created_at else None,
            "updated_at": p.updated_at.isoformat() if p.updated_at else None}
     if progress: out["progress"] = PR.section_progress(out)
@@ -234,7 +249,14 @@ def prop_get(pid: str, request: Request):
                "snippets": [{"id": s.id, "title": s.title, "category": s.category} for s in se.query(ContentSnippet).filter(ContentSnippet.company_id == u["company_id"]).all()]}
         out["req"] = rv["req"]
         out["guidance"] = {s_["key"]: G.guidance(s_["key"], rv["req"], cd, out["answers"], out["picks"], lib, s_.get("title", "")) for s_ in out["sections"]}
-        out["readiness"] = G.readiness({**out, "due_date": o.due_date}, rv["req"], cd, facts_t + " " + _price_facts(out), notice_text=o.description_text or o.scope or "")
+        out["readiness"] = _readiness(se, out, rv["req"], cd, o, u["company_id"])
+        from app import package as PK, docfmt as DF, consistency as CK
+        dm = _doc_meta(se, u["company_id"]); rs = PK.rows(out, rv["req"], dm); sp = DF.spec(rv["req"])
+        out["pack"] = {"rows": rs, "stages": PK.stages(out, out["readiness"], rs), "docs": PK.doc_choice(out), "library": [{"id": k, **v} for k, v in dm.items()],
+                       "warnings": _pack_warnings(se, out, rs, u["company_id"]), "statuses": {k: v[0] for k, v in PK.STATUS.items()}}
+        out["format"] = {"text": DF.describe(sp), "spec": {k: sp[k] for k in ("font", "size", "margin", "table_size", "header_size", "source", "stated", "limit")}, "estimate": DF.estimate(out, sp, len(rs))}
+        tot = G.price_total(out["price_lines"])[0] or None
+        out["pp_rank"] = CK.rank_pp(lib["past_performance"], od, o.description_text or o.scope or "", tot)
         out["ai_available"] = _ai_mode() != "off"
         out["ai_mode"] = _ai_mode()
         out["facts"] = [{"label": a, "value": b, "source": c} for a, b, c in PR.company_facts(cd)]
@@ -249,7 +271,32 @@ class PropSave(BaseModel):
     version: int
     title: Optional[str] = None; sections: Optional[list[dict]] = None; forms: Optional[list[dict]] = None
     acks: Optional[dict] = None; picks: Optional[dict] = None; status: Optional[str] = None; note: Optional[str] = None
-    answers: Optional[dict] = None; price_lines: Optional[list[dict]] = None; signatures: Optional[list[str]] = None
+    answers: Optional[dict] = None; price_lines: Optional[list[dict]] = None; signatures: Optional[list[str]] = None; package: Optional[dict] = None
+
+
+def _clean_package(se, pk, company_id):
+    """Only known statuses, and only files that belong to this company."""
+    from app import package as PK
+    mine = set(_doc_meta(se, company_id)); out = {}
+    for k, v in list((pk or {}).items())[:80]:
+        if k == "_docs" and isinstance(v, dict): out[k] = {"mode": v.get("mode") if v.get("mode") in ("one", "volumes", "none") else "one"}
+        elif k == "_extra" and isinstance(v, list): out[k] = [{"id": re.sub(r"[^a-z0-9_]", "", str(x.get("id") or ""))[:30] or "x_" + _uid()[:6], "name": _clip(x.get("name"), 120) or "Supporting document"} for x in v[:20] if isinstance(x, dict)]
+        elif re.fullmatch(r"[a-z0-9_]{2,60}", str(k)) and isinstance(v, dict):
+            out[k] = {"status": v.get("status") if v.get("status") in PK.SETTABLE else None, "note": _clip(v.get("note"), 300), "include": v.get("include", True) is not False,
+                      "files": [f for f in (v.get("files") or [])[:10] if f in mine]}
+    return out
+
+
+def _pack_warnings(se, pd, rs, company_id):
+    from app.database import PastPerformance
+    w = []; txt = "\n".join(s.get("body") or "" for s in pd.get("sections") or [] if s.get("included", True))
+    for (n,) in se.query(PastPerformance.project_name).filter(PastPerformance.company_id == company_id, PastPerformance.confidential == True).all():
+        if n and n in txt: w.append(f"The proposal names \u201c{n}\u201d, which you marked confidential. Make sure you have permission.")
+    today = _M().BUCKETS.today_et()
+    for x in rs:
+        for f in x["files"]:
+            if x["in_package"] and f.get("expires_on") and f["expires_on"] < today: w.append(f"{f['name']} expired on {f['expires_on']}.")
+    return w
 
 
 def _clean_sections(secs):
@@ -284,7 +331,8 @@ def prop_save(pid: str, d: PropSave, request: Request):
                 p.sections = new; changed = True
         if d.title is not None: p.title = _clip(d.title, 200) or p.title
         if d.forms is not None: p.forms = [{"name": _clip(f.get("name"), 200), "have": bool(f.get("have")), "note": _clip(f.get("note"), 300)} for f in d.forms[:40] if f.get("name")]
-        if d.acks is not None: p.acks = {"amendments": [_clip(a, 6) for a in (d.acks.get("amendments") or [])][:40], "attachments_read": bool(d.acks.get("attachments_read"))}
+        if d.acks is not None: p.acks = {"amendments": [_clip(a, 6) for a in (d.acks.get("amendments") or [])][:40], "attachments_read": bool(d.acks.get("attachments_read")),
+                                            "checked": [_clip(a, 40) for a in (d.acks.get("checked") or [])][:60]}
         if d.picks is not None: p.picks = {"past_performance": [_clip(a, 20) for a in (d.picks.get("past_performance") or [])][:20], "snippets": [_clip(a, 20) for a in (d.picks.get("snippets") or [])][:40]}
         if d.answers is not None:
             p.answers = {re.sub(r"[^a-z0-9_]", "", str(k))[:40]: _clip(v, 6000) for k, v in list(d.answers.items())[:80] if str(k).strip()}
@@ -299,13 +347,14 @@ def prop_save(pid: str, d: PropSave, request: Request):
                 pl.append({"clin": _clip(l.get("clin"), 20), "description": _clip(l.get("description"), 400), "qty": q, "unit": _clip(l.get("unit"), 20), "unit_price": up})
             p.price_lines = pl
         if d.signatures is not None: p.signatures = [_clip(x, 60) for x in d.signatures[:40]]
+        if d.package is not None: p.package = _clean_package(se, d.package, u["company_id"])
         if d.status is not None:
             if d.status not in ("draft", "ready"): raise HTTPException(400, "Use Record submission to mark it submitted")
             if d.status == "ready":
                 o = _own_opp(se, p.opportunity_id, u["company_id"]); od, cd, rec, rv = _opp_ctx(se, o, u["company_id"])
                 cur = prop2d(p, False)
                 if d.sections is not None: cur["sections"] = p.sections
-                rd = G.readiness({**cur, "due_date": o.due_date}, rv["req"], cd, _facts_text(se, u["company_id"]) + " " + _price_facts(cur), notice_text=o.description_text or o.scope or "")
+                rd = _readiness(se, cur, rv["req"], cd, o, u["company_id"])
                 if not rd["ready"]: raise HTTPException(409, f"Not ready: {rd['blocking']} item(s) on the readiness list still need you.")
             p.status = d.status
         p.version = (p.version or 1) + 1; p.updated_at = datetime.utcnow()
@@ -393,7 +442,7 @@ async def prop_suggest(pid: str, d: DraftReq, request: Request):
         od, cd, rec, rv = _opp_ctx(se, o, u["company_id"])
         sec = next((x for x in p.sections or [] if x.get("key") == d.key), {"key": d.key, "title": d.title or d.key})
         answers = {**(p.answers or {}), **{k: _clip(v, 6000) for k, v in (d.answers or {}).items()}}
-        picks = _picks_ctx(se, u["company_id"], p.picks)
+        picks = _picks_ctx(se, u["company_id"], p.picks); rv["_acked"] = _acked(p, rv["req"])
         if d.mode == "improve":
             txt, sources = improve_text(d.text or sec.get("body") or ""), ["your own text, cleaned up (abbreviations, capitals, sentence endings)"]
         else:
@@ -417,6 +466,28 @@ async def prop_suggest(pid: str, d: DraftReq, request: Request):
         marked = G.mark_unsupported(txt, flags) if source != "deterministic" else txt
         return {"text": marked, "raw": txt, "flags": flags, "source": source, "sources": sources, "note": note,
                 "suggested_hash": hashlib.sha256(marked.encode()).hexdigest()[:16]}
+    finally: se.close()
+
+
+def _acked(p, req):
+    want = {i["id"][6:] for i in req["items"] if i["cat"] == "amendments" and i["id"].startswith("amend_")}
+    return bool(want) and want <= set((p.acks or {}).get("amendments") or [])
+
+
+@router.post("/api/proposals/{pid}/draft-all")
+def prop_draft_all(pid: str, request: Request):
+    """Working text for every included section that is still empty, from the same answers and records as Start a draft.
+    Returned, never saved: the contractor's screen puts it in unreviewed. Written sections are left alone."""
+    u = _M().gu(request); se = _se()
+    try:
+        p = _own_prop(se, pid, u["company_id"]); o = _own_opp(se, p.opportunity_id, u["company_id"])
+        od, cd, rec, rv = _opp_ctx(se, o, u["company_id"]); picks = _picks_ctx(se, u["company_id"], p.picks); rv["_acked"] = _acked(p, rv["req"]); out = []
+        for s in p.sections or []:
+            if s.get("included", True) is False or (s.get("body") or "").strip(): continue
+            if G.base_key(s["key"], s.get("title", "")) == "past_performance" and not picks["past_performance"]: continue
+            t, _ = G.draft(s["key"], s.get("title") or "", rv["req"], cd, p.answers or {}, picks, rv, p.price_lines or [], rv.get("agency_name", ""))
+            out.append({"key": s["key"], "text": t, "suggested_hash": hashlib.sha256(t.encode()).hexdigest()[:16]})
+        return {"sections": out}
     finally: se.close()
 
 
@@ -522,9 +593,9 @@ def prop_delete(pid: str, request: Request):
 def _export_ctx(se, pid, company_id):
     p = _own_prop(se, pid, company_id); o = _own_opp(se, p.opportunity_id, company_id)
     od, cd, rec, rv = _opp_ctx(se, o, company_id)
-    pd = prop2d(p, False)
-    rd = G.readiness({**pd, "due_date": o.due_date}, rv["req"], cd, _facts_text(se, company_id) + " " + _price_facts(pd), notice_text=o.description_text or o.scope or "")
-    return pd, rv, cd, rd
+    pd = prop2d(p, False); from app import package as PK
+    rv["_docs"] = PK.rows(pd, rv["req"], _doc_meta(se, company_id))
+    return pd, rv, cd, _readiness(se, pd, rv["req"], cd, o, company_id)
 
 
 def _fname(t, ext, final=False):
@@ -540,8 +611,66 @@ def prop_docx(pid: str, request: Request, final: int = 0):
         p, rv, cd, rd = _export_ctx(se, pid, u["company_id"])
         if final and PR.doc_state(p, rd) != "final":
             raise HTTPException(409, f"Not ready for a final export: {rd['blocking']} item(s) on the readiness list still need you. Download the working draft instead.")
-        return Response(PR.to_docx(p, rv, cd, final=bool(final), readiness=rd), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        return Response(PR.to_docx(p, rv, cd, final=bool(final), readiness=rd, docs=rv["_docs"]), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                         headers={"Content-Disposition": f'attachment; filename="{_fname(p["title"], "docx", bool(final))}"'})
+    finally: se.close()
+
+
+MAX_ZIP = 60_000_000
+
+
+@router.get("/api/proposals/{pid}/package.zip")
+def prop_package(pid: str, request: Request, final: int = 0):
+    """The chosen proposal documents plus the files attached to the checklist, with a contents list that says what is in
+    the ZIP and what isn't. Files are exact copies. Nothing is signed, submitted or sent anywhere."""
+    from app import package as PK
+    from app.database import Document
+    u = _M().gu(request); se = _se()
+    try:
+        p, rv, cd, rd = _export_ctx(se, pid, u["company_id"]); rs = rv["_docs"]
+        if final and PR.doc_state(p, rd) != "final": raise HTTPException(409, f"Not ready for a final package: {rd['blocking']} item(s) on the readiness list still need you. Download the working package instead.")
+        ch = PK.doc_choice(p); gen = []; tag = "" if final else " - WORKING DRAFT"
+        kw = dict(final=bool(final), readiness=rd, docs=rs)
+        if ch["mode"] == "one": gen.append((f"{PK._safe(p['title'], 'Proposal')}{tag}.docx", PR.to_docx(p, rv, cd, **kw), "Proposal document, all sections"))
+        elif ch["mode"] == "volumes":
+            secs = [s for s in p["sections"] if s.get("included", True)]; vk = [v["key"] for v in ch["volumes"]]
+            for v in ch["volumes"]:
+                keys = [s["key"] for s in secs if s["key"] == v["key"] or s.get("parent") == v["key"]]
+                gen.append((f"{PK._safe(v['title'])}{tag}.docx", PR.to_docx(p, rv, cd, only=keys, **kw), v["title"]))
+            rest = [s["key"] for s in secs if s["key"] not in vk and s.get("parent") not in vk]
+            if rest: gen.insert(0, (f"Cover letter and forms list{tag}.docx", PR.to_docx(p, rv, cd, only=rest, **kw), "Sections outside the solicitation's volumes"))
+        ids = {f["id"] for x in rs if x["in_package"] for f in x["files"]}; raw = {}; size = 0
+        for d in se.query(Document).filter(Document.company_id == u["company_id"], Document.id.in_(ids or {"-"})).all():
+            b = PK.decode(d.file_data); size += len(b); raw[d.id] = (d.name, d.file_type, b)
+        if size > MAX_ZIP: raise HTTPException(413, "The attached files are too large for one package. Set some to be sent separately.")
+        z, _, _ = PK.build_zip(p, rs, gen, raw, p["title"], cd.get("name") or "", bool(final), _pack_warnings(se, p, rs, u["company_id"]))
+        return Response(z, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{PK._safe(p["title"], "Proposal")} package{tag}.zip"', "Cache-Control": "no-store"})
+    finally: se.close()
+
+
+class FileCheck(BaseModel):
+    file_data: str; name: Optional[str] = ""
+
+
+@router.post("/api/proposals/{pid}/check-file")
+def prop_check_file(pid: str, d: FileCheck, request: Request):
+    """Reads a finished PDF or Word file and reports its fonts, sizes, page size and page count against what the
+    solicitation asks for. The file is read in memory and not kept."""
+    from app import package as PK, docfmt as DF
+    u = _M().gu(request); se = _se()
+    try:
+        if len(d.file_data) > 28_000_000: raise HTTPException(413, "That file is too large to check. Use a file up to 20 MB.")
+        p = _own_prop(se, pid, u["company_id"]); o = _own_opp(se, p.opportunity_id, u["company_id"]); od, cd, rec, rv = _opp_ctx(se, o, u["company_id"])
+        b = PK.decode(d.file_data); sp = DF.spec(rv["req"])
+        try:
+            if b[:5] == b"%PDF-": out = DF.check_pdf(b, sp)
+            elif b[:2] == b"PK": out = DF.check_docx(b, sp)
+            else: raise HTTPException(415, "Choose a PDF or Word (.docx) file.")
+        except HTTPException: raise
+        except Exception: raise HTTPException(422, "We couldn't read that file. It may be damaged or password protected.")
+        lim = sp.get("limit")
+        if lim and out["pages"]: out["results"].append({"ok": out["pages"] <= lim["pages"], "text": f"{out['pages']} page{'s' if out['pages'] != 1 else ''} in this file. The solicitation's limit is {lim['pages']}" + (" for the whole document." if lim["scope"] == "all" else f" for the {lim['scope'].replace('_', ' ')} volume, so count only those pages.")})
+        return out
     finally: se.close()
 
 
@@ -551,7 +680,7 @@ def prop_print(pid: str, request: Request, final: int = 0):
     try:
         p, rv, cd, rd = _export_ctx(se, pid, u["company_id"])
         if final and PR.doc_state(p, rd) != "final": raise HTTPException(409, "Not ready for a final export.")
-        return HTMLResponse(PR.to_print_html(p, rv, cd, final=bool(final), readiness=rd), headers={"Cache-Control": "no-store"})
+        return HTMLResponse(PR.to_print_html(p, rv, cd, final=bool(final), readiness=rd, docs=rv["_docs"]), headers={"Cache-Control": "no-store"})
     finally: se.close()
 
 

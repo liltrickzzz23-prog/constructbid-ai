@@ -10,7 +10,7 @@ const secStat = s => !(s.body||'').trim()?'empty':(s.suggested_hash&&s.status!==
 const SEV = {blocker:['Must fix','urgent'],warn:['Check','warn'],info:['Note','']};
 const PSTAT = {draft:['Draft','warn'],ready:['Ready to submit','good'],submitted:['Submitted','brand']};
 const SECST = {empty:['Empty',''],suggested:['Suggested wording','warn'],draft:['Written','good']};
-function srcTag(s){ return pv(s==='notice_text'?'t':s==='verified'?'v':s==='missing'?'m':s==='ai'?'a':'c'); }
+function srcTag(c,x){ return pv(srck(c,x),(c.src||{}).basis); }
 
 /* ---------- data ---------- */
 async function loadProposals(){ try{ S.props=await api('/api/proposals'); }catch(e){ S.props_err=e.message; } render(); }
@@ -28,13 +28,13 @@ async function startProposal(oid){
 
 /* ---------- opportunity panel: seven dimensions, checklist tasks, proposal entry ---------- */
 const DIMW={ok:['No issue found','good'],check:['Needs confirmation','warn'],unknown:['Not known',''],blocker:['Potential blocker','urgent']};
-window.checksBlock=function(A){
+window.checksBlock=function(A,x){
   const ds=A.dimensions||[]; const cs=A.checks||[];
   if(!ds.length && !cs.length) return '';
   const grid=ds.length?`<div class="dimgrid">${ds.map(d=>`<div class="dim"><div class="dl">${esc(d.label)}</div><span class="tag ${DIMW[d.status][1]}">${DIMW[d.status][0]}</span><div class="muted" style="font-size:12px;margin-top:4px">${esc((d.items||[])[0]||'')}</div></div>`).join('')}</div>
     <p class="muted" style="font-size:12px;margin:6px 0 0">Each answer stands alone. A trade match says nothing about eligibility, and an unpublished value is missing information, not a reason you can't bid.</p>`:'';
   return `${grid}<details class="ntext" data-k="checks"><summary>${ic('check')}All checks and their evidence (${cs.length})</summary>
-    <ul class="ul2">${cs.map(c=>`<li><span class="li-t"><b>${esc(ST[c.status][0])}:</b> ${esc(c.text)}${c.quote?`<span class="li-s q2">“${esc(c.quote)}”</span>`:''}</span>${srcTag(c.source)}</li>`).join('')}</ul></details>`;
+    <ul class="ul2">${cs.map(c=>`<li><span class="li-t"><b>${esc(ST[c.status][0])}:</b> ${esc(c.text)}${c.quote?`<span class="li-s q2">“${esc(c.quote)}”</span>`:''}${basisLine(c)}</span>${srcTag(c,x)}</li>`).join('')}</ul></details>`;
 };
 const KIND={required:['Required','urgent'],recommended:['Recommended',''],optional:['Optional',''],verify:['Verify','warn']};
 window.checklistBlock=function(x,cl){
@@ -52,7 +52,7 @@ window.checklistBlock=function(x,cl){
         ${it.quote?`<span class="li-s q2" style="display:block">“${esc(it.quote)}”</span>`:''}
         ${it.doc_id?(()=>{ const dd=(P.docs||[]).find(z=>z.id===it.doc_id); return dd?`<div style="font-size:12.5px;margin-top:3px">${ic('doc')} <button class="linkbtn" data-docdl="${esc(dd.id)}">${esc(dd.name)}</button>${dd.expiry==='expired'?' <span class="tag urgent">Expired</span>':dd.expiry==='soon'?' <span class="tag warn">Expires soon</span>':''}</div>`:''; })():''}
         ${P.clNote===x.id+':'+i?`<form data-clnoteform="${i}" style="display:flex;gap:6px;margin-top:6px"><input name="note" value="${esc(it.note||'')}" placeholder="Note for your team" aria-label="Note"><button class="btn sm">Save</button></form>`:it.note?`<div class="muted" style="font-size:12.5px;margin-top:3px">Note: ${esc(it.note)}</div>`:''}</div>
-      <div style="display:flex;gap:4px;align-items:flex-start">${it.source?srcTag(it.source):''}<select class="sel" data-cldoc="${i}" aria-label="Link a Library document" title="Link a Library document" style="max-width:120px"><option value="">${it.doc_id?'Unlink document':'Link document'}</option>${(P.docs||[]).map(dd=>`<option value="${esc(dd.id)}" ${it.doc_id===dd.id?'selected':''}>${esc(clip(dd.name,40))}</option>`).join('')}</select><button class="btn sm quiet" data-clnote="${i}" aria-label="Add a note">${ic('doc')}</button>${it.custom?`<button class="btn sm quiet" data-cldel="${i}" aria-label="Delete task">${ic('x')}</button>`:''}</div></div>`; };
+      <div style="display:flex;gap:4px;align-items:flex-start">${it.custom?pv('manual'):it.source?srcTag(it,x):''}<select class="sel" data-cldoc="${i}" aria-label="Link a Library document" title="Link a Library document" style="max-width:120px"><option value="">${it.doc_id?'Unlink document':'Link document'}</option>${(P.docs||[]).map(dd=>`<option value="${esc(dd.id)}" ${it.doc_id===dd.id?'selected':''}>${esc(clip(dd.name,40))}</option>`).join('')}</select><button class="btn sm quiet" data-clnote="${i}" aria-label="Add a note">${ic('doc')}</button>${it.custom?`<button class="btn sm quiet" data-cldel="${i}" aria-label="Delete task">${ic('x')}</button>`:''}</div></div>`; };
   return `<section class="dsec"><h3>Bid checklist <span class="src">${items.length?done+' of '+items.length+' done or not applicable':''}</span></h3>
     ${cl?items.map(row).join(''):'<div class="skel" style="height:12px;width:70%"></div>'}
     ${sg.length?`<div class="note" style="margin-top:10px"><b>Found in the notice since you started:</b> ${sg.map((it,i)=>`<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span style="flex:1">${it.changed?`<b>Changed:</b> ${esc(it.text)}${it.was?` <span class="muted">(was: ${esc(it.was.text||'')}${it.was.due?', '+esc(it.was.due):''})</span>`:''}`:esc(it.text)}</span><button class="btn sm" data-cladd="${i}" data-id="${x.id}">${it.changed?'Replace':'Add'}</button></div>`).join('')}<div class="muted" style="font-size:12px;margin-top:6px">Your ticks and notes are never changed automatically.</div></div>`:''}
@@ -124,10 +124,11 @@ function viewProposals(){
 const LV={required:['Required','urgent'],recommended:['Recommended','warn'],unknown:['Unknown',''],confirm:['Confirm','warn'],attachment:['Read attachments','warn']};
 const KINDW={quote:'quote',sealed_bid:'bid',proposal:'proposal'};
 function PD(){ const id=S.viewArg; return (P.prop||{})[id]; }
+window.PDX=PD;
 async function loadProp(id, keepDraft){
   try{ const d=await api('/api/proposals/'+id); P.prop={...(P.prop||{}),[id]:d};
     if(!keepDraft||!P.pdraft||P.pdraft.id!==id) P.pdraft={id, version:d.version, sections:JSON.parse(JSON.stringify(d.sections)), forms:JSON.parse(JSON.stringify(d.forms)), acks:JSON.parse(JSON.stringify(d.acks||{})), picks:JSON.parse(JSON.stringify(d.picks||{})),
-      answers:JSON.parse(JSON.stringify(d.answers||{})), price_lines:JSON.parse(JSON.stringify(d.price_lines||[])), signatures:[...(d.signatures||[])], title:d.title, status:d.status, dirty:false};
+      answers:JSON.parse(JSON.stringify(d.answers||{})), price_lines:JSON.parse(JSON.stringify(d.price_lines||[])), signatures:[...(d.signatures||[])], package:JSON.parse(JSON.stringify(d.package||{})), title:d.title, status:d.status, dirty:false};
     else P.pdraft.version=d.version;
     if(!P.psec||!d.sections.some(s=>s.key===P.psec)) P.psec=(d.sections.find(s=>s.included!==false)||d.sections[0]||{}).key;
   }catch(e){ P.prop_err=e.message; }
@@ -136,7 +137,7 @@ async function loadProp(id, keepDraft){
 function dirty(){ if(P.pdraft){ P.pdraft.dirty=true; const el=document.getElementById('psaveState'); if(el) el.textContent='Unsaved changes'; } }
 async function saveProp(quiet, extra){
   const dr=P.pdraft; if(!dr) return false; if(P.psaving) return false; P.psaving=true; let ok=false;
-  try{ const r=await api('/api/proposals/'+dr.id,{method:'PUT',body:JSON.stringify({version:dr.version,title:dr.title,sections:dr.sections,forms:dr.forms,acks:dr.acks,picks:dr.picks,answers:dr.answers,price_lines:dr.price_lines,signatures:dr.signatures,...(extra||{})})});
+  try{ const r=await api('/api/proposals/'+dr.id,{method:'PUT',body:JSON.stringify({version:dr.version,title:dr.title,sections:dr.sections,forms:dr.forms,acks:dr.acks,picks:dr.picks,answers:dr.answers,price_lines:dr.price_lines,signatures:dr.signatures,package:dr.package,...(extra||{})})});
     dr.version=r.version; dr.dirty=false; P.pconflict=false; ok=true; if(!quiet) toast('Saved'); await loadProp(dr.id,true); loadProposals(); }
   catch(e){ if(/another window/.test(e.message)) P.pconflict=true; toast(e.message); render(); }
   P.psaving=false; return ok;
@@ -145,20 +146,22 @@ window.__saveProp=saveProp;   // used by the browser tests to trigger the autosa
 setInterval(()=>{ if(P.pdraft&&P.pdraft.dirty&&String(S.view).startsWith('proposal/')&&!P.pconflict&&!P.pcand) saveProp(true); }, 25000);
 window.addEventListener('beforeunload', e=>{ if(P.pdraft&&P.pdraft.dirty){ e.preventDefault(); e.returnValue=''; } });
 const secState=s=>!(s.body||'').trim()?['Not started','']:(s.status==='generated'&&!s.reviewed)?['Generated: review it','warn']:(s.status==='suggested'&&!s.reviewed)?['Suggested: review it','warn']:markers(s.body)?[plural(markers(s.body),'item')+' to fill','warn']:s.reviewed?['Reviewed','good']:['Written','good'];
-function srcLabel(s){ return {notice_text:'Notice text',notice_field:'SAM.gov field',missing:'Not found',ai:'AI reading',verified:'Verified',profile:'Your profile'}[s]||s; }
 function reqTab(d,dr){
   const rq=d.req; const by={}; rq.items.forEach(i=>(by[i.cat]=by[i.cat]||[]).push(i));
   const sig=new Set(dr.signatures||[]); const ack=new Set((dr.acks||{}).amendments||[]);
   const row=i=>{ let ctl='';
-    if(i.cat==='forms'){ const fi=dr.forms.findIndex(f=>f.name===i.text); if(fi>=0) ctl=`<label class="tgl sm"><input type="checkbox" data-pform="${fi}" ${dr.forms[fi].have?'checked':''}><span>Ready</span></label>`; }
+    if(i.cat==='forms'){ const fi=dr.forms.findIndex(f=>f.name===i.text); if(fi>=0) ctl=`<label class="tgl sm"><input type="checkbox" data-pform="${fi}" ${dr.forms[fi].have?'checked':''}><span>I have this ready</span></label>`; }
     if(i.cat==='signatures') ctl=`<label class="tgl sm"><input type="checkbox" data-psig="${esc(i.id)}" ${sig.has(i.id)?'checked':''}><span>Signed by an authorized person</span></label>`;
     if(i.id.startsWith('amend_')) ctl=`<label class="tgl sm"><input type="checkbox" data-pack="${esc(i.id.slice(6))}" ${ack.has(i.id.slice(6))?'checked':''}><span>Acknowledged</span></label>`;
     if(i.cat==='attachments'&&i.level==='attachment') ctl=`<label class="tgl sm"><input type="checkbox" data-patt ${(dr.acks||{}).attachments_read?'checked':''}><span>I have read them</span></label>`;
-    return `<li class="rqi" id="rq_${esc(i.id)}"><div class="rqh"><span class="tag ${LV[i.level][1]}">${LV[i.level][0]}</span><span class="rqt">${esc(i.text)}</span></div>${i.quote?`<div class="q2 rqq">“${esc(clip(i.quote,320))}” <span class="muted">· ${esc(srcLabel(i.source))}</span></div>`:''}${ctl?`<div class="rqc">${ctl}</div>`:''}</li>`; };
-  const cats=rq.categories.filter(c=>c.n);
+    return `<li class="rqi" id="rq_${esc(i.id)}"><div class="rqh"><span class="tag ${LV[i.level][1]}">${LV[i.level][0]}</span><span class="rqt">${esc(i.text)}</span>${i.src?pv(i.src.k):''}</div>${i.quote?`<div class="q2 rqq">“${esc(clip(i.quote,320))}” </div>`:''}${ctl?`<div class="rqc">${ctl}</div>`:''}</li>`; };
+  const cats=rq.categories.filter(c=>c.n); const blank=c=>by[c.cat].every(i=>i.src&&i.src.k==='missing'&&!i.quote&&i.level!=='confirm');
+  const found=cats.filter(c=>!blank(c)), none=cats.filter(blank);
   return `<div class="note" style="margin-bottom:12px"><b>${esc(rq.kind.label)}.</b> ${rq.kind.kind==='quote'?'A short quote: letter, price and the forms asked for. No long technical proposal.':rq.kind.kind==='sealed_bid'?'A sealed bid: the bid form, price schedule and required forms.':'A written proposal with the sections the solicitation asks for.'}${rq.kind.quote?` <span class="q2">“${esc(clip(rq.kind.quote,200))}”</span>`:''}</div>
-    <div class="legend" style="margin-top:0">${Object.entries(LV).map(([k,v])=>`<span><span class="tag ${v[1]}">${v[0]}</span> ${esc(rq.levels[k])}</span>`).join('')}</div>
-    <div class="rqgrid">${cats.map(c=>`<section class="card fcard rqcard"><div class="sect"><h2>${esc(c.label)}</h2></div><ul class="rql">${by[c.cat].map(row).join('')}</ul></section>`).join('')}</div>
+    ${d.requirements.origin&&d.requirements.origin.kind!=='sam'?`<div class="banner" style="margin-bottom:12px">${ic('alert')}<span>${esc(d.requirements.origin.detail)} Check these requirements against the actual solicitation.</span></div>`:''}
+    <details class="ntext" data-k="rqleg"><summary>What the labels mean</summary><div class="legend" style="margin-top:0">${Object.entries(LV).map(([k,v])=>`<span><span class="tag ${v[1]}">${v[0]}</span> ${esc(rq.levels[k])}</span>`).join('')}</div></details>
+    <div class="rqgrid">${found.map(c=>`<section class="card fcard rqcard"><div class="sect"><h2>${esc(c.label)}</h2></div><ul class="rql">${by[c.cat].map(row).join('')}</ul></section>`).join('')}</div>
+    ${none.length?`<details class="card fcard" data-k="rqnone"><summary><b>Not found in the text here</b> <span class="muted">${none.map(c=>esc(c.label.toLowerCase())).join(', ')}</span></summary><ul class="rql" style="margin-top:8px">${none.flatMap(c=>by[c.cat]).map(row).join('')}</ul></details>`:''}
     <p class="muted" style="font-size:12px">Only what the notice text shows, with its words. ConstructBid has not read attachments that aren't text here. Always read the full solicitation.</p>
     <div class="nextbar"><button class="btn primary" data-ptab="work">Next: write the ${KINDW[rq.kind.kind]||'proposal'} →</button></div>`;
 }
@@ -197,6 +200,10 @@ function workTab(d,dr){
     ${cur.why&&cur.origin==='solicitation'?`<p class="q2" style="font-size:12.5px">From the notice: “${esc(cur.why)}”</p>`:''}</details>`;
   const qs=g.questions.length?`<div class="qs"><div class="sect"><h2 style="font-size:14px">Your answers for this section</h2><span class="muted" style="font-size:12px">Plain English or rough notes. Nothing is added that you don't write.</span></div>${g.questions.map(q=>qField(q,dr.answers[q.id])).join('')}</div>`:'';
   const aiLab=d.ai_mode==='simulated'?'Help me write (simulated AI)':d.ai_available?'Help me write (AI)':'Help me write';
+  const isPP=/^past_performance$/.test(cur.key)||(cur.key.startsWith('sol_')&&/past performance|experience|references/i.test(cur.title));
+  const picked=new Set((dr.picks||{}).past_performance||[]); const byId=Object.fromEntries(lib.past_performance.map(p=>[p.id,p]));
+  const ranked=isPP&&(d.pp_rank||[]).length?`<div class="qs"><div class="sect"><h2 style="font-size:14px">Your projects, most similar first</h2></div>${d.pp_rank.map(k=>{ const p=byId[k.id]; if(!p) return ''; return `<div class="docrow pprk"><div style="flex:1;min-width:0"><b>${esc(p.project_name)}</b> <span class="tag ${k.score>=60?'good':''}">${esc(k.fit)}</span>${k.confidential?' <span class="tag warn">Confidential</span>':''}<div class="muted" style="font-size:12.5px">${esc(k.why.join('. ')||'Nothing in common found')}${k.why.length?'.':''}${k.watch.length?` <span style="color:var(--warn)">${esc(k.watch.join('. '))}.</span>`:''}</div></div><button class="btn sm" data-ppadd="${esc(k.id)}">${picked.has(k.id)?'Add again':'Add'}</button></div>`; }).join('')}<p class="muted" style="font-size:12px;margin:6px 0 0">Compared on trade, building type, size, state and dates. Nothing goes in until you add it.</p></div>`:'';
+  const empties=secs.filter(s=>s.included!==false&&!(s.body||'').trim()).length;
   const tools=`<div class="ptools"><button class="btn sm primary" data-pdraft="draft">${ic('spark')}${(cur.body||'').trim()?'Draft again from my answers':'Start a draft'}</button>
       <button class="btn sm" data-pdraft="ai" title="${d.ai_available?'':'AI help is off here; this builds the text from your answers instead'}">${aiLab}</button>
       <button class="btn sm" data-pdraft="improve" ${(cur.body||'').trim()?'':'disabled'}>Improve my wording</button>
@@ -204,7 +211,7 @@ function workTab(d,dr){
       <button class="btn sm quiet" data-pcheck>Review this section</button></div>`;
   const chk=P.pchk&&P.pchk.key===cur.key?`<div class="note" style="margin:6px 0">${P.pchk.flags.filter(f=>!f.supported).length?`<b>Claims to check:</b><ul class="ul2">${P.pchk.flags.filter(f=>!f.supported).map(f=>`<li><span class="li-t"><b>${esc(f.label)}:</b> “${esc(clip(f.sentence,140))}” <span class="muted">${esc(f.reason)}</span></span></li>`).join('')}</ul>`:'<b>No unsupported claims found</b> in this section.'} ${P.pchk.markers?plural(P.pchk.markers,'marker')+' still to resolve.':''}</div>`:'';
   const main=`<section class="card fcard"><div class="sect"><h2>${esc(cur.title)}</h2><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${cur.required?'<span class="tag urgent">Required by the solicitation</span>':'<span class="tag">Not required by the notice</span>'}<span class="tag ${st[1]}">${st[0]}</span><label class="tgl sm" style="margin:0"><input type="checkbox" data-pinc ${cur.included!==false?'checked':''}><span>Include</span></label></div></div>
-    ${guide}${qs}${isPrice?priceEditor(dr):''}
+    ${guide}${ranked}${qs}${isPrice?priceEditor(dr):''}
     <div class="sect" style="margin-top:14px"><h2 style="font-size:14px">Section text</h2></div>${tools}
     ${P.pcand&&P.pcand.key===cur.key?candBox(P.pcand):''}${chk}
     <textarea class="pedit" id="pedit" data-keepfocus="pedit" data-keepscroll="pedit" rows="16" aria-label="${esc(cur.title)} text" placeholder="Answer the questions above and choose Start a draft, or write here.">${esc(cur.body||'')}</textarea>
@@ -212,7 +219,8 @@ function workTab(d,dr){
     ${markerList(cur)}
     <div class="factions" style="margin-top:8px"><label class="tgl" style="margin:0"><input type="checkbox" data-previewed ${cur.reviewed?'checked':''} ${(cur.body||'').trim()?'':'disabled'}><span>I've reviewed this section</span></label><button class="btn sm quiet" data-ptab="export" data-pversgo>Earlier versions</button></div>
     <div class="legend"><span><b>[[ADD: …]]</b> information you still need to write</span><span><b>[[CONFIRM: …]]</b> a statement you must check and approve</span></div></section>`;
-  return `<div class="pwgrid">${nav}${main}</div>`;
+  const all=empties>1&&!P.pcand?`<div class="note drall"><span><b>${plural(empties,'section')} not started.</b> Answer the questions you can, then draft them together. You review each one after.</span><button class="btn sm primary" data-pdraftall>${ic('spark')}Draft all empty sections</button></div>`:'';
+  return `${all}<div class="pwgrid">${nav}${main}</div>`;
 }
 function markerList(cur){
   const ms=[...String(cur.body||'').matchAll(/\[\[(ADD|CONFIRM):\s*([^\]]+?)\]\]/g)]; if(!ms.length) return '';
@@ -220,16 +228,49 @@ function markerList(cur){
     return `<div class="mk"><span class="tag ${m[1]==='ADD'?'urgent':'warn'}">${m[1]==='ADD'?'Write':claim?'Unsupported claim':'Confirm'}</span><span class="mkt">${esc(clip(m[2].replace(/\s*\(unsupported [^)]*\)\s*$/,''),200))}</span>
       <span class="mka">${m[1]==='ADD'?`<button class="btn sm quiet" data-mk="${i}" data-mka="drop">Leave out</button>`:claim?`<button class="btn sm" data-mk="${i}" data-mka="keep">It's true, keep it</button><button class="btn sm quiet" data-mk="${i}" data-mka="drop">Delete it</button>`:`<button class="btn sm" data-mk="${i}" data-mka="ok">Confirmed</button>`}</span></div>`; }).join('')}</div>`;
 }
+const stageStrip=d=>`<ol class="stg" aria-label="Where this proposal stands">${d.pack.stages.map(x=>`<li class="${x.done?'done':''}"><span class="sti">${x.done?ic('check'):''}</span><div><b>${esc(x.label)}</b><span>${esc(x.text)}</span></div></li>`).join('')}</ol>`;
 function readyTab(d,dr){
   const r=d.readiness; const pr=r.progress; const pct=pr.total?Math.round(100*pr.done/pr.total):0;
-  const grp=g=>`<section class="card fcard rdg ${g.mandatory?'':'opt'}"><div class="sect"><h2>${esc(g.label)} <span class="muted" style="font-size:13px">${g.items.length}</span></h2>${g.mandatory?'':'<span class="tag">Not blocking</span>'}</div>
-    ${g.items.length?`<ul class="ul2">${g.items.map(it=>`<li><span class="li-t">${esc(it.text)}</span><button class="btn sm" data-pgo='${esc(JSON.stringify(it.go))}'>Go</button></li>`).join('')}</ul>`:'<p class="muted" style="font-size:13px;margin:0">Nothing here.</p>'}</section>`;
-  return `<div class="rdhead card fcard"><div><div class="rdbig">${r.ready?'Ready for a final export':`${plural(r.blocking,'item')} before this is ready`}</div><div class="muted" style="font-size:13px">${pr.done} of ${pr.total} solicitation requirements done. ${esc(pr.note)}</div>
+  const open=r.groups.filter(g=>g.mandatory&&g.items.length), done=r.groups.filter(g=>g.mandatory&&!g.items.length), rest=r.groups.filter(g=>!g.mandatory&&g.items.length);
+  const li=it=>`<li><span class="li-t">${esc(it.text)}</span><span class="rda">${it.confirm?`<button class="btn sm quiet" data-pconfirm="${esc(it.confirm)}">It's right</button>`:''}<button class="btn sm" data-pgo='${esc(JSON.stringify(it.go))}'>Go</button></span></li>`;
+  const grp=g=>`<section class="card fcard rdg"><div class="sect"><h2>${esc(g.label)} <span class="muted" style="font-size:13px">${g.items.length}</span></h2></div><ul class="ul2">${g.items.slice(0,6).map(li).join('')}</ul>${g.items.length>6?`<details class="ntext" data-k="rd_${g.id}"><summary>${g.items.length-6} more</summary><ul class="ul2">${g.items.slice(6).map(li).join('')}</ul></details>`:''}</section>`;
+  return `<div class="rdhead card fcard"><div style="min-width:0;flex:1"><div class="rdbig">${r.ready?'Ready for a final export':`${plural(r.blocking,'item')} left`}</div><div class="muted" style="font-size:13px">${pr.done} of ${pr.total} things this solicitation asks for are done.</div>
       <div class="bar" style="margin-top:8px"><span style="width:${pct}%"></span></div></div>${r.ready?`<button class="btn primary" data-ptab="export">Export →</button>`:''}</div>
+    ${stageStrip(d)}
     ${dr.dirty?'<div class="banner">'+ic('alert')+'You have unsaved changes. <button class="linkbtn" data-psave>Save</button> to update this list.</div>':''}
-    <div class="rdgrid">${r.groups.filter(g=>g.mandatory).map(grp).join('')}</div>
-    <div class="rdgrid">${r.groups.filter(g=>!g.mandatory).map(grp).join('')}</div>
+    ${open.length?`<div class="rdgrid">${open.map(grp).join('')}</div>`:''}
+    ${done.length?`<p class="rddone">${ic('check')}<span><b>Nothing open:</b> ${done.map(g=>esc(g.label.toLowerCase())).join(', ')}.</span></p>`:''}
+    ${rest.map(g=>`<details class="card fcard rdg opt" data-k="rdo_${g.id}"><summary><b>${esc(g.id==='manual'?'Check these yourself':g.label)}</b> <span class="muted">${g.items.length}</span></summary><ul class="ul2" style="margin-top:6px">${g.items.map(li).join('')}</ul></details>`).join('')}
     <p class="muted" style="font-size:12px">${esc(r.disclaimer)}</p>`;
+}
+/* ---------- submission package: "In the package" only ever means a real file goes into the ZIP ---------- */
+const PKT={included:'good',uploaded:'warn',prepared:'warn',signed:'brand',confirmed:'brand',separate:'brand',review:'warn',missing:'urgent',na:''};
+const PKOPT=[['','Choose…'],['missing','Not ready'],['prepared','Filled in, not signed'],['signed','Signed'],['confirmed','Ready (nothing to sign)'],['separate','I\'m sending it separately'],['review','Needs review'],['na','Doesn\'t apply']];
+const pks=id=>{ const k=P.pdraft.package=P.pdraft.package||{}; return k[id]=k[id]||{files:[],include:true,note:''}; };
+function packTab(d,dr){
+  const pk=d.pack; const docs=pk.docs; const lib=pk.library; const inn=pk.rows.filter(x=>x.in_package), out=pk.rows.filter(x=>!x.in_package);
+  const row=x=>{ const st=(dr.package||{})[x.id]||{}; const cur=st.status||(x.state==='missing'?'':x.state);
+    return `<section class="card fcard pkr" id="rq_${esc(x.id)}"><div class="pkh"><div style="min-width:0"><b>${esc(x.name)}</b>${x.required?'':' <span class="tag">Optional</span>'}${x.quote?`<div class="q2 rqq clamp2">“${esc(clip(x.quote,200))}”</div>`:''}</div><span class="tag ${PKT[x.status]}">${esc(x.label)}</span></div>
+      ${x.files.map(f=>`<div class="docrow"><div>${ic('doc')}</div><div style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(f.name)}<div class="muted" style="font-size:12px">${Math.max(1,Math.round(f.size/1024)).toLocaleString()} KB${f.expires_on?' · expires '+esc(fmtD(f.expires_on)):''}</div></div><label class="tgl sm" style="margin:0"><input type="checkbox" data-pkinc="${esc(x.id)}" ${x.include?'checked':''}><span>In package</span></label><button class="btn sm quiet icon" data-pkrm="${esc(x.id)}" data-f="${esc(f.id)}" aria-label="Remove ${esc(f.name)}">×</button></div>`).join('')}
+      <div class="pkc"><select class="sel" data-pkst="${esc(x.id)}" aria-label="Status of ${esc(x.name)}">${PKOPT.filter(([k])=>k!=='signed'||x.needs_signature||x.group!=='amendments').map(([k,l])=>`<option value="${k}" ${cur===k?'selected':''}>${l}</option>`).join('')}</select>
+        <label class="btn sm pkup">${ic('plus')}Upload file<input type="file" data-pkfile="${esc(x.id)}" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.txt,.csv"></label>
+        ${lib.length?`<select class="sel" data-pklib="${esc(x.id)}" aria-label="Attach from Library"><option value="">From Library…</option>${lib.map(l=>`<option value="${esc(l.id)}">${esc(clip(l.name,60))}</option>`).join('')}</select>`:''}</div>
+      ${['na','separate','review'].includes(cur)||x.note?`<input class="inp pkn" data-pknote="${esc(x.id)}" value="${esc(st.note||'')}" placeholder="${cur==='na'?'Why it isn\'t needed (required)':cur==='separate'?'How and when you\'ll send it':'Note'}" aria-label="Note for ${esc(x.name)}">`:''}
+      ${x.next.length?`<p class="pknx">Next: ${esc(x.next[0])}</p>`:''}</section>`; };
+  const need=pk.rows.filter(x=>!x.settled), ok=pk.rows.filter(x=>x.settled);
+  return `${stageStrip(d)}
+    ${pk.warnings.map(w=>`<div class="banner">${ic('alert')}<span>${esc(w)}</span></div>`).join('')}
+    <div class="cgrid pkg"><div class="stack2" style="gap:12px">
+      ${need.length?`<h2 class="pkt">Still needed <span class="muted">${need.length}</span></h2>${need.map(row).join('')}`:''}
+      ${ok.length?`<h2 class="pkt">Settled <span class="muted">${ok.length}</span></h2>${ok.map(row).join('')}`:''}
+      ${pk.rows.length?'':'<div class="card fcard"><p style="margin:0">The notice text names no forms or amendments. Check the full solicitation, and add what it asks for below.</p></div>'}
+      <form class="card fcard" data-pkadd style="display:flex;gap:8px;flex-wrap:wrap"><input class="inp" name="t" placeholder="Add another document, such as a license" aria-label="Another document" style="flex:1"><button class="btn">Add</button></form></div>
+    <section class="card fcard pkz"><div class="sect"><h2>Download the package</h2></div>
+      <fieldset class="pkm"><legend class="fl">Proposal document</legend>${[['one','One Word file'],...(docs.volumes.length?[['volumes',`One file per volume (${docs.volumes.length})`]]:[]),['none','Leave it out']].map(([k,l])=>`<label class="tgl"><input type="radio" name="pkmode" data-pkmode="${k}" ${docs.mode===k?'checked':''}><span>${esc(l)}</span></label>`).join('')}</fieldset>
+      <h4 class="pkl">In the ZIP</h4><ul class="ul2">${docs.mode==='none'?'':`<li><span class="li-t">${docs.mode==='one'?'Proposal, all sections':docs.volumes.map(v=>esc(v.title)).join(', ')+', and a cover letter file'}</span></li>`}${inn.map(x=>`<li><span class="li-t">${esc(x.name)}: ${plural(x.files.length,'file')}</span></li>`).join('')}<li><span class="li-t">A contents list</span></li></ul>
+      ${out.length?`<h4 class="pkl">Not in the ZIP</h4><ul class="ul2">${out.map(x=>`<li><span class="li-t">${esc(x.name)}</span><span class="muted" style="font-size:12px">${esc(x.label)}</span></li>`).join('')}</ul>`:''}
+      <div class="factions" style="margin-top:10px"><button class="btn ${d.readiness.ready?'':'primary'}" data-ppack="0">${ic('doc')}Working package (.zip)</button><button class="btn ${d.readiness.ready?'primary':''}" data-ppack="1" ${d.readiness.ready?'':'disabled'}>Final package (.zip)</button></div>
+      <p class="muted" style="font-size:12px">Your files go in exactly as uploaded and are never sent to an AI service. ConstructBid doesn't fill in, sign or submit forms.</p></section></div>`;
 }
 function exportTab(d,dr){
   const r=d.readiness; const id=S.viewArg;
@@ -237,10 +278,15 @@ function exportTab(d,dr){
       <p style="font-size:13.5px;margin-top:0">${r.ready?'Everything on the readiness list is done. The final export has no markers, no draft labels and no ConstructBid notes.':`A working draft can be downloaded at any time. It is labeled “Working draft, not for submission” on every page and lists the ${plural(r.blocking,'item')} still open.`}</p>
       <div class="factions"><button class="btn ${r.ready?'':'primary'}" data-pexport="docx">${ic('doc')}Working draft (.docx)</button><button class="btn" data-pexport="print">Print or save draft as PDF</button></div>
       <div class="factions" style="margin-top:8px"><button class="btn ${r.ready?'primary':''}" data-pexport="docx-final" ${r.ready?'':'disabled'}>${ic('doc')}Final (.docx)</button><button class="btn" data-pexport="print-final" ${r.ready?'':'disabled'}>Final as PDF</button>${r.ready?'':`<button class="linkbtn" data-ptab="review">See what's left</button>`}</div>
-      <p class="muted" style="font-size:12px">${(d.req.items.find(i=>i.cat==='formatting'&&i.source!=='missing'))?'The export uses the font and size the solicitation names.':'The solicitation names no font, so the export uses 11-point Calibri.'} ConstructBid never signs or submits anything.</p>
+      <p style="font-size:13px;margin:12px 0 4px">${esc(d.format.text)}</p>
+      <p class="muted" style="font-size:12.5px;margin:0">About ${plural(d.format.estimate.total,'page')} at ${esc(d.format.estimate.basis)}${d.format.estimate.limit?`. Limit: ${d.format.estimate.limit.pages} pages${d.format.estimate.limit.scope==='all'?'':` for the ${esc(d.format.estimate.limit.scope.replace('_',' '))} volume (now about ${d.format.estimate.limit.estimate})`}`:''}. Estimate only.</p>
+      ${d.format.spec.stated.font?`<div class="note" style="margin-top:10px;font-size:13px"><b>For a PDF you'll submit:</b> open the Word file in Microsoft Word and choose Save as PDF. Printing from a browser can swap ${esc(d.format.spec.font)} for a lookalike without telling you.</div>`:''}
+      <div class="sect" style="margin-top:16px"><h2>Check a finished file</h2></div><p class="muted" style="font-size:12.5px;margin-top:0">See which fonts, sizes and page count a PDF or Word file really has. The file isn't kept.</p>
+      <label class="btn pkup">${ic('doc')}Choose a PDF or Word file<input type="file" data-pchkfile accept=".pdf,.docx"></label>
+      ${P.fchk&&P.fchk.id===id?`<div class="fchk" id="fchk"><b>${esc(P.fchk.name)}</b>${P.fchk.pages?` <span class="muted">${plural(P.fchk.pages,'page')}</span>`:''}<ul class="ul2">${P.fchk.results.map(x=>`<li><span class="tag ${x.ok?'good':'warn'}">${x.ok?'OK':'Check'}</span><span class="li-t">${esc(x.text)}</span></li>`).join('')}</ul></div>`:''}
       <div class="sect" style="margin-top:16px"><h2>Status</h2></div><div class="seg">${['draft','ready'].map(s=>`<button class="${dr.status===s?'on':''}" data-pstatus="${s}" ${d.status==='submitted'||(s==='ready'&&!r.ready)?'disabled':''}>${PSTAT[s][0]}</button>`).join('')}</div>
       ${d.status==='submitted'?'<p class="muted" style="font-size:12.5px">Submitted. The readiness list is kept as a record of what was still open in ConstructBid; it does not change what you submitted.</p>':''}</section>
-    <div class="stack2"><form class="card fcard" id="psubForm"><div class="sect"><h2>Record your submission</h2></div>
+    <div class="stack2"><form class="card fcard" id="psubForm"><div class="sect"><h2>Record your submission</h2></div>${d.status!=='submitted'&&d.pack.rows.some(x=>!x.settled)?`<div class="banner">${ic('alert')}<span>${plural(d.pack.rows.filter(x=>!x.settled).length,'document')} still open on the Package step.</span></div>`:''}
         <p class="muted" style="font-size:12.5px;margin-top:0">For your records, whenever and however you submitted. You can record it even if items here are still open.</p>
         ${field('Date you submitted',`<input name="at" type="date" max="${todayET()}" value="${esc(d.submitted_at||'')}" required>`)}${field('How',`<input name="method" value="${esc(d.submission_method||((d.req.items.find(i=>i.cat==='submission'&&i.source!=='missing')||{}).text||'').replace(/\.$/,''))}" placeholder="Email to the contracting officer">`)}${field('Confirmation or note',`<input name="ref" value="${esc(d.submission_ref||'')}" placeholder="Confirmation email received">`)}
         <div class="factions"><button class="btn ${d.status==='submitted'?'':'primary'}">${d.status==='submitted'?'Update record':'Record submission'}</button></div></form>
@@ -251,15 +297,17 @@ function viewProposal(){
   if(!d){ if(!P['pl_'+id]){ P['pl_'+id]=1; loadProp(id); } return `<div class="top"><div><h1>Proposal</h1></div></div>`+(P.prop_err?`<div class="banner">${ic('alert')}${esc(P.prop_err)}</div>`:pageLoading()); }
   const dr=P.pdraft&&P.pdraft.id===id?P.pdraft:null; if(!dr){ loadProp(id); return pageLoading(); }
   const rv=d.requirements; const tab=P.ptab||'req'; const r=d.readiness;
-  const steps=[['req','1','Requirements'],['work','2','Write'],['review','3',r.ready?'Ready':`Readiness (${r.blocking})`],['export','4','Export']];
-  const subSt=d.status==='submitted'?`<span class="tag brand">Submitted ${esc(fmtD(d.submitted_at))}</span>${r.blocking?` <span class="muted" style="font-size:12px">(${plural(r.blocking,'item')} were still open in ConstructBid)</span>`:''}`:`<span class="tag ${PSTAT[d.status][1]}">${PSTAT[d.status][0]}</span>`;
-  const head=`<div class="top"><div style="min-width:0"><div class="muted crumbs" style="font-size:12.5px"><button class="linkbtn" data-go="props">Proposals</button> / <button class="linkbtn" data-open="${d.opportunity.id}">${esc(clip(cleanTitle(d.opportunity.title),60))}</button></div>
-      <h1 class="ptitle">${esc(dr.title)}</h1><div class="sub">${rv.sol_number?'Solicitation '+esc(rv.sol_number)+' · ':''}${esc(rv.deadline.text)}${rv.deadline.days_left!=null&&rv.deadline.days_left>=0?` (${plural(rv.deadline.days_left,'day')} left)`:''} · ${subSt}</div></div>
-    <div class="acts"><span class="muted" id="psaveState" style="font-size:12.5px">${dr.dirty?'Unsaved changes':'Saved '+fmtD(d.updated_at)}</span><button class="btn primary" data-psave ${P.psaving?'disabled':''}>Save</button></div></div>
+  const op=d.pack.rows.filter(x=>!x.settled).length;
+  const steps=[['req','1','Requirements','Needs'],['work','2','Write','Write'],['pack','3',op?`Package (${op})`:'Package','Package'],['review','4',r.ready?'Ready':`Readiness (${r.blocking})`,r.ready?'Ready':`Check (${r.blocking})`],['export','5','Export','Export']];
+  const subSt=d.status==='submitted'?`<span class="tag brand">Submitted ${esc(fmtD(d.submitted_at))}</span>`:`<span class="tag ${PSTAT[d.status][1]}">${PSTAT[d.status][0]}</span>`;
+  const dl=rv.deadline.days_left; const ttl=dr.title.replace(/^(Proposal|Quote|Bid): /,'');
+  const head=`<div class="top ptop"><div style="min-width:0;flex:1"><div class="crumbs"><button class="linkbtn" data-go="props">← Proposals</button><span class="muted">${esc((KINDW[d.kind]||'proposal').replace(/^./,c=>c.toUpperCase()))}</span>${subSt}</div>
+      <h1 class="ptitle ${P.ptOpen?'':'clampt'}" id="ptitle">${esc(ttl)}</h1>${ttl.length>70?`<button class="linkbtn ptmore" data-ptmore aria-expanded="${!!P.ptOpen}">${P.ptOpen?'Show less':'Show full title'}</button>`:''}<div class="sub">${rv.deadline.due||d.opportunity.due_date?`Due ${esc(fmtD(d.opportunity.due_date))}${dl!=null?(dl<0?' (passed)':dl===0?' (today)':` (${plural(dl,'day')} left)`):''}`:'No deadline listed'}${rv.sol_number?' · '+esc(rv.sol_number):''} · <button class="linkbtn" data-open="${d.opportunity.id}">Contract details</button></div></div>
+    <div class="acts psv"><span class="muted" id="psaveState" style="font-size:12.5px">${dr.dirty?'Unsaved changes':'Saved '+fmtD(d.updated_at)}</span><button class="btn primary" data-psave ${P.psaving?'disabled':''}>Save</button></div></div>
     ${P.pconflict?`<div class="banner">${ic('alert')}This proposal was saved in another window. Your text is still here. <button class="linkbtn" data-preload>Load the latest version</button> (copy anything you need first).</div>`:''}
     ${d.requirements_changed?`<div class="banner">${ic('alert')}The solicitation changed since you started (deadline, amendment, forms or requirements). Your text was not changed. Check the Requirements step.</div>`:''}
-    <nav class="steps" aria-label="Proposal steps">${steps.map(([k,n,l])=>`<button class="step ${tab===k?'on':''}" data-ptab="${k}" ${tab===k?'aria-current="step"':''}><span class="sn">${n}</span><span class="sl">${k==='req'?'<span class="lgw">Requirements</span><span class="smw" aria-hidden="true">Needs</span>':l}</span></button>`).join('')}</nav>`;
-  const body=tab==='req'?reqTab(d,dr):tab==='work'?workTab(d,dr):tab==='review'?readyTab(d,dr):exportTab(d,dr);
+    <nav class="steps" aria-label="Proposal steps">${steps.map(([k,n,l,sm])=>`<button class="step ${tab===k?'on':''}" data-ptab="${k}" ${tab===k?'aria-current="step"':''}><span class="sn">${n}</span><span class="sl"><span class="lgw">${l}</span><span class="smw" aria-hidden="true">${sm}</span></span></button>`).join('')}</nav>`;
+  const body=tab==='req'?reqTab(d,dr):tab==='work'?workTab(d,dr):tab==='review'?readyTab(d,dr):tab==='pack'?packTab(d,dr):exportTab(d,dr);
   return head+body;
 }
 
@@ -356,7 +404,7 @@ document.addEventListener('click', async e=>{
   const t=e.target.closest('button,a'); if(!t) return; const d=t.dataset;
   if(d.propstart){ startProposal(d.propstart); return; }
   if(d.propopen){ closePanel(true); if(d.propsec){ P.psec=d.propsec; P.ptab='work'; } go('proposal/'+d.propopen); return; }
-  if(d.ptab){ if(P.pdraft&&P.pdraft.dirty&&(d.ptab==='review'||d.ptab==='export')) await saveProp(true); P.ptab=d.ptab; render(); if(!('pversgo' in d)) window.scrollTo({top:0}); else { try{ P.pvers={id:S.viewArg,list:await api(`/api/proposals/${S.viewArg}/versions`)}; render(); document.getElementById('pversCard')?.scrollIntoView({block:'center'}); }catch{} } return; }
+  if(d.ptab){ if(P.pdraft&&P.pdraft.dirty&&['review','export','pack'].includes(d.ptab)) await saveProp(true); P.ptab=d.ptab; render(); if(!('pversgo' in d)) window.scrollTo({top:0}); else { try{ P.pvers={id:S.viewArg,list:await api(`/api/proposals/${S.viewArg}/versions`)}; render(); document.getElementById('pversCard')?.scrollIntoView({block:'center'}); }catch{} } return; }
   if(d.psec!==undefined){ P.psec=d.psec; P.pcand=null; P.pchk=null; if(d.ptabgo) P.ptab=d.ptabgo; render(); return; }
   if('psave' in d){ saveProp(); return; }
   if('preload' in d){ P.pconflict=false; P.pdraft=null; loadProp(S.viewArg); return; }
@@ -377,7 +425,17 @@ document.addEventListener('click', async e=>{
       if(d.mka==='keep') return v.replace(/\s*\(unsupported [^)]*\)\s*$/,''); return ''; });
     s.body=s.body.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').replace(/ {2,}/g,' ').trim(); s.reviewed=false; dirty(); render(); return; }
   if('pcheck' in d){ const s=P.pdraft.sections.find(x=>x.key===P.psec); if(!s) return; try{ const r=await api(`/api/proposals/${S.viewArg}/check`,{method:'POST',body:JSON.stringify({text:s.body||''})}); P.pchk={key:s.key,...r}; render(); }catch(err){ toast(err.message); } return; }
-  if(d.pgo){ let g; try{ g=JSON.parse(d.pgo); }catch{ return; } P.ptab=g.tab; if(g.section) P.psec=g.section; render(); setTimeout(()=>{ const el=document.getElementById(g.field==='price_lines'?'qf_price_lines':g.field?('qf_'+g.field):'')||document.getElementById('rq_'+(g.field||''))||(g.tab==='work'?document.getElementById('pedit'):null); if(el){ el.scrollIntoView({block:'center'}); const f=el.querySelector&&el.querySelector('input,textarea,select'); (f||el).focus&&(f||el).focus({preventScroll:true}); el.classList&&el.classList.add('flash'); setTimeout(()=>el.classList&&el.classList.remove('flash'),1600); } },60); return; }
+  if(d.pgo){ let g; try{ g=JSON.parse(d.pgo); }catch{ return; } if(P.pdraft&&P.pdraft.dirty&&g.tab==='pack') await saveProp(true); P.ptab=g.tab; if(g.section) P.psec=g.section; render(); setTimeout(()=>{ const el=document.getElementById(g.field==='price_lines'?'qf_price_lines':g.field?('qf_'+g.field):'')||document.getElementById('rq_'+(g.field||''))||(g.tab==='work'?document.getElementById('pedit'):null); if(el){ el.scrollIntoView({block:'center'}); const f=el.querySelector&&el.querySelector('input,textarea,select'); (f||el).focus&&(f||el).focus({preventScroll:true}); el.classList&&el.classList.add('flash'); setTimeout(()=>el.classList&&el.classList.remove('flash'),1600); } },60); return; }
+  if('ptmore' in d){ P.ptOpen=!P.ptOpen; render(); return; }
+  if(d.pconfirm){ const a=P.pdraft.acks; a.checked=[...new Set([...(a.checked||[]),d.pconfirm])]; dirty(); await saveProp(true); toast('Noted. It comes back if the details change.'); return; }
+  if('pdraftall' in d){ t.disabled=true; const dr=P.pdraft; try{ if(dr.dirty) await saveProp(true); const r=await api(`/api/proposals/${dr.id}/draft-all`,{method:'POST'});
+      r.sections.forEach(x=>{ const s=dr.sections.find(q=>q.key===x.key); if(s&&!(s.body||'').trim()){ s.body=x.text; s.status='suggested'; s.suggested_hash=x.suggested_hash; s.reviewed=false; } });
+      P.pcand=null; dirty(); await saveProp(true); toast(`${plural(r.sections.length,'section')} drafted. Review each one.`); }catch(err){ toast(err.message); t.disabled=false; } return; }
+  if(d.ppadd){ const sel=document.querySelector('[data-pinsert]'); if(sel){ sel.value='pp:'+d.ppadd; sel.dispatchEvent(new Event('change',{bubbles:true})); } return; }
+  if(d.pkrm){ const s=pks(d.pkrm); s.files=(s.files||[]).filter(x=>x!==d.f); dirty(); await saveProp(true); return; }
+  if(d.ppack!==undefined){ if(P.pdraft.dirty) await saveProp(true); const fin=d.ppack==='1'; t.disabled=true;
+    try{ const r=await fetch(`/api/proposals/${S.viewArg}/package.zip${fin?'?final=1':''}`,{headers:{Authorization:'Bearer '+S.token}}); if(!r.ok){ let m='Download failed'; try{ m=(await r.json()).detail||m; }catch{} throw new Error(m); }
+      download(((PD()||{}).title||'Proposal').replace(/[^a-z0-9 ._-]/gi,'').slice(0,80)+' package'+(fin?'':' - WORKING DRAFT')+'.zip', await r.blob()); }catch(err){ toast(err.message); } t.disabled=false; return; }
   if('pladd' in d){ P.pdraft.price_lines.push({clin:String(P.pdraft.price_lines.length+1).padStart(4,'0'),description:'',qty:1,unit:'LS',unit_price:''}); dirty(); render(); return; }
   if(d.pldel!==undefined){ P.pdraft.price_lines.splice(+d.pldel,1); dirty(); render(); return; }
   if('pversgo' in d){ try{ P.pvers={id:S.viewArg,list:await api(`/api/proposals/${S.viewArg}/versions`)}; }catch{} return; }
@@ -429,11 +487,23 @@ document.addEventListener('input', e=>{
 document.addEventListener('change', async e=>{
   const t=e.target; const d=t.dataset||{};
   if(d.cldoc!==undefined){ const id=S.sel; const it=(S.checklist[id]||[])[+d.cldoc]; if(!it) return; if(t.value) it.doc_id=t.value; else delete it.doc_id; renderPanel(); saveChecklist(id); return; }
-  if(d.pform!==undefined){ P.pdraft.forms[+d.pform].have=t.checked; dirty(); return; }
-  if(d.pack!==undefined){ const a=new Set(P.pdraft.acks.amendments||[]); t.checked?a.add(d.pack):a.delete(d.pack); P.pdraft.acks.amendments=[...a]; dirty(); return; }
+  if(d.pform!==undefined){ const f=P.pdraft.forms[+d.pform]; f.have=t.checked; const it=PD().req.items.find(i=>i.cat==='forms'&&i.text===f.name); if(it&&(P.pdraft.package||{})[it.id]) P.pdraft.package[it.id].status=null; dirty(); return; }
+  if(d.pkst!==undefined){ const id=d.pkst; pks(id).status=t.value||null; const dr=P.pdraft; const yes=['signed','confirmed'].includes(t.value);
+    if(id.startsWith('form_')){ const it=PD().req.items.find(i=>i.id===id); const f=dr.forms.find(x=>it&&x.name===it.text); if(f) f.have=yes||t.value==='prepared'; const sg='sig_'+id.slice(5); const a=new Set(dr.signatures||[]); t.value==='signed'?a.add(sg):a.delete(sg); dr.signatures=[...a]; }
+    if(id.startsWith('amend_')){ const a=new Set(dr.acks.amendments||[]); yes?a.add(id.slice(6)):a.delete(id.slice(6)); dr.acks.amendments=[...a]; }
+    dirty(); await saveProp(true); return; }
+  if(d.pkinc!==undefined){ pks(d.pkinc).include=t.checked; dirty(); await saveProp(true); return; }
+  if(d.pknote!==undefined){ pks(d.pknote).note=t.value.trim(); dirty(); await saveProp(true); return; }
+  if(d.pklib!==undefined&&t.value){ const s=pks(d.pklib); s.files=[...new Set([...(s.files||[]),t.value])]; dirty(); await saveProp(true); return; }
+  if(d.pkmode!==undefined){ P.pdraft.package={...(P.pdraft.package||{}),_docs:{mode:d.pkmode}}; dirty(); await saveProp(true); return; }
+  if((d.pkfile!==undefined||d.pchkfile!==undefined)&&t.files&&t.files[0]){ const file=t.files[0]; if(file.size>10*1048576&&d.pkfile!==undefined){ toast('Upload files up to 10 MB.'); t.value=''; return; }
+    try{ toast(d.pkfile!==undefined?'Uploading…':'Checking…'); const data=await new Promise((res,rej)=>{ const q=new FileReader(); q.onload=()=>res(q.result); q.onerror=rej; q.readAsDataURL(file); });
+      if(d.pchkfile!==undefined){ const o=await api(`/api/proposals/${S.viewArg}/check-file`,{method:'POST',body:JSON.stringify({file_data:data,name:file.name})}); P.fchk={...o,id:S.viewArg,name:file.name}; render(); return; }
+      const o=await api('/api/documents',{method:'POST',body:JSON.stringify({name:file.name,category:'bid_document',file_type:file.type,file_data:data})}); const s=pks(d.pkfile); s.files=[...new Set([...(s.files||[]),o.id])]; s.include=true; dirty(); await saveProp(true); toast('Attached. It\'s also in your Library.'); }catch(err){ toast(err.message); t.value=''; } return; }
+  if(d.pack!==undefined){ const a=new Set(P.pdraft.acks.amendments||[]); t.checked?a.add(d.pack):a.delete(d.pack); P.pdraft.acks.amendments=[...a]; if((P.pdraft.package||{})['amend_'+d.pack]) P.pdraft.package['amend_'+d.pack].status=null; dirty(); return; }
   if(d.patt!==undefined){ P.pdraft.acks.attachments_read=t.checked; dirty(); return; }
   if(d.pans!==undefined&&t.tagName==='SELECT'&&P.pdraft){ P.pdraft.answers[d.pans]=t.value; dirty(); return; }
-  if(d.psig!==undefined){ const a=new Set(P.pdraft.signatures||[]); t.checked?a.add(d.psig):a.delete(d.psig); P.pdraft.signatures=[...a]; dirty(); return; }
+  if(d.psig!==undefined){ const a=new Set(P.pdraft.signatures||[]); t.checked?a.add(d.psig):a.delete(d.psig); P.pdraft.signatures=[...a]; if((P.pdraft.package||{})['form_'+d.psig.slice(4)]) P.pdraft.package['form_'+d.psig.slice(4)].status=null; dirty(); return; }
   if(d.previewed!==undefined){ const s=P.pdraft.sections.find(x=>x.key===P.psec); if(s){ s.reviewed=t.checked; if(t.checked&&s.status==='generated') s.status='draft'; dirty(); saveProp(true); } return; }
   if(d.psecsel!==undefined){ P.psec=t.value; P.pcand=null; render(); window.scrollTo({top:0}); return; }
   if(d.pinc!==undefined){ const s=P.pdraft.sections.find(x=>x.key===P.psec); s.included=t.checked; dirty(); render(); return; }
@@ -451,6 +521,7 @@ document.addEventListener('change', async e=>{
 document.addEventListener('submit', async e=>{
   const f=e.target;
   if(f.matches('[data-paddsec]')){ e.preventDefault(); const tt=f.t.value.trim(); if(!tt) return; const key='custom_'+Math.random().toString(36).slice(2,8); P.pdraft.sections.push({key,title:tt,origin:'custom',required:false,why:'Your own section.',body:'',status:'empty',included:true}); P.psec=key; dirty(); render(); return; }
+  if(f.matches('[data-pkadd]')){ e.preventDefault(); const tt=f.t.value.trim(); if(!tt) return; const k=P.pdraft.package=P.pdraft.package||{}; k._extra=[...(k._extra||[]),{id:'x_'+Math.random().toString(36).slice(2,8),name:tt}]; dirty(); await saveProp(true); return; }
   if(f.id==='psubForm'){ e.preventDefault(); try{ if(P.pdraft.dirty) await saveProp(true); await api(`/api/proposals/${S.viewArg}/submitted`,{method:'POST',body:JSON.stringify({submitted_at:f.at.value,method:f.method.value,ref:f.ref.value})});
       const o=S.opps.find(x=>x.id===PD().opportunity.id); if(o){ o.status='submitted'; o.submitted_at=f.at.value; } P.an=null; P.pdraft=null; await loadProp(S.viewArg); loadProposals(); toast('Recorded. The contract moved to Submitted in your pipeline.'); }catch(err){ toast(err.message); } return; }
   if(f.matches('[data-cladd2]')){ e.preventDefault(); const id=S.sel; const tt=f.text.value.trim(); if(!tt) return; S.checklist[id]=[...(S.checklist[id]||[]),{text:tt,done:false,state:'open',kind:f.kind.value,custom:true,source:'calculated',...(f.due.value?{due:f.due.value}:{}),key:'custom:'+Date.now()}]; renderPanel(); saveChecklist(id); return; }

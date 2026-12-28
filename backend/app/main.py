@@ -79,7 +79,7 @@ def o2d(o):
     "pop_zip":getattr(o,"pop_zip",None),"pop_country":getattr(o,"pop_country",None),"psc_code":getattr(o,"psc_code",None),"resource_links":getattr(o,"resource_links",None) or [],
     "contacts":getattr(o,"contacts",None) or [],"description_status":getattr(o,"description_status",None),
     "has_description_text":bool(getattr(o,"description_text",None)),"_text":(getattr(o,"description_text",None) or "")[:4000],"versions":getattr(o,"versions",None) or [],
-    "superseded_by":getattr(o,"superseded_by",None),"last_changed_at":(o.last_changed_at.isoformat() if getattr(o,"last_changed_at",None) else None),
+    "field_sources":getattr(o,"field_sources",None) or {},"superseded_by":getattr(o,"superseded_by",None),"last_changed_at":(o.last_changed_at.isoformat() if getattr(o,"last_changed_at",None) else None),
     "created_at":(o.created_at.isoformat() if o.created_at else None)}
 def stage_info(o):
     k=ING.stage_key(o.get("sam_type"),o.get("title"));st=ING.STAGES[k]
@@ -1582,6 +1582,7 @@ def list_opps(request:Request):
         from app import sync as SYNC
         cov=SYNC.covered_naics(se)   # NAICS codes today's file was imported for (None = every notice stored)
         texts=notice_texts(se,[o for o in opps if not o.superseded_by])
+        official=SOURCES.official_matches(se,[o for o in opps if not o.superseded_by])
         out=[]
         for o in opps:
             if o.superseded_by:continue
@@ -1602,6 +1603,7 @@ def list_opps(request:Request):
             if ca and ca.data:d.setdefault("ai",{}).update(verdict=ca.data.get("verdict"),headline=ca.data.get("headline"))
             if not d.get("pop_country"):d["pop_country"]=ni.get("country") or ""
             d["rec"]=rec_for(d,cd,pa.data if pa and pa.data else None,ca.data if ca and ca.data else None,text=texts.get(o.id) or "")
+            d["origin"]=SOURCES.origin(o.source);d["prov"]=SOURCES.field_sources(d);d["official"]=official.get(o.id)
             d["base_bucket"]=BUCKETS.base_bucket(d);d["bucket"]=BUCKETS.bucket(d);d["insight_group"]=BUCKETS.insight_group(d)
             d.pop("_text",None);out.append(d)
         return sorted(out,key=REC.sort_key)
@@ -1732,8 +1734,29 @@ def update_opp(oid:str,data:OppUpdate,request:Request):
             if data.outcome_value<0:raise HTTPException(400,"Award amount can't be negative")
             o.outcome_value=data.outcome_value
         if data.outcome_notes is not None:o.outcome_notes=data.outcome_notes.strip()[:4000] or None
-        if data.value is not None:o.value=data.value
+        if data.value is not None and data.value!=(o.value or 0):
+            fs_=dict(o.field_sources or {});fs_["value"]={"k":"manual","was":(fs_.get("value") or {}).get("was",o.value or 0),"at":datetime.utcnow().isoformat(timespec="seconds")}
+            o.value=data.value;o.field_sources=fs_          # the company's own number never keeps the SAM.gov label
         se.commit();return o2d(o)
+    finally:se.close()
+
+class OfficialReq(BaseModel):
+    action:str;fields:list[str]=[]
+@app.post("/api/opportunities/{oid}/official")
+def official_fields(oid:str,data:OfficialReq,request:Request):
+    """For a record the contractor added that shares a solicitation number with an official notice: use the official value
+    for chosen fields, or go back to their own. Either way both values and their sources are kept."""
+    u=gu(request);se=SessionLocal()
+    try:
+        o=se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first()
+        if not o:raise HTTPException(404)
+        if data.action=="restore":done=SOURCES.restore_yours(o,data.fields)
+        elif data.action=="use":
+            m=SOURCES.official_matches(se,[o]).get(o.id)
+            if not m:raise HTTPException(404,"No matching SAM.gov notice is stored")
+            done=SOURCES.use_official(o,m,data.fields)
+        else:raise HTTPException(400,"action must be use or restore")
+        se.commit();return{"changed":done}
     finally:se.close()
 
 @app.delete("/api/opportunities/{oid}")
@@ -2036,13 +2059,14 @@ def export_opps(request:Request):
     import csv,io
     rows=list_opps(request)
     buf=io.StringIO();w=csv.writer(buf)
-    w.writerow(["Title","Agency","Solicitation","NAICS","Set-aside","Place","Due date","List","Recommendation","Reason","Status","Submitted","Bid amount","Result value","SAM.gov link"])
+    w.writerow(["Title","Agency","Solicitation","NAICS","Set-aside","Place","Due date","List","Recommendation","Reason","Status","Submitted","Bid amount","Result value","SAM.gov link","Record source","Due date source","Set-aside source","Recommendation source"])
     for d in rows:
         rec=d.get("rec") or {}
         w.writerow([_csv_out(x) for x in [d.get("title",""),d.get("agency",""),d.get("sam_sol_number",""),d.get("naics",""),d.get("set_aside",""),
                     ", ".join(x for x in (d.get("pop_city") or "",d.get("pop_state") or d.get("location") or "") if x),d.get("due_date",""),
                     BUCKETS.LABELS.get(d.get("bucket"),d.get("bucket","")),rec.get("label",""),(rec.get("blocker") or {}).get("text","") or rec.get("headline",""),
-                    d.get("status","new"),d.get("submitted_at",""),d.get("bid_amount") or "",d.get("outcome_value") or "",d.get("sam_link","")]])
+                    d.get("status","new"),d.get("submitted_at",""),d.get("bid_amount") or "",d.get("outcome_value") or "",d.get("sam_link",""),d["origin"]["label"]+(f" ({d['origin']['file']})" if d["origin"]["file"] else ""),
+                    SOURCES.KINDS[d["prov"]["due_date"]][0],SOURCES.KINDS[d["prov"]["set_aside"]][0],"Calculated by ConstructBid"]])
     from fastapi.responses import Response
     return Response(buf.getvalue(),media_type="text/csv",headers={"Content-Disposition":"attachment; filename=constructbid-opportunities.csv"})
 
@@ -2180,6 +2204,7 @@ from app import assess as ASSESS
 from app import buckets as BUCKETS
 from app import checklist as CHECKLIST
 
+from app import sources as SOURCES
 def rec_for(d,cd,pub=None,ca=None,text=None):
     """The one recommendation every screen, alert and digest uses: the frozen engine (app/recommend.py, under benchmark)
     followed by the deterministic second-stage assessment (app/assess.py) that reads the notice text for requirements."""
@@ -2191,7 +2216,7 @@ def rec_for(d,cd,pub=None,ca=None,text=None):
     elif st=="submitted":r["next"]="Wait for the award decision, then record won or lost."
     elif st=="passed":r["next"]="You passed. Move it back to review if anything changes."
     elif st in("won","lost"):r["next"]="Result recorded."
-    return r
+    return SOURCES.relabel(r,d)   # adds where each statement came from; never changes the recommendation
 from app.database import NoticeAnalysis,CompanyAnalysis,AIUsage,UserVisit,BidChecklist
 
 def _sam_key_for(cd):
@@ -2203,7 +2228,8 @@ def notice_texts(se,opps):
     copy can be empty while the stored notice has the full text (staging walk, Dec 26: the NIH MACC copy in five
     companies had no text, so its $3M small business bonding minimum was never checked)."""
     from app.database import PublicNotice
-    out={o.id:(o.description_text or "") for o in opps}
+    # a record the contractor added has no notice text: judge it by the description they gave
+    out={o.id:(o.description_text or ("" if o.source=="sam.gov" else o.scope) or "") for o in opps}
     need={o.sam_notice_id for o in opps if not o.description_text and o.sam_notice_id}
     if need:
         got={n.notice_id:(n.description_text or "") for n in se.query(PublicNotice.notice_id,PublicNotice.description_text).filter(PublicNotice.notice_id.in_(list(need))).all()}
@@ -2215,7 +2241,7 @@ def _intel_payload(opp,pub,comp,cd=None):
     rec=None
     if cd is not None:
         d=o2d(opp);d.update(score(d,cd));d["stage"]=stage_info(d)
-        txt=opp.description_text or ""
+        txt=opp.description_text or ("" if opp.source=="sam.gov" else opp.scope) or ""
         if not txt and opp.sam_notice_id:
             _se=SessionLocal()
             try:txt=notice_texts(_se,[opp])[opp.id]
@@ -2397,7 +2423,10 @@ def contract_checklist(se,o,company_id):
     pa=se.query(NoticeAnalysis).filter(NoticeAnalysis.notice_id==o.sam_notice_id).order_by(NoticeAnalysis.created_at.desc()).first() if o.sam_notice_id else None
     d=o2d(o);d["stage"]=stage_info(d)
     rec=rec_for(d,cd,pa.data if pa and pa.data else None,None,text=notice_texts(se,[o])[o.id] or o.scope or "")
-    try:return CHECKLIST_.build(d,cd,rec,pa.data if pa and pa.data else None)
+    try:
+        kind_=SOURCES.origin(o.source)["kind"];items_=CHECKLIST_.build(d,cd,rec,pa.data if pa and pa.data else None)
+        for it_ in items_:it_["text"]=SOURCES.plain(it_.get("text"),kind_)
+        return items_
     except Exception as e:
         print("[CHECKLIST] fell back",type(e).__name__,str(e)[:120],flush=True)
         return[{"text":t,"done":False,"source":"calculated","key":t[:60]} for t in DEFAULT_CHECKLIST]
@@ -2948,7 +2977,7 @@ async def add_document(request: Request):
         return{"ok":True,"id":did}
     finally:se.close()
 
-DOC_CATEGORIES=("capability_statement","past_performance","certification","insurance","bonding","license","resume","other")
+DOC_CATEGORIES=("capability_statement","past_performance","certification","insurance","bonding","license","resume","bid_document","other")
 
 @app.patch("/api/documents/{did}")
 async def edit_document(did:str,request:Request):

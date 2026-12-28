@@ -75,7 +75,7 @@ def test_drafting_uses_answers_and_invents_nothing():
     req = G.requirement_items(ROOF_RFP, cd, None, ROOF_RFP_TEXT)
     A = {"approach": "tear off existing BUR to deck w/ daily dry-in; replace wet insul. per infrared survey; install 60-mil TPO", "duration": "95"}
     tech, _ = G.draft("technical", "Technical approach", req, cd, A, {})
-    assert "We will tear off existing built-up roof to deck with daily dry-in." in tech and "60-mil TPO" in tech
+    assert "1. Tear off the existing built-up roof to the deck with daily dry-in." in tech and "60-mil TPO" in tech
     und, _ = G.draft("understanding", "Understanding", req, cd, {}, {}, {"sol_number": "W912DR27R9001"})
     assert "structural deck" in und and "120 calendar days" in und                          # the documented scope and conditions, quoted
     for k in ("overview", "technical", "staffing", "safety", "schedule", "quality", "cover"):
@@ -189,7 +189,7 @@ def test_readiness_and_final_export_only_when_ready():
     g2 = client.get(f"/api/proposals/{p['id']}", headers=h).json()
     open_ = {x["id"]: len(x["items"]) for x in g2["readiness"]["groups"] if x["mandatory"]}
     assert open_["documents"] and open_["signatures"] and not g2["readiness"]["ready"]          # SF 1449 not ready or signed yet
-    assert all(it["go"]["tab"] in ("req", "work", "export") for grp in g2["readiness"]["groups"] for it in grp["items"])   # every item links somewhere
+    assert all(it["go"]["tab"] in ("req", "work", "pack", "export") for grp in g2["readiness"]["groups"] for it in grp["items"])   # every item links somewhere
     assert client.put(f"/api/proposals/{p['id']}", headers=h, json={"version": g2["version"], "status": "ready"}).status_code == 409
     forms = [{**f, "have": True} for f in g2["forms"]]
     sig = [i["id"] for i in g2["req"]["items"] if i["cat"] == "signatures"]

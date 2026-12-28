@@ -19,12 +19,13 @@ sys.path.insert(0, os.path.join(BE, "tests"))
 from fixtures_solicitations import ROOF_RFP, ROOF_RFP_TEXT, HVAC_RFQ, HVAC_RFQ_TEXT
 from playwright.sync_api import sync_playwright
 CHROME = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+COMPANY_Q = {"signer", "poc", "years", "employees", "strengths", "qc", "safety_stats"}
 LOG = []
 def log(*a): LOG.append(" ".join(str(x) for x in a)); print(*a, flush=True)
 
 ATLANTIC = {"name": "Atlantic Mechanical & Construction (fictional)", "naics": ["236220", "238220", "238160"], "services": ["HVAC", "commercial renovation", "roofing"],
             "regions": ["VA", "MD", "DC"], "bonding_capacity": 2_000_000, "aggregate_bonding": 6_000_000, "uei": "ATLMC4K7Q2N8", "cage_code": "9ZX41",
-            "small_business": True, "website": "atlanticmc.example", "business_zip": "23502"}
+            "role_pref": "prime", "small_business": True, "website": "atlanticmc.example", "business_zip": "23502"}
 HARBOR = {"name": "Harbor Point Builders (fictional)", "naics": ["236220"], "services": ["general construction"], "regions": ["MD"]}
 PP = [
     {"project_name": "Building 214 Roof Replacement, Joint Base Example (fictional)", "customer": "U.S. Army Corps of Engineers, Norfolk District (fictional contract)",
@@ -58,10 +59,12 @@ ROOF_ANSWERS = {
     "equipment": "rent a 40-ton crane for loading; own two roof hoists and material carts",
     "protection": "keep building watertight every night; protect HVAC intakes from fumes and dust; barricade drop zones; keep egress routes open",
     "inspections": "daily foreman inspection of seams; manufacturer inspection at 50% and final; infrared survey before closing each section",
-    "duration": "95", "phases": "submittals and mobilization, 15 days; east wing roof, 35 days; west wing roof, 35 days; closeout, 10 days",
+    "duration": "95", "phases": "submittals, material order and mobilization, 35 days; east wing roof, 25 days; west wing roof, 25 days; closeout, 10 days",
     "long_lead": "TPO membrane and tapered insulation, about 4 weeks after submittal approval",
     "safety_lead": "Luis Ortega, Safety Manager (fictional)",
     "hazards": "fall hazards at roof edges, controlled with guardrail and warning lines; crane lifts under a lift plan; asbestos mastic at curbs abated by a licensed subcontractor before our work",
+    "lead_plan": "submit TPO and insulation product data in the first week after notice to proceed; order material the day submittals are approved; complete curb abatement and the deck survey while material is on order",
+    "subs": "licensed asbestos abatement at the curbs; sheet metal coping",
     "wd_used": "yes", "qc": "foreman checklist each day; QC manager reviews submittals; punch list walk before final",
 }
 ROOF_PRICE = [{"clin": "0001", "description": "Building 70 roof replacement, complete, per the Statement of Work", "qty": "1", "unit": "LS", "unit_price": "1486500"},
@@ -107,10 +110,24 @@ def import_opps(base, h, rows):
     return ids
 
 
+def tiny_pdf(title, lines):
+    """A one-page stand-in for a signed form. It says plainly that it is fictional."""
+    from reportlab.pdfgen import canvas
+    b = io.BytesIO(); c = canvas.Canvas(b, pagesize=(612, 792)); c.setFont("Helvetica-Bold", 15); c.drawString(72, 700, title); c.setFont("Helvetica", 11)
+    for i, l in enumerate(["FICTIONAL PLACEHOLDER FOR A PRODUCT DEMONSTRATION. NOT A GOVERNMENT FORM."] + lines): c.drawString(72, 670 - 18 * i, l)
+    c.save(); return b.getvalue()
+
+
+class Effort:
+    """Counts what a person would do on screen. Clicks and typing are counted, not timed."""
+    def __init__(self): self.d = {}
+    def add(self, k, n=1, words=0): x = self.d.setdefault(k, {"n": 0, "words": 0}); x["n"] += n; x["words"] += words
+
+
 class UI:
     def __init__(self, pw, base, out, width=1366):
         self.b = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
-        self.base = base; self.out = out; self.errs = []
+        self.base = base; self.out = out; self.errs = []; self.eff = Effort()
         self.pg = self.b.new_page(viewport={"width": width, "height": 900}, accept_downloads=True)
         self.pg.on("pageerror", lambda ex: self.errs.append(str(ex)))
         self.pg.on("dialog", lambda dlg: dlg.accept())
@@ -137,7 +154,7 @@ class UI:
             if qid in answers and not (el.input_value() or "").strip():
                 if el.evaluate("e => e.tagName") == "SELECT": el.select_option(answers[qid])
                 else: el.fill(str(answers[qid]))
-                n += 1
+                n += 1; self.eff.add("Company answers, saved for every proposal" if qid in COMPANY_Q else "Answers about this project", 1, len(str(answers[qid]).split()))
         return n
     def draft(self, how="draft"):
         pg = self.pg; pg.click(f'[data-pdraft="{how}"]'); pg.wait_for_selector("#pcand", timeout=20000)
@@ -154,19 +171,40 @@ class UI:
                 txt = mk.inner_text()
                 for sel in ("[data-mka='ok']", "[data-mka='keep']"):
                     b = mk.query_selector(sel)
-                    if b: b.click(); done = True; break
+                    if b: b.click(); self.eff.add("Highlighted statements checked"); done = True; break
                 if done: break
                 b = mk.query_selector("[data-mka='drop']")
                 if b and leave_out_add and ("optional" in txt.lower()):
-                    b.click(); done = True; break
+                    b.click(); self.eff.add("Optional items left out"); done = True; break
                 left.append(txt.split("\n")[1] if "\n" in txt else txt)
             if not done: break
             pg.wait_for_timeout(150)
         return left
     def reviewed(self):
         pg = self.pg
-        if not pg.is_checked("[data-previewed]"): pg.check("[data-previewed]"); pg.wait_for_timeout(900)
+        if not pg.is_checked("[data-previewed]"): pg.check("[data-previewed]"); self.eff.add("Sections read and marked reviewed"); pg.wait_for_timeout(900)
     def save(self): self.pg.click(".acts [data-psave]"); self.pg.wait_for_timeout(1200)
+    def draft_all(self):
+        self.pg.click("[data-pdraftall]"); self.eff.add("Draft buttons"); self.pg.wait_for_function("() => !document.querySelector('[data-pdraftall]')", timeout=30000); self.pg.wait_for_timeout(900)
+    def price(self, lines):
+        for i, l in enumerate(lines):
+            self.pg.click("[data-pladd]"); self.pg.wait_for_timeout(150)
+            for k, v in l.items(): self.pg.fill(f'[data-pl="{i}"][data-plk="{k}"]', v); self.eff.add("Price fields", 1, len(v.split()))
+        self.save()
+    def status(self, iid, v, note=None):
+        self.pg.select_option(f'[data-pkst="{iid}"]', v); self.pg.wait_for_timeout(1300); self.eff.add("Package steps")
+        if note: self.pg.fill(f'[data-pknote="{iid}"]', note); self.pg.dispatch_event(f'[data-pknote="{iid}"]', "change"); self.pg.wait_for_timeout(1300); self.eff.add("Package steps", 1, len(note.split()))
+    def attach(self, iid, name, data):
+        self.pg.set_input_files(f'[data-pkfile="{iid}"]', {"name": name, "mimeType": "application/pdf", "buffer": data}); self.pg.wait_for_timeout(1900); self.eff.add("Files attached")
+    def package(self, final, name):
+        with self.pg.expect_download(timeout=30000) as dl: self.pg.click(f'[data-ppack="{1 if final else 0}"]')
+        path = os.path.join(self.out, name); dl.value.save_as(path); log("package", name, os.path.getsize(path), "bytes"); return path
+    def add_pp(self, recs):
+        pg = self.pg; pg.evaluate("() => { P.libTab='pp'; go('library'); }"); pg.wait_for_selector("[data-ppnew]", timeout=20000)
+        for r_ in recs:
+            pg.click("[data-ppnew]"); pg.wait_for_selector("#ppForm")
+            for k, v in r_.items(): pg.fill(f'#ppForm [name="{k}"]', str(v)); self.eff.add("Library: past performance fields", 1, len(str(v).split()))
+            pg.click("#ppForm .btn.primary"); pg.wait_for_selector("#ppForm", state="detached", timeout=20000); pg.wait_for_timeout(300)
     def tab(self, k): self.pg.click(f'.steps [data-ptab="{k}"]'); self.pg.wait_for_timeout(700)
     def download(self, what, name):
         with self.pg.expect_download(timeout=30000) as dl: self.pg.click(f'[data-pexport="{what}"]')
@@ -183,7 +221,6 @@ def run(base, out):
     roof_agency = "US Army Corps of Engineers, Baltimore District (fictional solicitation)"
     hvac_agency = "Department of Veterans Affairs, Network Contracting Office (fictional solicitation)"
     e1, p1, h1 = account(base, ATLANTIC, "atlantic")
-    for r in PP: httpx.post(base + "/api/past-performance", headers=h1, json=r, timeout=30).raise_for_status()
     ids1 = import_opps(base, h1, [(ROOF_RFP, ROOF_RFP_TEXT, roof_agency), (HVAC_RFQ, HVAC_RFQ_TEXT, hvac_agency)])
     e2, p2, h2 = account(base, HARBOR, "harbor")
     ids2 = import_opps(base, h2, [(ROOF_RFP, ROOF_RFP_TEXT, roof_agency)])
@@ -195,54 +232,73 @@ def run(base, out):
         ui.tab("work")
         tech = ui.pg.evaluate("() => P.pdraft.sections.find(s=>/technical/.test(s.key)).key")
         ui.section(tech); ui.answer({"approach": "tear off roof to deck; new insulation; install TPO membrane"}); ui.draft()
+        ui.section("schedule"); ui.answer({"duration": "130", "phases": "submittals, 10 days; roofing, 90 days; closeout, 10 days", "long_lead": "TPO membrane, 6 weeks after submittal approval"}); ui.draft()
         ui.section("cover"); ui.draft()
         ui.save(); ui.shot("p1-workspace", True)
+        ui.tab("pack"); ui.shot("p1-package", True)
         ui.tab("review"); ui.shot("p1-readiness", True)
         ui.tab("export"); ui.download("docx", "1-incomplete-working-draft.docx"); ui.print_pdf(pid, tok2, "1-incomplete-working-draft-print.pdf")
-        log("example 1 readiness", ui.pg.evaluate("() => P.prop[S.viewArg].readiness.blocking"), "open items")
+        ui.tab("pack"); ui.package(False, "1-incomplete-working-package.zip")
+        log("example 1 readiness", ui.pg.evaluate("() => P.prop[S.viewArg].readiness.blocking"), "open items", json.dumps(ui.pg.evaluate("() => P.prop[S.viewArg].readiness.groups.find(g=>g.id==='consistency').items.map(i=>i.text)")))
         ui.b.close()
         # ---------- 2. complete proposal
-        ui = UI(pw, base, out); ui.login(e1, p1)
+        t0 = time.time(); ui = UI(pw, base, out); ui.login(e1, p1)
+        ui.add_pp(PP)
         pid = ui.start_proposal(ids1[ROOF_RFP["title"]])
         ui.tab("work")
         keys = ui.pg.evaluate("() => P.pdraft.sections.filter(s=>s.included!==false).map(s=>[s.key,s.title])")
         log("roof sections", keys)
-        leftover = {}
-        for key, title in keys:
-            ui.section(key)
-            ui.answer(ROOF_ANSWERS)
-            if "price" in key or key == "pricing":
-                for i, l in enumerate(ROOF_PRICE):
-                    ui.pg.click("[data-pladd]"); ui.pg.wait_for_timeout(150)
-                    for k, v in l.items(): ui.pg.fill(f'[data-pl="{i}"][data-plk="{k}"]', v)
-                ui.save()
+        for key, title in keys:                                   # answer first, then draft everything together
+            ui.section(key); ui.answer(ROOF_ANSWERS)
+            if "price" in key or key == "pricing": ui.price(ROOF_PRICE)
             if "past_performance" in key:
-                for i in range(len(PP)):
-                    opts = ui.pg.eval_on_selector_all("[data-pinsert] option[value^='pp:']", "els => els.map(e => e.value)")
-                    ui.pg.select_option("[data-pinsert]", opts[i]); ui.pg.wait_for_timeout(700)
-            else:
-                ui.draft()
-            left = ui.resolve()
+                ui.shot("p2-pastperf-ranked"); n = ui.pg.eval_on_selector_all("[data-ppadd]", "e => e.map(x => x.dataset.ppadd)")
+                log("ranked past performance", json.dumps(ui.pg.evaluate("() => PDX().pp_rank.map(k=>[k.fit,k.score,k.why,k.watch])")))
+                for i in n: ui.pg.click(f'[data-ppadd="{i}"]'); ui.pg.wait_for_timeout(700); ui.eff.add("Projects added from the Library")
+        # subcontracted work is asked for in the subcontracting section, which the contractor turns on
+        ui.section("subcontracting"); ui.pg.check("[data-pinc]"); ui.pg.wait_for_timeout(300); ui.answer(ROOF_ANSWERS); ui.section("quality"); ui.pg.check("[data-pinc]"); ui.pg.wait_for_timeout(300); ui.answer(ROOF_ANSWERS); ui.save()
+        # amendments and attachments first, so the drafts can state them
+        ui.tab("req")
+        for cb in ui.pg.query_selector_all("[data-pack],[data-patt]"):
+            if not cb.is_checked(): cb.check(); ui.eff.add("Amendments and attachments confirmed read"); ui.pg.wait_for_timeout(60)
+        ui.save(); ui.tab("work"); ui.shot("p2-before-draft"); ui.draft_all(); ui.shot("p2-drafted")
+        det = sum(ui.pg.evaluate("() => P.pdraft.sections.filter(s=>s.included!==false).map(s=>(s.body||'').split(/\\s+/).filter(Boolean).length)"))
+        leftover = {}
+        for key, title in ui.pg.evaluate("() => P.pdraft.sections.filter(s=>s.included!==false).map(s=>[s.key,s.title])"):
+            ui.section(key)
             if key == "understanding":
-                ui.pg.fill("#pedit", ui.pg.input_value("#pedit") + "\n\nThe main risks are keeping an occupied building dry during tear-off and lifting materials safely over an active parking lot. "
-                           "We limit each day's tear-off to what we can make watertight the same day and lift only under an approved lift plan with the lot closed below.")
+                para = ("The main risks are keeping an occupied building dry during tear-off and lifting materials safely over an active parking lot. "
+                        "We limit each day's tear-off to what we can make watertight the same day and lift only under an approved lift plan with the lot closed below.")
+                ui.pg.fill("#pedit", ui.pg.input_value("#pedit") + "\n\n" + para); ui.eff.add("Paragraphs written by hand", 1, len(para.split()))
+            left = ui.resolve()
             if left: leftover[title] = left
             ui.reviewed()
         ui.save()
         if leftover: log("items not auto-resolved", json.dumps(leftover)[:800])
-        ui.shot("p2-workspace", True)
-        ui.tab("req")
-        for cb in ui.pg.query_selector_all("[data-pform],[data-psig],[data-pack],[data-patt]"):
-            if not cb.is_checked(): cb.check(); ui.pg.wait_for_timeout(60)
-        ui.save(); ui.shot("p2-requirements", True)
+        ui.shot("p2-workspace", True); ui.tab("req"); ui.shot("p2-requirements", True)
+        ui.tab("pack"); ui.shot("p2-package-start", True)
+        ids = ui.pg.evaluate("() => PDX().pack.rows.map(r=>[r.id,r.name])"); log("package rows", ids)
+        sf = next(i for i, n in ids if n.startswith("SF 1442")); bg = next(i for i, n in ids if n.startswith("Bid guarantee"))
+        ui.attach(sf, "SF 1442 signed - FICTIONAL.pdf", tiny_pdf("SF 1442 stand-in", ["Atlantic Mechanical & Construction (fictional)", "Signature block: Dana Reyes, President (fictional)"])); ui.status(sf, "signed")
+        ui.status(bg, "separate", "Original bond from our surety, by courier before the deadline")
+        am = [i for i, n in ids if i.startswith("amend_")]
+        ui.attach(am[0], "Amendment 0001 signed - FICTIONAL.pdf", tiny_pdf("Amendment 0001 stand-in", ["Acknowledged by Dana Reyes, President (fictional)"])); ui.attach(am[1], "Amendment 0002 signed - FICTIONAL.pdf", tiny_pdf("Amendment 0002 stand-in", ["Acknowledged by Dana Reyes, President (fictional)"]))
+        if ui.pg.query_selector('[data-pkmode="volumes"]'): ui.pg.check('[data-pkmode="volumes"]'); ui.pg.wait_for_timeout(1300)
+        ui.shot("p2-package", True)
         ui.tab("review"); ui.shot("p2-readiness", True)
-        ready = ui.pg.evaluate("() => P.prop[S.viewArg].readiness.ready")
-        open_items = ui.pg.evaluate("() => P.prop[S.viewArg].readiness.groups.filter(g=>g.mandatory).flatMap(g=>g.items.map(i=>g.label+': '+i.text))")
-        log("example 2 ready", ready, json.dumps(open_items)[:1500])
-        ui.tab("export"); ui.shot("p2-export")
-        ui.download("docx", "2-complete-proposal-working-copy.docx")
+        ready = ui.pg.evaluate("() => PDX().readiness.ready")
+        open_items = ui.pg.evaluate("() => PDX().readiness.groups.filter(g=>g.mandatory).flatMap(g=>g.items.map(i=>g.label+': '+i.text))")
+        log("example 2 ready", ready, json.dumps(open_items)[:1500]); log("estimate", json.dumps(ui.pg.evaluate("() => PDX().format.estimate")))
+        ui.tab("export"); ui.shot("p2-export", True)
         if ready:
-            ui.download("docx-final", "2-complete-proposal.docx"); ui.print_pdf(pid, tok1, "2-complete-proposal-print.pdf", final=True)
+            fin = ui.download("docx-final", "2-complete-proposal.docx"); ui.print_pdf(pid, tok1, "2-complete-proposal-print.pdf", final=True)
+            ui.tab("pack"); ui.package(True, "2-complete-package.zip"); ui.tab("export")
+            ui.pg.set_input_files("[data-pchkfile]", os.path.join(out, "2-complete-proposal-print.pdf")); ui.pg.wait_for_selector("#fchk", timeout=20000); ui.shot("p2-check-pdf", True); log("check pdf", ui.pg.inner_text("#fchk"))
+            ui.pg.set_input_files("[data-pchkfile]", fin); ui.pg.wait_for_timeout(1500); log("check docx", ui.pg.inner_text("#fchk"))
+        items = ui.pg.evaluate("() => PDX().req.items.filter(i=>i.source!=='missing').length")
+        EFF = {"automated_run_seconds": round(time.time() - t0), "counts": ui.eff.d, "requirements_read_from_solicitation": items, "words_drafted_by_the_app": det, "simulated_ai_words": 0,
+               "external_left": ui.pg.evaluate("() => PDX().pack.rows.filter(r=>r.state==='separate').map(r=>r.name)")}
+        json.dump(EFF, open(os.path.join(out, "effort.json"), "w"), indent=1); log("effort", json.dumps(EFF))
         # ---------- 3. simple quote
         pid = ui.start_proposal(ids1[HVAC_RFQ["title"]])
         ui.shot("p3-requirements", True)
@@ -252,11 +308,7 @@ def run(base, out):
         keys = sorted(keys, key=lambda k: k[0] != "pricing")          # price first, so the letter can state the total
         for key, title in keys:
             ui.section(key); ui.answer(QUOTE_ANSWERS)
-            if key == "pricing":
-                for i, l in enumerate(QUOTE_PRICE):
-                    ui.pg.click("[data-pladd]"); ui.pg.wait_for_timeout(150)
-                    for k, v in l.items(): ui.pg.fill(f'[data-pl="{i}"][data-plk="{k}"]', v)
-                ui.save()
+            if key == "pricing": ui.price(QUOTE_PRICE)
             ui.draft(); left = ui.resolve()
             if left: log("quote leftover", title, left)
             ui.reviewed()
@@ -264,7 +316,7 @@ def run(base, out):
         ui.tab("req")
         for cb in ui.pg.query_selector_all("[data-pform],[data-psig],[data-pack],[data-patt]"):
             if not cb.is_checked(): cb.check(); ui.pg.wait_for_timeout(60)
-        ui.save()
+        ui.save(); ui.tab("pack"); ui.shot("p3-package", True)
         ui.tab("review"); ui.shot("p3-readiness", True)
         ready3 = ui.pg.evaluate("() => P.prop[S.viewArg].readiness.ready")
         log("example 3 ready", ready3, json.dumps(ui.pg.evaluate("() => P.prop[S.viewArg].readiness.groups.filter(g=>g.mandatory).flatMap(g=>g.items.map(i=>i.text))"))[:800])
@@ -272,7 +324,7 @@ def run(base, out):
         if ready3: ui.download("docx-final", "3-simple-quote.docx"); ui.print_pdf(pid, tok1, "3-simple-quote-print.pdf", final=True)
         else: ui.download("docx", "3-simple-quote-working-draft.docx")
         # phone check of the workspace
-        ui.pg.set_viewport_size({"width": 375, "height": 812}); ui.tab("work"); ui.shot("p3-phone-work", True); ui.tab("export"); ui.shot("p3-phone-export", True)
+        ui.pg.set_viewport_size({"width": 375, "height": 812}); ui.tab("work"); ui.shot("p3-phone-work", True); ui.tab("pack"); ui.shot("p3-phone-package", True); ui.tab("review"); ui.shot("p3-phone-readiness", True); ui.tab("export"); ui.shot("p3-phone-export", True)
         log("page errors", ui.errs)
         ui.b.close()
     json.dump({"log": LOG, "accounts": {"atlantic": e1, "harbor": e2}}, open(os.path.join(out, "demo_log.json"), "w"), indent=1)
