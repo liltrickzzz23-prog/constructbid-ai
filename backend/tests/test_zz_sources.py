@@ -250,6 +250,7 @@ def test_every_notification_says_what_which_why_when_and_what_next():
     for n in ns:
         assert n.title and n.body and n.detail["why"] and n.detail["when"] and n.detail["next"], (n.kind, n.detail)
         assert n.detail["contract"] or n.kind == "doc_expiry"; m_ = N.render_email(n, "Demo", FD.CID, se.get(D.Opportunity, n.opportunity_id) if n.opportunity_id else None); assert "Why it matters" in m_["html"] and "Do next" in m_["html"]
+    assert not any(re.search(r"\d [ap]\.\u201d", n.body) for n in ns) and any("10:00 a.m." in n.body for n in ns)      # times aren't cut short
     tx = [n.title for n in ns if n.kind == "deadline_moved"]; assert any("extended" in t for t in tx) and any("earlier" in t for t in tx)
     assert any("Work requirement added" in n.body for n in ns if n.kind == "changed")
     after = next(n for n in ns if n.opportunity_id == ids["submitted"] and n.kind == "amendment"); assert "already in" in after.detail["next"]
@@ -265,6 +266,7 @@ def test_demo_company_is_isolated():
     assert se.query(D.Opportunity).filter(D.Opportunity.company_id == FD.CID, D.Opportunity.sam_notice_id.isnot(None)).count() == 0
     assert all("fictional" in o.title for o in se.query(D.Opportunity).filter(D.Opportunity.company_id == FD.CID)); se.close()
     h2 = acct(); assert client.get("/api/opportunities", headers=h2).json() == []
+    hd = {"Authorization": "Bearer " + m.ct(FD.UID, FD.CID, 0)}; ks = {o["rec"]["key"] for o in client.get("/api/opportunities", headers=hd).json()}; assert {"strong", "blocker", "sub", "watch", "noloc"} <= ks
     os.environ.pop("FOUNDER_DEMO", None); os.environ.pop("COPY_TARGET_IS_PREVIEW", None); FD.main()                                    # refuses outside staging
 
 def test_the_test_clock_starts_at_noon_so_a_run_cannot_cross_midnight():

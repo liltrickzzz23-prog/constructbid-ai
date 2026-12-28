@@ -25,6 +25,19 @@ without repeating investigations.
 ## Status
 See sections below; newest first.
 
+## Dec 28, cycle 4: product quality (staging only)
+
+Assignment of Dec 28, 16:55 ET, nine areas. Production `main` 7da475e untouched. Frozen files not edited; FROZEN-OK.
+- **Sources:** `app/sources.py` is the only definition of source labels. The engine's own codes stay; `relabel()` translates. Never add a label anywhere else.
+- **Formatting:** `app/docfmt.py` (spec, page estimate with real font widths, file check). **Package:** `app/package.py`, `proposals.package` JSON. "In the package" means a file is attached.
+- **Consistency and ranking:** `app/consistency.py`. Confirmed items are kept in `acks.checked` by a hash of the values, so a change raises them again.
+- **Starting list:** `app/focus.py`, after the engine. **Setup:** `profile_notes` JSON on companies stores "unknown" and "na".
+- **Notifications:** `notify.explain`, `notifications.detail` JSON. **Demo:** `scripts/founder_demo.py`, FOUNDER_DEMO=1 on staging, rebuilt on every deploy.
+- **Tests:** `tests/conftest.py` sets one clock (noon Eastern, CB_TEST_START overrides) and stops background lookups. Install requirements-dev.txt to run them.
+- **Evidence tools:** `qa/demo_proposals.py local <dir>`, `qa/screens.py <dir>`. Don't put "pkill -f chrom" in the same shell command as a test run started with sh -c: it kills its own shell.
+- **Staging walk guard:** counts real records and stored notices dated Dec 22 or later; the fictional demo records are counted apart.
+- **Known limits:** recommend.py still reads "not mandatory" as mandatory when an AI reading supplies the site visit (frozen file, AI is off). A PDF with real Times New Roman wasn't produced here.
+
 ## Dec 22, Phase 1 milestone: assessment layer, one count definition, scroll fix
 
 Frozen engine untouched (hashes recommend c1c14f56, trades 356cc69d, geo eb2dc44b, ingest 4789373c). All new logic sits after it:

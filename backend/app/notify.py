@@ -151,7 +151,7 @@ def _quote(q, pat):
     """The one sentence of a quoted passage that is about this date, without the scraps around it."""
     parts = [x.strip(" ;,.\u201c\u201d\"") for x in re.split(r"(?<=[a-z0-9)]\.)\s+(?=[A-Z])|;\s+", q or "") if x.strip(" ;,.")]
     hit = [x for x in parts if re.search(pat, x, re.I) and re.search(r"\d", x)] or [x for x in parts if re.search(pat, x, re.I)]
-    return (hit or parts or [""])[0][:220]
+    return re.sub(r"(\d) ([ap])$", r"\1 \2.m", (hit or parts or [""])[0][:220])      # "10:00 a.m." cut at the first dot
 
 
 def scan(se, company_id, now=None, force=False):

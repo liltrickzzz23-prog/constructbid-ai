@@ -131,6 +131,10 @@ def api_checks(base, cookie, pw, cases):
         fo = [x["rec"].get("focus") or {} for x in opps]
         P(f"  {k} starting list {sum(1 for f in fo if f.get('pick'))} | good evidence {sum(1 for f in fo if f.get('tier') == 'start')} | less certain {sum(1 for f in fo if f.get('tier') == 'less_certain')} | labels",
           dict(collections.Counter((x.get("origin") or {}).get("kind") for x in opps)), "| calculated statements without a basis", sum(1 for x in opps for c_ in (x["rec"].get("assess") or {}).get("checks") or [] if (c_.get("src") or {}).get("k") == "calc" and not c_["src"].get("basis")))
+        if k == "d":      # the same company after answering two setup questions
+            c.put("/api/company", headers=h, json={"services": ["General construction"], "regions": ["VA"]}); o2 = c.get("/api/opportunities", headers=h).json(); f2 = [x["rec"].get("focus") or {} for x in o2]
+            P("  d after answering what work and where: starting list", sum(1 for f in f2 if f.get("pick")), "| less certain", sum(1 for f in f2 if f.get("tier") == "less_certain"), "| rec keys", dict(collections.Counter(x["rec"]["key"] for x in o2)))
+            c.put("/api/company", headers=h, json={"services": [], "regions": []})
         for name, nid in cases.items():
             x = next((o for o in opps if o.get("sam_notice_id") == nid), None)
             if not x: P(f"  {k} {name}: not in list"); continue
