@@ -60,6 +60,39 @@ def main(frm="2026-12-08"):
         for r in c.execute(text("SELECT coalesce(source,'extract'), coalesce(active,'?'), count(*), sum(CASE WHEN description_text IS NULL THEN 1 ELSE 0 END), "
                                 "min(posted_date), max(posted_date) FROM public_notices GROUP BY 1,2 ORDER BY 1,2")):
             P("table", r[0], "active=" + r[1], "rows", r[2], "no_description", r[3], "posted", (r[4] or "")[:10], "to", (r[5] or "")[:10])
+        if url.startswith("postgres"): storage(c, text)
+
+
+def storage(c, text):
+    """Dec 28 (D1/D2): sizes, per-row storage distribution, retention ages and import timing. Aggregates only."""
+    P("db_size_bytes", c.execute(text("SELECT pg_database_size(current_database())")).scalar())
+    for r in c.execute(text("SELECT relname, pg_total_relation_size(c.oid), pg_relation_size(c.oid), pg_indexes_size(c.oid), "
+                            "coalesce(pg_total_relation_size(reltoastrelid),0), n_live_tup FROM pg_class c JOIN pg_stat_user_tables s ON s.relid=c.oid "
+                            "ORDER BY 2 DESC LIMIT 12")):
+        P("relation", r[0], "total", r[1], "heap", r[2], "indexes", r[3], "toast", r[4], "live_rows_est", r[5])
+    q = ("SELECT coalesce(active,'?'), description_text IS NOT NULL, count(*), avg(pg_column_size(p.*))::int, "
+         "percentile_cont(0.5) WITHIN GROUP (ORDER BY pg_column_size(p.*))::int, percentile_cont(0.95) WITHIN GROUP (ORDER BY pg_column_size(p.*))::int, "
+         "percentile_cont(0.99) WITHIN GROUP (ORDER BY pg_column_size(p.*))::int, max(pg_column_size(p.*)), "
+         "avg(coalesce(length(description_text),0))::int, avg(pg_column_size(data))::int FROM public_notices p GROUP BY 1,2 ORDER BY 1,2")
+    for r in c.execute(text(q)):
+        P("row_size", "active=" + r[0], "has_description", r[1], "rows", r[2], "avg", r[3], "median", r[4], "p95", r[5], "p99", r[6], "max", r[7],
+          "avg_description_chars", r[8], "avg_data_bytes", r[9])
+    # Retention: inactive notices by days since they went inactive (last_changed_at), with and without text
+    for r in c.execute(text("SELECT width_bucket(extract(epoch FROM now()-last_changed_at)/86400, 0, 210, 21) b, description_text IS NOT NULL, count(*) "
+                            "FROM public_notices WHERE active='No' GROUP BY 1,2 ORDER BY 1,2")):
+        P("inactive_age_days", f"{(r[0]-1)*10}-{r[0]*10}" if r[0] <= 21 else "210+", "has_description", r[1], "rows", r[2])
+    for r in c.execute(text("SELECT date(last_changed_at), count(*) FROM public_notices WHERE active='No' AND last_changed_at >= now() - interval '40 days' GROUP BY 1 ORDER BY 1")):
+        P("went_inactive_or_changed_day", str(r[0]), r[1])
+    # Benchmark windows: notices posted on or after Dec 22 that are inactive, and the earliest date pruning would strip them
+    for r in c.execute(text("SELECT count(*), sum(CASE WHEN description_text IS NULL THEN 1 ELSE 0 END), min(last_changed_at) FROM public_notices "
+                            "WHERE active='No' AND posted_date >= '2026-12-22'")):
+        P("window_inactive", "rows", r[0], "already_without_text", r[1], "earliest_inactive_at", str(r[2])[:19],
+          "would_be_stripped_from_14d", str(r[2] + timedelta(days=14))[:10] if r[2] else None, "from_180d", str(r[2] + timedelta(days=180))[:10] if r[2] else None)
+    for r in c.execute(text("SELECT kind, status, started_at, finished_at, extract(epoch FROM finished_at-started_at)::int, counts FROM sync_runs "
+                            "WHERE kind='extract' ORDER BY started_at DESC LIMIT 8")):
+        k = r[5] if isinstance(r[5], dict) else json.loads(r[5] or "{}")
+        P("recent_import", r[1], str(r[2])[:19], str(r[3])[:19] if r[3] else None, "seconds", r[4], "rows", k.get("rows"), "kept", k.get("kept"),
+          "new", k.get("new"), "deactivated", k.get("deactivated"), "pruned", k.get("pruned"), "import_seconds", k.get("seconds"))
 
 
 def file_vs_stored(frm="2026-12-08"):
@@ -81,20 +114,35 @@ def file_vs_stored(frm="2026-12-08"):
     # NAICS codes listed by the 22 benchmark profiles (benchmark/profiles.json; only backend/ is deployed)
     PROFILE_NAICS = {"236220", "237110", "237310", "237990", "238110", "238160", "238210", "238220", "238320", "238330", "238910", "238990", "561730", "562910"}
     per = collections.defaultdict(collections.Counter); sols = collections.defaultdict(list); naics_missing = collections.Counter(); active_ids = set()
+    whole = collections.Counter(); daily = collections.defaultdict(collections.Counter); sizes_all = []; sizes_con = []
+    with eng.connect() as c:
+        stored_all = {r[0] for r in c.execute(text("SELECT notice_id FROM public_notices"))}
     f, rd, mapping, missing = SYNC._mapped_rows(tmp.name)
     with f:
         for raw in rd:
             n = SYNC.row_to_notice({mapping[k]: v for k, v in raw.items() if k in mapping and mapping[k]})
             if not n: continue
             day = (n.get("sam_posted_date") or "")[:10]
-            if day < frm: continue
             con = is_construction(n) and ING.stage_key(n.get("sam_type"), n.get("title")) != "award"
+            con_any = is_construction(n)
+            # D2: what storing this row would cost (JSON data + description), for every row in the file
+            sz = len(json.dumps({k: v for k, v in n.items() if k != "_description_full"}, default=str)) + len(n.get("_description_full") or "")
+            whole["rows"] += 1; whole["construction_rows"] += con_any; whole["stored_rows"] += (n["sam_notice_id"] in stored_all)
+            sizes_all.append(sz)
+            if con_any: sizes_con.append(sz)
+            if day >= "2026-12-01": daily[day]["all"] += 1; daily[day]["construction"] += con_any
+            if day < frm: continue
             nid = n["sam_notice_id"]; ins = nid in stored; active_ids.add(nid)
             per[day]["file_all"] += 1; per[day]["file_construction"] += con
             per[day]["stored_all"] += ins; per[day]["stored_construction"] += (con and ins)
             if con: sols[ING.group_key(n)].append(day)
             if con and not ins: naics_missing[(n.get("naics") or "none")[:6]] += 1
     os.unlink(tmp.name)
+    def pct(a, q): a = sorted(a); return a[min(len(a) - 1, int(q * len(a)))] if a else None
+    P("file_whole", json.dumps(dict(whole)))
+    for nm, a in (("all_industries", sizes_all), ("construction", sizes_con)):
+        P("file_row_bytes", nm, "rows", len(a), "sum", sum(a), "avg", int(sum(a) / max(1, len(a))), "median", pct(a, .5), "p95", pct(a, .95), "p99", pct(a, .99), "max", max(a) if a else None)
+    for d in sorted(daily): P("file_posted_day", d, json.dumps(dict(daily[d])))
     later = collections.Counter()
     for g, days in sols.items():
         days.sort()
@@ -131,10 +179,14 @@ def archive_check(eng, stored, active_ids, frm):
             con = is_construction(n) and ING.stage_key(n.get("sam_type"), n.get("title")) != "award"
             per[day]["archived_construction"] += con; per[day]["archived_construction_not_in_production"] += (con and nid not in stored)
             per[day]["archived_construction_with_description"] += (con and bool(n.get("_description_full")))
+            per[day]["archived_construction_not_in_production_with_description"] += (con and nid not in stored and bool(n.get("_description_full")))
     os.unlink(tmp.name)
     for day in sorted(per): P("archive_by_posted_day", day, json.dumps(dict(per[day])))
     P("production_inactive_since_frm", len(inactive), "found_in_archive_file", len(inactive & arch_ids), "still_in_active_file", len(inactive & active_ids),
-      "in_neither", len(inactive - arch_ids - active_ids))
+      "in_both_files", len(inactive & arch_ids & active_ids), "in_neither", len(inactive - arch_ids - active_ids))
+    # Construction notices the active file no longer has and production never stored: can the archive bring them back?
+    with eng.connect() as c:
+        P("archive_ids_since_frm", len(arch_ids), "of_which_stored_in_production", len(arch_ids & stored))
     P("production_stored_since_frm", len(stored), "in_neither_public_file", len(stored - arch_ids - active_ids))
 
 
