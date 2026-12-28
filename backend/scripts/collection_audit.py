@@ -60,13 +60,15 @@ def main(frm="2026-12-08"):
         for r in c.execute(text("SELECT coalesce(source,'extract'), coalesce(active,'?'), count(*), sum(CASE WHEN description_text IS NULL THEN 1 ELSE 0 END), "
                                 "min(posted_date), max(posted_date) FROM public_notices GROUP BY 1,2 ORDER BY 1,2")):
             P("table", r[0], "active=" + r[1], "rows", r[2], "no_description", r[3], "posted", (r[4] or "")[:10], "to", (r[5] or "")[:10])
-        if url.startswith("postgres"): storage(c, text)
+        if url.startswith("postgres"):
+            try: storage(c, text)
+            except Exception as e: P("storage failed", type(e).__name__, str(e)[:200])
 
 
 def storage(c, text):
     """Dec 28 (D1/D2): sizes, per-row storage distribution, retention ages and import timing. Aggregates only."""
     P("db_size_bytes", c.execute(text("SELECT pg_database_size(current_database())")).scalar())
-    for r in c.execute(text("SELECT relname, pg_total_relation_size(c.oid), pg_relation_size(c.oid), pg_indexes_size(c.oid), "
+    for r in c.execute(text("SELECT s.relname, pg_total_relation_size(c.oid), pg_relation_size(c.oid), pg_indexes_size(c.oid), "
                             "coalesce(pg_total_relation_size(reltoastrelid),0), n_live_tup FROM pg_class c JOIN pg_stat_user_tables s ON s.relid=c.oid "
                             "ORDER BY 2 DESC LIMIT 12")):
         P("relation", r[0], "total", r[1], "heap", r[2], "indexes", r[3], "toast", r[4], "live_rows_est", r[5])
@@ -99,6 +101,7 @@ def file_vs_stored(frm="2026-12-08"):
     """Downloads today's PUBLIC SAM.gov extract (the same file production imports) and compares, by posted day, the
     construction notices in it with the notices production stored. Ids are compared in memory; only counts are printed."""
     if os.environ.get("COLLECTION_AUDIT") != "1" or os.environ.get("COPY_TARGET_IS_PREVIEW") != "1": return
+    if os.environ.get("COLLECTION_AUDIT_STORAGE_ONLY") == "1": return
     import asyncio, tempfile
     from sqlalchemy import create_engine, text
     from app import sync as SYNC, ingest as ING
