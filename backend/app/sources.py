@@ -166,7 +166,15 @@ def relabel(rec, d):
         a = dict(a); a["checks"] = [one(c) for c in a.get("checks") or []]; a["must_confirm"] = [plain(t, o) for t in a.get("must_confirm") or []]
         a["dimensions"] = [{**x, "items": [plain(t, o) for t in x.get("items") or []]} for x in a.get("dimensions") or []]
         out["assess"] = a
-    return out
+    return out if o == "sam" else _deep(out, o)
+
+
+def _deep(x, o):
+    """No leftover wording anywhere in the record (value sources, eligibility notes) says SAM.gov when it isn't."""
+    if isinstance(x, str): return plain(x, o)
+    if isinstance(x, list): return [_deep(i, o) for i in x]
+    if isinstance(x, dict): return {k: v if k in ("quote", "basis", "src") else _deep(v, o) for k, v in x.items()}
+    return x
 
 
 def _dim_of(t):
@@ -231,7 +239,7 @@ def official_matches(se, opps):
     official notice. A shared number alone is reported as a possible match; the titles have to agree to call it the same."""
     from sqlalchemy import or_
     from app.database import PublicNotice
-    from app import ingest as ING, sync as SYNC
+    from app import ingest as ING
     want = {}
     for o in opps:
         if (o.source or "") == "sam.gov" or not o.sam_sol_number: continue
@@ -248,7 +256,7 @@ def official_matches(se, opps):
     for b, ns in found.items():
         n = sorted(ns, key=lambda x: ((x.active or "") != "No", x.posted_date or ""))[-1]; nd = dict(n.data or {})
         for o in want[b]:
-            same = SYNC._titles_agree(o.title, nd.get("title"))
+            same = ING.titles_agree(o.title, nd.get("title"))
             over = getattr(o, "field_sources", None) or {}
             mine = {"due_date": o.due_date, "set_aside": o.set_aside, "naics": o.naics, "value": o.value, "place": _place({"pop_city": o.pop_city, "pop_state": o.pop_state, "location": o.location}), "title": o.title, "agency": o.agency}
             off = {"due_date": nd.get("due_date"), "set_aside": nd.get("set_aside"), "naics": n.naics or nd.get("naics"), "value": nd.get("value"), "place": _place(nd), "title": nd.get("title"), "agency": nd.get("agency")}

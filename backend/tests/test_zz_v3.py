@@ -53,7 +53,7 @@ def test_proposal_workflow_end_to_end():
     assert "technical" not in keys and "subcontracting" not in keys and "staffing" not in keys
     # suggested wording: only confirmed facts, everything else a marker
     sg = client.post(f"/api/proposals/{p['id']}/suggest", headers=h, json={"key": "overview"}).json()
-    assert "certified" not in sg["text"].lower() and "certification" not in sg["text"].lower() and "$2.0 million" in sg["text"] and sg["source"] == "deterministic"
+    assert "certified" not in sg["text"].lower() and "certification" not in sg["text"].lower() and "$2 million" in sg["text"] and sg["source"] == "deterministic"
     cover = client.post(f"/api/proposals/{p['id']}/suggest", headers=h, json={"key": "quote_letter"}).json()["text"]
     assert "UEI ABCDEFGHJK12" in cover and "amendment 0001" in cover and "[[CONFIRM:" in cover and "[[ADD: name and title of the person authorized to sign]]" in cover
     ins = client.post(f"/api/proposals/{p['id']}/insert", headers=h, json={"kind": "past_performance", "id": pp["id"]}).json()

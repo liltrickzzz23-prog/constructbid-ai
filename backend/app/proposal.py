@@ -504,8 +504,9 @@ def to_docx(prop, rv, cd, final=False, readiness=None, only=None, docs=None):
             _shade(c, "FFF4E5")
             c.paragraphs[0].add_run(f"Still to do before this can be submitted ({len(open_items)})").bold = True
             for it in open_items[:12]:
-                pp = c.add_paragraph(style="List Bullet"); pp.add_run(re.sub(r"\s+", " ", it["text"])[:180]).font.size = Pt(9)
+                pp = c.add_paragraph(style="List Bullet"); pp.add_run(re.sub(r"\s+", " ", it["text"])[:180]).font.size = Pt(9); pp.paragraph_format.space_after = Pt(1)
             if len(open_items) > 12: c.add_paragraph(f"and {len(open_items) - 12} more on the readiness list in ConstructBid.").runs[0].font.size = Pt(9)
+            doc.add_paragraph().paragraph_format.space_after = Pt(0)
     prev = None
     for x in secs:
         letter = x["key"] in ("quote_letter", "cover")
@@ -534,6 +535,8 @@ def to_docx(prop, rv, cd, final=False, readiness=None, only=None, docs=None):
             if m_num and (idx == 0 or not re.match(r"\s*\d+[.)]\s", nn[idx - 1])): _restart_numbers(doc, p_)
             elif m_num: _same_numbers(doc, p_)
             if (line.endswith(":") and nli) or (isli and nli and (block or idx == 1 or not re.match(r"([-*\u2022]|\d+[.)])\s", nn[idx - 1].strip()))): p_.paragraph_format.keep_with_next = True
+            if letter and nxt and not re.match(r"(Subject:|Sincerely)", nxt) and len(line) < 90 and not line.endswith((".", ",", ":")) and not line.startswith("Subject:") and not re.match(r"[A-Z][a-z]+ \d{1,2}, \d{4}$", line): p_.paragraph_format.space_after = Pt(0)
+            if letter and line.startswith("Sincerely"): p_.paragraph_format.space_after = Pt(26)
             if letter and (line.startswith("Sincerely") or (idx >= 1 and nn[idx - 1].startswith("Sincerely"))) and nxt: p_.paragraph_format.keep_with_next = True
             pos = 0
             for mm in MARK.finditer(content):
@@ -586,6 +589,7 @@ def _grid(doc, heads, rows, widths, size, NAVY, right_from=99, bold_last=False):
     from docx.oxml.ns import qn
     from docx.oxml import OxmlElement
     t = doc.add_table(rows=1, cols=len(heads)); t.style = "Table Grid"; t.autofit = False
+    ind = OxmlElement("w:tblInd"); ind.set(qn("w:w"), "108"); ind.set(qn("w:type"), "dxa"); t._tbl.tblPr.append(ind); widths = list(widths); widths[widths.index(max(widths))] -= .08
     for col, w in zip(t.columns, widths): col.width = Inches(w)
     def put(cell, text, i, bold=False, color=None, keep=True):
         cell.width = Inches(widths[i]); pr = cell.paragraphs[0]; pr.paragraph_format.space_after = Pt(2); pr.paragraph_format.space_before = Pt(2); pr.paragraph_format.line_spacing = 1.0
@@ -678,19 +682,19 @@ def to_print_html(prop, rv, cd, final=False, readiness=None, docs=None):
     name = H.escape(cd.get("name") or ""); sol = H.escape(rv.get("sol_number") or "")
     ids = " · ".join(x for x in (f"UEI {cd['uei']}" if cd.get("uei") else "", f"CAGE {cd['cage_code']}" if cd.get("cage_code") else "") if x)
     cover = (f"<div class=cover><h1>{H.escape(rv.get('title') or prop.get('title') or 'Proposal')}</h1><div class=sub>{('Solicitation ' + sol) if sol else ''}</div><div class=sub>{H.escape(agency_name(rv.get('agency')))}</div>"
-             f"<div class=sub style='margin-top:40px'><b>Submitted by {name}</b></div><div class=sub>{H.escape(ids)}</div></div>") if kind == "proposal" else \
+             f"<div class=sub style='margin-top:40px'><b>Submitted by {name}</b></div><div class=sub>{H.escape(ids)}</div><div class=sub>{H.escape((prop.get('answers') or {}).get('poc', ''))}</div></div>") if kind == "proposal" else \
             f"<div class=lh><div class=co>{name}</div><div class=ids>{H.escape(ids)}{(' · ' + H.escape((prop.get('answers') or {}).get('poc', ''))) if (prop.get('answers') or {}).get('poc') else ''}</div></div>"
     wm = "" if final else "<div class='wm noprint2'>WORKING DRAFT, NOT FOR SUBMISSION</div>"
-    css = lambda t: re.sub(r"[^A-Za-z0-9 .,()&/-]", " ", t or "")[:60]
+    css = lambda t: re.sub(r"[^A-Za-z0-9 .,()&/_-]", " ", t or "")[:60]
     stack = {"Times New Roman": "'Times New Roman',Tinos,'Liberation Serif',serif", "Arial": "Arial,Arimo,'Liberation Sans',sans-serif", "Calibri": "Calibri,Carlito,Arial,sans-serif"}.get(font, f"'{font}',serif")
     tip = (f" The solicitation asks for {font}. A browser swaps in a lookalike when that font isn't on this device, and we can't tell from here. For a PDF you will submit, open the Word file in Microsoft Word and save it as PDF, then check it under Export, Check a finished file." if sp["stated"]["font"] else "")
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{H.escape(prop.get('title') or 'Proposal')}</title>
-<style>@page{{size:letter;margin:{sp['margin']:g}in;@top-left{{content:"{css(name)}";font:{HS}pt {stack};color:#555}}@top-right{{content:"{css(('Solicitation ' + (rv.get('sol_number') or '')) if rv.get('sol_number') else '')}";font:{HS}pt {stack};color:#555}}
+<style>@page{{size:letter;margin:{sp['margin']:g}in;@top-left{{content:"{css(cd.get('name') or '')}";font:{HS}pt {stack};color:#555}}@top-right{{content:"{css(('Solicitation ' + (rv.get('sol_number') or '')) if rv.get('sol_number') else '')}";font:{HS}pt {stack};color:#555}}
 @bottom-center{{content:"{'' if final else 'WORKING DRAFT, NOT FOR SUBMISSION   '}Page " counter(page) " of " counter(pages);font:{HS}pt {stack}}}}}
 {'@page:first{@top-left{content:none}@top-right{content:none}@bottom-center{content:' + ('none' if final else chr(34) + 'WORKING DRAFT, NOT FOR SUBMISSION' + chr(34)) + '}}' if kind == 'proposal' else ''}
 body{{font:{size}pt/1.35 {stack};color:#111;max-width:{8.5 - 2 * sp['margin']:g}in;margin:0 auto;padding:.4in 16px}}
 h1{{font-size:22pt;color:#1f3a5f;text-align:center;margin:1.6in 0 10px}}.cover{{page-break-after:always;text-align:center}}.sub{{font-size:{max(12, size)}pt;color:#555;margin:4px 0}}
-h2{{font-size:{size + 4}pt;color:#1f3a5f;margin:18px 0 6px;page-break-after:avoid}}h3{{font-size:{size + 1}pt;color:#1f3a5f;margin:12px 0 4px;page-break-after:avoid}}p.lead{{break-after:avoid}}h3+ul{{break-inside:avoid}}li{{break-inside:avoid}}tr{{break-inside:avoid}}tfoot{{display:table-row-group}}
+h2{{font-size:{size + 4}pt;color:#1f3a5f;margin:18px 0 6px;page-break-after:avoid}}h3{{font-size:{size + 1}pt;color:#1f3a5f;margin:12px 0 4px;page-break-after:avoid}}p.lead{{break-after:avoid;margin-bottom:3px}}ul,ol{{margin:0 0 8px;padding-left:22px}}section>p.ad{{margin:0}}h3+ul{{break-inside:avoid}}li{{break-inside:avoid}}tr{{break-inside:avoid}}tfoot{{display:table-row-group}}
 section.brk{{page-break-before:always}}p{{margin:0 0 6px}}li{{margin:0 0 3px}}mark{{background:#ff0;font-weight:700}}
 .lh{{border-bottom:2px solid #1f3a5f;padding-bottom:6px;margin-bottom:14px}}.co{{font-size:16pt;font-weight:700;color:#1f3a5f}}.ids{{font-size:{size if sp['stated']['size'] else 9}pt;color:#555}}
 .todo{{border:1px solid #e0a000;background:#fff4e5;padding:8px 12px;font-size:9.5pt;margin:0 0 14px}}.todo ul{{margin:4px 0 0 18px;padding:0}}

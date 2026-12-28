@@ -348,7 +348,7 @@ body.panel-open main{padding-right:40px}
 .pv{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;flex:0 0 auto;vertical-align:middle}
 .pv-v{background:var(--good-soft);color:var(--good)}.pv-c{background:#E6EEFB;color:#1D4ED8}.pv-a{background:var(--brand-soft);color:var(--brand)}.pv-m{background:var(--chip);color:var(--muted)}.pv-t{background:#EEF2E6;color:#4D6A1F}[data-theme="dark"] .pv-t{background:#232B17;color:#B5D383}
 [data-theme="dark"] .pv-c{background:#17243A;color:#93C5FD}
-.pv-i{background:#FFF1DC;color:#8A4B00}.pv-p{background:#E7F3F1;color:#0F5E57}.pv-q{background:var(--warn-soft);color:var(--warn)}[data-theme="dark"] .pv-i{background:#33240F;color:#F5C27A}[data-theme="dark"] .pv-p{background:#12302D;color:#7FD6CB}
+.rb-less{background:var(--chip);color:var(--muted)}.pv-i{background:#FFF1DC;color:#8A4B00}.pv-p{background:#E7F3F1;color:#0F5E57}.pv-q{background:var(--warn-soft);color:var(--warn)}[data-theme="dark"] .pv-i{background:#33240F;color:#F5C27A}[data-theme="dark"] .pv-p{background:#12302D;color:#7FD6CB}
 .offb{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 12px}.offt{font-size:13px}.offr{display:grid;grid-template-columns:110px 1fr 1fr auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}.offh{font-weight:600;color:var(--muted);font-size:12px;border-top:0}
 @media (max-width:600px){.offh{display:none}.offr{grid-template-columns:1fr 1fr}.offr>span:first-child{grid-column:1/-1;font-weight:600}.offr>span[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted)}.offr>span:last-child{grid-column:1/-1}}
 .legend{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:16px 0 10px}.legend span{display:inline-flex;gap:6px;align-items:center}
@@ -520,6 +520,14 @@ input.inp{height:36px;padding:0 12px;border:1px solid var(--line);border-radius:
  .ptr{grid-template-columns:1fr 1fr;grid-auto-rows:auto}.ptr.pth{display:none}.ptr input[data-plk=description]{grid-column:1/-1;order:-1}.ptitle{font-size:19px}}
 @media (max-width:360px){.step{font-size:10.5px;letter-spacing:-.1px}.step .lgw{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 .step .smw{display:none}@media (max-width:640px){.step .smw{display:inline}.step .lgw{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+/* Dec 28: notifications */
+.ndl{margin:8px 0 0;font-size:13px;display:grid;gap:3px}.ndl>div{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px}.ndl dt{color:var(--muted)}.ndl dd{margin:0;overflow-wrap:anywhere}.ndl .nn dd{font-weight:600}.ndot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--brand);margin:0 6px 1px 0}.nt{overflow-wrap:anywhere}
+@media (max-width:520px){.ndl>div{grid-template-columns:1fr;gap:0}.ndl dt{font-size:12px}}
+/* Dec 28: setup */
+.obwhy{color:var(--muted);margin:0 0 14px;max-width:62ch}.obchips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}.obchip{display:inline-flex;gap:6px;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--line-strong);border-radius:20px;background:var(--surf);color:var(--text);font:inherit;font-size:14px;cursor:pointer}.obchip svg{width:14px;height:14px}.obchip.on{background:var(--brand);border-color:var(--brand);color:var(--brand-text);font-weight:600}.obchip:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.obq{width:100%;max-width:none}.obq input{width:100%}.obseg{flex-wrap:wrap}.obseg button{min-height:40px}.obsteps li em{font-style:normal}.obgap{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+.impv{border:1px solid var(--line);border-left:3px solid var(--brand);border-radius:8px;padding:10px 14px;margin:0 0 14px;background:var(--surf);font-size:13.5px}
+@media (max-width:640px){.obsteps{gap:6px;justify-content:space-between}.obsteps li em{display:none}.obsteps li.on em{display:inline}.obsteps li:not(:last-child)::after{width:8px;margin-left:0}.obseg{display:grid;grid-template-columns:1fr}.obseg button{text-align:left;padding:0 14px}}
 /* Dec 28: compact proposal header, package, readiness */
 .crumbs{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;margin-bottom:4px}.ptop{align-items:flex-start;margin-bottom:16px}.clampt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.ptmore{font-size:12.5px}
 .clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -834,6 +842,7 @@ function ingestLine(){
 }
 /* Trial ended or subscription lapsed: say plainly what still works and what upgrading brings back. */
 function accessBanner(){
+  if(((S.me||{}).company||{}).id==='co-demo-tidewater') return `<div class="banner info" role="note">${ic('spark')}<span><b>Demo company.</b> Every contract, person and document here is made up. Labels such as SAM.gov show what a real record would say.</span></div>`;
   const a = S.me && S.me.company && S.me.company.access; if(!a) return '';
   if(a.active && a.reason==='past_due') return `<div class="banner" role="status" style="justify-content:space-between;flex-wrap:wrap">${ic('alert')}<span style="flex:1;min-width:240px"><b>Your last payment didn't go through.</b> Your access continues while Stripe retries the card. Update your payment method to avoid losing new matches and the AI tools.</span><button class="btn sm primary" data-billing>Update payment</button></div>`;
   if(a.active) return '';
@@ -856,7 +865,8 @@ function staleBanner(){
 const REC_FALLBACK = x => ({key:x.closed?'closed':'review',label:x.closed?'Closed':'Worth reviewing',rank:x.closed?7:1,tone:'info',trade:{score:x.score||0,label:''},
   headline:x.fit.why,blocker:null,next:'',evidence:[],value:{kind:x.value?'listed':'unknown',label:x.value?'Contract value':'Estimated value',text:x.value?moneyL(x.value):'Not published',source:x.value?'verified':'missing'},
   deadline:{kind:x.due_date?'bid':'none',label:'Bids due',text:x.due_date||'Not published'},geo:{}});
-function recBadge(r, sm){ return `<span class="rb rb-${r.key}${sm?' sm':''}">${esc(r.label)}</span>`; }
+const isStart=x=>((x.rec.focus||{}).tier==='start'), isLess=x=>((x.rec.focus||{}).tier==='less_certain');
+function recBadge(r, sm){ if((r.focus||{}).tier==='less_certain'&&r.key==='review') return `<span class="rb rb-less${sm?' sm':''}" title="${esc((r.focus.gaps||[]).join('. '))}">Less certain</span>`; return `<span class="rb rb-${r.key}${sm?' sm':''}">${esc(r.label)}</span>`; }
 function bucket(x){
   if(x.status==='pursuing') return 'pursuing';
   if(x.status==='submitted') return 'submitted';
@@ -911,24 +921,24 @@ function oppRow(x){
   </div>`;
 }
 function openReview(all){ return all.filter(x=>bucket(x)==='review'); }
-function counts(all){ const c={review:0,pursuing:0,submitted:0,sub:0,checkloc:0,passed:0,notfit:0,closed:0,done:0,saved:0,strong:0,worth:0,watch:0,blocker:0}; for(const x of all){ c[bucket(x)]++; if(x.saved) c.saved++; if(bucket(x)==='review'){ if(x.rec.key==='strong') c.strong++; else if(x.rec.key==='review') c.worth++; else if(x.rec.key==='watch') c.watch++; else if(x.rec.key==='blocker') c.blocker++; } } c.all=all.length; return c; }
+function counts(all){ const c={review:0,pursuing:0,submitted:0,sub:0,checkloc:0,passed:0,notfit:0,closed:0,done:0,saved:0,strong:0,worth:0,less:0,start:0,watch:0,blocker:0}; for(const x of all){ c[bucket(x)]++; if(x.saved) c.saved++; if(bucket(x)==='review'){ if(x.rec.key==='strong') c.strong++; else if(x.rec.key==='review'){ if(isLess(x)) c.less++; else c.worth++; } if((x.rec.focus||{}).pick) c.start++; else if(x.rec.key==='watch') c.watch++; else if(x.rec.key==='blocker') c.blocker++; } } c.all=all.length; return c; }
 const geoRank = x => ({in_area:0,adjacent:1,unknown:2}[(x.rec.geo||{}).class||'unknown'] ?? 3);
 function bestPicks(all, n=5){
-  const c = openReview(all).filter(x=>['strong','review'].includes(x.rec.key) && !x.closed && !(x.days!==null && x.days<=1)).sort((a,b)=>(a.rec.rank-b.rec.rank)||(geoRank(a)-geoRank(b))||((b.rec.trade.score||0)-(a.rec.trade.score||0))||((a.days??999)-(b.days??999)));
+  const c = openReview(all).filter(x=>['strong','review'].includes(x.rec.key) && !x.closed && !(x.days!==null && x.days<=1)).sort((a,b)=>(a.rec.rank-b.rec.rank)||(((b.rec.focus||{}).score||0)-((a.rec.focus||{}).score||0))||(geoRank(a)-geoRank(b))||((a.days??999)-(b.days??999)));
   const regional = !((S.me?.company?.regions)||[]).some(r=>/^(nationwide|usa?|all)$/i.test(String(r)));
   // Strong fits only when there are any: the list is never padded with weaker leads (tested: strong fits 91-95% relevant,
   // mixed lists about half). With no strong fit, worth-reviewing work in or next to the company's states; an unknown
   // place stays in the full list, never here.
   const strong = c.filter(x=>x.rec.key==='strong');
   if(strong.length) return strong.slice(0,n);
-  return c.filter(x=>!regional || geoRank(x)<2).slice(0,n);
+  return c.filter(x=>!isLess(x) && (!regional || geoRank(x)<2)).slice(0,n);
 }
 function pickCard(x){
   const r=x.rec; const b=r.blocker && ['blocker','concern'].includes(r.blocker.kind) ? r.blocker : (r.evidence||[]).find(e=>e.kind==='verify'&&e.source==='missing'&&/Place of performance/.test(e.text));
   return `<div class="pick-card" data-row="${x.id}"><div class="pc-top">${recBadge(r)}${originTag(x)}<span class="muted" style="font-size:12.5px">${x.days===null?'Deadline not published':r.deadline.kind==='response'?'Response date '+esc(fmtDate(x.due_date,{month:'short',day:'numeric'})):(x.days===0?'Due today':'Due '+esc(fmtDate(x.due_date,{month:'short',day:'numeric'}))+' · '+plural(x.days,'day'))}</span></div>
     <button class="t" data-open="${x.id}">${esc(x.titleClean)}</button>
     <div class="meta"><span class="loc">${ic('pin')}${esc(x.place||'Location not published')}${x.placeNote?` <span class="muted">(${esc(x.placeNote)})</span>`:''}</span><span>${esc(r.value.kind==='unknown'?'Value not published':r.value.label+': '+r.value.text)}</span></div>
-    <div class="pc-why">${esc(r.headline)}</div>
+    ${(r.focus&&r.focus.why.length)?`<div class="pc-why clamp2">${esc(r.focus.why.join(' · '))}</div>`:`<div class="pc-why clamp2">${esc(r.headline)}</div>`}
     ${b?`<div class="pc-flag">${ic(b.kind==='verify'?'q':'alert')}<span>${b.kind==='verify'?'Check: ':''}${esc(b.text)}</span></div>`:''}
     <div class="pc-acts"><button class="btn sm primary" data-open="${x.id}">Review</button><button class="btn sm" data-status="passed" data-id="${x.id}">Pass</button><button class="btn sm quiet ${x.saved?'on':''}" data-save="${x.id}">${ic(x.saved?'saved':'save')}${x.saved?'Saved':'Save'}</button></div></div>`;
 }
@@ -946,16 +956,17 @@ function viewToday(){
   if(!P.docs && !P.docs_err && S.loaded) pageLoad('docs', ()=>api('/api/documents'));
   (P.docs||[]).filter(d=>['expired','soon'].includes(d.expiry)).forEach(d=>att.push({k:d.expiry==='expired'?'urgent':'warn',i:'doc',a:d.name,b:`${d.expiry==='expired'?'Expired':'Expires'} ${fmtDate(d.expires_on,{month:'short',day:'numeric'})}. Bids usually ask for a current copy.`,open:'',go:'library'}));
   const dlTracked = all.filter(x=>x.active && !x.closed && x.days!==null && x.days>=0 && (x.status==='pursuing' || x.saved)).sort((a,b)=>a.days-b.days).slice(0,4);
-  const dlRec = all.filter(x=>!x.closed && x.days!==null && x.days>=0 && !(['pursuing','submitted'].includes(x.status) || x.saved) && bucket(x)==='review' && ['strong','review'].includes(x.rec.key) && x.rec.deadline.kind==='bid').sort((a,b)=>a.days-b.days).slice(0,4);
+  const dlRec = all.filter(x=>!x.closed && x.days!==null && x.days>=0 && !(['pursuing','submitted'].includes(x.status) || x.saved) && bucket(x)==='review' && ['strong','review'].includes(x.rec.key) && !isLess(x) && x.rec.deadline.kind==='bid').sort((a,b)=>a.days-b.days).slice(0,4);
   const dlRow = x => { const u=x.days<=7&&x.rec.deadline.kind==='bid'; const d=parseDate(x.due_date); return `<button class="dl ${u?'u':''}" data-open="${x.id}"><div class="d"><div class="w">${d.toLocaleDateString('en-US',{weekday:'short'})}</div><div class="n">${d.getDate()}</div></div><div style="min-width:0;flex:1"><div class="nm">${esc(x.titleClean)}</div><div class="sub">${x.rec.deadline.kind==='response'?'Response date · ':''}${esc(fmtDate(x.due_date,{month:'short',day:'numeric'}))} · ${x.days===0?'today':plural(x.days,'day')}${x.status==='pursuing'?' · pursuing':x.status==='submitted'?' · submitted':x.saved?' · saved':' · '+esc(x.rec.label.toLowerCase())}</div></div></button>`; };
   const dls = all.filter(x=>x.active && !x.closed && x.days!==null && x.days>=0 && (x.status==='pursuing' || x.saved || (bucket(x)==='review' && x.rec.key==='strong'))).sort((a,b)=>a.days-b.days).slice(0,5);
   // The numbers at the top. Each opens exactly the records it counts.
   const isTracked = x => x.status==='pursuing' || (x.saved && x.active);
   const wk = x => !x.closed && x.days!==null && x.days>=0 && x.days<=7 && x.rec.deadline.kind==='bid';
   const strongIds = all.filter(x=>bucket(x)==='review' && x.rec.key==='strong').map(x=>x.id);
-  const worthIds = all.filter(x=>bucket(x)==='review' && x.rec.key==='review').map(x=>x.id);
+  const worthIds = all.filter(x=>bucket(x)==='review' && x.rec.key==='review' && !isLess(x)).map(x=>x.id);
+  const startIds = all.filter(x=>(x.rec.focus||{}).pick).map(x=>x.id);
   const trackedDue = all.filter(x=>isTracked(x) && wk(x)).map(x=>x.id);
-  const recDue = all.filter(x=>!isTracked(x) && bucket(x)==='review' && ['strong','review'].includes(x.rec.key) && wk(x)).map(x=>x.id);
+  const recDue = all.filter(x=>!isTracked(x) && bucket(x)==='review' && ['strong','review'].includes(x.rec.key) && !isLess(x) && wk(x)).map(x=>x.id);
   const submittedIds = all.filter(x=>x.status==='submitted').map(x=>x.id);
   const tile = (ids, label, one, many) => ids.length ? `<button class="ans-i" data-ids="${idSet(ids,label)}"><b>${ids.length}</b><span>${ids.length===1?one:many}</span></button>` : `<div class="ans-i zero"><b>0</b><span>${many}</span></div>`;
   const hr = new Date().getHours(); const greet = hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
@@ -967,19 +978,20 @@ function viewToday(){
     ${!S.loaded? `<div class="rows">${skeletonRows(3)}</div>` : `
     <section class="answer" aria-label="Today at a glance">
       ${tile(strongIds,'Strong fits awaiting your review','strong fit awaiting review','strong fits awaiting review')}
-      ${tile(worthIds,'Other opportunities worth reviewing','other opportunity worth reviewing','other opportunities worth reviewing')}
+      ${tile(startIds,'Your starting list','on your starting list','on your starting list')}
       ${tile(trackedDue,'Bids due in 7 days on contracts you pursue or saved','bid due in 7 days on contracts you track','bids due in 7 days on contracts you track')}
       ${tile(recDue,'Bids due in 7 days on recommended opportunities you haven\'t decided on','recommended opportunity due in 7 days','recommended opportunities due in 7 days')}
       ${tile(submittedIds,'Bids you submitted, awaiting award','bid submitted, awaiting award','bids submitted, awaiting award')}
     </section>
     <div class="nextline"><span class="nk">${ic('arrow')}Next step</span><span>${esc(nextStep)}${changed.length?` ${changed.length===1?'One contract you track changed.':changed.length+' contracts you track changed.'} <button class="linkbtn" data-ids="${idSet(changed.map(x=>x.id),'Contracts you track that changed')}" style="color:inherit;text-decoration:underline">See ${changed.length===1?'it':'them'}</button>`:''}</span></div>
     <div class="grid2"><div style="min-width:0">
-      <div class="sect"><h2>${c.strong?'Worth your time':'Worth reviewing (no strong fits today)'}</h2><button class="linkbtn" data-tab="review">See all ${c.review} to review</button></div>
+      <div class="sect"><h2>${c.strong?'Worth your time':'Worth reviewing (no strong fits today)'}</h2>${startIds.length>picks.length?`<button class="linkbtn" data-tab="review" data-rf="start">See your starting list (${startIds.length})</button>`:''}</div>
+      ${improveBox(all,co)}
       ${!c.strong && S.opps.length ? noStrong(all,c) : ''}
       ${picks.length? `<div class="picks">${picks.map(pickCard).join('')}</div>` : emptyMatches()}
       <p class="muted breakdown">${(()=>{ const RELEVANT=['review','pursuing','submitted','sub','checkloc']; const open=all.filter(x=>RELEVANT.includes(bucket(x)));
         const g=k=>open.filter(x=>x.insight_group===k).length; const chk=open.filter(x=>x.insight_group==='actionable'&&((x.rec.assess||{}).eligibility==='unconfirmed')).length;
-        return `${plural(open.length,'open lead')}: ${g('actionable')} actionable${chk?` (${chk} need an eligibility check first)`:''}, ${g('uncertain')} uncertain, ${g('subcontract')} subcontract ${g('subcontract')===1?'lead':'leads'}, ${g('blocked')} potentially blocked, ${g('in_progress')} in progress. ${c.notfit} not a fit and ${c.closed} closed are left out. <button class="linkbtn" data-go="insights">See the breakdown</button>`; })()}</p>
+        return `${plural(open.length,'open lead')}: ${g('actionable')} actionable${chk?` (${chk} need an eligibility check first)`:''}, ${g('uncertain')} uncertain, ${g('subcontract')} subcontract ${g('subcontract')===1?'lead':'leads'}, ${g('blocked')} potentially blocked, ${g('in_progress')} in progress. ${c.less?`${c.less} of these are less certain matches, kept out of your starting list. <button class="linkbtn" data-tab="review" data-rf="less">See them</button>. `:''}${c.notfit} not a fit and ${c.closed} closed are left out. <button class="linkbtn" data-go="insights">See the breakdown</button>`; })()}</p>
     </div>
     <div class="stack">
       <section class="card att"><div class="hdr"><h2 style="font-size:16px">Needs attention today</h2><span class="muted" style="font-size:13px">${att.length?plural(Math.min(att.length,5),'item'):''}</span></div>
@@ -995,6 +1007,22 @@ function viewToday(){
       ${obLeft.length? `<section class="card" style="padding:16px 20px"><div class="muted" style="font-size:13px">Setup</div><div style="font-weight:600;margin:2px 0 8px">${obLeft.length===1? '1 step left: '+esc(obLeft[0].label.toLowerCase()) : plural(obLeft.length,'step')+' left'}</div><div class="prog"><i style="width:${Math.round(ob.complete/ob.total*100)}%"></i></div><button class="btn sm primary" data-go="onboarding" style="margin-top:12px">Finish setup</button></section>`:''}
     </div></div>`}`;
 }
+/* What would sharpen the list, with how many contracts each answer affects. Skips anything already answered. */
+function improveItems(all,co){
+  const n=co.profile_notes||{}; const rv=all.filter(x=>!x.closed&&['review','sub'].includes(bucket(x))); const out=[]; const cnt=f=>rv.filter(f).length;
+  const chk=(x,re)=>((x.rec.assess||{}).checks||[]).some(c=>re.test(c.text||''));
+  if(!(co.services||[]).length) out.push(['work','Say what work you do',`All ${rv.length} matches rest on your NAICS codes alone.`,1]);
+  if(!(co.regions||[]).length) out.push(['where','Say where you work','Without it, no match can be called local.',2]);
+  if(!co.bonding_capacity&&!['na'].includes(n.bonding)){ const k=cnt(x=>chk(x,/bond/i)); if(k) out.push(['size','Add your single-project bonding, or say it doesn\'t apply',`${plural(k,'match','matches')} ${k===1?'mentions':'mention'} bonding we can't compare.`,3]); }
+  { const k=cnt(x=>(x.rec.assess||{}).eligibility==='unconfirmed'); if(k&&!co.certs_confirmed) out.push(['elig','Confirm your certifications and size',`${plural(k,'match','matches')} ${k===1?'has':'have'} a set-aside you may or may not qualify for.`,4]); }
+  if(!co.business_zip&&!['na','unknown'].includes(n.zip)) out.push(['where','Add your business ZIP','Shows an approximate distance on each contract that lists its ZIP.',2]);
+  return out;
+}
+function improveBox(all,co){
+  if(!S.loaded||S.improveHide) return ''; const it=improveItems(all,{...co,...((P.company||{}).co||{})}); if(!it.length) return '';
+  return `<div class="impv"><div class="sect" style="margin:0"><b>${it.length===1?'One answer':plural(it.length,'answer')} would sharpen this list</b><button class="btn sm quiet icon" data-impvhide aria-label="Hide">${ic('x')}</button></div><ul class="ul2">${it.slice(0,3).map(([k,l,w,st])=>`<li><span class="li-t"><b>${esc(l)}.</b> <span class="muted">${esc(w)}</span></span><button class="btn sm" data-obgo="${st}">Answer</button></li>`).join('')}</ul></div>`;
+}
+document.addEventListener('click',e=>{ const t=e.target.closest('[data-obgo],[data-impvhide]'); if(!t) return; if(t.dataset.obgo){ P.ob=null; P.company=null; P.obStep=+t.dataset.obgo; go('onboarding'); } else { S.improveHide=true; render(); } });
 /* When nothing is a strong fit: say why, using the real counts, and point to honest alternatives. */
 function noStrong(all,c){
   const open = all.filter(x=>!x.closed && !x.decided);
@@ -1004,7 +1032,8 @@ function noStrong(all,c){
   const why=[]; if(out) why.push(`${out} ${out===1?'is':'are'} outside your service area`); if(weak) why.push(`${weak} ${weak===1?'is':'are'} mainly work you don't list`);
   if(blk) why.push(`${blk} ${blk===1?'has':'have'} a possible blocker such as a set-aside you haven't listed or bonding above your capacity`); if(inel) why.push(`${inel} you can't bid on`);
   if(missingLoc) why.push(`${missingLoc} ${missingLoc===1?'doesn\'t':'don\'t'} say where the work is, so ${missingLoc===1?'it\'s':'they\'re'} kept under Location not stated`);
-  const alt=[]; if(worth) alt.push(`<li>${worth} worth reviewing below, each with the one thing to check.</li>`);
+  const less=open.filter(x=>x.rec.key==='review'&&isLess(x)).length;
+  const alt=[]; if(less) alt.push(`<li>${less} less certain ${less===1?'match':'matches'}, usually because the trade or place is only partly clear. <button class="linkbtn" data-tab="review" data-rf="less">See them</button></li>`); if(worth-less>0) alt.push(`<li>${worth-less} worth reviewing below, each with the one thing to check.</li>`);
   if(sub) alt.push(`<li>${sub} subcontracting ${sub===1?'lead':'leads'} where your trade is part of a larger job. <button class="linkbtn" data-tab="sub">See them</button></li>`);
   if(watch) alt.push(`<li>${watch} coming solicitations to watch. <button class="linkbtn" data-tab="review" data-rf="watch">See them</button></li>`);
   alt.push(`<li>If you work in more states or trades than your profile shows, <button class="linkbtn" data-go="company">update your company profile</button>. Recommendations update right away.</li>`);
@@ -1017,7 +1046,7 @@ function emptyMatches(){
 
 const TABS = [['review','To review'],['saved','Saved'],['pursuing','Pursuing'],['submitted','Submitted'],['sub','Subcontract leads'],['checkloc','Location not stated'],['passed','Passed'],['notfit','Not a fit'],['closed','Closed'],['all','All']];
 const STAGE_FILTERS = [['any','Stage: any'],['open','Open for bids'],['soon','Presolicitation (coming)'],['research','Sources sought and RFIs'],['unknown_deadline','Deadline not published']];
-const RF = [['all','Recommendation: any'],['strong','Strong fit only'],['strong_review','Strong fit and worth reviewing'],['watch','Watch for solicitation'],['blocker','Potential blocker']];
+const RF = [['all','Recommendation: any'],['strong','Strong fit only'],['start','Your starting list'],['less','Less certain matches'],['strong_review','Strong fit and worth reviewing'],['watch','Watch for solicitation'],['blocker','Potential blocker']];
 const FKEYS = ['tab','q','due','sa','st','rf','stage','sort','val','trade','bond','chg','near'];
 function filterList(all){
   const q=S.q.trim().toLowerCase(); const only = S.onlyIds ? new Set(S.onlyIds) : null;
@@ -1043,12 +1072,14 @@ function filterList(all){
     if (['actionable','uncertain','blocked'].includes(S.rf) && x.insight_group!==S.rf) return false;
     if (S.rf==='act_clear' && !(x.insight_group==='actionable' && (x.rec.assess||{}).eligibility!=='unconfirmed')) return false;
     if (S.rf==='act_confirm' && !(x.insight_group==='actionable' && (x.rec.assess||{}).eligibility==='unconfirmed')) return false;
+    if (S.rf==='start' && !(x.rec.focus||{}).pick) return false;
+    if (S.rf==='less' && !isLess(x)) return false;
     if (S.rf==='strong' && x.rec.key!=='strong') return false;
     if (S.rf==='strong_review' && !['strong','review'].includes(x.rec.key)) return false;
     if (S.rf==='watch' && x.rec.key!=='watch') return false;
     if (S.rf==='blocker' && x.rec.key!=='blocker') return false;
     return true;
-  }).sort((a,b)=> S.sort==='due' ? ((a.days??9999)-(b.days??9999)) : ((a.rec.rank-b.rec.rank)||(geoRank(a)-geoRank(b))||((b.rec.trade.score||0)-(a.rec.trade.score||0))||((a.days??9999)-(b.days??9999))));
+  }).sort((a,b)=> S.sort==='due' ? ((a.days??9999)-(b.days??9999)) : ((a.rec.rank-b.rec.rank)||((isLess(a)?1:0)-(isLess(b)?1:0))||(geoRank(a)-geoRank(b))||((b.rec.trade.score||0)-(a.rec.trade.score||0))||((a.days??9999)-(b.days??9999))));
 }
 function filterCount(all, tab){ const keep=[S.tab,S.onlyIds]; S.tab=tab; S.onlyIds=null; const n=filterList(all).length; [S.tab,S.onlyIds]=keep; return n; }
 function savedFilters(){ try{ return JSON.parse(localStorage.getItem('cb_filters')||'[]'); }catch{ return []; } }
@@ -1092,7 +1123,7 @@ function viewOpps(){
     ${S.onlyIds?`<div class="banner info">${ic('spark')}${S.onlyLabel?esc(S.onlyLabel)+': '+plural(S.onlyIds.length,'opportunity','opportunities')+'.':'Showing '+plural(S.onlyIds.length,'opportunity','opportunities')+' from Today.'} <button class="linkbtn" data-clearonly>Show all</button></div>`:''}
     <div class="tabs" role="tablist">${TABS.map(([k,l])=>`<button class="tab ${S.tab===k&&!S.onlyIds?'on':''}" role="tab" aria-selected="${S.tab===k}" data-settab="${k}">${l}<span class="c">${S.loaded?tabCount(k):''}</span></button>`).join('')}</div>
     ${S.tab==='review'&&!S.onlyIds&&S.loaded?(()=>{ const rv=all.filter(x=>bucket(x)==='review'); const g=k=>rv.filter(x=>x.insight_group===k).length; const conf=rv.filter(x=>x.insight_group==='actionable'&&(x.rec.assess||{}).eligibility==='unconfirmed').length;
-      return `<div class="seg" style="margin:-4px 0 14px;flex-wrap:wrap" role="group" aria-label="Show">${[['all','All '+rv.length],['act_clear','Actionable, no known barrier '+(g('actionable')-conf)],['act_confirm','Actionable, eligibility to confirm '+conf],['uncertain','Uncertain '+g('uncertain')],['blocked','Potentially blocked '+g('blocked')]].map(([k,l])=>`<button class="${(S.rf||'all')===k?'on':''}" data-tab="review" data-rf="${k}">${l}</button>`).join('')}</div>`; })():''}
+      return `<div class="seg" style="margin:-4px 0 14px;flex-wrap:wrap" role="group" aria-label="Show">${[['all','All '+rv.length],...(c.start?[['start','Start here '+c.start]]:[]),...(c.less?[['less','Less certain '+c.less]]:[]),['act_clear','Actionable, no known barrier '+(g('actionable')-conf)],['act_confirm','Actionable, eligibility to confirm '+conf],['uncertain','Uncertain '+g('uncertain')],['blocked','Potentially blocked '+g('blocked')]].map(([k,l])=>`<button class="${(S.rf||'all')===k?'on':''}" data-tab="review" data-rf="${k}">${l}</button>`).join('')}</div>`; })():''}
     ${S.tab==='sub'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">Your trade is part of the work, but the main work is something you don't list. These suit subcontracting to the prime contractor, not bidding as the prime.</p>`:''}
     ${S.tab==='checkloc'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">These match your trade, but the notice doesn't say where the work is. Open one to find the site; they're kept apart so they never count as local matches.</p>`:''}
     ${S.tab==='notfit'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">Outside your service area, not eligible under your profile, or little overlap with your trade. Kept here so nothing is hidden.</p>`:''}
@@ -1616,8 +1647,8 @@ document.addEventListener('click', e=>{
   if(d.themepick){ setTheme(d.themepick); return; }
   if('obnext' in d){ obNext(); return; }
   if('obback' in d){ obCollect(); P.ob.step--; render(); return; }
-  if('obfinish' in d){ P.ob=null; S.loaded=false; S._loading=false; go('opps',{onlyIds:null}); return; }
-  if(d.obstate){ const o=obState(); o.regions=o.regions.filter(r=>r!=='Nationwide'); const i=o.regions.indexOf(d.obstate); i>=0?o.regions.splice(i,1):o.regions.push(d.obstate); render(); return; }
+  if('obfinish' in d){ P.ob=null; P.company=null; S.loaded=false; S._loading=false; go('today'); return; }
+  if(d.obstate){ obCollect(); const o=obState(); o.regions=o.regions.filter(r=>r!=='Nationwide'); const i=o.regions.indexOf(d.obstate); i>=0?o.regions.splice(i,1):o.regions.push(d.obstate); render(); return; }
   if('addopen' in d){ P.addOpen=true; render(); $('#addOpp input[name=title]')?.focus(); return; }
   if('addclose' in d){ P.addOpen=false; render(); return; }
   if(d.ids){ const st=IDSETS[d.ids]; if(st){ go('opps',{tab:'all',onlyIds:st.ids,onlyLabel:st.label}); } return; }
@@ -1694,7 +1725,7 @@ $('#scrim').addEventListener('click', ()=>closePanel());
 document.addEventListener('click', e=>{ const sm=e.target.closest('summary[data-firms]'); if(sm && !S.firms[sm.dataset.firms]){ const id=sm.dataset.firms; setTimeout(()=>loadFirms(id),0); } });   // after the browser opens the box, so the re-render keeps it open
 document.addEventListener('change', e=>{ const d=e.target.dataset||{}; if(!S.view||S.view!=='onboarding') return; const o=obState();
   if(d.obnaics){ obCollect(); const i=o.naics.indexOf(d.obnaics); e.target.checked? (i<0&&o.naics.push(d.obnaics)) : (i>=0&&o.naics.splice(i,1)); render(); }
-  if('obnation' in d){ o.regions=e.target.checked?['Nationwide']:[]; render(); }
+  if('obnation' in d){ obCollect(); o.regions=e.target.checked?['Nationwide']:[]; render(); }
   if(d.obcert){ obCollect(); const i=o.certs.indexOf(d.obcert); e.target.checked?(i<0&&o.certs.push(d.obcert)):(i>=0&&o.certs.splice(i,1)); render(); } });
 document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closePanel(); $('#acctmenu')?.classList.remove('open'); } if(e.key==='/' && document.activeElement.tagName!=='INPUT' && S.view==='opps'){ e.preventDefault(); $('#q')?.focus(); } });
 window.addEventListener('hashchange', ()=>{ const v=(location.hash.replace('#/','')||'today').split('?')[0]; if(v!==S.view){ S.view=v; closePanel(true); render(); } });
@@ -1991,49 +2022,81 @@ async function changePassword(f){
 /* ---------- Onboarding ---------- */
 const NAICS_COMMON=[['236220','Commercial and institutional building'],['236210','Industrial building'],['236118','Residential remodeling'],['237310','Highway, street and bridge'],['237110','Water and sewer lines'],['237990','Other heavy and civil'],['238220','Plumbing, heating and AC (HVAC)'],['238210','Electrical'],['238160','Roofing'],['238990','All other specialty trades'],['238910','Site preparation'],['238320','Painting and wall covering'],['238310','Drywall and insulation'],['238120','Structural steel'],['238110','Concrete foundation and structure'],['561730','Landscaping'],['562910','Remediation'],['238290','Other building equipment']];
 const STATE_LIST=Object.keys(STATES);
-function obFirstStep(co){ const named=co.name&&!/^(my|new) company$/i.test(co.name); if(!named) return 0; if(!(co.naics||[]).length) return 1; if(!(co.regions||[]).length) return 2; return 3; }
-function obState(){ if(!P.ob){ const co=(P.company&&P.company.co)||{}; P.ob={step:obFirstStep(co),name:(co.name&&!/^(my|new) company$/i.test(co.name))?co.name:'',naics:[...(co.naics||[])],services:(co.services||[]).join(', '),regions:[...(co.regions||[])],certs:[...(co.certifications||[])],bonding:co.bonding_capacity?Math.round(co.bonding_capacity).toLocaleString():''}; } return P.ob; }
+const OB_STEPS=['Company','Your work','Where','Jobs you want','Eligibility','Done'];
+function obFirstStep(co){ if(P.obStep){ const k=P.obStep; P.obStep=null; return k; } const named=co.name&&!/^(my|new) company$/i.test(co.name); if(!named) return 0; if(!(co.naics||[]).length) return 1; if(!(co.regions||[]).length) return 2; return 3; }
+const obNum=v=>v?Math.round(v).toLocaleString():'';
+function obState(){ if(!P.ob){ const co=(P.company&&P.company.co)||{}; const n=co.profile_notes||{};
+  P.ob={step:obFirstStep(co),name:(co.name&&!/^(my|new) company$/i.test(co.name))?co.name:'',naics:[...(co.naics||[])],trades:null,q:'',services:(co.services||[]).join(', '),svc0:[...(co.services||[])],regions:[...(co.regions||[])],
+    zip:co.business_zip||'',radius:co.max_travel_miles||'',role:co.role_pref||'',min:obNum(co.pref_min_value),max:obNum(co.pref_max_value),certs:(co.certifications||[]).filter(c=>c!=='Small Business'),certMode:co.certs_confirmed?((co.certifications||[]).some(c=>c!=='Small Business')?'have':'none'):(co.certifications||[]).some(c=>c!=='Small Business')?'have':n.certs==='unknown'?'unknown':'',
+    small:co.small_business===true?'yes':co.small_business===false?'no':n.small==='unknown'?'unknown':'',bonding:obNum(co.bonding_capacity),agg:obNum(co.aggregate_bonding),bondMode:co.bonding_capacity?'have':(n.bonding||'')}; } return P.ob; }
+const obSeg=(name,opts,cur)=>`<div class="seg obseg" role="radiogroup">${opts.map(([v,l])=>`<button type="button" role="radio" aria-checked="${cur===v}" class="${cur===v?'on':''}" data-obset="${name}" data-v="${v}">${l}</button>`).join('')}</div>`;
+const obWhy=t=>`<p class="obwhy">${t}</p>`;
+function obTrades(o){ if(!o.trades){ const sv=o.svc0.map(x=>x.toLowerCase()); o.trades=(COV.opts.trades||[]).filter(t=>sv.includes(t.label.toLowerCase())).map(t=>t.key); if(o.trades.length) o.services=o.svc0.filter(x=>!COV.opts.trades.some(t=>t.label.toLowerCase()===x.toLowerCase())).join(', '); } return o.trades; }
+function obCodes(o){ const auto=[...new Set((COV.opts.trades||[]).filter(t=>(o.trades||[]).includes(t.key)).flatMap(t=>t.naics))]; return [...new Set([...auto,...o.naics])]; }
 function viewOnboarding(){
   if(!P.company && !P.company_err){ pageLoad('company', async()=>{ const [co,geo,em,team]=await Promise.all([api('/api/company'),api('/api/settings/geo'),api('/api/settings/email'),api('/api/team').catch(()=>[])]); return {co,geo,em,team}; }); return `<div class="obwrap">${pageLoading()}</div>`; }
-  const o=obState(); const steps=['Company','Your work','Where you work','Certifications','Done'];
-  const bar=`<ol class="obsteps">${steps.map((l,i)=>`<li class="${i===o.step?'on':i<o.step?'done':''}"><span>${i<o.step?ic('check'):i+1}</span>${l}</li>`).join('')}</ol>`;
-  let body=P.obFromCheck&&o.step>0?`<div class="banner info" style="margin-bottom:14px">${ic('check')}We filled this in from your market check. Check it and continue.</div>`:'';
-  if(o.step===0) body+=`<h2>What’s your company called?</h2><p class="muted">Use your legal business name as it appears in SAM.gov.</p>${field('Company name',`<input id="obName" value="${esc(o.name)}" placeholder="Smith Mechanical LLC" autocomplete="organization">`)}`;
-  if(o.step===1) body+=`<h2>What work do you do?</h2><p class="muted">Pick the NAICS codes you bid under. These decide which SAM.gov notices you see. You can change them any time.</p>
-    <div class="obgrid">${NAICS_COMMON.map(([c,l])=>`<label class="obopt ${o.naics.includes(c)?'on':''}"><input type="checkbox" data-obnaics="${c}" ${o.naics.includes(c)?'checked':''}><span><b>${l}</b><span class="mono muted">${c}</span></span></label>`).join('')}</div>
-    ${field('Other NAICS codes',`<input id="obNaicsOther" value="${esc(o.naics.filter(c=>!NAICS_COMMON.some(n=>n[0]===c)).join(', '))}" placeholder="541330, 238350">`,'Six digits each, separated by commas.')}
-    ${field('Trade words',`<input id="obServices" value="${esc(o.services)}" placeholder="HVAC, boilers, roofing, renovation">`,'Short words for the work you do. They help rank notices that mention your trade.')}`;
-  if(o.step===2) body+=`<h2>Where do you work?</h2><p class="muted">Pick the states you can staff and mobilize to. Nearby states are flagged, not hidden.</p>
-    <label class="obopt wide ${o.regions.includes('Nationwide')?'on':''}"><input type="checkbox" data-obnation ${o.regions.includes('Nationwide')?'checked':''}><span><b>Nationwide</b><span class="muted">Show work in every state</span></span></label>
-    <div class="stgrid">${STATE_LIST.map(c=>`<button type="button" class="stchip ${o.regions.includes(c)?'on':''}" data-obstate="${c}" aria-pressed="${o.regions.includes(c)}" title="${esc(STATES[c])}">${c}</button>`).join('')}</div>`;
-  if(o.step===3) body+=`<h2>Certifications and bonding</h2><p class="muted">Only list certifications you hold and have registered in SAM.gov. They decide which set-asides you’re shown as eligible for.</p>
-    <div class="checks">${CERTS.map(([k,l])=>`<label class="chk2"><input type="checkbox" data-obcert="${esc(k)}" ${o.certs.includes(k)?'checked':''}> ${esc(l)}</label>`).join('')}</div>
-    <label class="chk2" style="margin:10px 0 4px"><input type="checkbox" id="obCertsAll" ${o.certsConfirmed?'checked':''}> This is every certification we hold</label><p class="muted" style="font-size:12.5px;margin:0 0 12px">Leave it unticked if you're not sure. Set-asides you might qualify for are then flagged for you to confirm instead of hidden.</p>
-    ${field('Single-project bonding capacity (optional)',`<input id="obBond" inputmode="numeric" value="${esc(o.bonding)}" placeholder="2,000,000">`,'Contracts above it are flagged as a bonding risk. Leave blank if you don’t know.')}`;
-  if(o.step===4) body=`<div style="text-align:center;padding:12px 0"><div class="obdone">${ic('check')}</div><h2>You’re set up</h2><p class="muted" style="max-width:440px;margin:8px auto 18px">ConstructBid is matching your profile against current SAM.gov notices. Your list fills in within a minute.</p><button class="btn primary" data-obfinish>Show my matches</button></div>`;
-  const nav = o.step<4? `<div class="obnav">${o.step>0?`<button class="btn" data-obback>Back</button>`:'<span></span>'}<span class="muted fmsg bad" id="obMsg"></span><button class="btn primary" data-obnext>${o.step===3?'Save and find matches':'Continue'}</button></div>`:'';
-  return `<div class="obwrap"><div class="obhead"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div><b>Set up ConstructBid</b>${o.step<4?`<button class="linkbtn" data-go="today" style="margin-left:auto">Finish later</button>`:''}</div>${bar}<div class="card obcard">${body}${nav}</div></div>`;
+  if(!COV.opts){ api('/api/coverage/options').then(x=>{ COV.opts=x; render(); }).catch(()=>{ COV.opts={trades:[],certifications:[]}; render(); }); return `<div class="obwrap">${pageLoading()}</div>`; }
+  const o=obState(); obTrades(o);
+  const bar=`<ol class="obsteps">${OB_STEPS.slice(0,5).map((l,i)=>`<li class="${i===o.step?'on':i<o.step?'done':''}" ${i===o.step?'aria-current="step"':''}><span>${i<o.step?ic('check'):i+1}</span><em>${l}</em></li>`).join('')}</ol>`;
+  let body=P.obFromCheck&&o.step>0&&o.step<5?`<div class="banner info" style="margin-bottom:14px">${ic('check')}We filled this in from your market check. Check it and continue.</div>`:'';
+  if(o.step===0) body+=`<h2>What’s your company called?</h2>${obWhy('It goes on your proposals and capability statement. Use the legal name from your SAM.gov registration if you have one.')}${field('Company name',`<input id="obName" value="${esc(o.name)}" placeholder="Smith Mechanical LLC" autocomplete="organization">`)}`;
+  if(o.step===1){ const q=(o.q||'').toLowerCase().trim(); const T=COV.opts.trades; const list=T.filter(t=>!q||t.label.toLowerCase().includes(q)||t.naics.some(n=>n.startsWith(q))||o.trades.includes(t.key));
+    body+=`<h2>What work does your company do?</h2>${obWhy('This decides what counts as a match. Pick only work you would bid on. Fewer, accurate picks give a better list.')}
+    <label class="search obq">${ic('opps')}<span class="sr">Search trades</span><input id="obQ" data-keepfocus="obQ" type="search" placeholder="Search trades, such as roofing" value="${esc(o.q||'')}"></label>
+    <div class="obchips" role="group" aria-label="Trades">${list.map(t=>`<button type="button" class="obchip ${o.trades.includes(t.key)?'on':''}" aria-pressed="${o.trades.includes(t.key)}" data-obtrade="${t.key}">${o.trades.includes(t.key)?ic('check'):''}${esc(t.label)}</button>`).join('')||'<p class="muted" style="margin:0">No trade by that name. Describe it below.</p>'}</div>
+    ${field('Specific services (optional)',`<input id="obServices" value="${esc(o.services)}" placeholder="low-slope roof replacement, chiller repair, tenant fit-out">`,'The words you would use with a customer, separated by commas. They help us tell a chiller repair from a new building.')}
+    <details class="ntext" data-k="obcodes"><summary>Bid codes (NAICS): ${obCodes(o).length?esc(obCodes(o).join(', ')):'chosen from your trades'}</summary><p class="muted" style="font-size:13px;margin:6px 0">Agencies label each contract with a NAICS code. We picked codes from your trades. Add others you bid under.</p>${field('Other codes',`<input id="obNaicsOther" value="${esc(o.naics.join(', '))}" placeholder="237990, 541330" inputmode="numeric">`,'Six digits each, separated by commas.')}</details>`; }
+  if(o.step===2) body+=`<h2>Where do you work?</h2>${obWhy('Contracts in these states come first. Neighboring states are marked, and the rest stay under Not a fit in case you want them.')}
+    <label class="obopt wide ${o.regions.includes('Nationwide')?'on':''}"><input type="checkbox" data-obnation ${o.regions.includes('Nationwide')?'checked':''}><span><b>Nationwide</b><span class="muted">You travel to jobs in any state</span></span></label>
+    <div class="stgrid" ${o.regions.includes('Nationwide')?'hidden':''}>${STATE_LIST.map(c=>`<button type="button" class="stchip ${o.regions.includes(c)?'on':''}" data-obstate="${c}" aria-pressed="${o.regions.includes(c)}" aria-label="${esc(STATES[c])}" title="${esc(STATES[c])}">${c}</button>`).join('')}</div>
+    <div class="igrid" style="margin-top:14px">${field('Business ZIP (optional)',`<input id="obZip" inputmode="numeric" maxlength="5" value="${esc(o.zip)}" placeholder="22801">`,'Lets us show roughly how far each job is.')}
+    ${field('How far will you travel? (optional)',`<select class="sel" id="obRadius" style="width:100%">${[['','Any distance in my states'],['50','Up to 50 miles'],['100','Up to 100 miles'],['150','Up to 150 miles'],['250','Up to 250 miles'],['500','Up to 500 miles']].map(([v,l])=>`<option value="${v}" ${String(o.radius||'')===v?'selected':''}>${l}</option>`).join('')}${o.radius&&!['50','100','150','250','500'].includes(String(o.radius))?`<option selected value="${o.radius}">Up to ${o.radius} miles</option>`:''}</select>`,'Straight-line distance. It never hides a contract.')}</div>`;
+  if(o.step===3) body+=`<h2>What jobs do you want?</h2>${obWhy('We use this to put jobs you can carry first. Skip anything you’re not sure about.')}
+    <div class="fld"><span class="fl">How do you want to work?</span>${obSeg('role',[['prime','Prime contractor'],['sub','Subcontractor'],['both','Both']],o.role)}<span class="fh">Choose Subcontractor or Both and we’ll point out larger jobs where your trade is one part.</span></div>
+    <div class="igrid">${field('Smallest job worth your time',`<input id="obMin" inputmode="numeric" value="${esc(o.min)}" placeholder="50,000">`)}${field('Largest job you’d take on',`<input id="obMax" inputmode="numeric" value="${esc(o.max)}" placeholder="2,000,000">`)}</div>
+    <div class="fld"><span class="fl">Bonding for one project</span>${obSeg('bondMode',[['have','I know my limit'],['unknown','I don’t know'],['na','I don’t have bonding']],o.bondMode)}<span class="fh">Larger federal construction jobs usually need bonds. With your limit, we flag jobs above it.</span></div>
+    ${o.bondMode==='have'?`<div class="igrid">${field('Single project limit',`<input id="obBond" inputmode="numeric" value="${esc(o.bonding)}" placeholder="2,000,000">`,'On your surety letter.')}${field('Total for all projects (optional)',`<input id="obAgg" inputmode="numeric" value="${esc(o.agg)}" placeholder="5,000,000">`,'Also called aggregate.')}</div>`:o.bondMode==='unknown'?`<p class="note" style="font-size:13px">Your surety or insurance agent can tell you. We’ll mark contracts that need bonds so you know when to ask.</p>`:''}`;
+  if(o.step===4) body+=`<h2>What can you qualify for?</h2>${obWhy('Many contracts are reserved for certain businesses. Your answers decide which of those we show as open to you.')}
+    <div class="fld"><span class="fl">Are you a small business for this work?</span>${obSeg('small',[['yes','Yes'],['no','No'],['unknown','Not sure']],o.small)}<span class="fh">The SBA sets a limit for each NAICS code (yours: ${esc(obCodes(o).slice(0,3).join(', ')||'none yet')}), usually average yearly receipts. <a href="https://www.sba.gov/size-standards" target="_blank" rel="noopener">Check on SBA.gov</a></span></div>
+    <div class="fld"><span class="fl">Do you hold a federal certification?</span>${obSeg('certMode',[['have','Yes'],['none','None'],['unknown','Not sure']],o.certMode)}</div>
+    ${o.certMode==='have'?`<div class="checks">${CERTS.filter(([k])=>k!=='Small Business').map(([k,l])=>`<label class="chk2"><input type="checkbox" data-obcert="${esc(k)}" ${o.certs.includes(k)?'checked':''}> ${esc(l)}</label>`).join('')}</div><p class="muted" style="font-size:12.5px;margin:6px 0 0">Only ones you hold today.</p>`:o.certMode==='unknown'?`<p class="note" style="font-size:13px">We’ll keep these contracts visible and mark them “eligibility to confirm”.</p>`:''}`;
+  if(o.step===5) body=obDone(o);
+  const nav = o.step<5? `<div class="obnav">${o.step>0?`<button class="btn" data-obback>Back</button>`:'<span></span>'}<span class="muted fmsg bad" id="obMsg" role="alert"></span><button class="btn primary" data-obnext>${o.step===4?'Save and find matches':'Continue'}</button></div>`:'';
+  return `<div class="obwrap"><div class="obhead"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div><b>Set up ConstructBid</b>${o.step<5?`<button class="linkbtn" data-go="today" style="margin-left:auto">Finish later</button>`:''}</div>${o.step<5?bar:''}<div class="card obcard">${body}${nav}</div></div>`;
+}
+function obDone(o){
+  const co=(P.company||{}).co||{}; const n=co.profile_notes||{}; const gaps=[]; const g=(st,l,w)=>gaps.push([st,l,w]);
+  if(!(co.services||[]).length) g(1,'What work you do','biggest effect on match quality'); if(!co.business_zip) g(2,'Business ZIP','distance to each job'); if(!co.role_pref) g(3,'Prime, sub or both','which leads come first');
+  if(!co.bonding_capacity&&n.bonding!=='na') g(3,'Bonding limit','flags jobs above it'); if(co.small_business==null) g(4,'Small business status','settles most set-asides'); if(!co.certs_confirmed) g(4,'Certifications','settles the other set-asides');
+  return `<div style="text-align:center;padding:12px 0 4px"><div class="obdone">${ic('check')}</div><h2>You’re set up</h2><p class="muted" style="max-width:440px;margin:8px auto 18px">We’re matching your profile against current SAM.gov notices. Your starting list fills in within a minute.</p><button class="btn primary" data-obfinish>Show my matches</button></div>
+    ${gaps.length?`<div class="obgap"><b>Worth adding later</b><ul class="ul2">${gaps.slice(0,5).map(([st,l,w])=>`<li><span class="li-t">${esc(l)} <span class="muted">· ${esc(w)}</span></span><button class="btn sm" data-obback2="${st}">Add</button></li>`).join('')}</ul></div>`:''}`;
 }
 function obCollect(){
-  const o=obState();
-  if(o.step===0) o.name=($('#obName')?.value||'').trim();
-  if(o.step===1){ const other=csvList($('#obNaicsOther')?.value); o.naics=[...new Set([...o.naics.filter(c=>NAICS_COMMON.some(n=>n[0]===c)),...other])]; o.services=$('#obServices')?.value||''; }
-  if(o.step===3){ o.bonding=$('#obBond')?.value||''; o.certsConfirmed=!!$('#obCertsAll')?.checked; }
+  const o=obState(); const v=id=>{ const e=$(id); return e?e.value.trim():undefined; };
+  if(o.step===0) o.name=v('#obName')||'';
+  if(o.step===1){ const x=v('#obNaicsOther'); if(x!==undefined) o.naics=csvList(x); o.services=v('#obServices')||''; }
+  if(o.step===2){ o.zip=v('#obZip')||''; o.radius=v('#obRadius')||''; }
+  if(o.step===3){ o.min=v('#obMin')||''; o.max=v('#obMax')||''; if(o.bondMode==='have'&&$('#obBond')){ o.bonding=v('#obBond')||''; o.agg=v('#obAgg')||''; } }
 }
+document.addEventListener('click',e=>{ const t=e.target.closest('[data-obset],[data-obtrade],[data-obback2]'); if(!t||S.view!=='onboarding') return; const o=obState(); const d=t.dataset;
+  if(d.obback2){ o.step=+d.obback2; render(); window.scrollTo(0,0); return; } obCollect();
+  if(d.obset) o[d.obset]=o[d.obset]===d.v?'':d.v; else { const i=o.trades.indexOf(d.obtrade); i>=0?o.trades.splice(i,1):o.trades.push(d.obtrade); } render();
+  const f=d.obset?`[data-obset="${d.obset}"][data-v="${d.v}"]`:`[data-obtrade="${d.obtrade}"]`; const el=$(f); if(el) el.focus({preventScroll:true}); });
+document.addEventListener('input',e=>{ if(e.target.id==='obQ'){ obCollect(); obState().q=e.target.value; render(); } });
 async function obNext(){
-  obCollect(); const o=obState(); const msg=t=>{ const m=$('#obMsg'); if(m) m.textContent=t; };
-  if(o.step===0 && !o.name) return msg('Enter your company name');
-  if(o.step===1){ const bad=o.naics.filter(n=>!/^\d{6}$/.test(n)); if(bad.length) return msg('NAICS codes are 6 digits: '+bad.join(', ')); if(!o.naics.length) return msg('Pick at least one NAICS code'); }
-  if(o.step===2 && !o.regions.length) return msg('Pick at least one state, or Nationwide');
-  // Save as you go, so setup can be finished later or on another device.
-  if(o.step<3){ const part=o.step===0?{name:o.name}:o.step===1?{naics:o.naics,services:csvList(o.services)}:{regions:o.regions};
-    try{ const co=await api('/api/company',{method:'PUT',body:JSON.stringify(part)}); P.company.co={...P.company.co,...co}; if(o.step===0&&S.me&&S.me.company) S.me.company.name=co.name; }catch(e){ return msg(e.message); } }
-  if(o.step===3){
-    msg(''); const b=$('[data-obnext]'); if(b){ b.disabled=true; b.textContent='Saving…'; }
-    try{ const co=await api('/api/company',{method:'PUT',body:JSON.stringify({name:o.name,naics:o.naics,services:csvList(o.services),regions:o.regions,certifications:o.certs,certs_confirmed:!!o.certsConfirmed,bonding_capacity:+String(o.bonding).replace(/[^0-9.]/g,'')||0})});
-      P.company.co={...P.company.co,...co}; if(S.me&&S.me.company) S.me.company.name=co.name; }
-    catch(e){ if(b){ b.disabled=false; b.textContent='Save and find matches'; } return msg(e.message); }
-  }
+  obCollect(); const o=obState(); const msg=t=>{ const m=$('#obMsg'); if(m) m.textContent=t; }; const num=v=>+String(v).replace(/[^0-9.]/g,'')||0; let part={};
+  if(o.step===0){ if(!o.name) return msg('Enter your company name'); part={name:o.name}; }
+  if(o.step===1){ const bad=o.naics.filter(n=>!/^\d{6}$/.test(n)); if(bad.length) return msg('NAICS codes are 6 digits: '+bad.join(', ')); const codes=obCodes(o); if(!codes.length) return msg('Pick at least one trade, or add a NAICS code');
+    part={naics:codes,services:[...new Set([...(COV.opts.trades||[]).filter(t=>o.trades.includes(t.key)).map(t=>t.label),...csvList(o.services)])]}; }
+  if(o.step===2){ if(!o.regions.length) return msg('Pick at least one state, or Nationwide'); if(o.zip&&!/^\d{5}$/.test(o.zip)) return msg('A ZIP code is 5 digits'); part={regions:o.regions,business_zip:o.zip,max_travel_miles:+o.radius||0,profile_notes:{zip:o.zip?'':'unknown'}}; }
+  if(o.step===3){ if(o.min&&o.max&&num(o.min)>num(o.max)) return msg('The smallest job is larger than the largest'); if(o.bondMode==='have'&&!num(o.bonding)) return msg('Enter your limit, or choose I don’t know');
+    if(o.bondMode==='have'&&num(o.agg)&&num(o.agg)<num(o.bonding)) return msg('The total is usually at least your single project limit');
+    part={role_pref:o.role,pref_min_value:num(o.min),pref_max_value:num(o.max),bonding_capacity:o.bondMode==='have'?num(o.bonding):0,aggregate_bonding:o.bondMode==='have'?num(o.agg):0,profile_notes:{bonding:['unknown','na'].includes(o.bondMode)?o.bondMode:''}}; }
+  if(o.step===4){ if(o.certMode==='have'&&!o.certs.length) return msg('Tick the certifications you hold, or choose Not sure'); const c=o.certMode==='have'?o.certs:[];
+    part={certifications:o.small==='yes'?[...c,'Small Business']:c,certs_confirmed:['have','none'].includes(o.certMode),profile_notes:{certs:o.certMode==='unknown'?'unknown':'',small:o.small==='unknown'?'unknown':''},...(o.small==='yes'?{small_business:true}:o.small==='no'?{small_business:false}:{clear_small_business:true})}; }
+  const b=$('[data-obnext]'); if(b) b.disabled=true;      // saved step by step, so setup can be finished later or on another device
+  try{ const co=await api('/api/company',{method:'PUT',body:JSON.stringify(part)}); P.company.co={...P.company.co,...co}; if(S.me&&S.me.company) S.me.company={...S.me.company,name:co.name}; if(o.step===1) o.naics=[...co.naics]; }
+  catch(e){ if(b) b.disabled=false; return msg(e.message); }
   o.step++; render(); window.scrollTo(0,0);
 }
 

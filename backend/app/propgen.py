@@ -460,7 +460,7 @@ VERBS = ("remove", "install", "replace", "provide", "protect", "coordinate", "de
          "start", "train", "document", "photograph", "restore", "patch", "erect", "maintain", "monitor", "stage", "secure", "fence", "cover",
          "notify", "meet", "review", "obtain", "apply", "lay", "cut", "weld", "anchor", "fasten", "insulate", "caulk", "grind", "sand", "shore",
          "rent", "use", "hoist", "load", "lift", "deliver", "dry-in", "assign", "perform", "complete", "conduct", "hold", "keep", "work",
-         "barricade", "close", "limit", "connect", "route", "align", "level", "grade", "place", "pump", "sweep", "label", "mark", "isolate", "shut", "drain", "flush", "vacuum", "wrap", "tarp", "brace", "repaint", "re-roof", "reroof")
+         "barricade", "order", "procure", "purchase", "buy", "select", "sequence", "store", "close", "limit", "connect", "route", "align", "level", "grade", "place", "pump", "sweep", "label", "mark", "isolate", "shut", "drain", "flush", "vacuum", "wrap", "tarp", "brace", "repaint", "re-roof", "reroof")
 
 
 def _clean_line(s):
@@ -618,7 +618,7 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         body = [f"{name} is pleased to submit this {'quotation' if base == 'quote_letter' else 'offer'} in response to solicitation {sol}, {title_n}."]
         if base == "quote_letter":
             body.append(f"Our total quoted price is {price_str(tot)}, as itemized in the price schedule." if tot else "Our quoted price is itemized in the price schedule. [[ADD: total price]]")
-        if amend: body.append(f"We acknowledge amendment{'s' if len(amend) > 1 else ''} {', '.join(i['id'][6:] for i in amend)}. [[CONFIRM: every amendment is acknowledged the way the solicitation requires]]")
+        if amend: body.append(f"We acknowledge amendment{'s' if len(amend) > 1 else ''} {_and([i['id'][6:] for i in amend])}." + ("" if (rv_old or {}).get("_acked") else " [[CONFIRM: every amendment is acknowledged the way the solicitation requires]]"))
         body.append(f"This {'quotation' if base == 'quote_letter' else 'offer'} remains valid for {A['validity_days']} calendar days from the due date." if A.get("validity_days")
                     else "This offer remains valid for [[ADD: number of days the solicitation requires]] calendar days from the due date.")
         body.append(f"Please direct questions about this {'quotation' if base == 'quote_letter' else 'offer'} to {need('poc', 'point of contact: name, phone and email')}.")
@@ -711,7 +711,7 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
     if base == "safety":
         src += ["your answers"]
         out = []
-        if A.get("safety_lead"): out.append(f"{_clean_line(A['safety_lead'])} is responsible for safety on site.")
+        if A.get("safety_lead"): out.append(f"{_clean_line(A['safety_lead'])}{',' if ',' in A['safety_lead'] else ''} is responsible for safety on site.")
         hz = compose(A.get("hazards", ""), "The main hazards on this job and how we will control them")
         if hz: out += [""] + hz
         if A.get("safety_stats"): out += ["", f"Safety record: {_clean_line(A['safety_stats'])}. [[CONFIRM: documented and current]]"]

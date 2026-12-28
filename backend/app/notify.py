@@ -88,7 +88,7 @@ def facts(o):
     return {"due": o.due_date or "", "time": _time(o.response_deadline_raw or ""), "set_aside": o.set_aside or "", "forms": pick("forms"),
             "amendments": sorted(i["id"][6:] for i in req["items"] if i["id"].startswith("amend_")), "site_visit": [i["quote"][:160] for i in req["items"] if i["cat"] == "site_visit" and i["source"] != "missing"],
             "page_limits": [i["quote"][:160] for i in req["items"] if i["cat"] == "page_limits" and i["source"] != "missing"],
-            "bonding": pick("bonding"), "evaluation": pick("evaluation"), "submission": pick("submission")}
+            "technical": sorted({i["quote"][:220] for i in req["items"] if i["cat"] == "technical" and i.get("quote")}), "bonding": pick("bonding"), "evaluation": pick("evaluation"), "submission": pick("submission")}
 
 
 def diff_facts(a, b):
@@ -105,9 +105,37 @@ def diff_facts(a, b):
         add_ = [x for x in b.get(k) or [] if x not in (a.get(k) or [])]; rem = [x for x in a.get(k) or [] if x not in (b.get(k) or [])]
         if add_: out.append(f"{lab} added: " + "; ".join(x.rstrip('.') for x in add_))
         if rem: out.append(f"{lab} no longer listed: " + "; ".join(x.rstrip('.') for x in rem))
+    if "technical" in a and "technical" in b:                               # snapshots from before this was recorded are not compared
+        new_t = [x for x in b["technical"] if x not in a["technical"]]; old_t = [x for x in a["technical"] if x not in b["technical"]]
+        out += [f"Work requirement added or changed: \u201c{x[:200]}\u201d" for x in new_t[:3]]
+        if old_t and not new_t: out.append(f"Work requirement no longer listed: \u201c{old_t[0][:160]}\u201d")
     for k, lab in (("site_visit", "Site visit"), ("page_limits", "Page limit")):
         if (a.get(k) or []) != (b.get(k) or []): out.append(f"{lab} wording changed: \u201c{((b.get(k) or ['removed'])[0])[:140]}\u201d")
     return out
+
+
+WHY = {
+    "deadline": "Late offers are almost never accepted.", "questions": "After this date the agency may not answer, and answers often change the price.",
+    "site_visit": "Seeing the site is how you catch access, condition and quantity problems before you price the job.",
+    "amendment": "An offer that doesn't acknowledge every amendment can be rejected.", "cancelled": "Time spent on this bid would be wasted unless the agency reissues it.",
+    "changed": "Your checklist, price or proposal may rest on the old details.", "doc_expiry": "Agencies and sureties usually ask for a current copy.",
+    "task_due": "You set this date to stay on track for the bid.", "new_match": "It matches your trade and service area, so it's worth an early look."}
+
+
+def explain(kind, o, today, due=None, status="", extra=None):
+    """What a notification is about, in four plain parts: which contract, why it matters, by when, and what to do next."""
+    x = dict(extra or {}); dd = _d(due); left = (dd - today).days if dd else None
+    when = "" if not dd else f"{_fmt(dd)}" + (" (today)" if left == 0 else " (tomorrow)" if left == 1 else f" ({left} days)" if left and left > 1 else " (passed)" if left is not None and left < 0 else "")
+    prop = "Open your proposal" if status == "pursuing" else "Open the contract"
+    nxt = {"deadline": f"{prop}, finish what's left on the checklist, and leave time to upload.", "questions": "Send your questions the way the notice says, today if you can.",
+           "site_visit": "Put it on your calendar and check whether you need to sign up or get base access.", "amendment": "Read the amendment, acknowledge it with your offer, and update your checklist and price.",
+           "deadline_moved": "Check your plan against the new date.", "cancelled": "Confirm on the notice, then mark it as passed.", "changed": "Compare the change with your checklist and proposal.",
+           "doc_expiry": "Upload the renewed document in your Library.", "task_due": "Finish the task or mark it not applicable.", "new_match": "Open it, check the flagged items, and decide whether to pursue it."}[kind]
+    if status == "submitted" and kind in ("amendment", "deadline_moved", "changed"):
+        nxt = "Your offer is already in. Ask the contracting officer whether you need to acknowledge this or revise it."
+    why = x.pop("why", "") or WHY.get(kind, "")
+    c = "" if o is None else " · ".join(v for v in (o.title or "", (o.sam_sol_number or "")) if v)
+    return {"contract": c[:260], "why": why, "when": x.pop("when", "") or when, "next": x.pop("next", "") or nxt}
 
 
 def scan(se, company_id, now=None, force=False):
@@ -123,11 +151,12 @@ def scan(se, company_id, now=None, force=False):
     co = se.query(Company).filter(Company.id == company_id).first(); cd = M.c2d(co) if co else {}
     new = []
     have = {k for (k,) in se.query(Notification.dedupe_key).filter(Notification.company_id == company_id)}
-    def add(kind, o, title, body, key, due=None):
+    def add(kind, o, title, body, key, due=None, **ex):
         k = hashlib.sha256(f"{company_id}|{key}".encode()).hexdigest()[:40]
         if k in have: return
         have.add(k)
-        n = Notification(id=uuid.uuid4().hex[:16], company_id=company_id, opportunity_id=o.id if o is not None else None, kind=kind, title=title[:240],
+        act = ex.pop("act", due)
+        n = Notification(detail=explain(kind, o, today, act, (o.status or "") if o is not None else "", ex), id=uuid.uuid4().hex[:16], company_id=company_id, opportunity_id=o.id if o is not None else None, kind=kind, title=title[:240],
                          body=body[:2000], link=f"#/opps?open={o.id}" if o is not None else "#/library", dedupe_key=k, due_at=due, created_at=now,
                          delivery="pending")
         if first:                                                   # first scan: no email backlog; current dates still show in the app
@@ -138,6 +167,7 @@ def scan(se, company_id, now=None, force=False):
     opps = se.query(Opportunity).filter(Opportunity.company_id == company_id).all()
     texts = M.notice_texts(se, opps)
     for o in opps:
+        where = "on SAM.gov" if (o.source or "") == "sam.gov" else "with the buyer"
         if getattr(o, "superseded_by", None): continue                       # merged duplicate: its survivor carries the alerts
         status = o.status or "new"
         if status in ("passed", "won", "lost"): continue
@@ -154,19 +184,21 @@ def scan(se, company_id, now=None, force=False):
                 later = due > old_due
                 add("deadline_moved", o, f"Deadline {'extended' if later else 'moved earlier'}: {o.title[:120]}",
                     f"The deadline moved from {_fmt(old_due)} to {_fmt(due)}{(' at ' + _time(raw)) if _time(raw) else ''}." + ("" if later else " You have less time than before."),
-                    f"moved:{o.id}:{w.due_date}->{o.due_date}", o.due_date)
+                    f"moved:{o.id}:{w.due_date}->{o.due_date}", o.due_date,
+                    why="You have more time to sharpen the price and gather documents." if later else f"You have {(old_due - due).days} fewer day{'s' if (old_due - due).days != 1 else ''} than you planned for.",
+                    next="Update your schedule. Look for an amendment too: extensions usually come with one." if later else "Finish the required items first and move any internal dates forward.")
             fnow = facts(o); ch = diff_facts(w.facts, fnow)
             new_am = [x for x in (fnow or {}).get("amendments") or [] if x not in ((w.facts or {}).get("amendments") or [])]
             if p["amendment"] and (_amend_count(o) > len(w.amendments or []) or new_am):
                 what = [c for c in ch if not c.startswith("Deadline")] if (old_due and due and old_due != due) else ch
                 add("amendment", o, f"Amendment{(' ' + ', '.join(new_am)) if new_am else ''} posted: {o.title[:120]}",
                     ("What changed, from the notice text:\n- " + "\n- ".join(what) + "\nYour checklist and proposal were not changed; review them." if what
-                     else "A new version of this notice was posted. The text available here doesn't show what changed; read the amendment on SAM.gov and check your checklist and proposal."),
+                     else "A new version of this notice was posted. The text available here doesn't show what changed; read the amendment " + where + " and check your checklist and proposal."),
                     f"amend:{o.id}:{_amend_count(o)}:{','.join(new_am)}", o.due_date)
             if p["cancelled"] and _cancelled(o) and not re.search(r"cancel", (w.sam_type or "") + " ", re.I) and "cancel" not in (w.content_hash or ""):
-                add("cancelled", o, f"Appears cancelled: {o.title[:120]}", "SAM.gov now shows this notice as cancelled. Check the notice before spending more time on it.", f"cancel:{o.id}", o.due_date)
+                add("cancelled", o, f"Appears cancelled: {o.title[:120]}", ("SAM.gov now shows" if where == "on SAM.gov" else "Your record now shows") + " this notice as cancelled. Check the notice before spending more time on it.", f"cancel:{o.id}", None, when="Now, before you spend more on it")
             elif p["changed"] and w.content_hash and w.content_hash.split('|')[0] != _ohash(o) and not (old_due and due and old_due != due) and _amend_count(o) == len(w.amendments or []) and not new_am:
-                add("changed", o, f"Notice updated: {o.title[:120]}", ("What changed:\n- " + "\n- ".join(ch)) if ch else "The notice's details changed on SAM.gov. Open it to see the current version.", f"changed:{o.id}:{_ohash(o)}", o.due_date)
+                add("changed", o, f"Notice updated: {o.title[:120]}", ("What changed:\n- " + "\n- ".join(ch)) if ch else "The contract's details changed. Open it to see the current version.", f"changed:{o.id}:{_ohash(o)}", o.due_date)
         # --- snapshot (also for untracked, so tracking later doesn't alert about history)
         if not w:
             w = NoticeWatch(id=f"{company_id}:{o.id}", company_id=company_id, opportunity_id=o.id); se.add(w)
@@ -207,7 +239,7 @@ def scan(se, company_id, now=None, force=False):
                         add("questions", o, f"Questions due {_fmt(xd)}: {o.title[:120]}", f"The notice says questions are due {_fmt(xd)}. Notice wording: \"{x.get('quote', '')[:200]}\"", f"q:{o.id}:{x['date']}", x["date"])
                     if x["kind"] == "site_visit" and p["site_visit"]:
                         add("site_visit", o, f"{'Mandatory site visit' if x.get('mandatory') else 'Site visit'} {_fmt(xd)}: {o.title[:120]}",
-                            ("Attendance is required by the notice. " if x.get("mandatory") else "") + f"Notice wording: \"{x.get('quote', '')[:200]}\"", f"sv:{o.id}:{x['date']}", x["date"])
+                            ("Attendance is required by the notice. " if x.get("mandatory") else "") + f"Notice wording: \"{x.get('quote', '')[:200]}\"", f"sv:{o.id}:{x['date']}", x["date"], why="The notice says you must attend. Offers from firms that didn't can be rejected." if x.get("mandatory") else "")
             except Exception as e:
                 print("[NOTIFY] dates skipped", type(e).__name__, str(e)[:100], flush=True)
     # --- new strong matches since the last scan
@@ -230,7 +262,7 @@ def scan(se, company_id, now=None, force=False):
             if not ex: continue
             left = (ex - today).days
             hit = [x for x in p["doc_days"] if left <= x]
-            if left < 0: add("doc_expiry", None, f"Expired: {doc.name[:120]}", f"{doc.name} expired {_fmt(ex)}. Upload the renewed document in the Library.", f"docx:{doc.id}:{doc.expires_on}", doc.expires_on)
+            if left < 0: add("doc_expiry", None, f"Expired: {doc.name[:120]}", f"{doc.name} expired {_fmt(ex)}. Upload the renewed document in the Library.", f"docx:{doc.id}:{doc.expires_on}", doc.expires_on, when="Now")
             elif hit: add("doc_expiry", None, f"Expires in {left} days: {doc.name[:120]}", f"{doc.name} expires {_fmt(ex)}. Renew it before a bid asks for it.", f"doc:{doc.id}:{doc.expires_on}:{min(hit)}", doc.expires_on)
     raw = dict(getattr(st, "notify_prefs", None) or {}); raw["initialized"] = True; raw["last_scan_at"] = now.isoformat(timespec="seconds")
     st.notify_prefs = raw
@@ -242,9 +274,13 @@ def render_email(n, company_name, company_id, opp=None):
     from app import email_templates as T, links as LINKS
     from html import escape
     url = LINKS.opp_link(company_id, {"id": opp.id, "sam_notice_id": opp.sam_notice_id, "due_date": opp.due_date}) if opp is not None else LINKS.dashboard_url() + "?view=library"
-    html = T.layout(n.title, T._p(escape(n.body)), "", cta_label="Open this opportunity" if opp is not None else "Open your Library", cta_url=url,
-                    why=f"You get this because of your alert settings for {company_name}.", preheader=n.body[:90], cid=company_id)
-    text = f"{n.title}\n\n{n.body}\n\n{url}\n"
+    d = getattr(n, "detail", None) or {}; L = (n.body or "").split("\n"); items = [x[2:] for x in L if x.startswith("- ")]; head = " ".join(x for x in L if not x.startswith("- "))
+    rows = [(k, d.get(f)) for k, f in (("Contract", "contract"), ("Why it matters", "why"), ("By when", "when"), ("Do next", "next")) if d.get(f)]
+    inner = T._p(escape(head)) + ("<ul style='margin:0 0 14px;padding-left:20px;font-size:15px;line-height:1.5'>" + "".join(f"<li>{escape(x)}</li>" for x in items) + "</ul>" if items else "")
+    inner += "".join(f"<p style='margin:0 0 10px;font-size:15px;line-height:1.5'><b>{k}:</b> {escape(v)}</p>" for k, v in rows)
+    html = T.layout(n.title, inner, "", cta_label="Open this opportunity" if opp is not None else "Open your Library", cta_url=url,
+                    why=f"You get this because of your alert settings for {company_name}.", preheader=head[:90], cid=company_id)
+    text = f"{n.title}\n\n{n.body}\n\n" + "".join(f"{k}: {v}\n" for k, v in rows) + f"\n{url}\n"
     return {"subject": n.title, "html": html, "text": text, "url": url}
 
 

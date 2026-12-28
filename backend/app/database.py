@@ -155,6 +155,7 @@ class Notification(Base):
     opportunity_id = Column(String, nullable=True)
     kind = Column(String, default="")                  # new_match / deadline / questions / site_visit / amendment / deadline_moved / cancelled / changed / doc_expiry
     title = Column(String, default="")
+    detail = Column(JSON, nullable=True)               # {contract, why, when, next}: the four plain parts under the headline
     body = Column(Text, default="")
     link = Column(String, default="")
     dedupe_key = Column(String, index=True, unique=True)
@@ -226,6 +227,7 @@ class Company(Base):
     trial_ends_at = Column(DateTime, nullable=True)
     theme = Column(String, default="dark-blue")
     certs_confirmed = Column(Boolean, nullable=True)   # the company said its certification list is complete
+    profile_notes = Column(JSON, nullable=True)         # {field: "unknown" | "na"}: setup questions answered without a value
     work_types = Column(JSON, nullable=True)            # kinds of work wanted (construction, repair_alteration, rental...); None = construction defaults
     business_zip = Column(String, nullable=True)        # optional, only for showing distance limits in notices
     aggregate_bonding = Column(Float, nullable=True)    # optional aggregate bonding capacity
@@ -445,8 +447,8 @@ class Project(Base):
 ADDED_COLUMNS = {"opportunities": ["sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
     "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","pop_country VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
     "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP","submitted_at VARCHAR","bid_amount FLOAT","submission_ref VARCHAR","outcome_notes TEXT","field_sources JSON"],
-    "documents": ["expires_on VARCHAR"], "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN", "uei VARCHAR", "cage_code VARCHAR", "website VARCHAR", "max_travel_miles INTEGER"], "users": ["session_version INTEGER DEFAULT 0"], "company_settings": ["notify_prefs JSON", "proposal_defaults JSON"],
-    "proposals": ["kind VARCHAR", "answers JSON", "price_lines JSON", "signatures JSON", "package JSON"], "notice_watch": ["facts JSON"],
+    "documents": ["expires_on VARCHAR"], "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN", "uei VARCHAR", "cage_code VARCHAR", "website VARCHAR", "max_travel_miles INTEGER", "profile_notes JSON"], "users": ["session_version INTEGER DEFAULT 0"], "company_settings": ["notify_prefs JSON", "proposal_defaults JSON"],
+    "proposals": ["kind VARCHAR", "answers JSON", "price_lines JSON", "signatures JSON", "package JSON"], "notice_watch": ["facts JSON"], "notifications": ["detail JSON"],
     "coverage_leads": ["consent_at TIMESTAMP", "removal_hash VARCHAR", "updated_at TIMESTAMP"]}
 
 def migrate():

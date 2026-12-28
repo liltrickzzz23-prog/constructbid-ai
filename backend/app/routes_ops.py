@@ -267,7 +267,7 @@ def _scan(se, cid, force=False):
 
 
 def n2d(n):
-    return {"id": n.id, "kind": n.kind, "title": n.title, "body": n.body, "opportunity_id": n.opportunity_id, "link": n.link, "due_at": n.due_at,
+    return {"id": n.id, "kind": n.kind, "title": n.title, "body": n.body, "opportunity_id": n.opportunity_id, "link": n.link, "due_at": n.due_at, "detail": getattr(n, "detail", None) or {},
             "created_at": n.created_at.isoformat() if n.created_at else None, "read": bool(n.read_at), "delivery": n.delivery, "delivery_note": n.last_error or ""}
 
 
@@ -285,7 +285,7 @@ def notif_list(request: Request, refresh: bool = False):
         for n in rows:
             d = n2d(n); s_ = st.get(n.opportunity_id)
             # a date reminder is out of date once the bid is in, decided or passed: kept for history, never counted as unread
-            d["superseded"] = bool(n.kind in ("deadline", "questions", "site_visit") and s_ in ("submitted", "won", "lost", "passed"))
+            d["superseded"] = bool(n.kind in ("deadline", "questions", "site_visit", "task_due") and s_ in ("submitted", "won", "lost", "passed"))
             d["opportunity_status"] = s_
             items.append(d)
         return {"items": items, "unread": sum(1 for d in items if not d["read"] and not d["superseded"])}

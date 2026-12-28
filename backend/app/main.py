@@ -33,7 +33,7 @@ def c2d(c):
     "trial_ends_at":c.trial_ends_at.isoformat() if c.trial_ends_at else None,
     "work_types":getattr(c,"work_types",None) or [],"business_zip":getattr(c,"business_zip",None) or "","aggregate_bonding":getattr(c,"aggregate_bonding",None) or 0,
     "pref_min_value":getattr(c,"pref_min_value",None) or 0,"pref_max_value":getattr(c,"pref_max_value",None) or 0,"role_pref":getattr(c,"role_pref",None) or "",
-    "small_business":getattr(c,"small_business",None),"uei":getattr(c,"uei",None) or "","cage_code":getattr(c,"cage_code",None) or "","website":getattr(c,"website",None) or "","max_travel_miles":getattr(c,"max_travel_miles",None) or 0}
+    "small_business":getattr(c,"small_business",None),"uei":getattr(c,"uei",None) or "","cage_code":getattr(c,"cage_code",None) or "","website":getattr(c,"website",None) or "","max_travel_miles":getattr(c,"max_travel_miles",None) or 0,"profile_notes":getattr(c,"profile_notes",None) or {}}
 NOTIFY_FROM=os.environ.get("NOTIFY_FROM","ConstructBid AI <onboarding@resend.dev>")   # notifications@constructbidai.com once the domain is verified
 SUPPORT_EMAIL=os.environ.get("SUPPORT_EMAIL","")                                         # support@constructbidai.com, used as reply-to
 
@@ -684,19 +684,24 @@ def preview_start(request:Request,t:str=""):
     try:
         u=se.get(User,PREVIEW_DEMO_USER);demo=None
         if u and u.company_id=="co-verify-a":demo=ct(u.id,u.company_id,getattr(u,"session_version",0) or 0)
+        w=se.get(User,"usr-demo-founder");tour=ct(w.id,w.company_id,getattr(w,"session_version",0) or 0) if w and w.company_id=="co-demo-tidewater" else None
     finally:se.close()
-    demo_js=json.dumps(demo or "")
+    demo_js=json.dumps(demo or "");tour_js=json.dumps(tour or "")
     page=f"""<!doctype html><html><head><meta name=viewport content="width=device-width,initial-scale=1"><title>ConstructBid preview</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:520px;margin:48px auto;padding:0 20px;color:#1d1d1f}}a,button{{display:block;width:100%;box-sizing:border-box;margin:12px 0;padding:16px;border-radius:12px;font-size:16px;font-weight:600;text-align:center;text-decoration:none;border:0;cursor:pointer}}
 .p{{background:#c2410c;color:#fff}}.s{{background:#f2f2f2;color:#1d1d1f}}p{{line-height:1.5;color:#555}}</style></head><body>
 <h1 style="font-size:24px">ConstructBid private preview</h1>
 <p>This browser can now open the staging site for 7 days. Staging is a copy of the product with no customer emails and Stripe in test mode, so nothing you do here charges money or reaches customers.</p>
-<button class=p id=fresh>Start as a new contractor</button>
+<button class=p id=tour>Open the walkthrough company</button>
+<p style="font-size:14px;margin-top:-4px">A made-up contractor with every stage filled in: matches, proposals, a submission package, notifications, wins and losses.</p>
+<button class=s id=fresh>Start as a new contractor</button>
 <p style="font-size:14px;margin-top:-4px">Landing page, free checker, sign up, onboarding and your own dashboard.</p>
 <button class=s id=demo>Open the demo company</button>
 <p style="font-size:14px;margin-top:-4px">A demo general contractor in VA, MD and DC with real public opportunities already matched.</p>
 <script>
-const demo={demo_js};
+const demo={demo_js},tour={tour_js};
+const w=document.getElementById('tour'); if(!tour){{w.disabled=true;w.textContent='Walkthrough company not ready yet'}}
+w.onclick=()=>{{if(!tour)return;try{{localStorage.setItem('cb_token',tour)}}catch(e){{}};location.href='/dashboard'}};
 document.getElementById('fresh').onclick=()=>{{try{{localStorage.removeItem('cb_token')}}catch(e){{}};location.href='/'}};
 const b=document.getElementById('demo'); if(!demo){{b.disabled=true;b.textContent='Demo company not ready yet'}}
 b.onclick=()=>{{if(!demo)return;try{{localStorage.setItem('cb_token',demo)}}catch(e){{}};location.href='/dashboard'}};
@@ -732,7 +737,7 @@ class CompanyUpd(BaseModel):
     notify_enabled:Optional[bool]=None;notify_min_score:Optional[int]=None;theme:Optional[str]=None;certs_confirmed:Optional[bool]=None
     work_types:Optional[list[str]]=None;business_zip:Optional[str]=None;aggregate_bonding:Optional[float]=None
     pref_min_value:Optional[float]=None;pref_max_value:Optional[float]=None;role_pref:Optional[str]=None;small_business:Optional[bool]=None;clear_small_business:Optional[bool]=None
-    uei:Optional[str]=None;cage_code:Optional[str]=None;website:Optional[str]=None;max_travel_miles:Optional[int]=None
+    profile_notes:Optional[dict]=None;uei:Optional[str]=None;cage_code:Optional[str]=None;website:Optional[str]=None;max_travel_miles:Optional[int]=None
 class OppCreate(BaseModel):
     title:str;agency:str;naics:str;location:str;due_date:str;value:float;set_aside:str;scope:str
 class OppUpdate(BaseModel):
@@ -935,7 +940,7 @@ def _cov_ok(ip,limit=30,window=3600,kind="check"):
 @app.get("/api/coverage/options")
 def coverage_options():
     from app import coverage as COV, fit as FIT
-    return{"trades":COV.TRADE_CHOICES,"certifications":COV.CERT_CHOICES,"states":[{"code":k,"name":v} for k,v in sorted(FIT.STATES.items(),key=lambda x:x[1])]}
+    return{"trades":[{**t,"naics":COV.TRADE_NAICS[t["key"]]} for t in COV.TRADE_CHOICES],"certifications":COV.CERT_CHOICES,"states":[{"code":k,"name":v} for k,v in sorted(FIT.STATES.items(),key=lambda x:x[1])]}
 
 @app.post("/api/coverage/check")
 def coverage_check(d:dict,request:Request):
@@ -1496,6 +1501,8 @@ def upd_co(data:CompanyUpd,request:Request,bg:BackgroundTasks):
             if k=="notify_min_score" and not 0<=int(v)<=100:raise HTTPException(400,"Minimum score must be 0 to 100")
             if k=="work_types":
                 v=[x for x in v if x in ASSESS.SCOPE_LABEL and x!="unknown"][:12]
+            if k=="profile_notes":      # questions answered "I don't know" or "doesn't apply", so they aren't asked again or guessed
+                v={**(c.profile_notes or {}),**{a:b for a,b in v.items() if a in("bonding","aggregate","certs","zip","small","size","travel") and b in("unknown","na","")}}
             if k=="business_zip":
                 v=str(v).strip()[:5]
                 if v and not re.fullmatch(r"\d{5}",v):raise HTTPException(400,"ZIP code must be 5 digits")
@@ -1605,8 +1612,9 @@ def list_opps(request:Request):
             d["rec"]=rec_for(d,cd,pa.data if pa and pa.data else None,ca.data if ca and ca.data else None,text=texts.get(o.id) or "")
             d["origin"]=SOURCES.origin(o.source);d["prov"]=SOURCES.field_sources(d);d["official"]=official.get(o.id)
             d["base_bucket"]=BUCKETS.base_bucket(d);d["bucket"]=BUCKETS.bucket(d);d["insight_group"]=BUCKETS.insight_group(d)
+            if d["bucket"]=="review":d["rec"]["focus"]=FOCUS.focus(d["rec"],d,cd)
             d.pop("_text",None);out.append(d)
-        return sorted(out,key=REC.sort_key)
+        return FOCUS.mark_start(sorted(out,key=REC.sort_key))
     finally:se.close()
 
 @app.get("/api/summary")
@@ -2204,7 +2212,7 @@ from app import assess as ASSESS
 from app import buckets as BUCKETS
 from app import checklist as CHECKLIST
 
-from app import sources as SOURCES
+from app import sources as SOURCES, focus as FOCUS
 def rec_for(d,cd,pub=None,ca=None,text=None):
     """The one recommendation every screen, alert and digest uses: the frozen engine (app/recommend.py, under benchmark)
     followed by the deterministic second-stage assessment (app/assess.py) that reads the notice text for requirements."""
@@ -2229,7 +2237,7 @@ def notice_texts(se,opps):
     companies had no text, so its $3M small business bonding minimum was never checked)."""
     from app.database import PublicNotice
     # a record the contractor added has no notice text: judge it by the description they gave
-    out={o.id:(o.description_text or ("" if o.source=="sam.gov" else o.scope) or "") for o in opps}
+    out={o.id:(o.description_text or ("" if o.source=="sam.gov" or o.sam_notice_id else o.scope) or "") for o in opps}
     need={o.sam_notice_id for o in opps if not o.description_text and o.sam_notice_id}
     if need:
         got={n.notice_id:(n.description_text or "") for n in se.query(PublicNotice.notice_id,PublicNotice.description_text).filter(PublicNotice.notice_id.in_(list(need))).all()}
@@ -2241,7 +2249,7 @@ def _intel_payload(opp,pub,comp,cd=None):
     rec=None
     if cd is not None:
         d=o2d(opp);d.update(score(d,cd));d["stage"]=stage_info(d)
-        txt=opp.description_text or ("" if opp.source=="sam.gov" else opp.scope) or ""
+        txt=opp.description_text or ("" if opp.source=="sam.gov" or opp.sam_notice_id else opp.scope) or ""
         if not txt and opp.sam_notice_id:
             _se=SessionLocal()
             try:txt=notice_texts(_se,[opp])[opp.id]
