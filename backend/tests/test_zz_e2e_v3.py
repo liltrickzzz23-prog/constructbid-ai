@@ -55,7 +55,7 @@ def test_proposal_to_win_and_field_report(env):
         # proposal from the pursued contract
         pg.evaluate("id => { go('opps'); openOpp(id); }", dscr); pg.wait_for_selector('#panel .pf [data-propstart]'); pg.click('#panel .pf [data-propstart]')
         pg.wait_for_selector('[data-ptab="work"]', timeout=10000)
-        t = pg.inner_text("main"); assert "How and where to submit" in t and "Explicitly required" in t
+        t = pg.inner_text("main"); assert "How and where to submit" in t and "What the labels mean" in t
         pg.click('.steps [data-ptab="work"]'); first = pg.evaluate("() => P.pdraft.sections[0].key")
         pg.click(f'.pwlist [data-psec="{first}"]'); pg.click('[data-pdraft="draft"]'); pg.wait_for_selector('#pcand')
         pg.click('[data-pcand="use"]'); pg.wait_for_timeout(900)

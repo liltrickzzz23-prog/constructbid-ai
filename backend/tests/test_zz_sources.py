@@ -215,3 +215,59 @@ def test_past_performance_is_ranked_and_confidential_records_are_never_added():
 def test_draft_all_leaves_written_sections_alone():
     h = acct(); pid = _prop(h, HVAC_RFQ, HVAC_RFQ_TEXT); g = get(h, pid); g["sections"][0]["body"] = "My own letter."; g = put(h, pid, sections=g["sections"], answers=A)
     ks = [x["key"] for x in client.post(f"/api/proposals/{pid}/draft-all", headers=h).json()["sections"]]; assert g["sections"][0]["key"] not in ks and ks and get(h, pid)["sections"][1]["body"] == ""
+
+# ---------------------------------------------------------------- setup, starting list, notifications, demo data
+def test_not_mandatory_site_visit_is_never_called_mandatory():
+    from app import assess as AS
+    d = (T + timedelta(days=9)).strftime("%B %-d, %Y")
+    f = next(getattr(AS, n) for n in dir(AS) if n.startswith("site_visit") and callable(getattr(AS, n)))
+    assert f(f"A site visit will be held on {d} at 10:00 a.m.; attendance is encouraged but not mandatory.", T)[0]["mandatory"] is False
+    assert f(f"A mandatory site visit will be held on {d} at 10:00 a.m.", T)[0]["mandatory"] is True
+
+def test_unknown_and_not_applicable_answers_are_kept_and_never_become_values():
+    h = acct(bonding_capacity=0); c = client.put("/api/company", headers=h, json={"profile_notes": {"bonding": "na", "certs": "unknown", "evil": "x", "zip": "made up"}}).json()
+    assert c["profile_notes"] == {"bonding": "na", "certs": "unknown"} and c["bonding_capacity"] == 0 and not c["certs_confirmed"]
+    assert client.put("/api/company", headers=h, json={"profile_notes": {"bonding": ""}}).json()["profile_notes"]["certs"] == "unknown"
+
+def test_starting_list_needs_trade_place_and_size_not_just_a_code():
+    from app import focus as F
+    ch = lambda **k: {"assess": {"checks": [], "trade_label": k.get("t", "Direct match"), "eligibility": k.get("e", "clear")}, "geo": {"class": k.get("g", "in_area"), "state": "VA"}, "value": {"high": k.get("v", 0)}, "key": k.get("key", "review")}
+    cd = {"services": ["roofing"], "regions": ["VA"], "bonding_capacity": 1e6}; d = {"stage": {"accepting": True}, "due_date": DUE}
+    assert F.focus(ch(), d, cd)["tier"] == "start"
+    for k, why in (({"t": "Partial match"}, "Only part"), ({"g": "unknown"}, "isn't clear"), ({"g": "adjacent"}, "neighboring"), ({"v": 5e6}, "Larger than your bonding")):
+        f = F.focus(ch(**k), d, cd); assert f["tier"] == "less_certain" and any(why in x for x in f["gaps"]), (k, f)
+    assert F.focus(ch(), d, {"services": [], "regions": ["VA"]})["tier"] == "less_certain" and F.focus(ch(key="weak"), d, cd)["tier"] == ""
+    rows = [{"status": "new", "rec": {"focus": F.focus(ch(), d, cd)}} for _ in range(40)]; F.mark_start(rows); assert sum(1 for r in rows if r["rec"]["focus"]["pick"]) == F.START_MAX
+
+def test_starting_list_never_changes_or_hides_a_recommendation():
+    h = acct(services=[]); o = sam_row(h); r = o["rec"]; assert r["label"] and r["key"] and o["id"] in [x["id"] for x in client.get("/api/opportunities", headers=h).json()]
+
+def test_every_notification_says_what_which_why_when_and_what_next():
+    from app import notify as N
+    from scripts import founder_demo as FD
+    ids = FD.build("demo-local-password"); se = D.SessionLocal(); ns = se.query(D.Notification).filter(D.Notification.company_id == FD.CID).all()
+    kinds_ = {n.kind for n in ns}; assert kinds_ >= {"new_match", "deadline", "questions", "site_visit", "deadline_moved", "changed", "amendment", "cancelled", "doc_expiry", "task_due"}
+    for n in ns:
+        assert n.title and n.body and n.detail["why"] and n.detail["when"] and n.detail["next"], (n.kind, n.detail)
+        assert n.detail["contract"] or n.kind == "doc_expiry"; m_ = N.render_email(n, "Demo", FD.CID, se.get(D.Opportunity, n.opportunity_id) if n.opportunity_id else None); assert "Why it matters" in m_["html"] and "Do next" in m_["html"]
+    tx = [n.title for n in ns if n.kind == "deadline_moved"]; assert any("extended" in t for t in tx) and any("earlier" in t for t in tx)
+    assert any("Work requirement added" in n.body for n in ns if n.kind == "changed")
+    after = next(n for n in ns if n.opportunity_id == ids["submitted"] and n.kind == "amendment"); assert "already in" in after.detail["next"]
+    n0 = len(ns); N.scan(se, FD.CID); assert se.query(D.Notification).filter(D.Notification.company_id == FD.CID).count() == n0          # nothing repeats
+    assert all(n.delivery in ("suppressed", "skipped") for n in ns) and se.query(D.PublicNotice).filter(D.PublicNotice.notice_id.like("demo%")).count() == 0; se.close()
+    h = {"Authorization": "Bearer " + m.ct(FD.UID, FD.CID, 0)}; L = client.get("/api/notifications", headers=h).json(); sup = [x for x in L["items"] if x["superseded"]]
+    assert sup and L["unread"] == sum(1 for x in L["items"] if not x["read"] and not x["superseded"])
+    one = next(x for x in L["items"] if not x["read"] and not x["superseded"]); client.post("/api/notifications/read", headers=h, json={"ids": [one["id"]]}); assert client.get("/api/notifications", headers=h).json()["unread"] == L["unread"] - 1
+
+def test_demo_company_is_isolated():
+    from scripts import founder_demo as FD
+    se = D.SessionLocal(); c = se.get(D.Company, FD.CID); assert c and not c.notify_email and not c.notify_enabled and c.digest_frequency == "off"
+    assert se.query(D.Opportunity).filter(D.Opportunity.company_id == FD.CID, D.Opportunity.sam_notice_id.isnot(None)).count() == 0
+    assert all("fictional" in o.title for o in se.query(D.Opportunity).filter(D.Opportunity.company_id == FD.CID)); se.close()
+    h2 = acct(); assert client.get("/api/opportunities", headers=h2).json() == []
+    os.environ.pop("FOUNDER_DEMO", None); os.environ.pop("COPY_TARGET_IS_PREVIEW", None); FD.main()                                    # refuses outside staging
+
+def test_the_test_clock_starts_at_noon_so_a_run_cannot_cross_midnight():
+    from datetime import datetime
+    from app import buckets as B
+    n = datetime.now(B.ET); assert os.environ["CB_TEST_EPOCH"] and 12 <= n.hour < 23 and n.date().isoformat() == B.today_et() == date.today().isoformat()

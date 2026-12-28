@@ -150,7 +150,7 @@ def site_visits(text, today):
         if not dd: continue
         sent = _sentence(text, m.start(), m.start() + d.end())
         ctx = text[max(0, m.start() - 160): m.start() + 260]
-        mand = bool(re.search(r"\bmandatory\b|attendance (is )?(required|mandatory)|must attend|required to attend", ctx, re.I))
+        mand = bool(re.search(r"\bmandatory\b|attendance (is )?(required|mandatory)|must attend|required to attend", re.sub(r"\b(?:not|isn't|is not|non-?)\s*(?:a\s+|be\s+)?(?:mandatory|required)\b", " ", ctx, flags=re.I), re.I))      # "encouraged but not mandatory" is optional
         out.append({"date": dd.isoformat(), "passed": dd < today, "mandatory": mand, "quote": sent[:360]})
     seen, uniq = set(), []
     for r in out:

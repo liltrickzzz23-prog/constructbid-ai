@@ -870,8 +870,8 @@ def mark_unsupported(text, flags):
 GROUPS = [
     ("sections", "Required sections remaining", True), ("questions", "Unanswered required questions", True),
     ("documents", "Missing documents and forms", True), ("signatures", "Missing signatures", True),
-    ("amendments", "Amendments not acknowledged", True), ("placeholders", "Unresolved placeholders", True),
-    ("claims", "Unsupported claims", True), ("consistency", "Details that don't agree", True), ("generated", "Generated content not yet reviewed", True),
+    ("amendments", "Amendments not acknowledged", True), ("placeholders", "Blanks to fill or confirm", True),
+    ("claims", "Unsupported claims", True), ("consistency", "Details that don't agree", True), ("generated", "Drafted sections to review", True),
     ("optional", "Optional improvements", False), ("manual", "Can't be checked automatically", False),
 ]
 
@@ -901,12 +901,12 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
             if q["required"] and s.get("required", False) and not str(answers.get(q["id"]) or "").strip() and not body.strip():
                 G["questions"].append({"text": f"{s['title']}: {q['q']}", "go": go("work", s["key"], q["id"])})
         for k, v in marks:
-            G["placeholders"].append({"text": f"{s['title']}: [[{k}: {v[:120]}]]", "go": go("work", s["key"])})
+            G["placeholders"].append({"text": f"{s['title']}: {'write' if k == 'ADD' else 'confirm'} {re.sub(r'^optional: ?', '(optional) ', v[:140])}", "go": go("work", s["key"])})
         if s.get("status") in ("generated", "suggested") and not s.get("reviewed"):
-            G["generated"].append({"text": f"\u201c{s['title']}\u201d contains {'AI-assisted' if s.get('gen_source') == 'ai' else 'suggested'} wording you haven't marked as reviewed.", "go": go("work", s["key"])})
+            G["generated"].append({"text": f"\u201c{s['title']}\u201d has {'AI-assisted' if s.get('gen_source') == 'ai' else 'suggested'} wording to review.", "go": go("work", s["key"])})
         for f in claim_check(body, cd, support_text, answers, acks, notice_text):
             if not f["supported"]:
-                G["claims"].append({"text": f"{s['title']}: {f['label']}: \u201c{_shorten(f['sentence'], 140)}\u201d. {f['reason']}", "go": go("work", s["key"])})
+                G["claims"].append({"text": f"{s['title']}: {f['label']}: \u201c{_shorten(f['sentence'], 140).rstrip('.')}.\u201d {f['reason']}", "go": go("work", s["key"])})
     from app import package as PK, consistency as CK, docfmt as DF
     rs = {x["id"]: x for x in PK.rows(prop, req, prop.get("_docs") or {})}
     done_ = lambda x: x["settled"] or x["state"] in ("signed", "confirmed", "separate", "na")

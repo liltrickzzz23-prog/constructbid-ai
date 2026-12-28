@@ -122,6 +122,9 @@ def api_checks(base, cookie, pw, cases):
         opps = c.get("/api/opportunities", headers=h).json()
         P(f"account {k}: {len(opps)} opportunities | rec keys", dict(collections.Counter(x["rec"]["key"] for x in opps)),
           "| buckets", dict(collections.Counter(x.get("bucket") for x in opps)))
+        fo = [x["rec"].get("focus") or {} for x in opps]
+        P(f"  {k} starting list {sum(1 for f in fo if f.get('pick'))} | good evidence {sum(1 for f in fo if f.get('tier') == 'start')} | less certain {sum(1 for f in fo if f.get('tier') == 'less_certain')} | labels",
+          dict(collections.Counter((x.get("origin") or {}).get("kind") for x in opps)), "| calculated statements without a basis", sum(1 for x in opps for c_ in (x["rec"].get("assess") or {}).get("checks") or [] if (c_.get("src") or {}).get("k") == "calc" and not c_["src"].get("basis")))
         for name, nid in cases.items():
             x = next((o for o in opps if o.get("sam_notice_id") == nid), None)
             if not x: P(f"  {k} {name}: not in list"); continue
@@ -221,6 +224,41 @@ def browser(base, cookie, pw, cases):
         b.close()
 
 
+def founder(base, cookie, M):
+    """The walkthrough company on the deployed site: every page, every proposal step, the real package and Word file."""
+    import httpx, io, zipfile
+    from app.database import SessionLocal, User
+    se = SessionLocal(); u = se.get(User, "usr-demo-founder"); se.close()
+    if not u: P("founder: demo company not built (set FOUNDER_DEMO=1)"); return
+    tok = M.ct(u.id, u.company_id, 0); c = httpx.Client(base_url=base, timeout=90, cookies={"cb_preview": cookie}, headers={"Authorization": "Bearer " + tok})
+    ps = c.get("/api/proposals").json(); L = c.get("/api/opportunities").json(); n = c.get("/api/notifications").json()
+    P("founder API: opportunities", len(L), "| proposals", len(ps), "| notifications", len(n["items"]), "unread", n["unread"], "| kinds", dict(collections.Counter(x["kind"] for x in n["items"])), "| all explained", all((x.get("detail") or {}).get("next") for x in n["items"]))
+    imp = [x for x in L if x["origin"]["kind"] in ("import", "manual")]
+    P("founder labels: records not from SAM.gov", len(imp), "| any official label on them", any(k in ("sam", "text", "award") for x in imp for k in list(x["prov"].values()) + [(z.get("src") or {}).get("k") for z in (x["rec"].get("assess") or {}).get("checks") or []]))
+    for p in ps:
+        g = c.get("/api/proposals/" + p["id"]).json(); fin = g["readiness"]["ready"]
+        z = c.get(f"/api/proposals/{p['id']}/package.zip" + ("?final=1" if fin else "")); names = zipfile.ZipFile(io.BytesIO(z.content)).namelist() if z.status_code == 200 else z.status_code
+        d = c.get(f"/api/proposals/{p['id']}/export.docx"); ck = c.post(f"/api/proposals/{p['id']}/check-file", json={"file_data": base64.b64encode(d.content).decode(), "name": "x.docx"}).json()
+        P("founder proposal", p["title"][:50], "| ready", fin, "| open", g["readiness"]["blocking"], "| stages", [x["done"] for x in g["pack"]["stages"]], "| zip", names, "| word check", [x["text"][:90] for x in ck.get("results", [])])
+        if not fin: P("   final refused:", c.get(f"/api/proposals/{p['id']}/package.zip?final=1").status_code, c.get(f"/api/proposals/{p['id']}/export.docx?final=1").status_code)
+    from playwright.sync_api import sync_playwright
+    host = base.split("//", 1)[1].split("/")[0]
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path=os.environ.get("WALK_CHROME") or None)
+        for w, h in ((1280, 860), (390, 844)):
+            ctx = b.new_context(viewport={"width": w, "height": h}); ctx.add_cookies([{"name": "cb_preview", "value": cookie, "domain": host.split(":")[0], "path": "/", "secure": base.startswith("https"), "httpOnly": True}])
+            pg = ctx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)[:160])); pg.on("response", lambda r_: r_.status >= 500 and errs.append(f"{r_.status} {r_.url.split('?')[0][-60:]}"))
+            pg.route("**/analyze*", lambda r_: r_.fulfill(status=200, content_type="application/json", body='{"rec":null,"public":null,"company":null,"ai_unavailable":"walk"}'))
+            pg.add_init_script("localStorage.setItem('cb_token', %s)" % json.dumps(tok)); pg.goto(base + "/dashboard", wait_until="domcontentloaded"); pg.wait_for_function("() => typeof S !== 'undefined' && S.loaded", timeout=60000); ov = {}
+            for v in ("today", "opps", "pipe", "cal", "props", "library", "field", "insights", "notif", "company", "settings", "onboarding"):
+                pg.evaluate(f"() => go('{v}')"); pg.wait_for_timeout(1300); ov[v] = pg.evaluate("() => document.documentElement.scrollWidth - innerWidth"); shot(pg, f"founder-{v}-{w}")
+            part = next(x["id"] for x in ps if "Building 70" in x["title"]); pg.evaluate("i => go('proposal/'+i)", part); pg.wait_for_selector("nav.steps .step", timeout=30000)
+            for t in ("req", "work", "pack", "review", "export"):
+                pg.click(f'nav.steps [data-ptab="{t}"]'); pg.wait_for_timeout(1000); ov["proposal-" + t] = pg.evaluate("() => document.documentElement.scrollWidth - innerWidth"); shot(pg, f"founder-proposal-{t}-{w}")
+            P(f"founder browser {w}: sideways scroll", {k: v for k, v in ov.items() if v > 0} or "none", "| pages", len(ov), "| errors", errs or "none"); ctx.close()
+        b.close()
+
+
 def main():
     if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1" or os.environ.get("STAGING_WALK") != "1": return
     if not os.environ.get("PREVIEW_PASSWORD"): P("no staging password; skipped"); return
@@ -243,6 +281,8 @@ def main():
         if r.returncode: P("pip failed", r.stderr[-300:]); return
         r = subprocess.run([sys.executable, "-m", "playwright", "install", "--with-deps", "chromium"], capture_output=True, text=True)
         if r.returncode: P("chromium install failed", r.stderr[-300:]); return
+    try: founder(base, cookie, M)
+    except Exception as e: P("founder ERROR", type(e).__name__, str(e)[:300])
     browser(base, cookie, pw, cases)
     P("done")
 

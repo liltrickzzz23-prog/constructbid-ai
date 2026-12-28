@@ -520,9 +520,20 @@ input.inp{height:36px;padding:0 12px;border:1px solid var(--line);border-radius:
  .ptr{grid-template-columns:1fr 1fr;grid-auto-rows:auto}.ptr.pth{display:none}.ptr input[data-plk=description]{grid-column:1/-1;order:-1}.ptitle{font-size:19px}}
 @media (max-width:360px){.step{font-size:10.5px;letter-spacing:-.1px}.step .lgw{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 .step .smw{display:none}@media (max-width:640px){.step .smw{display:inline}.step .lgw{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+nav.steps{background:none;border:0;padding:0}.cgrid.pkg{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start}.cgrid.pkg>*{min-width:0}.pkr,.pkz{min-width:0}@media (max-width:1100px){.cgrid.pkg{grid-template-columns:minmax(0,1fr)}}
+[data-pkadd] .inp{min-width:0;height:40px;flex:1 1 180px!important}
+/* Dec 28: layout with real amounts of data */
+.sel{max-width:100%}.cgrid>*,.grid2>*,.stack2>*,.ingrid>*{min-width:0}.filt{display:none}
+.panel .ph{align-items:flex-start}.panel .ph>div:first-child{min-width:0}.panel .ph>div:last-child{flex:none}
+@media (max-width:1100px){.cgrid,.grid2.fr{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){.ingrid,.igrid,.igrid2{grid-template-columns:minmax(0,1fr)}
+ .segx{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}.segx button{flex:0 0 auto!important;white-space:nowrap}
+ .filt{display:inline-flex;min-height:40px}.tools.fc>.sel{display:none}.tools.fo>.sel{flex:1 1 45%;min-width:0;height:40px}
+ .row .t,.pick-card .t{min-height:32px}.att .it .tx b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}
+@media (max-width:480px){.panel .ph .lb{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.panel .ph .btn{min-width:40px;height:40px;justify-content:center}}
 /* Dec 28: notifications */
 .ndl{margin:8px 0 0;font-size:13px;display:grid;gap:3px}.ndl>div{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px}.ndl dt{color:var(--muted)}.ndl dd{margin:0;overflow-wrap:anywhere}.ndl .nn dd{font-weight:600}.ndot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--brand);margin:0 6px 1px 0}.nt{overflow-wrap:anywhere}
-@media (max-width:520px){.ndl>div{grid-template-columns:1fr;gap:0}.ndl dt{font-size:12px}}
+@media (max-width:520px){.ndl>div{display:block}.ndl dt,.ndl dd{display:inline}.ndl dt::after{content:': '}}
 /* Dec 28: setup */
 .obwhy{color:var(--muted);margin:0 0 14px;max-width:62ch}.obchips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}.obchip{display:inline-flex;gap:6px;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--line-strong);border-radius:20px;background:var(--surf);color:var(--text);font:inherit;font-size:14px;cursor:pointer}.obchip svg{width:14px;height:14px}.obchip.on{background:var(--brand);border-color:var(--brand);color:var(--brand-text);font-weight:600}.obchip:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .obq{width:100%;max-width:none}.obq input{width:100%}.obseg{flex-wrap:wrap}.obseg button{min-height:40px}.obsteps li em{font-style:normal}.obgap{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
@@ -531,14 +542,14 @@ input.inp{height:36px;padding:0 12px;border:1px solid var(--line);border-radius:
 /* Dec 28: compact proposal header, package, readiness */
 .crumbs{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;margin-bottom:4px}.ptop{align-items:flex-start;margin-bottom:16px}.clampt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.ptmore{font-size:12.5px}
 .clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.stg{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.stg li{display:flex;gap:9px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surf);font-size:12.5px;min-width:0}.stg b{display:block;font-size:13px}.stg div span{color:var(--muted);overflow-wrap:anywhere}
-.sti{width:20px;height:20px;border-radius:50%;border:2px solid var(--line-strong);flex:none;display:grid;place-items:center}.stg .done .sti{background:var(--good);border-color:var(--good);color:#fff}.sti svg{width:12px;height:12px}
+.pstg{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.pstg li{display:flex;gap:9px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surf);font-size:12.5px;min-width:0}.pstg b{display:block;font-size:13px}.pstg div span{color:var(--muted);overflow-wrap:anywhere}
+.sti{width:20px;height:20px;border-radius:50%;border:2px solid var(--line-strong);flex:none;display:grid;place-items:center}.pstg .done .sti{background:var(--good);border-color:var(--good);color:#fff}.sti svg{width:12px;height:12px}
 .rddone{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--muted);margin:2px 0 12px}.rddone svg{color:var(--good);flex:none;width:16px;height:16px;margin-top:2px}.rda{display:flex;gap:4px;flex:none}.rdg.opt{margin-bottom:10px}.rdg.opt summary{cursor:pointer;min-height:28px;line-height:28px;font-size:14px}
 .pkr{padding:14px}.pkh{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;font-size:14px}.pkh .tag{flex:none}.pkc{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.pkc .sel{flex:1 1 150px;min-width:0;max-width:100%}.pkup{position:relative;overflow:hidden;cursor:pointer}.pkup input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0;width:100%}.pkup:focus-within{outline:2px solid var(--brand);outline-offset:2px}
 .pkn{width:100%;margin-top:8px;box-sizing:border-box}.pknx{font-size:12.5px;margin:8px 0 0;color:var(--muted)}.pkt{font-size:15px;margin:4px 0 0}.pkl{font-size:12.5px;margin:12px 0 4px}.pkm{border:0;padding:0;margin:0}.pkz{align-self:start}.fchk{margin-top:10px;font-size:13.5px;overflow-wrap:anywhere}.fchk li .tag{flex:none}
 .drall{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}.drall span{flex:1 1 260px}.pprk{align-items:flex-start}
-@media (max-width:1100px){.stg{grid-template-columns:1fr 1fr}}
-@media (max-width:640px){.stg{grid-template-columns:1fr;gap:0;border:1px solid var(--line);border-radius:10px;background:var(--surf)}.stg li{border:0;border-top:1px solid var(--line);border-radius:0;padding:8px 12px}.stg li:first-child{border-top:0}
+@media (max-width:1100px){.pstg{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.pstg{grid-template-columns:1fr;gap:0;border:1px solid var(--line);border-radius:10px;background:var(--surf)}.pstg li{border:0;border-top:1px solid var(--line);border-radius:0;padding:8px 12px}.pstg li:first-child{border-top:0}
  .ptop .sub{font-size:13px}.psv{position:sticky;bottom:0}.top.ptop .psv{width:auto;position:static;justify-content:space-between;width:100%}.step{min-height:48px}.rda .btn,.pkc .btn,.pkc .sel{min-height:40px}.pkh{flex-wrap:wrap}}
 [data-paddsec] input{flex:1;min-width:0;background:var(--surf);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
 </style>
@@ -744,6 +755,7 @@ function stageClass(x){ if(x.closed) return 'closed'; if((x.stage.accepting||(!x
 function originTag(x){ const o=okind(x); if(o==='sam') return ''; const f=(x.origin||{}).file;
   return `<span class="tag org" title="${esc((x.origin||{}).detail||PV[o][1])}">${o==='import'?'Imported'+(f?' from '+esc(clip(f,28)):''):o==='email'?'Forwarded email':'Added by you'}</span>${x.official&&x.official.discrepancies.length?`<span class="tag warn">${plural(x.official.discrepancies.length,'difference')} from SAM.gov</span>`:''}`; }
 function stageTag(x){
+  if(!isSam(x)&&!x.sam_type&&!x.closed) return '';
   const k=stageClass(x);
   const txt = x.closed ? (x.fit.label==='Appears cancelled'?'Cancelled':'Closed') : (x.stage.accepting||(!x.sam_notice_id&&!x.closed)) ? (x.days===null?`${x.stage.label}, deadline not listed`:x.stage.label) : x.stage.key==='presolicitation' ? 'Presolicitation, not taking bids yet' : x.stage.label;
   return `<span class="stg ${k}">${esc(txt)}</span>`;
@@ -891,8 +903,10 @@ function dueKV(x){
   const tm = fmtTime(x.response_deadline_raw);
   return `<div class="kv"><div class="k">${resp?'Response date':'Bids due'}</div><div class="v" style="${u?'color:var(--urgent)':''}">${esc(fmtDate(x.due_date))}</div><div class="s" style="${u?'color:var(--urgent)':''}">${tm&&!resp?tm+' · ':''}${left}</div></div>`;
 }
+const shortSA=t=>String(t||'').replace(/\s*\((FAR|DFARS|HHSAR|GSAR|VAAR)[^)]*\)/i,'').replace(/^Total /,'').replace(/ Set-Aside$/i,'');
+const lead1=(h,b)=>{ let t=String(h||''); if(b&&b.text&&t.includes(b.text)&&t.length>b.text.length+8) t=t.replace(b.text,'').replace(/\s{2,}/g,' ').trim(); return t; };
 function valueKV(x){
-  const v=x.rec.value||{}; const sa = x.set_aside && x.set_aside!=='Full & Open' ? x.set_aside : 'Open to all';
+  const v=x.rec.value||{}; const sa = x.set_aside && x.set_aside!=='Full & Open' ? shortSA(x.set_aside) : (isSam(x)||x.set_aside?'Open to all':'Set-aside not given');
   if(v.kind==='unknown') return `<div class="kv"><div class="k">Set-aside</div><div class="v" style="${x.rec.key==='ineligible'?'color:var(--urgent)':''}">${esc(sa)}</div><div class="s">Value not published</div></div>`;
   return `<div class="kv"><div class="k">${esc(v.label)}</div><div class="v" title="${esc(v.note||'')}">${esc(v.kind==='vehicle_ceiling'?'Not set per job':v.text.replace(' total ceiling for the whole contract vehicle',''))}</div><div class="s">${esc(v.kind==='vehicle_ceiling'?v.text.split(' total')[0]+' total ceiling':sa)}</div></div>`;
 }
@@ -911,7 +925,7 @@ function oppRow(x){
       </div>
       ${dueKV(x)}${valueKV(x)}${fitBlock(x)}
     </div>
-    <div class="foot"><div class="why"><span>${esc(r.headline||'')}</span>${concernTags(x)}</div>
+    <div class="foot"><div class="why"><span class="clamp2">${esc(concernTags(x)?lead1(r.headline,r.blocker):r.headline||'')}</span>${concernTags(x)}</div>
       <div class="acts">
         <label class="pick" title="Select"><input type="checkbox" data-pick="${x.id}" ${sel?'checked':''} aria-label="Select ${esc(x.titleClean)}"></label>
         <button class="btn sm quiet ${S.cmp.includes(x.id)?'on':''}" data-cmp="${x.id}" aria-pressed="${S.cmp.includes(x.id)}" title="Compare">${ic('cmp')}<span class="hide-sm">${S.cmp.includes(x.id)?'Comparing':'Compare'}</span></button>
@@ -1019,10 +1033,11 @@ function improveItems(all,co){
   return out;
 }
 function improveBox(all,co){
-  if(!S.loaded||S.improveHide) return ''; const it=improveItems(all,{...co,...((P.company||{}).co||{})}); if(!it.length) return '';
+  if(!S.loaded||S.improveHide) return ''; if(!P.company){ if(!P.company_err) pageLoad('company', async()=>{ const [co,geo,em,team]=await Promise.all([api('/api/company'),api('/api/settings/geo'),api('/api/settings/email'),api('/api/team').catch(()=>[])]); return {co,geo,em,team}; }); return ''; }
+  const it=improveItems(all,{...co,...((P.company||{}).co||{})}); if(!it.length) return '';
   return `<div class="impv"><div class="sect" style="margin:0"><b>${it.length===1?'One answer':plural(it.length,'answer')} would sharpen this list</b><button class="btn sm quiet icon" data-impvhide aria-label="Hide">${ic('x')}</button></div><ul class="ul2">${it.slice(0,3).map(([k,l,w,st])=>`<li><span class="li-t"><b>${esc(l)}.</b> <span class="muted">${esc(w)}</span></span><button class="btn sm" data-obgo="${st}">Answer</button></li>`).join('')}</ul></div>`;
 }
-document.addEventListener('click',e=>{ const t=e.target.closest('[data-obgo],[data-impvhide]'); if(!t) return; if(t.dataset.obgo){ P.ob=null; P.company=null; P.obStep=+t.dataset.obgo; go('onboarding'); } else { S.improveHide=true; render(); } });
+document.addEventListener('click',e=>{ const t=e.target.closest('[data-obgo],[data-impvhide],[data-filt]'); if(!t) return; if('filt' in t.dataset){ P.filtOpen=!P.filtOpen; render(); return; } if(t.dataset.obgo){ P.ob=null; P.company=null; P.obStep=+t.dataset.obgo; go('onboarding'); } else { S.improveHide=true; render(); } });
 /* When nothing is a strong fit: say why, using the real counts, and point to honest alternatives. */
 function noStrong(all,c){
   const open = all.filter(x=>!x.closed && !x.decided);
@@ -1123,13 +1138,14 @@ function viewOpps(){
     ${S.onlyIds?`<div class="banner info">${ic('spark')}${S.onlyLabel?esc(S.onlyLabel)+': '+plural(S.onlyIds.length,'opportunity','opportunities')+'.':'Showing '+plural(S.onlyIds.length,'opportunity','opportunities')+' from Today.'} <button class="linkbtn" data-clearonly>Show all</button></div>`:''}
     <div class="tabs" role="tablist">${TABS.map(([k,l])=>`<button class="tab ${S.tab===k&&!S.onlyIds?'on':''}" role="tab" aria-selected="${S.tab===k}" data-settab="${k}">${l}<span class="c">${S.loaded?tabCount(k):''}</span></button>`).join('')}</div>
     ${S.tab==='review'&&!S.onlyIds&&S.loaded?(()=>{ const rv=all.filter(x=>bucket(x)==='review'); const g=k=>rv.filter(x=>x.insight_group===k).length; const conf=rv.filter(x=>x.insight_group==='actionable'&&(x.rec.assess||{}).eligibility==='unconfirmed').length;
-      return `<div class="seg" style="margin:-4px 0 14px;flex-wrap:wrap" role="group" aria-label="Show">${[['all','All '+rv.length],...(c.start?[['start','Start here '+c.start]]:[]),...(c.less?[['less','Less certain '+c.less]]:[]),['act_clear','Actionable, no known barrier '+(g('actionable')-conf)],['act_confirm','Actionable, eligibility to confirm '+conf],['uncertain','Uncertain '+g('uncertain')],['blocked','Potentially blocked '+g('blocked')]].map(([k,l])=>`<button class="${(S.rf||'all')===k?'on':''}" data-tab="review" data-rf="${k}">${l}</button>`).join('')}</div>`; })():''}
+      return `<div class="seg segx" style="margin:-4px 0 14px;flex-wrap:wrap" role="group" aria-label="Show">${[['all','All '+rv.length],...(c.start?[['start','Start here '+c.start]]:[]),...(c.less?[['less','Less certain '+c.less]]:[]),['act_clear','Actionable, no known barrier '+(g('actionable')-conf)],['act_confirm','Actionable, eligibility to confirm '+conf],['uncertain','Uncertain '+g('uncertain')],['blocked','Potentially blocked '+g('blocked')]].map(([k,l])=>`<button class="${(S.rf||'all')===k?'on':''}" data-tab="review" data-rf="${k}">${l}</button>`).join('')}</div>`; })():''}
     ${S.tab==='sub'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">Your trade is part of the work, but the main work is something you don't list. These suit subcontracting to the prime contractor, not bidding as the prime.</p>`:''}
     ${S.tab==='checkloc'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">These match your trade, but the notice doesn't say where the work is. Open one to find the site; they're kept apart so they never count as local matches.</p>`:''}
     ${S.tab==='notfit'&&!S.onlyIds?`<p class="muted" style="font-size:13px;margin:-6px 0 12px">Outside your service area, not eligible under your profile, or little overlap with your trade. Kept here so nothing is hidden.</p>`:''}
     ${filterBar()}
-    <div class="tools">
+    <div class="tools ${P.filtOpen?'fo':'fc'}">
       <label class="search">${ic('opps')}<span class="sr">Search</span><input id="q" type="search" placeholder="Search title, agency, place" value="${esc(S.q)}"></label>
+      <button class="btn filt" data-filt aria-expanded="${!!P.filtOpen}">${P.filtOpen?'Hide filters':'Filters'}${active?` (${active})`:''}</button>
       <select class="sel ${S.rf!=='all'?'active':''}" data-f="rf" aria-label="Recommendation">${RF.map(([v,l])=>`<option value="${v}" ${S.rf===v?'selected':''}>${l}</option>`).join('')}</select>
       <select class="sel ${S.stage!=='any'?'active':''}" data-f="stage" aria-label="Stage">${STAGE_FILTERS.map(([v,l])=>`<option value="${v}" ${S.stage===v?'selected':''}>${l}</option>`).join('')}</select>
       <select class="sel ${S.due!=='any'?'active':''}" data-f="due" aria-label="Due within"><option value="any">Due: any time</option><option value="7" ${S.due==='7'?'selected':''}>Due within 7 days</option><option value="14" ${S.due==='14'?'selected':''}>Due within 14 days</option><option value="30" ${S.due==='30'?'selected':''}>Due within 30 days</option></select>
@@ -1537,7 +1553,7 @@ function renderPanel(){
   const same = p.dataset.sel===x.id; p.dataset.sel=x.id;
   const html = `<div class="scroll">
     <div class="ph"><div style="display:flex;gap:6px;flex-wrap:wrap">${stageTag(x)}${am?`<span class="tag warn">${ic('hist')}Amended</span>`:''}${originTag(x)}${x.status!=='new'?`<span class="tag brand">${esc(x.status[0].toUpperCase()+x.status.slice(1))}</span>`:''}</div>
-      <div style="display:flex;gap:4px"><button class="btn sm quiet ${inCmp?'on':''}" data-cmp="${x.id}" aria-pressed="${inCmp}">${ic('cmp')}${inCmp?'Comparing':'Compare'}</button><button class="btn sm quiet ${x.saved?'on':''}" data-save="${x.id}" aria-pressed="${x.saved}">${ic(x.saved?'saved':'save')}${x.saved?'Saved':'Save'}</button><button class="btn sm quiet icon closeP" aria-label="Close">${ic('x')}</button></div></div>
+      <div style="display:flex;gap:4px"><button class="btn sm quiet ${inCmp?'on':''}" data-cmp="${x.id}" aria-pressed="${inCmp}">${ic('cmp')}<span class="lb">${inCmp?'Comparing':'Compare'}</span></button><button class="btn sm quiet ${x.saved?'on':''}" data-save="${x.id}" aria-pressed="${x.saved}">${ic(x.saved?'saved':'save')}<span class="lb">${x.saved?'Saved':'Save'}</span></button><button class="btn sm quiet icon closeP" aria-label="Close">${ic('x')}</button></div></div>
     <h2 id="ptitle">${esc(x.titleClean)}</h2>
     <div class="dsub">${ic('bldg')}${esc(agencyParts(x.agency).slice(-2).join(' · ')||x.agencyShort)}</div>
     ${am?`<div class="amend">${ic('hist')}<span><b>${esc(am.text)}.</b> ${!isSam(x)?'Get the latest amendment from the buyer before you price this.':am.deadline?'Check the amendment on SAM.gov for what else changed.':'Read the latest amendment on SAM.gov before you price this.'}</span></div>`:''}

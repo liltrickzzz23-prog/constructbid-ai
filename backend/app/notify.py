@@ -88,7 +88,8 @@ def facts(o):
     return {"due": o.due_date or "", "time": _time(o.response_deadline_raw or ""), "set_aside": o.set_aside or "", "forms": pick("forms"),
             "amendments": sorted(i["id"][6:] for i in req["items"] if i["id"].startswith("amend_")), "site_visit": [i["quote"][:160] for i in req["items"] if i["cat"] == "site_visit" and i["source"] != "missing"],
             "page_limits": [i["quote"][:160] for i in req["items"] if i["cat"] == "page_limits" and i["source"] != "missing"],
-            "technical": sorted({i["quote"][:220] for i in req["items"] if i["cat"] == "technical" and i.get("quote")}), "bonding": pick("bonding"), "evaluation": pick("evaluation"), "submission": pick("submission")}
+            "technical": sorted({x[:220] for x in G._sentences(o.description_text or o.scope or "") if re.search(r"\b(contractor|vendor|work)\b[^.]{0,60}\b(shall|must|will|includes?)\b", x, re.I)
+                                 and not re.search(r"amendment|set-?aside|site visit|proposals? shall|quotes? shall", x, re.I)}) [:60], "bonding": pick("bonding"), "evaluation": pick("evaluation"), "submission": pick("submission")}
 
 
 def diff_facts(a, b):
@@ -136,6 +137,21 @@ def explain(kind, o, today, due=None, status="", extra=None):
     why = x.pop("why", "") or WHY.get(kind, "")
     c = "" if o is None else " · ".join(v for v in (o.title or "", (o.sam_sol_number or "")) if v)
     return {"contract": c[:260], "why": why, "when": x.pop("when", "") or when, "next": x.pop("next", "") or nxt}
+
+
+def _match_line(r, d, cd):
+    """One or two short sentences: why it matches and the first thing to check."""
+    from app import focus as F, sources as SRC
+    r = SRC.relabel(r, d); f = F.focus(r, d, cd); why = ". ".join(f["why"]) or r.get("label") or "Matches your profile"
+    chk = f["gaps"][:1] or [((r.get("blocker") or {}).get("text") or "").split(". ")[0]]
+    return why + "." + (f" Check first: {chk[0].rstrip('.')}." if chk and chk[0] else "")
+
+
+def _quote(q, pat):
+    """The one sentence of a quoted passage that is about this date, without the scraps around it."""
+    parts = [x.strip(" ;,.\u201c\u201d\"") for x in re.split(r"(?<=[a-z0-9)]\.)\s+(?=[A-Z])|;\s+", q or "") if x.strip(" ;,.")]
+    hit = [x for x in parts if re.search(pat, x, re.I) and re.search(r"\d", x)] or [x for x in parts if re.search(pat, x, re.I)]
+    return (hit or parts or [""])[0][:220]
 
 
 def scan(se, company_id, now=None, force=False):
@@ -236,10 +252,10 @@ def scan(se, company_id, now=None, force=False):
                     xd = _d(x["date"])
                     if not xd or xd < today or (xd - today).days > 7: continue
                     if x["kind"] == "questions" and p["questions"]:
-                        add("questions", o, f"Questions due {_fmt(xd)}: {o.title[:120]}", f"The notice says questions are due {_fmt(xd)}. Notice wording: \"{x.get('quote', '')[:200]}\"", f"q:{o.id}:{x['date']}", x["date"])
+                        add("questions", o, f"Questions due {_fmt(xd)}: {o.title[:120]}", f"Questions are due {_fmt(xd)}. Notice wording: \u201c{_quote(x.get('quote'), 'question|inquir|RFI')}.\u201d", f"q:{o.id}:{x['date']}", x["date"])
                     if x["kind"] == "site_visit" and p["site_visit"]:
                         add("site_visit", o, f"{'Mandatory site visit' if x.get('mandatory') else 'Site visit'} {_fmt(xd)}: {o.title[:120]}",
-                            ("Attendance is required by the notice. " if x.get("mandatory") else "") + f"Notice wording: \"{x.get('quote', '')[:200]}\"", f"sv:{o.id}:{x['date']}", x["date"], why="The notice says you must attend. Offers from firms that didn't can be rejected." if x.get("mandatory") else "")
+                            ("Attendance is required by the notice. " if x.get("mandatory") else "") + f"Notice wording: \u201c{_quote(x.get('quote'), 'site|visit|walk|conference')}.\u201d", f"sv:{o.id}:{x['date']}", x["date"], why="The notice says you must attend. Offers from firms that didn't can be rejected." if x.get("mandatory") else "")
             except Exception as e:
                 print("[NOTIFY] dates skipped", type(e).__name__, str(e)[:100], flush=True)
     # --- new strong matches since the last scan
@@ -254,7 +270,7 @@ def scan(se, company_id, now=None, force=False):
                 d = M.o2d(o); d["stage"] = M.stage_info(d); r = M.rec_for(d, cd, None, None, text=texts.get(o.id) or "")
             except Exception: continue
             if r.get("key") == "strong":
-                add("new_match", o, f"New strong match: {o.title[:120]}", (r.get("headline") or "")[:400], f"new:{o.id}", o.due_date)
+                add("new_match", o, f"New strong match: {o.title[:120]}", _match_line(r, d, cd), f"new:{o.id}", o.due_date)
     # --- documents expiring
     if p["doc_expiry"]:
         for doc in se.query(Document).filter(Document.company_id == company_id).all():

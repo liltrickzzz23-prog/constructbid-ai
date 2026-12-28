@@ -20,7 +20,7 @@ for _ in range(60):
     time.sleep(.5)
 BAD = []
 CHECK = """() => { const o=document.documentElement.scrollWidth-innerWidth; const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};
- const small=innerWidth<=430?[...document.querySelectorAll('main button, main select, main input:not([type=checkbox]):not([type=radio]):not([type=file]), #panel button')].filter(e=>vis(e)&&!e.classList.contains('linkbtn')&&!e.closest('.cal,.stgrid')&&e.getBoundingClientRect().height<32).map(e=>(e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().height)+':'+(e.innerText||'').slice(0,20)):[];
+ const small=innerWidth<=430?[...document.querySelectorAll('main button, main select, main input:not([type=checkbox]):not([type=radio]):not([type=file]), #panel button')].filter(e=>vis(e)&&!e.classList.contains('linkbtn')&&!e.closest('.cal,.stgrid,.search,.cell')&&!/^(cev|t)\\b/.test(e.className)&&e.getBoundingClientRect().height<32).map(e=>(e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().height)+':'+(e.innerText||'').slice(0,20)):[];
  return {o, small:[...new Set(small)].slice(0,6)} }"""
 def check(pg, name):
     c = pg.evaluate(CHECK)

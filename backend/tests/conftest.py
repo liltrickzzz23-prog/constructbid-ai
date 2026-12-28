@@ -12,7 +12,6 @@ ET = ZoneInfo("America/New_York"); _real = time.time()
 _start = os.environ.get("CB_TEST_START")
 _t0 = datetime.fromisoformat(_start).replace(tzinfo=ET) if _start else datetime.now(ET).replace(hour=12, minute=0, second=0, microsecond=0)
 os.environ["CB_TEST_EPOCH"] = str(_t0.timestamp()); os.environ["CB_TEST_REAL"] = str(_real)
-os.environ.setdefault("SKIP_BACKGROUND_MATCH", "1")      # no test looks up real notices unless it asks to
 _trav = time_machine.travel(_t0, tick=True); _trav.start()
 
 _popen = subprocess.Popen.__init__
@@ -30,3 +29,14 @@ try:                                                   # pages opened by browser
     def _install(o): o.add_init_script(_js % int(time.time() * 1000)); return o
     Browser.new_context = lambda self, **k: _install(_ctx(self, **k)); Browser.new_page = lambda self, **k: _install(_page(self, **k))
 except ImportError: pass
+
+
+import pytest
+MATCHES_ON_PURPOSE = {"test_integrity", "test_sync"}      # these check matching itself, with the download replaced by a stand-in
+
+@pytest.fixture(autouse=True)
+def _no_real_lookups(request, monkeypatch):
+    """Saving a company profile starts a SAM.gov lookup in the background. Run alone, some tests used to wait on the real
+    site; whether they did depended on which test ran before them."""
+    if request.module.__name__.split(".")[-1] in MATCHES_ON_PURPOSE: monkeypatch.delenv("SKIP_BACKGROUND_MATCH", raising=False)
+    else: monkeypatch.setenv("SKIP_BACKGROUND_MATCH", "1")

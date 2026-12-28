@@ -228,7 +228,7 @@ function markerList(cur){
     return `<div class="mk"><span class="tag ${m[1]==='ADD'?'urgent':'warn'}">${m[1]==='ADD'?'Write':claim?'Unsupported claim':'Confirm'}</span><span class="mkt">${esc(clip(m[2].replace(/\s*\(unsupported [^)]*\)\s*$/,''),200))}</span>
       <span class="mka">${m[1]==='ADD'?`<button class="btn sm quiet" data-mk="${i}" data-mka="drop">Leave out</button>`:claim?`<button class="btn sm" data-mk="${i}" data-mka="keep">It's true, keep it</button><button class="btn sm quiet" data-mk="${i}" data-mka="drop">Delete it</button>`:`<button class="btn sm" data-mk="${i}" data-mka="ok">Confirmed</button>`}</span></div>`; }).join('')}</div>`;
 }
-const stageStrip=d=>`<ol class="stg" aria-label="Where this proposal stands">${d.pack.stages.map(x=>`<li class="${x.done?'done':''}"><span class="sti">${x.done?ic('check'):''}</span><div><b>${esc(x.label)}</b><span>${esc(x.text)}</span></div></li>`).join('')}</ol>`;
+const stageStrip=d=>`<ol class="pstg" aria-label="Where this proposal stands">${d.pack.stages.map(x=>`<li class="${x.done?'done':''}"><span class="sti">${x.done?ic('check'):''}</span><div><b>${esc(x.label)}</b><span>${esc(x.text)}</span></div></li>`).join('')}</ol>`;
 function readyTab(d,dr){
   const r=d.readiness; const pr=r.progress; const pct=pr.total?Math.round(100*pr.done/pr.total):0;
   const open=r.groups.filter(g=>g.mandatory&&g.items.length), done=r.groups.filter(g=>g.mandatory&&!g.items.length), rest=r.groups.filter(g=>!g.mandatory&&g.items.length);
@@ -302,7 +302,7 @@ function viewProposal(){
   const subSt=d.status==='submitted'?`<span class="tag brand">Submitted ${esc(fmtD(d.submitted_at))}</span>${r.blocking?`<span class="muted">${plural(r.blocking,'item')} were still open in ConstructBid</span>`:''}`:`<span class="tag ${PSTAT[d.status][1]}">${PSTAT[d.status][0]}</span>`;
   const dl=rv.deadline.days_left; const ttl=dr.title.replace(/^(Proposal|Quote|Bid): /,'');
   const head=`<div class="top ptop"><div style="min-width:0;flex:1"><div class="crumbs"><button class="linkbtn" data-go="props">← Proposals</button><span class="muted">${esc((KINDW[d.kind]||'proposal').replace(/^./,c=>c.toUpperCase()))}</span>${subSt}</div>
-      <h1 class="ptitle ${P.ptOpen?'':'clampt'}" id="ptitle">${esc(ttl)}</h1>${ttl.length>70?`<button class="linkbtn ptmore" data-ptmore aria-expanded="${!!P.ptOpen}">${P.ptOpen?'Show less':'Show full title'}</button>`:''}<div class="sub">${rv.deadline.due||d.opportunity.due_date?`Due ${esc(fmtD(d.opportunity.due_date))}${dl!=null?(dl<0?' (passed)':dl===0?' (today)':` (${plural(dl,'day')} left)`):''}`:'No deadline listed'}${rv.sol_number?' · '+esc(rv.sol_number):''} · <button class="linkbtn" data-open="${d.opportunity.id}">Contract details</button></div></div>
+      <h1 class="ptitle ${P.ptOpen?'':'clampt'}" id="ptitle">${esc(ttl)}</h1>${ttl.length>(innerWidth<600?44:90)?`<button class="linkbtn ptmore" data-ptmore aria-expanded="${!!P.ptOpen}">${P.ptOpen?'Show less':'Show full title'}</button>`:''}<div class="sub">${rv.deadline.due||d.opportunity.due_date?`Due ${esc(fmtD(d.opportunity.due_date))}${dl!=null?(dl<0?' (passed)':dl===0?' (today)':` (${plural(dl,'day')} left)`):''}`:'No deadline listed'}${rv.sol_number?' · '+esc(rv.sol_number):''} · <button class="linkbtn" data-open="${d.opportunity.id}">Contract details</button></div></div>
     <div class="acts psv"><span class="muted" id="psaveState" style="font-size:12.5px">${dr.dirty?'Unsaved changes':'Saved '+fmtD(d.updated_at)}</span><button class="btn primary" data-psave ${P.psaving?'disabled':''}>Save</button></div></div>
     ${P.pconflict?`<div class="banner">${ic('alert')}This proposal was saved in another window. Your text is still here. <button class="linkbtn" data-preload>Load the latest version</button> (copy anything you need first).</div>`:''}
     ${d.requirements_changed?`<div class="banner">${ic('alert')}The solicitation changed since you started (deadline, amendment, forms or requirements). Your text was not changed. Check the Requirements step.</div>`:''}
@@ -313,8 +313,8 @@ function viewProposal(){
 
 /* ---------- notifications ---------- */
 const NK={new_match:'New match',deadline:'Deadline',questions:'Questions',site_visit:'Site visit',amendment:'Amendment',deadline_moved:'Deadline changed',cancelled:'Cancelled',changed:'Updated',doc_expiry:'Document',task_due:'Task'};
-const nbody=t=>{ const L=String(t||'').split('\n'); const head=L.filter(l=>!l.startsWith('- ')); const items=L.filter(l=>l.startsWith('- '));
-  return `<p style="margin:4px 0 0;font-size:13.5px">${esc(head.join(' '))}</p>${items.length?`<ul class="ul2" style="margin:4px 0 0">${items.map(l=>`<li><span class="li-t">${esc(l.slice(2))}</span></li>`).join('')}</ul>`:''}`; };
+const nbody=t=>{ const L=String(t||'').split('\n').filter(Boolean); let h='',ul=[]; const fl=()=>{ if(ul.length){ h+=`<ul class="ul2 nul">${ul.map(l=>`<li><span class="li-t">${esc(l)}</span></li>`).join('')}</ul>`; ul=[]; } };
+  L.forEach(l=>{ if(l.startsWith('- ')) ul.push(l.slice(2)); else { fl(); h+=`<p style="margin:4px 0 0;font-size:13.5px">${esc(l)}</p>`; } }); fl(); return h; };
 const ntitle=x=>{ const c=(x.detail||{}).contract; if(!c||!x.opportunity_id) return x.title; const i=x.title.indexOf(': '); return i>0&&x.kind!=='task_due'?x.title.slice(0,i):x.title; };
 const ndetail=x=>{ const d=x.detail||{}; const L=[['Contract',d.contract],['Why it matters',d.why],['By when',d.when],['Do next',d.next]].filter(([,v])=>v); return L.length?`<dl class="ndl">${L.map(([k,v])=>`<div class="${k==='Do next'?'nn':''}"><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`:''; };
 const nfilter=(L,k)=>L.filter(x=>k==='unread'?!x.read&&!x.superseded:k==='all'||NIN[k].includes(x.kind));

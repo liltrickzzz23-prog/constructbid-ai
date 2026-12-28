@@ -22,7 +22,7 @@ Test names: `v3` = tests/test_zz_v3.py, `e2e3` = tests/test_zz_e2e_v3.py (browse
 (browser), `cons` = tests/test_zz_checker_consistency.py, `assess` = tests/test_assess.py,
 `integ` = tests/test_integrity.py, `scroll` = tests/test_zz_browser_scroll.py, `pg` = tests/test_zz_propgen.py,
 `life` = tests/test_zz_lifecycle.py (browser), `n2` = tests/test_zz_notify2.py, `resp` = tests/test_zz_responsive.py (browser),
-`wf` = tests/test_zz_walkfix.py, `walk` = backend/scripts/staging_walk.py run on deployed staging (real Chromium, four fictional companies).
+`wf` = tests/test_zz_walkfix.py, `src` = tests/test_zz_sources.py, `pop` = tests/test_zz_populated.py (browser), `walk` = backend/scripts/staging_walk.py run on deployed staging (real Chromium, four fictional companies).
 
 ## B. Benchmark protection
 
@@ -151,7 +151,30 @@ Test names: `v3` = tests/test_zz_v3.py, `e2e3` = tests/test_zz_e2e_v3.py (browse
 | M7 | 1 | A ZIP distance never establishes eligibility; a missing value never becomes a financial determination | Implied | Mileage rules stay "confirm"; missing bonding is "add your bonding", never a blocker | VC | `walk` RULE lines PASS for all four accounts; `wf` | ZIP centroids, straight line |
 | M8 | 1 | Every bonding requirement in the notice is read, including amounts without "single" or "aggregate" and bid/performance bond mentions | Some dropped | See M5 | VC | `wf`; `walk` | Wording outside the patterns can still be missed; the panel says to confirm with the surety |
 
-## Counts (re-audited Dec 26 against the eight conditions, counted from the tables above)
+## C4. Added in cycle 4 (Dec 28, 16:55 ET product-quality assignment)
+
+| ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
+|---|---|---|---|---|---|---|---|
+| Q1 | 1 | Source labels: official, award, imported, entered, profile, confirmed, calculated, AI, missing, confirm. An import never inherits an official label | One “Verified” label for any field | app/sources.py is the single definition; every check, card, panel, requirement, calendar entry, alert and CSV export uses it; comparisons say what they compared | VC | `src`; `pop`; `walk` founder labels line | Records matched by solicitation number only. A different number for the same job isn't matched |
+| Q2 | 1 | An import that matches an official notice keeps both values and shows differences | Not done | official_matches, use/restore per field, previous value kept | VC | `src`; not shown in the demo company because adding notices to staging could touch benchmark data | Needs the official notice stored in ConstructBid |
+| Q3 | 1 | Requested font, size and margins everywhere, exceptions only when stated | Table 1 point small, headers 8.5 | app/docfmt.py; Word export sets all text, tables, headers and footers | VC | `src`; demo files checked with check_docx and page by page | The app can't see formatting rules that are only in attachments |
+| Q4 | 1 | Honest PDF: substitutions disclosed, finished file checked | Claimed the solicitation's font | Print view and Export step say to use Word's Save as PDF; Check a finished file reads fonts, embedding, sizes, pages | VC | `src`; demo print PDF reports LiberationSerif substituted | No Times New Roman PDF was produced here: the font isn't licensed for this environment |
+| Q5 | 1 | Submission package: true status per document, ZIP and contents list | Forms ticked ready were called included | app/package.py, Package step, package.zip, one file or one per volume | VC | `src`; `pop`; `walk` | Documents named only in attachments must be added by hand |
+| Q6 | 1 | Prose reads like a contractor wrote it; schedule, lead time, crew, price and scope agree | “We will” on every line; 4-week lead time ignored | compose/steps in propgen, app/consistency.py with confirm-or-fix items | VC | `src`; `pg`; demo examples | Rules, not judgment: unusual phrasing in notes can still read roughly |
+| Q7 | 1 | Past performance ranked by similarity; confidential never added automatically | Unranked list | rank_pp with reasons and cautions | VC | `src` | Keyword based |
+| Q8 | 1 | Less repeated entry | Draft each section one by one | Draft all empty sections; amendments answered once; company answers reused | VC | `src`; qa/demo_proposals.py effort.json | Time figures are an estimate, not a user study |
+| Q9 | 1 | Setup covers trades, services, states, ZIP, travel, role, size, bonding, small business, certifications, with don't know and not applicable | 5 basic steps | Searchable trades, one reason per question, answers saved per step, unknown answers stored | VC | `src`; `scroll`; qa/screens.py for four contractor types | none |
+| Q10 | 1 | A short starting list; uncertain matches labeled and filtered, never hidden | 186 “worth reviewing” for a minimal profile | app/focus.py after the engine; at most 10; Less certain filter | VC | `src`; `pop`; `walk` starting list lines | General rules, not measured against judged samples yet |
+| Q11 | 1 | Phone layout with full data | Tested with nearly empty accounts | Compact header, collapsed filters, readiness summary, clamped titles | VC | `pop`; qa/screens.py 0 problems at 7 widths, light and dark | none |
+| Q12 | 1 | Each notification says what, which contract, why, when and what next | Headline and body | notify.explain, tabs, mark one read, email preview | VC | `src`; `n2`; `pop`; `walk` | Email delivery stays off |
+| Q13 | 1 | Test runs can't fail by crossing midnight or by reaching real sites | 4 failures on Dec 26 | tests/conftest.py: one clock from noon Eastern for tests, servers and pages; no background lookups | VC | clean full run | none |
+| Q14 | 1 | Founder walkthrough company, fictional and isolated | None | scripts/founder_demo.py, third button on the preview page, banner | VC | `src`; `walk` | Rebuilt on every staging deploy, which resets changes made in it |
+
+## Counts, Dec 28
+- Total requirements: 86 (72 earlier plus 14 new in C4). Verified complete: 77. Verification outstanding: 4 (B4, B5, B6, B8).
+  Partially implemented: 2 (S1, B10). Blocked by external dependency: 1 (R8). Deferred: 2 (R10, S3). Not implemented: 0.
+
+## Counts, Dec 26 (re-audited against the eight conditions, counted from the tables above)
 - Total requirements: 72 (58 earlier plus 14 new in C3; no ID was removed or renumbered).
 - Verified complete: 63. Implemented, verification outstanding: 4 (B4, B5, B6, B8: they complete when the scheduled
   benchmark tasks run). Partially implemented: 2 (S1, B10). Blocked by external dependency: 1 (R8).

@@ -120,7 +120,7 @@ def test_checker_three_steps_then_signup_carries_answers(server):
         pg.click("#signupForm button.btn.primary")
         pg.wait_for_selector(".obwrap h2", timeout=20000)
         txt = pg.inner_text(".obwrap")
-        assert "Certifications and bonding" in txt and "from your market check" in txt     # name, work and states are not asked again
+        assert "What jobs do you want" in txt and "2,000,000" in pg.input_value("#obBond") and "from your market check" in txt     # name, work and states are not asked again
         tok = pg.evaluate("() => localStorage.getItem('cb_token')")
         co = httpx.get(server + "/api/company", headers={"Authorization": "Bearer " + tok}).json()
         assert co["naics"] == ["238220"] and co["regions"] == ["VA", "MD"] and co["certifications"] == ["SDVOSB"] and co["bonding_capacity"] == 2000000
