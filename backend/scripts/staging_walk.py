@@ -39,8 +39,14 @@ def setup(M):
     from datetime import datetime, timedelta
     se = SessionLocal(); pw = {}
     try:
-        late = se.query(Opportunity).filter(Opportunity.sam_posted_date >= "2026-12-22").count()
-        P("holdout guard: notices posted on or after 2026-12-22 in staging:", late)
+        q = se.query(Opportunity).filter(Opportunity.sam_posted_date >= "2026-12-22")
+        from sqlalchemy import func as F_
+        demo = q.filter(Opportunity.company_id == "co-demo-tidewater", Opportunity.sam_notice_id.is_(None), Opportunity.title.like("%(fictional)%")).count()   # made-up records, no notice behind them
+        late = q.count() - demo
+        from app.database import PublicNotice
+        stored = se.query(PublicNotice).filter(PublicNotice.posted_date >= "2026-12-22").count()
+        P("holdout guard: real records posted on or after 2026-12-22 in staging:", late, "| stored public notices:", stored, "| fictional demo records:", demo)
+        late += stored
         if late: P("STOP: staging holds holdout-period notices"); return None
         for k in ACCOUNTS:   # earlier runs of this script only
             cid = f"co-walk-{k}"
