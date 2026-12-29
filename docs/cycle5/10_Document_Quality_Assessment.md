@@ -11,8 +11,8 @@ Nothing here means a proposal is compliant or likely to win. These are fictional
 
 | | 1. Simple quote | 2. Technical and price | 3. Multi-volume | 4. Amended |
 |---|---|---|---|---|
-| Pages | 2 | 7 | 11 in 4 files | @@P4@@ |
-| Independent checks passed | 14 of 14 | 14 of 14 | 25 of 25 | @@C4@@ |
+| Pages | 2 | 7 | 11 in 4 files | 7 |
+| Independent checks passed | 14 of 14 | 14 of 14 | 25 of 25 | 15 of 15 |
 | Price | $48,250.00 | $548,700.00 | $1,500,000.00 | $687,100.00 |
 | Stock phrases found ("pleased to", "committed to" and similar) | 0 | 0 | 0 | 0 |
 | Professional look | Good | Good | Good | Good |
@@ -53,13 +53,14 @@ Outside the app, by opening the downloaded ZIP: every price line multiplied and 
 
 - **Good:** the amendment changed the deadline, scope, price rules, a form and the page limit. All seven changes were listed with the sections they affect. **Both final downloads were refused** until each was handled.
 - **Good:** the new work appears in the approach, the new unit price in the table, the total is right, and the amendment is acknowledged in the letter, the forms and the table.
-- **Weak:** the work must happen during the summer break. The schedule counts days from notice to proceed and never says how that fits a summer. **The app doesn't notice calendar limits like this. A contractor could miss it.**
+- **Fixed this cycle:** the work must happen during the summer break, but the schedule only counted days from notice to proceed. I noticed that while reading it as a reviewer. The app now spots calendar limits like this and won't finish until the contractor says how the work fits.
 
 # Missing answers, conflicts and late changes
 
 | Situation | What happens |
 |---|---|
 | A question is left blank | A highlighted gap. The final file is refused |
+| Work is limited to a season and the schedule doesn't mention it | Flagged. Final refused until it's answered |
 | Phases add up to more days than allowed | Flagged. Final refused until it's explained |
 | A price line has no price | No total is shown. Final refused |
 | The contractor types a claim nothing supports ("fully insured") | Flagged as unsupported |
@@ -70,7 +71,7 @@ Outside the app, by opening the downloaded ZIP: every price line multiplied and 
 # Still not good enough
 
 1. **It can't judge substance.** Short answers give a short proposal. It doesn't say "this is too thin to compete".
-2. **Calendar limits** (summer only, before a date, outside school hours) aren't compared with the schedule.
+2. **Calendar limits** are now noticed, but only in common wording ("during the summer break"). An unusual one could slip through.
 3. **PDF.** The app gives Word files and a print page. The PDFs here were made from the Word files with LibreOffice. The contractor needs to save their own from Word and check it.
 4. **Agency forms** (SF 1442, SF 1449, bond forms) aren't filled in. The PDFs in these packages are stand-ins.
 5. **Attachments.** Requirements found only in drawings or specifications won't appear unless the contractor adds them.

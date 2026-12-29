@@ -144,9 +144,11 @@ def allowed(cid):
     v = os.environ.get("DC_COMPANIES", "").strip(); return not v or cid in v.split(",")
 
 
+CLOSED_LIST = re.compile(r"\b(?:BOA|qualified|pre-?qualified|approved)\s+(?:vendors?|contractors?)\b[^)]*\bonly\b|\bBOA\b", re.I)
 def fits(r, cd):
     """Whether this company does this work, from its own trades and services against DC's title and commodity lines."""
     from app import trades as TR
+    if CLOSED_LIST.search(r["title"] or ""): return False           # DC says only vendors already on its list may answer
     regs = [str(x).strip().upper() for x in cd.get("regions") or []]
     if not ({"DC", "NATIONWIDE", "DISTRICT OF COLUMBIA"} & set(regs)): return False
     prim = set(); T = TR.company_trades(cd)

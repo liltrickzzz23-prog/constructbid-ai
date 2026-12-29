@@ -70,3 +70,10 @@ def test_off_by_default_everywhere(monkeypatch):
     monkeypatch.delenv("DC_SOURCE"); h = acct(); assert client.get("/api/sources", headers=h).json()["dc"] == {"on": False}; se = D.SessionLocal(); assert not DC.due(se); se.close()
 def test_federal_data_is_untouched():
     se = D.SessionLocal(); a = se.query(D.PublicNotice).count(); se.close(); go([row()]); se = D.SessionLocal(); assert se.query(D.PublicNotice).count() == a; se.close()
+
+
+def test_work_for_an_approved_list_is_not_offered_to_everyone():
+    from app import dcsource as DCS
+    T = lambda t: bool(DCS.CLOSED_LIST.search(t))
+    assert all(T(x) for x in ("RFTOB Batch 2603 Interior (BOA Vendors Only)", "DHCD Small Building Program 2711 Qst SE (DHCD Qualified Vendors Only)", "FY27-DHCD-SFRRP Batch 2701-Roofing (Set-aside BOA Contractors Only)"))
+    assert not any(T(x) for x in ("11th Street Bridge Park", "FY26 - Gym Room Painting", "FY26-DHCD-RFQqu for Roofing Replacement Services on DC Single Family Homes"))
