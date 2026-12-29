@@ -24,11 +24,41 @@ Approved by Mac on Dec 29, 2026: STORE_ALL_NOTICES=1 on the production web servi
 Clean start, tables verified, email mode off, no staged changes, one matching round (0 added), 0 customer emails, 0 alerts,
 0 opportunities added. Configuration identical apart from the one variable.
 
-## First full import
-Not yet run when this was written. The restart moved the six-hour loop, so it is expected about 17:56 UTC Dec 29 (it was
-about 15:44 before the restart). Verification is scheduled for 18:41 UTC. Baseline: 177 of 322 window construction notices
-stored, 145 missing (posted Dec 22 to 27). Small gap until then: a customer who adds a new trade before the first full import
-waits for that import instead of getting a targeted one.
+## First full import (verified Dec 29, 18:43 UTC, read only)
+
+| Measure | Before | After |
+|---|---|---|
+| Import | trade filter, 30 codes | every notice, success, 17:56:09 to 17:56:51 UTC |
+| File rows / kept | 71,619 / 14,625 (Dec 28) | 72,397 / 72,397; 0 skipped, 0 parse errors |
+| New / updated / unchanged / marked inactive | 5 / 0 / 14,620 / 20 (Dec 28) | 57,795 / 0 / 14,602 / 23; pruned 0 |
+| Processing time inside the import | 5.3 s | 27.4 s (43 s with the download) |
+| Rows in public_notices | 15,942 | 73,737 (72,396 active, 1,341 inactive) |
+| Database | 72,619,711 bytes | 241,841,855 bytes |
+| Notices table with indexes | 46,268,416 bytes | 215,400,448 bytes |
+| WAL | 67.1 MB | 218.1 MB |
+| Volume used of 2 GB | 310.5 MB (15%) | 632.3 MB (31%) |
+| Web memory peak | 102 MiB at rest | 329 MiB for one minute, then 116 MiB |
+| Database memory / CPU peak | 131 MB / near zero | 651 MB of 8 GB / 0.13 vCPU |
+
+- Alerts 0, errors 0. Opportunities added 47, outside the company's trade codes 0. Emails: 3 suppressed (mode off), none sent.
+- The import still runs on production's main loop (fixed on improve-v2 only), so its 27 s of work, up from about 5 s, can hold up visitors
+  once a day. Nobody was on the site at that minute; the block is inferred from the code and was not observed.
+
+### The 145
+By count, never by opening a notice. Posted Dec 22 to 27: 177 stored before, 144 arrived, 321 stored now. Today's public file holds 321 for
+those days, day by day the same as production. Archived for those days and not in production: 3, all already known. So 144 of 145 are recovered
+and 1 is unaccounted for: it is in neither public file. Counts can't show whether it was withdrawn or replaced.
+
+### Gaps that remain
+- Every posting day from Dec 8 to 28 now matches the public file exactly, for construction and for all notices.
+- 122 construction notices posted Dec 8 to 23 were archived before full collection and are not in production (including the 3 above). They are
+  in SAM.gov's archive file. Loading them would be a production backfill, which is not approved.
+- A notice posted and archived between two daily files can still be missed.
+
+### Storage projection from this import
+2,926 bytes a notice and about 994 notices a day (postings Dec 8 to 21 still in the file, so slightly low) is 2.9 MB a day. Without any cleanup:
+about 0.9 GB at 90 days, 1.2 GB at 180 and 1.7 GB at one year; 60% in about 200 days, 75% in about 300. The 180-day text cleanup should
+hold the one-year figure nearer the earlier 1.3 to 1.5 GB, which has not been tested yet. A week of real growth will firm this up.
 
 ## Holdout note
 On Dec 28 the staging walk edited a test company's profile, which triggered the app's normal targeted import on staging. It
