@@ -7,7 +7,8 @@ company's profile. Company opportunities, statuses, notes and checklists stay pr
 Every run is recorded in sync_runs. A run that works and finds nothing new is `success_zero`, never `failed`.
 Credentials never appear in logs, errors or the interface (see redact()).
 """
-import os, re, io, csv, uuid, json, asyncio, tempfile, time
+import os, re, io, csv, uuid, json, asyncio, tempfile, time, threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, date
 import httpx
 import hashlib
@@ -24,6 +25,37 @@ KEY_ROTATE_DAYS = 90
 # Store every notice (about 220 MB today) or only notices in NAICS codes some customer uses (default; about a fifth of that).
 STORE_ALL = os.environ.get("STORE_ALL_NOTICES", "") == "1"
 _extract_lock = asyncio.Lock()
+
+# ---------------- Heavy work off the event loop ----------------
+# Reading SAM.gov's file and matching a company take seconds of pure CPU. On the event loop that stops every page for
+# every visitor, so both run in their own small thread pools. Rules that keep this safe:
+#  - each job opens and closes its OWN database session inside the thread; a session is never used from two threads
+#  - one import thread (imports are already one at a time) and a few matching threads, so connections stay bounded
+#  - one match at a time for each company, so two can never add the same notice twice
+_import_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sam-import")
+_match_pool = ThreadPoolExecutor(max_workers=int(os.environ.get("MATCH_THREADS", "3")), thread_name_prefix="match")
+_match_locks = {}
+_match_locks_guard = threading.Lock()
+
+async def in_import_thread(fn, *args, **kw):
+    """Run fn(session, ...) in the import thread with a session of its own."""
+    def job():
+        se = SessionLocal()
+        try: return fn(se, *args, **kw)
+        except BaseException: se.rollback(); raise
+        finally: se.close()
+    return await asyncio.get_running_loop().run_in_executor(_import_pool, job)
+
+async def match_off_loop(cid, fn):
+    """fn(session) in a worker thread: own session, one at a time per company, committed before the next one starts."""
+    with _match_locks_guard: lock = _match_locks.setdefault(cid, threading.Lock())
+    def job():
+        with lock:
+            se = SessionLocal()
+            try: r = fn(se); se.commit(); return r
+            except BaseException: se.rollback(); raise
+            finally: se.close()
+    return await asyncio.get_running_loop().run_in_executor(_match_pool, job)
 
 def redact(s):
     s = str(s or "")
@@ -359,13 +391,14 @@ async def _run_extract_sync(trigger, add_naics):
             await alert(se, "extract_failed", f"Daily SAM.gov file download failed ({kind}): {detail}. Customers still see the last good data.")
             return {"id": run.id, "status": run.status}
         t0 = time.time()
-        v = await asyncio.to_thread(validate_extract, se, tmp.name, info.get("last_modified"))      # reading a file of 70,000 notices must not freeze the site
+        v = await in_import_thread(validate_extract, tmp.name, info.get("last_modified"))      # reading a file of 70,000 notices must not freeze the site
         nf = None if STORE_ALL else (set(add_naics) if add_naics else all_company_naics(se))
-        counts = await asyncio.to_thread(import_extract_file, se, tmp.name, naics_filter=nf, deactivate=v["deactivate"] and not add_naics)
+        se.commit()                     # give this connection back while the import thread uses its own
+        counts = await in_import_thread(import_extract_file, tmp.name, naics_filter=nf, deactivate=v["deactivate"] and not add_naics)
         if nf is not None: counts["naics_filter"] = sorted(nf)
         counts.update(file_bytes=info.get("bytes"), file_last_modified=info.get("last_modified"), seconds=round(time.time() - t0, 1),
                       parse_errors=v["parse_errors"], previous_rows=v["previous_rows"], same_file_as_last=v["same_file"])
-        try: counts["pruned"] = await asyncio.to_thread(prune_inactive, se)
+        try: counts["pruned"] = await in_import_thread(prune_inactive)
         except Exception: se.rollback()
         prev_ok = se.query(SyncRun).filter(SyncRun.kind == "extract", SyncRun.status.in_(["success", "success_zero"]), SyncRun.id != run.id).order_by(SyncRun.started_at.desc()).first()
         failed_since = se.query(SyncRun).filter(SyncRun.kind == "extract", SyncRun.status == "failed",

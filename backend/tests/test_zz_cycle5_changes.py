@@ -84,7 +84,7 @@ def test_a_submitted_proposal_keeps_its_record_and_open_items_need_a_yes():
     h, c = acct(); oid, pid = ready(h, c); new = (T + timedelta(days=30)).isoformat(); edit(oid, due_date=new, response_deadline_raw=new + "T14:00:00-05:00")
     r = client.post(f"/api/proposals/{pid}/submitted", headers=h, json={"submitted_at": T.isoformat()}); assert r.status_code == 409 and r.json()["detail"]["code"] == "open_items" and "deadline" in r.json()["detail"]["items"][0].lower()
     assert client.post(f"/api/proposals/{pid}/submitted", headers=h, json={"submitted_at": T.isoformat(), "method": "Email", "acknowledge_open": True}).status_code == 200
-    g = get(h, pid); s = g["submissions"][0]; assert g["status"] == "submitted" and s["open_count"] == 1 and s["total"] == 48250.0
+    g = get(h, pid); s = g["submissions"][0]; assert g["status"] == "submitted" and sum("deadline" in x.lower() for x in s["open_items"]) == 1 and any("Representations" in x for x in s["open_items"]) and s["total"] == 48250.0
     edit(oid, description_text=HVAC_RFQ_TEXT + " Amendment 0009 is issued."); g2 = get(h, pid); assert g2["submissions"] == g["submissions"] and g2["sections"] == g["sections"] and g2["open_changes"]
     assert any("As recorded submitted" in (v["note"] or "") for v in client.get(f"/api/proposals/{pid}/versions", headers=h).json())
 
@@ -100,9 +100,10 @@ def test_planned_delivery_is_never_reported_as_sent():
     g = put(h, pid, package={bg: {"status": "separate"}}); assert not R(g)["planned"] and R(g)["next"] == ["Say how and when you will send it"]
     g = put(h, pid, package={bg: {"status": "separate", "method": "courier", "by": (T + timedelta(days=5)).isoformat()}}); r = R(g)
     assert r["planned"] and not r["settled"] and not r["facts"]["delivered"] and len(grp(g, "deliveries")) == 1 and next(s for s in g["pack"]["stages"] if s["id"] == "external")["done"] is False
-    t = man(); assert "PLANNED TO GO SEPARATELY, NOT CONFIRMED AS SENT" in t and "SENT SEPARATELY, CONFIRMED" not in t
+    t = man(); assert "PLANNED TO GO SEPARATELY, NOT CONFIRMED AS SENT" in t and "SENT SEPARATELY" not in t
     g = put(h, pid, package={bg: {"status": "delivered", "method": "courier", "sent_on": (T + timedelta(days=2)).isoformat()}}); assert R(g)["state"] == "separate"                       # a future date isn't a delivery
-    g = put(h, pid, package={bg: {"status": "delivered", "method": "courier", "sent_on": T.isoformat(), "ref": "1Z999"}}); assert R(g)["settled"] and R(g)["facts"]["delivered"] and "1Z999" in man() and not grp(g, "deliveries")
+    g = put(h, pid, package={bg: {"status": "delivered", "method": "courier", "sent_on": T.isoformat(), "ref": "1Z999"}}); assert R(g)["settled"] and R(g)["standing"] == "dispatched" and not R(g)["facts"]["delivered"] and "1Z999" in man() and "Receipt is not confirmed" in man() and len(grp(g, "deliveries")) == 1
+    g = put(h, pid, package={bg: {"status": "delivered", "method": "courier", "sent_on": T.isoformat(), "received_on": T.isoformat(), "ref": "1Z999"}}); assert R(g)["standing"] == "delivered" and R(g)["facts"]["delivered"] and "DELIVERY CONFIRMED BY YOU" in man() and not grp(g, "deliveries")
 
 BASE = {"phases": "submittals and mobilization, 35 days; roof installation, 50 days; closeout, 10 days", "long_lead": "TPO membrane, four weeks after submittal approval"}
 def test_lead_time_after_approval_gives_the_day_approval_is_needed():

@@ -33,7 +33,7 @@ def c2d(c):
     "trial_ends_at":c.trial_ends_at.isoformat() if c.trial_ends_at else None,
     "work_types":getattr(c,"work_types",None) or [],"business_zip":getattr(c,"business_zip",None) or "","aggregate_bonding":getattr(c,"aggregate_bonding",None) or 0,
     "pref_min_value":getattr(c,"pref_min_value",None) or 0,"pref_max_value":getattr(c,"pref_max_value",None) or 0,"role_pref":getattr(c,"role_pref",None) or "",
-    "small_business":getattr(c,"small_business",None),"uei":getattr(c,"uei",None) or "","cage_code":getattr(c,"cage_code",None) or "","website":getattr(c,"website",None) or "","max_travel_miles":getattr(c,"max_travel_miles",None) or 0,"profile_notes":getattr(c,"profile_notes",None) or {}}
+    "small_business":getattr(c,"small_business",None),"verified":getattr(c,"verified",None),"uei":getattr(c,"uei",None) or "","cage_code":getattr(c,"cage_code",None) or "","website":getattr(c,"website",None) or "","max_travel_miles":getattr(c,"max_travel_miles",None) or 0,"profile_notes":getattr(c,"profile_notes",None) or {}}
 NOTIFY_FROM=os.environ.get("NOTIFY_FROM","ConstructBid AI <onboarding@resend.dev>")   # notifications@constructbidai.com once the domain is verified
 SUPPORT_EMAIL=os.environ.get("SUPPORT_EMAIL","")                                         # support@constructbidai.com, used as reply-to
 
@@ -512,13 +512,6 @@ async def ar_loop():
         ars["next_run"]=(datetime.utcnow()+timedelta(hours=ARH)).isoformat()
         await asyncio.sleep(ARH*3600)
 
-_match_locks={}
-def _match_locked(se,cd,since,recovery):
-    """One match at a time for each company, saved before the next one starts, so two can't add the same notice twice."""
-    from app import sync as SYNC
-    with _match_locks.setdefault(cd["id"],threading.Lock()):
-        r=SYNC.match_company(se,cd,upsert_notices,since=since,recovery=recovery);se.commit();return r
-
 async def run_matching(se,trigger="scheduled",company_ids=None):
     """Match the central SAM.gov data to each company that has active access.
     - Without access (trial ended, cancelled): no new matches or notifications; matching is marked paused.
@@ -539,9 +532,9 @@ async def run_matching(se,trigger="scheduled",company_ids=None):
             if not cd.get("naics"):se.commit();continue
             backfill=not cs.first_matched_at or bool(cs.paused_since)
             since=None if backfill else (cs.last_success_at-timedelta(hours=2) if cs.last_success_at else None)
-            cs.last_attempt_at=datetime.utcnow()
+            cs.last_attempt_at=datetime.utcnow();se.commit()          # hold no connection while the worker thread matches
             try:
-                c,nfy=await asyncio.to_thread(_match_locked,se,cd,since,backfill)      # off the event loop: other people's pages keep loading
+                c,nfy=await SYNC.match_off_loop(cd["id"],lambda s,cd=cd,since=since,backfill=backfill:SYNC.match_company(s,cd,upsert_notices,since=since,recovery=backfill))      # off the event loop: other people's pages keep loading
             except Exception as e:
                 se.rollback();cs=se.get(CompanySync,comp.id)
                 if cs:cs.last_error=SYNC.redact(str(e));se.commit()
@@ -3245,6 +3238,13 @@ async def lookup_uei(data: UEILookup, request: Request):
                         elif "8(a)" in bt: certs.append("8(a)")
                         elif "hubzone" in btl: certs.append("HUBZone")
                         elif "woman owned" in btl: certs.append("WOSB")
+                    se = SessionLocal()
+                    try:                     # kept only as "what SAM.gov showed for this UEI on this date" (app/eligibility.py)
+                        c_ = se.query(Company).filter(Company.id == gu(request)["company_id"]).first()
+                        if c_:
+                            c_.verified = {"source": "SAM.gov entity record", "checked_on": date.today().isoformat(), "uei": uei, "registration_status": reg.get("registrationStatus", ""),
+                                           "registration_expires": (reg.get("registrationExpirationDate") or "")[:10], "certifications": sorted(set(certs))}; se.commit()
+                    finally: se.close()
                     return {"found": True, "name": name, "uei": uei, "cage": reg.get("cageCode", ""), "state": state, "naics": naics_list, "certifications": list(set(certs)), "regions": [state] if state else []}
             if r.status_code not in (200, 404):
                 return unavailable

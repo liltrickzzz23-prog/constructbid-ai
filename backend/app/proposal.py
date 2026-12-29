@@ -62,17 +62,37 @@ def _clock(raw):
     return f"{h}:{mi} {ap} {zone + ' time' if zone else '(time zone as the notice states)'}"
 
 
-_ACRO = {"NASA", "USACE", "NAVFAC", "NAVSEA", "FEMA", "USDA", "USAF", "NOAA", "NIST", "DISA", "DHHS", "HUD", "USCG"}
+_ACRO = {"NASA", "USACE", "NAVFAC", "NAVSEA", "FEMA", "USDA", "USAF", "NOAA", "NIST", "DISA", "DHHS", "HUD", "USCG", "NCR", "PBS", "GSA", "NIH", "FBI", "DLA", "FAA", "EPA", "US", "CEU", "VISN", "DHS", "BLM", "DCMA", "USGS", "NPS", "FDA", "CDC"}
+_SMALL = {"of", "and", "the", "for", "on", "in", "to", "at"}
+_SHORT = {"air", "bay", "sea", "new", "old", "law", "war", "san", "los", "las", "el", "la", "de", "st", "ft", "mt", "key", "red", "oak", "one", "two", "aid", "tax", "job", "arm", "big", "a"}
+_PLAIN = {"endist": "Engineer District", "endiv": "Engineer Division", "cmd": "Command", "ctr": "Center", "div": "Division", "dist": "District", "sys": "Systems", "eng": "Engineering", "contr": "Contracting", "ofc": "Office", "off": "Office", "govt": "Government", "natl": "National", "dept": "Department", "reg": "Region", "acq": "Acquisition", "mgmt": "Management", "admin": "Administration", "svcs": "Services", "svc": "Service"}
+
+
+def _part(t):
+    """One level of a SAM.gov agency path in ordinary capitals, or '' when it is only codes."""
+    t = re.sub(r"\s*\([^)]*\d[^)]*\)\s*$", "", (t or "").strip())                                      # (36C246), (30000)
+    t = re.sub(r"^(?:[A-Z]{1,2}\d[A-Z0-9]{2,4}|\d{3,6})\s*[- ]\s*(?=\S)", "", t).strip()               # W2SD, FA4800, 246-
+    m = re.match(r"(?i)^(.+), (department|dept|administration|bureau|office) of( the)?$", t)
+    if m: t = f"{m.group(2)} of{m.group(3) or ''} {m.group(1)}"
+    m = re.match(r"(?i)^endist\s+(.+)$", t)
+    if m: return f"U.S. Army Corps of Engineers, {m.group(1).title()} District"
+    if re.match(r"(?i)navfac(syscom)?\b", t): return ("Naval Facilities Engineering Systems Command " + re.sub(r"(?i)^navfac(syscom)?\s*|\bcmd\b", "", t).title().replace("Navfac", "")).strip()
+    ws = t.split()
+    def code(x): return x.isalpha() and x.upper() not in _ACRO and x.lower() not in _SMALL and x.lower() not in _PLAIN and ((len(x) <= 3 and x.lower() not in _SHORT) or (len(x) <= 4 and not re.search(r"[aeiouy]", x, re.I)))
+    if not ws or any(code(x) for x in re.split(r"[^A-Za-z0-9]+", t)) or all(re.search(r"\d", w) for w in ws): return ""
+    out = [w if w.upper() in _ACRO else _PLAIN[w.lower()] if w.lower() in _PLAIN else w.lower() if w.lower() in _SMALL and i else "-".join(x.capitalize() for x in w.split("-")) for i, w in enumerate(ws)]
+    return re.sub(r"^US ", "U.S. ", " ".join(out))
 
 
 def agency_name(a):
-    """Last part of a SAM agency path, with acronyms kept: 'DEPT OF DEFENSE.DEFENSE LOGISTICS AGENCY.DLA' -> 'DLA'."""
+    """Who a letter is addressed to, from a SAM.gov agency path: the buying office when its name is readable, with its agency.
+    'VETERANS AFFAIRS, DEPARTMENT OF...246-NETWORK CONTRACTING OFFICE 6 (36C246)' -> 'Network Contracting Office 6, Department of Veterans Affairs'."""
     if a and re.search(r"[a-z]", a) and "." not in a.replace("U.S.", "US"): return a.strip()      # already written the way people write it
-    last = (a or "").split(".")[-1].strip()
-    if not last: return ""
-    small = {"of", "and", "the", "for", "on", "in"}
-    return " ".join(w if (w.isupper() and w.lower() not in small and (len(w) <= 3 or w in _ACRO)) else (w.lower() if w.lower() in small and i else w.capitalize())
-                    for i, w in enumerate(last.split()))
+    ps = [p.strip() for p in (a or "").split(".") if p.strip()]; names = [n for n in dict.fromkeys(_part(p) for p in ps) if n]
+    if not names: return ""
+    top = next((n for n in names if n != "Department of Defense"), names[0]); last = names[-1]
+    if last.isupper() and last == "".join(w[0] for w in top.split() if w[0].isupper()): return f"{top} ({last})"
+    return last if last == top or top.lower() in last.lower() or last.startswith(("U.S. Army Corps", "Naval Facilities")) else f"{last}, {top}"
 
 
 def requirement_review(o, cd, rec, pub=None, text="", today=None):
@@ -402,6 +422,15 @@ def doc_state(prop, readiness):
     return "final" if readiness and readiness.get("ready") and not markers else "draft"
 
 
+def docs_home(prop):
+    """The one section that carries the table of forms and documents: the forms section, else the requirements list that points to it."""
+    from app.propgen import base_key
+    secs = [s for s in prop.get("sections") or [] if s.get("included", True)]
+    for want in (("acknowledgments", "documents"), ("compliance",)):
+        s = next((s for s in secs if base_key(s["key"], s.get("title", "")) in want), None)
+        if s: return s["key"]
+
+
 def to_docx(prop, rv, cd, final=False, readiness=None, only=None, docs=None):
     """Editable Word document. A working draft says so on every page, lists what remains and highlights markers.
     A final export is allowed only when the readiness list is clear; it contains no markers or software guidance.
@@ -418,7 +447,7 @@ def to_docx(prop, rv, cd, final=False, readiness=None, only=None, docs=None):
     from docx.oxml import OxmlElement
     req = rv.get("req") or {}
     kind = prop.get("kind") or (req.get("kind") or {}).get("kind") or "proposal"
-    if final and doc_state(prop, readiness) != "final": raise ValueError("not ready")
+    if final and (doc_state(prop, readiness) != "final" or any("[[" in __import__("app.package", fromlist=["x"]).provided_as(d) for d in docs or [])): raise ValueError("not ready")
     sp = docfmt.spec(req); font, size, HS, TS = sp["font"], sp["size"], sp["header_size"], sp["table_size"]
     small = size if sp["stated"]["size"] else 9
     NAVY = RGBColor(0x1F, 0x3A, 0x5F); GREY = RGBColor(0x55, 0x5F, 0x6B); RED = RGBColor(0xB0, 0x24, 0x18)
@@ -547,7 +576,7 @@ def to_docx(prop, rv, cd, final=False, readiness=None, only=None, docs=None):
                 rr = p_.add_run(mm.group(0)); rr.font.highlight_color = WD_COLOR_INDEX.YELLOW; rr.bold = True
                 pos = mm.end()
             if pos < len(content): p_.add_run(content[pos:])
-        if base in ("acknowledgments", "documents") and docs: _docs_table(doc, docs, font, TS, NAVY, wide)
+        if docs and x["key"] == docs_home(prop): _docs_table(doc, docs, font, TS, NAVY, wide)
     if not final:
         p_ = doc.add_paragraph(style=docfmt.NOTE_STYLE); p_.paragraph_format.space_before = Pt(18)
         rr = p_.add_run("ConstructBid draft note, removed from the final file. Working draft generated by ConstructBid from the contractor's own information. Highlighted [[ADD]] and [[CONFIRM]] items need the contractor. "
@@ -679,7 +708,7 @@ def to_print_html(prop, rv, cd, final=False, readiness=None, docs=None):
         letter = x["key"] in ("quote_letter", "cover")
         brk = " class=brk" if kind == "proposal" and (x.get("origin") == "solicitation" or letter or (i and secs[i - 1]["key"] == "cover")) and i else ""
         hd = "" if letter else (f"<h3 class=h3s>{H.escape(x['title'])}</h3>" if x.get("parent") else f"<h2>{H.escape(x['title'])}</h2>")
-        parts.append(f"<section{brk}>{hd}{ptable() if __import__('app.propgen', fromlist=['x']).base_key(x['key'], x.get('title', '')) == 'pricing' else ''}{body(x.get('body') or '[[ADD: this section has not been written yet]]', letter)}{dtable() if docs and __import__('app.propgen', fromlist=['x']).base_key(x['key'], x.get('title', '')) in ('acknowledgments', 'documents') else ''}</section>")
+        parts.append(f"<section{brk}>{hd}{ptable() if __import__('app.propgen', fromlist=['x']).base_key(x['key'], x.get('title', '')) == 'pricing' else ''}{body(x.get('body') or '[[ADD: this section has not been written yet]]', letter)}{dtable() if docs and x['key'] == docs_home(prop) else ''}</section>")
     open_items = [it for g in (readiness or {}).get("groups") or [] if g["mandatory"] for it in g["items"]]
     draft_box = "" if final else (f"<div class=todo><b>Working draft: {len(open_items)} item(s) still to do before submission.</b><ul>{''.join('<li>' + H.escape(it['text'][:180]) + '</li>' for it in open_items[:12])}</ul></div>" if open_items else "<div class=todo><b>Working draft.</b></div>")
     name = H.escape(cd.get("name") or ""); sol = H.escape(rv.get("sol_number") or "")

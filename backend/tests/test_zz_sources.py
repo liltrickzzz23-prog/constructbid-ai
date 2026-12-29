@@ -152,8 +152,8 @@ def test_package_says_included_only_when_a_file_is_really_there():
     sf = next(i for i in rows if "1442" in i); bg = next(i for i in rows if "guarantee" in i)
     assert all(r["label"] == "Missing" and not r["in_package"] for r in rows.values())
     g = put(h, pid, package={sf: {"status": "signed"}, bg: {"status": "separate", "note": "By courier"}}); rows = {r["id"]: r for r in g["pack"]["rows"]}
-    assert rows[sf]["label"] == "Signed outside ConstructBid" and not rows[sf]["in_package"] and not rows[sf]["settled"]            # marked ready is not included
-    assert "included" not in PK.provided_as(rows[sf]).lower() and "Enclosed" not in PK.provided_as(rows[sf])
+    assert rows[sf]["label"] == "Signed, file not attached" and not rows[sf]["in_package"] and not rows[sf]["settled"]            # marked ready is not included
+    assert "No copy is enclosed" in PK.provided_as(rows[sf])
     did = client.post("/api/documents", headers=h, json={"name": "SF1442 signed.pdf", "category": "bid_document", "file_type": "application/pdf", "file_data": "data:application/pdf;base64," + _pdf()}).json()["id"]
     g = put(h, pid, package={sf: {"status": "signed", "files": [did]}, bg: {"status": "separate", "note": "By courier"}}); r = next(x for x in g["pack"]["rows"] if x["id"] == sf); assert r["in_package"] and r["settled"]
     z = client.get(f"/api/proposals/{pid}/package.zip", headers=h).content; n = _names(z); Z = zipfile.ZipFile(io.BytesIO(z))
@@ -174,15 +174,15 @@ def test_old_wording_that_claims_forms_are_included_is_flagged():
     h = acct(); pid = _prop(h, ROOF_RFP, ROOF_RFP_TEXT); g = get(h, pid); s = next(x for x in g["sections"] if x["key"] == "acknowledgments")
     s["body"] = "The following are included with this offer:\n- SF 1442 (Solicitation, Offer and Award, construction)\n- Acknowledgment of amendment 0001"; s["included"] = True
     g = put(h, pid, sections=g["sections"], forms=[{**f, "have": True} for f in g["forms"]]); c = [i["text"] for i in next(x for x in g["readiness"]["groups"] if x["id"] == "claims")["items"]]
-    assert any("SF 1442 is included, but no file" in t for t in c) and any("Amendment 0001 is included" in t for t in c)
+    assert any("says more about SF 1442" in t for t in c) and any("Amendment 0001 than" in t for t in c)
     new = G.draft("acknowledgments", "Forms", g["req"], {}, {}, {}, {})[0]; assert "included" not in new and not PK.false_included(new, g["pack"]["rows"])
 
 def test_volumes_can_be_separate_files_and_stages_stay_distinct():
     h = acct(); pid = _prop(h, ROOF_RFP, ROOF_RFP_TEXT); g = put(h, pid, package={"_docs": {"mode": "volumes"}})
     n = _names(client.get(f"/api/proposals/{pid}/package.zip", headers=h).content); assert sum("Volume" in x for x in n) == 3 and any("Cover letter" in x for x in n)
-    st = {x["id"]: x["done"] for x in g["pack"]["stages"]}; assert set(st) == {"document", "package", "external", "submitted"} and not any(st.values())
+    st = {x["id"]: x["done"] for x in g["pack"]["stages"]}; assert list(st) == ["document", "package", "external", "ready", "submitted", "delivered"] and not any(st.values())
     client.post(f"/api/proposals/{pid}/submitted", headers=h, json={"submitted_at": T.isoformat(), "acknowledge_open": True}); st = {x["id"]: x["done"] for x in get(h, pid)["pack"]["stages"]}
-    assert st["submitted"] and not st["package"]                                                                                   # recorded, but still not described as a complete package
+    assert st["submitted"] and not st["package"] and not st["ready"] and not st["delivered"]                                                                                   # recorded, but still not described as a complete package
 
 # ---------------------------------------------------------------- consistency, wording, past performance
 def _chk(a, **k): return [c["text"] for c in CK.checks({"answers": a, "sections": [{"key": x, "title": x, "included": True, "body": k.get(x, "")} for x in ("schedule", "staffing", "technical", "cover", "past_performance")]}, G.requirement_items(ROOF_RFP, {}, None, ROOF_RFP_TEXT), {}, k.get("total"))]

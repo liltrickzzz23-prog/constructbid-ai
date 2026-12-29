@@ -138,7 +138,7 @@ def build(password=None):
         pid = call("POST", "/api/proposals", json={"opportunity_id": ids[key]})["id"]; g = call("GET", f"/api/proposals/{pid}"); base = lambda s: G.base_key(s["key"], s["title"])
         picks = [x["id"] for x in g["pp_rank"] if not x["confidential"]][:pps]
         am = [i["id"][6:] for i in g["req"]["items"] if i["id"].startswith("amend_")]
-        call("PUT", f"/api/proposals/{pid}", json={"version": g["version"], "answers": {**g["answers"], **ans}, "price_lines": lines, "picks": {"past_performance": picks, "snippets": []}, "acks": {"amendments": am if finish else [], "attachments_read": finish}})
+        call("PUT", f"/api/proposals/{pid}", json={"version": g["version"], "answers": {**g["answers"], **ans}, "price_lines": lines, "picks": {"past_performance": picks, "snippets": []}, "acks": {"amendments": am if finish else [], "eligibility": {k: True for k in ("setaside", "size", "sam", "reps")} if finish else {}, "attachments_read": finish}})
         g = call("GET", f"/api/proposals/{pid}"); dr = {x["key"]: x for x in call("POST", f"/api/proposals/{pid}/draft-all")["sections"]}
         for s in g["sections"]:
             if s["key"] in dr and base(s) not in skip:

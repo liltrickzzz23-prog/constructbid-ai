@@ -116,9 +116,16 @@ def _opp_ctx(se, o, company_id):
     rv["agency_name"] = PR.agency_name(d.get("agency"))
     # a school or city asks for no UEI; only a federal buyer, or a notice that mentions SAM.gov, does
     rv["_federal"] = d.get("source") == "sam.gov" or bool(re.search(r"\bFAR \d|\bUEI\b|SAM\.gov|\bCAGE\b|\bSF[\s-]?(?:1442|1449|24|30|33|18)\b", text + " " + (d.get("set_aside") or ""))) or bool(re.search(r"department of (?:the )?(?:army|navy|air force|defense|veterans|energy|interior|agriculture|homeland)|veterans affairs|army corps|\bNASA\b|\bGSA\b|\bUSACE\b|air force|\bnavy\b|U\.?S\.? ", d.get("agency") or "", re.I))
+    rv["_elig_in"] = {"set_aside": d.get("set_aside"), "naics": d.get("naics"), "text": text, "cd": cd, "federal": rv["_federal"]}
     from app import revisions as RV
     rv["_snap"] = RV.snapshot(d, text, rv["req"], rv.get("sections_required"))
     return d, cd, rec, rv
+
+
+def _elig(se, rv, acks, company_id):
+    """Eligibility for one proposal: the requirement, what is known, and what the contractor confirmed for this offer."""
+    from app import eligibility as EL
+    a = rv.get("_elig_in") or {}; return EL.items(a.get("set_aside"), a.get("naics"), a.get("text"), a.get("cd") or {}, _doc_meta(se, company_id), (acks or {}).get("eligibility") or {}, date.fromisoformat(_M().BUCKETS.today_et()), a.get("federal", True))
 
 
 def _picks_ctx(se, company_id, picks):
@@ -162,10 +169,10 @@ def _tracked(se, p, o, rv):
     return RV.open_changes(p, now)
 
 
-def _readiness(se, pd, req, cd, o, company_id, changes=None):
+def _readiness(se, pd, req, cd, o, company_id, changes=None, elig=None):
     from app import routes_attach as RA
     cf, unread = RA.open_conflicts(se, company_id, o.id)
-    pd = {**pd, "due_date": o.due_date, "_docs": _doc_meta(se, company_id), "_changes": changes or [], "_doc_conflicts": cf, "_doc_unread": unread}
+    pd = {**pd, "due_date": o.due_date, "_docs": _doc_meta(se, company_id), "_changes": changes or [], "_doc_conflicts": cf, "_doc_unread": unread, "_elig": elig}
     return G.readiness(pd, req, cd, _facts_text(se, company_id) + " " + _price_facts(pd), notice_text=o.description_text or o.scope or "")
 
 
@@ -306,10 +313,11 @@ def prop_get(pid: str, request: Request):
         out["targets"] = {i["id"]: t for i in rv["req"]["items"] for t in [G.target(i, out["sections"])] if t}
         out["prior"] = _prior_answers(se, p, u["company_id"])
         out["standing"] = {"status": G.STANDING, "staffstatus": G.STAFF_STANDING}
-        out["readiness"] = _readiness(se, out, rv["req"], cd, o, u["company_id"], out["open_changes"])
+        out["eligibility"] = _elig(se, rv, p.acks, u["company_id"]); rv.pop("_elig_in", None)
+        out["readiness"] = _readiness(se, out, rv["req"], cd, o, u["company_id"], out["open_changes"], out["eligibility"])
         from app import package as PK, docfmt as DF, consistency as CK
         dm = _doc_meta(se, u["company_id"]); rs = PK.rows({**out, "_changes": out["open_changes"]}, rv["req"], dm); sp = DF.spec(rv["req"])
-        out["pack"] = {"rows": rs, "stages": PK.stages(out, out["readiness"], rs), "docs": PK.doc_choice(out), "library": [{"id": k, **v} for k, v in dm.items()],
+        out["pack"] = {"rows": rs, "stages": PK.stages(out, out["readiness"], rs, out["eligibility"]), "docs": PK.doc_choice(out), "library": [{"id": k, **v} for k, v in dm.items()],
                        "warnings": _pack_warnings(se, out, rs, u["company_id"]), "statuses": {k: v[0] for k, v in PK.STATUS.items()}}
         out["format"] = {"text": DF.describe(sp), "spec": {k: sp[k] for k in ("font", "size", "margin", "table_size", "header_size", "source", "stated", "limit")}, "estimate": DF.estimate(out, sp, len(rs))}
         tot = G.price_total(out["price_lines"])[0] or None
@@ -348,6 +356,12 @@ def _iso(s, past=False):
     return "" if past and d > date.today() else s                       # something not sent yet can't be recorded as sent
 
 
+def _elig_acks(new, old):
+    """What the contractor confirmed for this offer, dated by the server on the day it was first ticked."""
+    ids = [k for k in (new or {}) if k in ("setaside", "size", "sam", "reps") and (new or {}).get(k)] if isinstance(new, dict) else []
+    return {k: old.get(k) or date.today().isoformat() for k in ids}
+
+
 def _clean_package(se, pk, company_id):
     """Only known statuses, and only files that belong to this company."""
     from app import package as PK
@@ -356,7 +370,7 @@ def _clean_package(se, pk, company_id):
         if k == "_docs" and isinstance(v, dict): out[k] = {"mode": v.get("mode") if v.get("mode") in ("one", "volumes", "none") else "one"}
         elif k == "_extra" and isinstance(v, list): out[k] = [{"id": re.sub(r"[^a-z0-9_]", "", str(x.get("id") or ""))[:30] or "x_" + _uid()[:6], "name": _clip(x.get("name"), 120) or "Supporting document"} for x in v[:20] if isinstance(x, dict)]
         elif re.fullmatch(r"[a-z0-9_]{2,60}", str(k)) and isinstance(v, dict):
-            out[k] = {"status": v.get("status") if v.get("status") in PK.SETTABLE else None, "note": _clip(v.get("note"), 300), "method": _clip(v.get("method"), 80), "by": _iso(v.get("by")), "sent_on": _iso(v.get("sent_on"), past=True), "ref": _clip(v.get("ref"), 120), "include": v.get("include", True) is not False,
+            out[k] = {"status": v.get("status") if v.get("status") in PK.SETTABLE else None, "note": _clip(v.get("note"), 300), "method": _clip(v.get("method"), 80), "by": _iso(v.get("by")), "sent_on": _iso(v.get("sent_on"), past=True), "received_on": _iso(v.get("received_on"), past=True), "ref": _clip(v.get("ref"), 120), "include": v.get("include", True) is not False,
                       "files": [f for f in (v.get("files") or [])[:10] if f in mine]}
     return out
 
@@ -407,7 +421,7 @@ def prop_save(pid: str, d: PropSave, request: Request):
         if d.title is not None: p.title = _clip(d.title, 200) or p.title
         if d.forms is not None: p.forms = [{"name": _clip(f.get("name"), 200), "have": bool(f.get("have")), "note": _clip(f.get("note"), 300)} for f in d.forms[:40] if f.get("name")]
         if d.acks is not None: p.acks = {"amendments": [_clip(a, 6) for a in (d.acks.get("amendments") or [])][:40], "attachments_read": bool(d.acks.get("attachments_read")),
-                                            "checked": [_clip(a, 40) for a in (d.acks.get("checked") or [])][:60]}
+                                            "checked": [_clip(a, 40) for a in (d.acks.get("checked") or [])][:60], "eligibility": _elig_acks(d.acks.get("eligibility"), (p.acks or {}).get("eligibility") or {})}
         if d.picks is not None: p.picks = {"past_performance": [_clip(a, 20) for a in (d.picks.get("past_performance") or [])][:20], "snippets": [_clip(a, 20) for a in (d.picks.get("snippets") or [])][:40]}
         if d.answers is not None:
             p.answers = {re.sub(r"[^a-z0-9_]", "", str(k))[:40]: _clip(v, 6000) for k, v in list(d.answers.items())[:80] if str(k).strip()}
@@ -429,7 +443,7 @@ def prop_save(pid: str, d: PropSave, request: Request):
                 o = _own_opp(se, p.opportunity_id, u["company_id"]); od, cd, rec, rv = _opp_ctx(se, o, u["company_id"])
                 cur = prop2d(p, False)
                 if d.sections is not None: cur["sections"] = p.sections
-                rd = _readiness(se, cur, rv["req"], cd, o, u["company_id"], _tracked(se, p, o, rv))
+                rd = _readiness(se, cur, rv["req"], cd, o, u["company_id"], _tracked(se, p, o, rv), _elig(se, rv, p.acks, u["company_id"]))
                 if not rd["ready"]: raise HTTPException(409, f"Not ready: {rd['blocking']} item(s) on the readiness list still need you.")
             p.status = d.status
         p.updated_at = datetime.utcnow()
@@ -518,7 +532,7 @@ async def prop_suggest(pid: str, d: DraftReq, request: Request):
         od, cd, rec, rv = _opp_ctx(se, o, u["company_id"])
         sec = next((x for x in p.sections or [] if x.get("key") == d.key), {"key": d.key, "title": d.title or d.key})
         answers = {**(p.answers or {}), **{k: _clip(v, 6000) for k, v in (d.answers or {}).items()}}
-        picks = _picks_ctx(se, u["company_id"], p.picks); rv["_acked"] = _acked(p, rv["req"])
+        picks = _picks_ctx(se, u["company_id"], p.picks); rv["_acked"] = _acked(p, rv["req"]); rv["_elig"] = _elig(se, rv, p.acks, u["company_id"])
         if d.mode == "improve":
             txt, sources = improve_text(d.text or sec.get("body") or ""), ["your own text, cleaned up (abbreviations, capitals, sentence endings)"]
         else:
@@ -558,7 +572,7 @@ def prop_draft_all(pid: str, request: Request):
     u = _M().gu(request); se = _se()
     try:
         p = _own_prop(se, pid, u["company_id"]); o = _own_opp(se, p.opportunity_id, u["company_id"])
-        od, cd, rec, rv = _opp_ctx(se, o, u["company_id"]); picks = _picks_ctx(se, u["company_id"], p.picks); rv["_acked"] = _acked(p, rv["req"]); out = []
+        od, cd, rec, rv = _opp_ctx(se, o, u["company_id"]); picks = _picks_ctx(se, u["company_id"], p.picks); rv["_acked"] = _acked(p, rv["req"]); rv["_elig"] = _elig(se, rv, p.acks, u["company_id"]); out = []
         for s in p.sections or []:
             if s.get("included", True) is False or (s.get("body") or "").strip(): continue
             if G.base_key(s["key"], s.get("title", "")) == "past_performance" and not picks["past_performance"]: continue
@@ -673,7 +687,8 @@ def prop_submitted(pid: str, d: SubmitReq, request: Request):
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d.submitted_at or ""): raise HTTPException(400, "Enter the date you submitted it")
         if d.submitted_at > date.today().isoformat(): raise HTTPException(400, "The submission date can't be in the future")
         od, cd, rec, rv = _opp_ctx(se, o, u["company_id"]); ch = _tracked(se, p, o, rv)
-        rd = _readiness(se, prop2d(p, False), rv["req"], cd, o, u["company_id"], ch); left = [i["text"][:240] for g in rd["groups"] if g["mandatory"] for i in g["items"]]
+        el = _elig(se, rv, p.acks, u["company_id"]); rd = _readiness(se, prop2d(p, False), rv["req"], cd, o, u["company_id"], ch, el)
+        left = [i["text"][:240] for g in rd["groups"] if g["mandatory"] or g["id"] in ("deliveries", "eligibility") for i in g["items"]]
         if left and not d.acknowledge_open:
             raise HTTPException(409, {"code": "open_items", "count": len(left), "items": left[:12], "message": f"{len(left)} item{'s are' if len(left) != 1 else ' is'} still open here. You can record the submission anyway; the open items are saved with the record."})
         from app.database import ProposalVersion
@@ -705,8 +720,9 @@ def _export_ctx(se, pid, company_id):
     p = _own_prop(se, pid, company_id); o = _own_opp(se, p.opportunity_id, company_id)
     od, cd, rec, rv = _opp_ctx(se, o, company_id)
     ch = _tracked(se, p, o, rv); pd = {**prop2d(p, False), "_changes": ch}; from app import package as PK
-    rv["_docs"] = PK.rows(pd, rv["req"], _doc_meta(se, company_id))
-    return pd, rv, cd, _readiness(se, pd, rv["req"], cd, o, company_id, ch)
+    rv["_docs"] = PK.rows(pd, rv["req"], _doc_meta(se, company_id)); el = _elig(se, rv, p.acks, company_id)
+    rd = _readiness(se, pd, rv["req"], cd, o, company_id, ch, el); rv["_stages"] = PK.stages(pd, rd, rv["_docs"], el)
+    return pd, rv, cd, rd
 
 
 def _fname(t, ext, final=False):
@@ -754,7 +770,7 @@ def prop_package(pid: str, request: Request, final: int = 0):
         for d in se.query(Document).filter(Document.company_id == u["company_id"], Document.id.in_(ids or {"-"})).all():
             b = PK.decode(d.file_data); size += len(b); raw[d.id] = (d.name, d.file_type, b)
         if size > MAX_ZIP: raise HTTPException(413, "The attached files are too large for one package. Set some to be sent separately.")
-        z, _, _ = PK.build_zip(p, rs, gen, raw, p["title"], cd.get("name") or "", bool(final), _pack_warnings(se, p, rs, u["company_id"]))
+        z, _, _ = PK.build_zip(p, rs, gen, raw, p["title"], cd.get("name") or "", bool(final), _pack_warnings(se, p, rs, u["company_id"]), rv["_stages"])
         return Response(z, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{PK._safe(p["title"], "Proposal")} package{tag}.zip"', "Cache-Control": "no-store"})
     finally: se.close()
 
@@ -799,5 +815,5 @@ def prop_print(pid: str, request: Request, final: int = 0):
 def opp_requirements(oid: str, request: Request):
     u = _M().gu(request); se = _se()
     try:
-        o = _own_opp(se, oid, u["company_id"]); od, cd, rec, rv = _opp_ctx(se, o, u["company_id"]); return rv
+        o = _own_opp(se, oid, u["company_id"]); od, cd, rec, rv = _opp_ctx(se, o, u["company_id"]); rv["eligibility"] = _elig(se, rv, {}, u["company_id"]); rv.pop("_elig_in", None); return rv
     finally: se.close()

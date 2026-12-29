@@ -86,7 +86,7 @@ def _lines(text, font, size, width):
     return n
 
 
-def _height(sec, sp, price_lines=None, docs=0):
+def _height(sec, sp, price_lines=None, docs=0, home=None):
     from app.propgen import base_key
     W = (8.5 - 2 * sp["margin"]) * 72; lh = sp["size"] * 1.15 * sp["spacing"]; h = (sp["size"] + 4) * 1.2 + 18
     for raw in (sec.get("body") or "").split("\n"):
@@ -97,7 +97,7 @@ def _height(sec, sp, price_lines=None, docs=0):
         h += _lines(s[li.end():] if li else s, sp["font"], sp["size"], W - (18 if li else 0)) * lh + (3 if li else 6)
     base = base_key(sec["key"], sec.get("title", ""))
     if base == "pricing" and price_lines: h += sum(_lines(l.get("description") or "", sp["font"], sp["table_size"], 2.3 * 72) * sp["table_size"] * 1.25 + 4 for l in price_lines) + 3 * sp["table_size"] * 1.4
-    if base in ("acknowledgments", "documents") and docs: h += docs * sp["table_size"] * 2.6
+    if docs and sec["key"] == home: h += docs * sp["table_size"] * 2.6
     return h
 
 
@@ -106,11 +106,12 @@ def estimate(prop, sp, docs=0):
     from app.propgen import base_key
     P = (11 - 2 * sp["margin"]) * 72
     secs = [s for s in prop.get("sections") or [] if s.get("included", True)]
-    kind = prop.get("kind") or "proposal"; vols = []; cur = None
+    from app.proposal import docs_home
+    home = docs_home(prop); kind = prop.get("kind") or "proposal"; vols = []; cur = None
     for i, s in enumerate(secs):
         new = i == 0 or (kind == "proposal" and (s.get("origin") == "solicitation" or s["key"] == "cover" or secs[i - 1]["key"] == "cover"))
         if new: cur = {"title": s["title"], "kind": base_key(s["key"], s["title"]), "h": 0.0}; vols.append(cur)
-        cur["h"] += _height(s, sp, prop.get("price_lines"), docs)
+        cur["h"] += _height(s, sp, prop.get("price_lines"), docs, home)
     out = [{"title": v["title"], "kind": v["kind"], "pages": max(1, int(-(-v["h"] // P)))} for v in vols]
     total = sum(v["pages"] for v in out) + (1 if kind == "proposal" else 0)
     lim = sp.get("limit"); L = None

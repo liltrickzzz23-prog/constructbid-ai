@@ -263,6 +263,7 @@ class Company(Base):
     uei = Column(String, nullable=True)                 # SAM.gov Unique Entity ID, for the capability statement
     cage_code = Column(String, nullable=True)
     website = Column(String, nullable=True)
+    verified = Column(JSON, nullable=True)              # what a SAM.gov entity lookup returned, with its date and UEI; nothing else writes it
     max_travel_miles = Column(Integer, nullable=True)  # optional travel radius from business_zip; compared with approximate ZIP distances only
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -473,7 +474,7 @@ class Project(Base):
 ADDED_COLUMNS = {"opportunities": ["owner VARCHAR", "sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
     "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","pop_country VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
     "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP","submitted_at VARCHAR","bid_amount FLOAT","submission_ref VARCHAR","outcome_notes TEXT","field_sources JSON"],
-    "documents": ["expires_on VARCHAR"], "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN", "uei VARCHAR", "cage_code VARCHAR", "website VARCHAR", "max_travel_miles INTEGER", "profile_notes JSON"], "users": ["session_version INTEGER DEFAULT 0"], "company_settings": ["notify_prefs JSON", "proposal_defaults JSON"],
+    "documents": ["expires_on VARCHAR"], "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN", "uei VARCHAR", "cage_code VARCHAR", "website VARCHAR", "max_travel_miles INTEGER", "profile_notes JSON", "verified JSON"], "users": ["session_version INTEGER DEFAULT 0"], "company_settings": ["notify_prefs JSON", "proposal_defaults JSON"],
     "proposals": ["kind VARCHAR", "answers JSON", "price_lines JSON", "signatures JSON", "package JSON", "baseline JSON", "changes JSON", "submissions JSON"], "notice_watch": ["facts JSON"], "notifications": ["detail JSON"],
     "coverage_leads": ["consent_at TIMESTAMP", "removal_hash VARCHAR", "updated_at TIMESTAMP"]}
 

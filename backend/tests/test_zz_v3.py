@@ -235,6 +235,9 @@ def test_account_export_and_deletion_request_delete_nothing():
 
 def test_agency_name_keeps_acronyms():
     from app.proposal import agency_name
-    assert agency_name("DEPT OF DEFENSE.DEFENSE LOGISTICS AGENCY.DLA") == "DLA"
-    assert agency_name("VETERANS AFFAIRS, DEPARTMENT OF") == "Veterans Affairs, Department of"
+    assert agency_name("DEPT OF DEFENSE.DEFENSE LOGISTICS AGENCY.DLA") == "Defense Logistics Agency (DLA)"
+    assert agency_name("VETERANS AFFAIRS, DEPARTMENT OF") == "Department of Veterans Affairs"
+    assert agency_name("DEPT OF DEFENSE.DEPT OF THE AIR FORCE.AIR COMBAT COMMAND.FA4800  633 CONS PKP") == "Air Combat Command, Department of the Air Force"
+    assert agency_name("DEPT OF DEFENSE.DEPT OF THE ARMY.W2SD ENDIST BALTIMORE") == "U.S. Army Corps of Engineers, Baltimore District" and agency_name("DEPT OF DEFENSE.DEPT OF THE ARMY.W6QK ACC-APG") == "Department of the Army"
+    assert agency_name("AGRICULTURE, DEPARTMENT OF.FOREST SERVICE.USDA-FS, CSA EAST 6") == "Forest Service, Department of Agriculture"
     assert agency_name("") == ""

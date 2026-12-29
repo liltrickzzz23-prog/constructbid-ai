@@ -9,21 +9,6 @@ import os, sys, json, time, zipfile
 from demo_proposals import *
 from fixtures_solicitations import ELEC_RFP, ELEC_RFP_TEXT, BOILER_RFP, BOILER_RFP_TEXT, BOILER_AMENDMENT
 OUT = sys.argv[2]; ONLY = set((sys.argv[3] if len(sys.argv) > 3 else "1,2,3,4").split(",")); RES = {}
-VOLT = {"name": "Volt and Panel Electric (fictional)", "naics": ["238210"], "services": ["electrical"], "regions": ["VA"], "bonding_capacity": 1_500_000, "aggregate_bonding": 3_000_000, "uei": "VLTPNL8K2Q41", "cage_code": "8VP27", "role_pref": "prime", "small_business": True, "business_zip": "23220"}
-ELEC_ANS = {"signer": "Priya Shah, Owner", "poc": "Priya Shah, Owner, 804-555-0128, priya@voltpanel.example", "validity_days": "90", "years": "11", "employees": "16", "strengths": "licensed master electrician on every job; switchgear and service work in occupied buildings",
-    "approach": "field verify existing gear and conduit; submit switchgear shop drawings and product data; build temporary power for critical loads; remove existing switchgear during the approved weekend outage; set and terminate new switchgear; acceptance testing by an independent testing firm; energize and commission; turn over O&M manuals and train staff",
-    "materials": "480-volt, 2,000-amp switchgear with metering as specified", "materials_status": "quoted", "equipment": "rent a 200 kW temporary generator; own gear dollies and hoists", "protection": "keep temporary power on critical loads; barricade the electrical room; 14 days written notice before every outage",
-    "inspections": "torque check of every termination; insulation resistance test; primary injection test of main breaker", "pm_name": "Priya Shah, 18 years in commercial electrical construction", "super_name": "Tom Weller, 14 years running electrical service work, including two switchgear replacements in occupied buildings",
-    "quals": "Tom Weller holds an OSHA 30 card dated 2025; Priya Shah holds a Virginia master electrician license", "staff_status": "employed", "crew": "6", "duration": "210", "before_work": "approved outage plan; submittal approval; base access for the crew",
-    "phases": "submittals and engineering, 30 days; switchgear procurement and temporary power preparation, 130 days; switchgear installation, 25 days; testing and commissioning, 15 days; closeout and O&M manuals, 10 days",
-    "long_lead": "switchgear, 16 weeks after submittal approval", "submittal_day": "14", "review_days": "14", "subs": "independent acceptance testing firm", "subs_status": "requested", "self_perform": "all electrical removal and installation", "sub_coord": "superintendent walks the test plan with the testing firm a week before the outage",
-    "qc": "foreman checks each day's work against the drawings", "qc_who": "Tom Weller, who can stop the work", "qc_points": "before the outage; before energizing; before turnover", "safety_lead": "Tom Weller", "hazards": "arc flash, controlled by working de-energized under lockout; lifting heavy gear with rated hoists", "safety_docs": "outage plan and lockout plan before each shutdown; daily huddle", "wd_used": "yes",
-    "site_known": "electrical room has one 42-inch door, so gear must be split for delivery", "pm": "Priya Shah runs the job and is the government's one point of contact", "reporting": "weekly email with a three-week look-ahead", "changes": "written question the same day; no extra work until the contracting officer approves it"}
-ELEC_PP = [{"project_name": "Service and Switchgear Replacement, Example Medical Tower (fictional)", "customer": "Example Health System (fictional)", "location": "Example, VA", "contract_value": 610000, "start_date": "2024-01", "end_date": "2024-08", "scope": "Replacement of a 480-volt, 1,600-amp main switchgear lineup in an occupied medical office building.", "work_performed": "Self-performed removal, installation and temporary power.", "outcome": "Two weekend outages, both restored on time."}]
-BOIL_ANS = {**ROOF_ANSWERS, "site_known": "boilers sit in a ground-floor mechanical room with an areaway hatch", "site_visit_done": "", "approach": "isolate and drain the old system; remove two cast-iron boilers in sections; set two condensing boilers on existing pads; install pumps, venting and controls; start up; test and balance; train maintenance staff",
-    "materials": "two condensing boilers, pumps, stainless venting and controls as specified", "materials_status": "requested", "equipment": "rent a chain fall and gantry; own pipe threading equipment", "protection": "keep the first floor open; dust barrier at the mechanical room; hot work permits", "inspections": "pressure test of new piping; combustion analysis at start-up; test and balance report",
-    "duration": "88", "phases": "submittals, 20 days; demolition of boilers, 10 days; boiler installation, 40 days; start-up, testing and balance, 12 days; closeout, 6 days", "long_lead": "condensing boilers, 2 weeks after submittal approval", "submittal_day": "2", "review_days": "10", "lead_plan": "",
-    "hazards": "hot work, controlled by permit and fire watch; heavy lifts with rated rigging; confined areaway", "safety_lead": "Luis Ortega, Safety Manager (fictional)", "subs": "test and balance; controls programming", "subs_status": "planned"}
 FORM = lambda t: tiny_pdf(t, ["Signature block: fictional"])
 
 
@@ -90,7 +75,7 @@ def go(base):
             for i, n in ui.pg.evaluate("() => PDX().pack.rows.map(r=>[r.id,r.name])"): ui.attach(i, f"{n.split(' (')[0]} signed - FICTIONAL.pdf", FORM(n + " stand-in")); ui.status(i, "signed")
             ui.finals("1", "simple-quote")
         if "3" in ONLY:
-            ui.start_proposal(ids[ROOF_RFP["title"]]); ui.tab("work"); ui.include("subcontracting", "quality", "compliance"); ui.save(); ui.fill({**ROOF_ANSWERS, "materials_status": "quoted", "subs_status": "requested", "site_visit_done": "", "before_work": "installation access for the crew through the visitor center; accident prevention plan accepted"}, ROOF_PRICE); RES.setdefault("3", {})["left"] = ui.finish_sections()
+            ui.start_proposal(ids[ROOF_RFP["title"]]); ui.tab("work"); ui.include("subcontracting", "quality", "compliance"); ui.save(); ui.fill(ROOF_FINAL, ROOF_PRICE); RES.setdefault("3", {})["left"] = ui.finish_sections()
             ui.tab("pack"); rows = ui.pg.evaluate("() => PDX().pack.rows.map(r=>[r.id,r.name])")
             for i, n in rows:
                 if n.startswith("Bid guarantee"):
@@ -100,7 +85,7 @@ def go(base):
             if ui.pg.query_selector('[data-pkmode="volumes"]'): ui.pg.check('[data-pkmode="volumes"]'); ui.pg.wait_for_timeout(1300)
             ui.shot("3-package", True); ui.finals("3", "multi-volume")
         if "4" in ONLY:
-            oid = ids[BOILER_RFP["title"]]; ui.start_proposal(oid); ui.tab("work"); ui.include("compliance"); ui.save(); ui.fill(BOIL_ANS, [{"clin": "0001", "description": "Boiler plant replacement, complete, lump sum", "qty": "1", "unit": "LS", "unit_price": "684000"}]); ui.finish_sections(); ui.tab("pack")
+            oid = ids[BOILER_RFP["title"]]; ui.start_proposal(oid); ui.tab("work"); ui.include("compliance"); ui.save(); ui.fill(BOIL_ANS, BOIL_PRICE); ui.finish_sections(); ui.tab("pack")
             for i, n in ui.pg.evaluate("() => PDX().pack.rows.map(r=>[r.id,r.name])"): ui.attach(i, f"{n.split(' (')[0]} signed - FICTIONAL.pdf", FORM(n + " stand-in")); ui.status(i, "signed")
             ui.finals("4", "before-amendment"); RES["4-before"] = RES.pop("4"); pid = ui.pg.evaluate("S.viewArg")
             # the buyer amends it: entered on the opportunity's Documents section
@@ -144,7 +129,7 @@ def go(base):
         if ONLY & {"1", "3", "4"}: RES["errors_atlantic"] = ui.errs; ui.b.close()
         if "2" in ONLY:
             ui = S(pw, base, OUT); ui.login(e2, p2); ui.add_pp(ELEC_PP); ui.start_proposal(idv[ELEC_RFP["title"]]); ui.shot("2-requirements", True); ui.tab("work"); ui.include("staffing", "management", "quality", "safety", "subcontracting", "compliance"); ui.save()
-            ui.fill(ELEC_ANS, [{"clin": "0001", "description": "Replace main switchgear, Building 12, complete", "qty": "1", "unit": "LS", "unit_price": "548700"}]); ui.shot("2-workspace", True); RES.setdefault("2", {})["left"] = ui.finish_sections()
+            ui.fill(ELEC_ANS, ELEC_PRICE); ui.shot("2-workspace", True); RES.setdefault("2", {})["left"] = ui.finish_sections()
             ui.tab("pack")
             for i, n in ui.pg.evaluate("() => PDX().pack.rows.map(r=>[r.id,r.name])"): ui.attach(i, f"{n.split(' (')[0]} signed - FICTIONAL.pdf", FORM(n + " stand-in")); ui.status(i, "signed")
             ui.tab("review"); ui.shot("2-readiness", True); ui.finals("2", "technical-and-price"); RES["errors_volt"] = ui.errs; ui.b.close()

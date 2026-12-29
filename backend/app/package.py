@@ -6,19 +6,32 @@ never "included". ConstructBid does not fill in, sign or submit government forms
 import re, io, base64, zipfile
 from datetime import datetime
 
-STATUS = {
-    "missing": ("Missing", "Not ready yet"),
-    "uploaded": ("Uploaded", "A file is attached, but it isn't set to go in the package"),
-    "prepared": ("Prepared outside ConstructBid", "You filled it in; it still needs a signature or a file"),
-    "signed": ("Signed outside ConstructBid", "You told us it is signed. The file isn't attached here"),
-    "confirmed": ("Confirmed by you", "You told us it is ready. The file isn't attached here"),
-    "separate": ("To be sent separately", "Planned. ConstructBid doesn't count it as sent until you confirm it"),
-    "delivered": ("Sent, confirmed by you", "You recorded when and how it was sent"),
-    "review": ("Needs review", "Check this before relying on it"),
-    "na": ("Doesn't apply", "You explained why it isn't needed"),
-    "included": ("In the package", "The attached file goes into the ZIP"),
+# ------------------------------------------------------------------ one status per document
+# standing() is the only place that decides where a document is. The Package tab, readiness list, Word file, print view,
+# requirements list and ZIP contents list all take their words from STAND, so they cannot disagree.
+# "dispatched" is the contractor's own record that it was sent; "delivered" needs the date it was received as well.
+STAND = {
+    #               label                               detail                                                                          how the proposal describes it to the agency
+    "missing":     ("Missing",                          "Not ready yet",                                                                "[[ADD: not ready yet. Attach it, or say how it will be sent]]"),
+    "uploaded":    ("Available, not in the package",    "A file is attached here, but it isn't set to go in the package",               "[[ADD: a file is attached in ConstructBid but isn't set to go in the package]]"),
+    "prepared":    ("Prepared, not finished",           "You filled it in; it still needs a signature or a file",                       "[[ADD: prepared but not finished. It still needs a signature or a file]]"),
+    "completed":   ("Completed, file not attached",     "You told us it is complete. The file isn't attached here",                     "Completed by the offeror. No copy is enclosed in this package"),
+    "signed":      ("Signed, file not attached",        "You told us it is signed. The file isn't attached here",                       "Signed by the offeror. No copy is enclosed in this package"),
+    "acknowledged": ("Acknowledged by you",             "You marked this amendment acknowledged. No signed copy is attached here",      "Acknowledged by the offeror. No signed copy is enclosed in this package"),
+    "included":    ("In the package",                   "The attached file goes into the ZIP",                                          "Enclosed as a separate file"),
+    "unsigned":    ("In the package, not marked signed", "The file goes into the ZIP, but you haven't said it is signed",               "Enclosed as a separate file. [[CONFIRM: the enclosed copy is signed]]"),
+    "unplanned":   ("Separate delivery, no plan yet",   "Say how and when it will be sent",                                             "[[ADD: say how and when this will be sent]]"),
+    "planned":     ("Planned for separate delivery",    "A plan only. ConstructBid doesn't count it as sent until you record that",     None),
+    "dispatched":  ("Sent, delivery not confirmed",     "You recorded when and how it was sent. Nobody has confirmed it arrived",       None),
+    "delivered":   ("Delivery confirmed by you",        "You recorded when it was received. ConstructBid didn't verify this",           None),
+    "na":          ("Doesn't apply",                    "You explained why it isn't needed",                                            None),
+    "review":      ("Needs review",                     "Check this before relying on it",                                              "[[CONFIRM: check this document before relying on it]]"),
 }
-SETTABLE = ("missing", "prepared", "signed", "confirmed", "separate", "delivered", "review", "na")
+STATUS = {k: v[:2] for k, v in STAND.items()}
+# What a contractor can choose. Older proposals saved "separate" and "delivered"; "delivered" without a received date reads as sent.
+SETTABLE = ("missing", "prepared", "signed", "confirmed", "separate", "dispatched", "delivered", "review", "na")
+OPEN_STANDS = ("missing", "uploaded", "prepared", "unplanned", "unsigned", "review")          # nothing true can be told to the agency yet
+OUTSIDE = ("completed", "signed")                                                # done, but the paper isn't in the package and has no route to the agency
 FORM_HELP = {
     "SF 1442": "Fill in the offeror blocks (14 to 20), sign it, then attach the signed copy.",
     "SF 1449": "Fill in the quoter blocks and sign block 30, then attach the signed copy.",
@@ -37,10 +50,27 @@ def _day(s):
     except ValueError: return ""
 
 
+COMMON = re.compile(r"^(Courier|Hand|Mail|Email|E-mail|Overnight|Registered|Certified|Express|Messenger|Our|The|Personal|Commercial|Next)\b")
+def _by(m):
+    """'Courier, from our surety' reads as 'by courier, from our surety'. Company names keep their capital."""
+    m = " ".join((m or "").split()).rstrip(".;, "); m = re.sub(r"^(by|via|sent by)\s+", "", m, flags=re.I)
+    return "" if not m else " by " + (m[0].lower() + m[1:] if COMMON.match(m) else m)
+
+
 def plan_text(s):
     """One sentence for a separate delivery that is only planned."""
-    how = (s.get("method") or "").strip(); by = _day(s.get("by")); note = (s.get("note") or "").strip().rstrip(".")
-    return "To be sent separately" + (f" by {how}" if how else "") + (f", planned for {by}" if by else "") + (f" ({note})" if note else "") + "."
+    by = _day(s.get("by")); note = (s.get("note") or "").strip().rstrip(".")
+    return "Planned for separate delivery" + _by(s.get("method")) + (f" on {by}" if by else "") + (f" ({note})" if note else "") + ". Not sent yet."
+
+
+def standing(k, files, inc, planned, needs_sig, signed, group):
+    """The one status shown for a document, from what is actually recorded about it."""
+    if k in ("na", "review", "dispatched", "delivered"): return k
+    if k == "separate": return "planned" if planned else "unplanned"
+    if inc: return "included" if not needs_sig or signed or k in ("signed", "confirmed") else "unsigned"
+    if files: return "uploaded"
+    if k == "confirmed": return "acknowledged" if group == "amendments" else "completed"
+    return k
 
 
 def rows(prop, req, docs=None):
@@ -53,18 +83,19 @@ def rows(prop, req, docs=None):
     def add(iid, name, group, quote, required, done_outside, needs_sig, signed, help=""):
         s = dict(st.get(iid) or {}); files = [{"id": f, **docs[f]} for f in s.get("files") or [] if f in docs]
         k = s.get("status") if s.get("status") in SETTABLE else None
+        if k == "delivered" and not s.get("received_on"): k = "dispatched"                 # nobody has said it arrived
         if not k: k = ("signed" if signed else "prepared") if done_outside and needs_sig else "confirmed" if done_outside else "missing"
         if k == "na" and not (s.get("note") or "").strip(): k = "review"
-        if k == "delivered" and not s.get("sent_on"): k = "separate"                       # a delivery needs a date before it counts
+        if k in ("dispatched", "delivered") and not s.get("sent_on"): k = "separate"        # a delivery needs a date before it counts
         if iid in changed and k != "na": k = "review"
         planned = k == "separate" and bool((s.get("method") or "").strip() or s.get("by") or (s.get("note") or "").strip())
-        inc = bool(files) and s.get("include", True) and k not in ("separate", "delivered", "na")
-        show = "included" if inc else "uploaded" if files and k in ("missing", "prepared") else k
-        settled = k in ("na", "delivered") or (inc and k != "review" and (not needs_sig or signed or k in ("signed", "confirmed")))
-        need = [] if settled else ["The solicitation changed this form. Replace it if needed, then mark the change handled"] if iid in changed else [plan_text(s) + " Confirm here once it has gone out"] if planned else ["Say how and when you will send it"] if k == "separate" else (["Attach the signed file, or say you're sending it separately"] if k in ("signed", "confirmed") else ["Get it signed by someone authorized to bind your company"] if (files or k == "prepared") and needs_sig else ["Review it"] if k == "review" else [help or "Prepare it, then attach the file"])
-        out.append({"id": iid, "name": name, "group": group, "required": required, "quote": quote, "status": show, "state": k, "label": STATUS[show][0], "detail": STATUS[show][1],
-                    "needs_signature": needs_sig, "signed": bool(signed or k == "signed"), "files": files, "include": s.get("include", True), "note": s.get("note") or "", "in_package": inc, "settled": settled, "planned": planned, "plan": plan_text(s) if k == "separate" else "", "method": s.get("method") or "", "by": s.get("by") or "", "sent_on": s.get("sent_on") or "", "ref": s.get("ref") or "",
-                    "facts": {"required": bool(required), "available": bool(files), "completed": k in ("prepared", "signed", "confirmed", "delivered") or bool(signed), "signed": (bool(signed or k == "signed") if needs_sig else None), "included": inc, "separate": k == "separate", "delivered": k == "delivered"}, "next": need, "help": help})
+        inc = bool(files) and s.get("include", True) and k not in ("separate", "dispatched", "delivered", "na")
+        show = standing(k, bool(files), inc, planned, needs_sig, signed, group)
+        settled = k in ("na", "dispatched", "delivered") or (inc and k != "review" and (not needs_sig or signed or k in ("signed", "confirmed")))
+        need = [] if settled else ["The solicitation changed this form. Replace it if needed, then mark the change handled"] if iid in changed else [plan_text(s) + " Record it here once it has gone out"] if planned else ["Say how and when you will send it"] if k == "separate" else (["Attach the signed file, or say you're sending it separately"] if k in ("signed", "confirmed") else ["Get it signed by someone authorized to bind your company"] if (files or k == "prepared") and needs_sig else ["Review it"] if k == "review" else [help or "Prepare it, then attach the file"])
+        out.append({"id": iid, "name": name, "group": group, "required": required, "quote": quote, "status": show, "state": k, "standing": show, "label": STATUS[show][0], "detail": STATUS[show][1],
+                    "needs_signature": needs_sig, "signed": bool(signed or k == "signed"), "files": files, "include": s.get("include", True), "note": s.get("note") or "", "in_package": inc, "settled": settled, "planned": planned, "plan": plan_text(s) if k == "separate" else "", "method": s.get("method") or "", "by": s.get("by") or "", "sent_on": s.get("sent_on") or "", "received_on": s.get("received_on") or "", "ref": s.get("ref") or "",
+                    "facts": {"required": bool(required), "available": bool(files), "completed": k in ("signed", "confirmed") or (bool(done_outside) and not needs_sig) or bool(signed), "signed": (bool(signed or k == "signed") if needs_sig else None), "included": inc, "separate": k in ("separate", "dispatched", "delivered"), "dispatched": k in ("dispatched", "delivered"), "delivered": k == "delivered"}, "next": need, "help": help})
     for i in req.get("items") or []:
         if i["cat"] == "forms":
             tail = i["id"][5:]; sid = sig_ids.get(tail); sg = sid in sigs if sid else False
@@ -87,44 +118,71 @@ def doc_choice(prop):
 DOC_GROUPS = ("sections", "questions", "placeholders", "claims", "generated", "consistency")
 
 
-def stages(prop, readiness, rs):
-    """Four separate facts that must not be confused with one another."""
+def stages(prop, readiness, rs, elig=None):
+    """Six separate facts that must not be confused with one another. Only the last two are about the offer having gone out."""
     g = {x["id"]: x["items"] for x in (readiness or {}).get("groups") or []}
-    doc_open = sum(len(g.get(k) or []) for k in DOC_GROUPS); req = [r for r in rs if r["required"] or r["state"] != "missing" or r["files"]]
-    out = [r for r in req if not r["settled"]]; sep = [r for r in req if r["planned"]]; out = [r for r in out if not r["planned"]]; sent = [r for r in req if r["state"] == "delivered"]; read = any("attachments" in (i.get("text") or "").lower() for i in g.get("documents") or [])
     n = lambda c, w: f"{c} {w}{'' if c == 1 else 's'}"
+    names = lambda xs: ", ".join(_short(r["name"]) for r in xs[:4]) + (" and more" if len(xs) > 4 else "")
+    doc_open = sum(len(g.get(k) or []) for k in DOC_GROUPS); read = any("attachments" in (i.get("text") or "").lower() for i in g.get("documents") or [])
+    chg = len(g.get("changes") or [])
+    req = [r for r in rs if r["required"] or r["state"] != "missing" or r["files"]]
+    here = [r for r in req if r["standing"] in OPEN_STANDS]; paper = [r for r in req if r["standing"] in OUTSIDE]
+    planned = [r for r in req if r["standing"] == "planned"]; sent = [r for r in req if r["standing"] == "dispatched"]; got = [r for r in req if r["standing"] == "delivered"]
+    ask = [e for e in elig or [] if e["blocks_submission"]]; sub = prop.get("status") == "submitted"
+    pack_done = not here and not paper and not read and not chg
+    out = ([f"{names(here + paper)} to finish or attach"] if here or paper else []) + ([f"{names(planned)} to be sent separately, not sent yet"] if planned else []) + ([f"{e['label']} to confirm" for e in ask])
+    ready = doc_open == 0 and pack_done and not out
     return [
         {"id": "document", "label": "Proposal document", "done": doc_open == 0, "text": "Written and reviewed. It can be exported." if not doc_open else f"{n(doc_open, 'item')} still open in the text."},
-        {"id": "package", "label": "Submission package", "done": doc_open == 0 and not out and not read, "text": ("Every document meant for this package is in it." + (f" {n(len(sep), 'document')} still to be sent separately." if sep else "") + (f" {n(len(sent), 'document')} sent separately, confirmed by you." if sent else "")) if not out and not doc_open and not read else (f"{n(len(out), 'required document')} not in the package yet." if out else "Read the solicitation's attachments first." if read else "Finish the proposal document first.")},
-        {"id": "external", "label": "Left to do outside ConstructBid", "done": not out and not sep, "text": "Nothing recorded as outstanding." if not out and not sep else "; ".join(x for x in (f"{', '.join(_short(r['name']) for r in out[:4])}{' and more' if len(out) > 4 else ''} to finish" if out else "", f"{', '.join(_short(r['name']) for r in sep[:4])} to send separately" if sep else "") if x) + "."},
-        {"id": "submitted", "label": "Submission", "done": prop.get("status") == "submitted", "text": f"You recorded it as submitted on {prop.get('submitted_at')}." if prop.get("status") == "submitted" else "Not recorded. You submit the offer yourself, then record it here."},
+        {"id": "package", "label": "Submission package", "done": pack_done, "text": (("Every document meant for this package is in it." if any(r["in_package"] for r in req) or not req else "No forms are meant for this package.") + (f" {n(len(planned) + len(sent) + len(got), 'document')} {'goes' if len(planned) + len(sent) + len(got) == 1 else 'go'} separately." if planned or sent or got else "")) if pack_done
+            else "; ".join(x for x in (f"{n(len(here) + len(paper), 'document')} not in it yet" if here or paper else "", "solicitation attachments not marked read" if read else "", f"{n(chg, 'solicitation change')} to check" if chg else "") if x) + "."},
+        {"id": "external", "label": "Left to do outside ConstructBid", "done": not out, "text": "Nothing recorded as outstanding." if not out else "; ".join(out)[:1].upper() + "; ".join(out)[1:] + "."},
+        {"id": "ready", "label": "Ready to submit", "done": ready, "text": "Nothing is left on this list. ConstructBid doesn't check compliance; read the whole solicitation before you send it." if ready else "Not yet. Finish the steps above first."},
+        {"id": "submitted", "label": "Submission recorded", "done": sub, "text": (f"You recorded it as submitted on {_day(prop.get('submitted_at'))}." + (f" {n(len(out), 'item')} above {'was' if len(out) == 1 else 'were'} still open." if out else "")) if sub else "Not recorded. You submit the offer yourself, then record it here."},
+        {"id": "delivered", "label": "Delivery confirmed", "done": sub and bool(prop.get("submission_ref")) and not planned and not sent,
+         "text": ("Your offer has a confirmation or receipt number recorded" + (f", and {names(got)} {'is' if len(got) == 1 else 'are'} confirmed received by you" if got else "") + ". ConstructBid didn't verify this.") if sub and prop.get("submission_ref") and not planned and not sent
+            else "Not confirmed. " + ("; ".join(x for x in (f"{names(sent)} sent, receipt not confirmed" if sent else "", f"{names(planned)} not sent yet" if planned else "", "no confirmation or receipt number recorded for the offer" if not prop.get("submission_ref") else "") if x).capitalize() + ".")},
     ]
 
 
 def provided_as(r):
-    """How the exported proposal describes one document. Never says enclosed without a file."""
-    if r["in_package"]: return "Enclosed as a separate file"
-    if r["state"] == "na": return f"Not applicable: {r['note']}"
-    if r["state"] == "delivered": return f"Sent separately on {_day(r['sent_on'])}" + (f" by {r['method']}" if r["method"] else "")
-    if r["planned"]: return "Provided separately" + (f" by {r['method']}" if r["method"] else "")
-    if r["state"] in ("signed", "confirmed"): return "Provided by the offeror as a separate document"
-    return "[[ADD: not ready yet]]"
+    """How the exported proposal describes one document to the agency. A plan reads as a plan, a file as enclosed."""
+    st = r["standing"]
+    if st == "planned":
+        d = _day(r["by"]); m = _by(r["method"])
+        return "Scheduled for separate delivery" + m + ((", " if "," in m else " ") + f"on {d}" if d else "") + ". Delivery not yet confirmed"
+    if st == "dispatched": return "Sent separately" + _by(r["method"]) + f" on {_day(r['sent_on'])}" + (f", reference {r['ref']}" if r["ref"] else "") + ". Delivery not yet confirmed"
+    if st == "delivered": return "Sent separately" + _by(r["method"]) + f" on {_day(r['sent_on'])}, received {_day(r['received_on'])}" + (f", reference {r['ref']}" if r["ref"] else "")
+    if st == "na": return f"Not applicable: {r['note']}"
+    return STAND[st][2]
+
+
+FUTURE = re.compile(r"\b(will|to be|scheduled|planned|not yet|isn't|is not|are not|not (?:included|enclosed|attached|provided|delivered|sent|submitted)|no copy|separate(?:ly)? (?:delivery )?(?:on|by) [A-Z][a-z]+ \d|once|when|after award|upon award|if awarded)\b", re.I)
+HERE = re.compile(r"\b(included|enclosed|attached|accompan\w+|listed in the package|in the package|in this package)\b", re.I)
+GONE = re.compile(r"\b(provided|furnished|delivered|submitted|sent|dispatched|shipped|completed|signed|executed|received|on file)\b", re.I)
 
 
 def false_included(text, rs):
-    """Sentences that say a document is included, enclosed or attached when no file is in the package."""
-    out = []; lead = False
+    """[(document, label)] for sentences that say more about a document than its recorded status supports: 'enclosed' with no
+    file in the package, or 'provided', 'delivered', 'signed' about something that is still only planned or missing."""
+    out = []; lead = None
     for raw in (text or "").split("\n"):
         ln = raw.strip()
-        if not ln: lead = False if not lead else lead; continue
-        says = bool(re.search(r"\b(included|enclosed|attached|accompan\w+)\b", ln, re.I)) and not re.search(r"\b(table|listed|separately|not (included|enclosed|attached)|to be)\b", ln, re.I)
-        if says and ln.endswith(":"): lead = True
-        elif not re.match(r"[-*\u2022]|\d+[.)]", ln) and not says: lead = False
-        if says or (lead and re.match(r"[-*\u2022]|\d+[.)]", ln)):
+        if not ln: continue
+        item = bool(re.match(r"[-*\u2022]|\d+[.)]", ln))
+        if not item: lead = None
+        for sent in re.split(r"(?<=[.;!?])\s+(?=[A-Z])", ln):
+            if re.search(r"\btable\b[^.]*\blists?\b", sent, re.I): continue
+            fut = bool(FUTURE.search(sent)); here = bool(HERE.search(sent)) and not fut; gone = bool(GONE.search(sent)) and not fut
+            if sent.endswith(":") and not item: lead = "here" if here else "gone" if gone else None
             for r in rs:
                 key = _short(r["name"]); am = re.search(r"Amendment (\d+)", r["name"])
-                hit = (am and re.search(rf"amendment[^.]*\b{am.group(1)}\b", ln, re.I)) or (not am and key.lower() in ln.lower()) or (key.startswith("Bid guarantee") and re.search(r"bid (bond|guarantee)", ln, re.I))
-                if hit and not r["in_package"] and key not in [x[0] for x in out]: out.append((key if not am else r["name"], r["label"]))
+                hit = (am and re.search(rf"amendment[^.]*\b0*{int(am.group(1))}\b", sent, re.I)) or (not am and key.lower() in sent.lower()) or (key.startswith("Bid guarantee") and re.search(r"bid (bond|guarantee|security)", sent, re.I))
+                if not hit: continue
+                says_here = here or (item and lead == "here" and not fut); says_gone = (gone or (item and lead == "gone" and not fut)) and not am
+                bad = (says_here and not r["in_package"]) or (says_gone and r["standing"] in OPEN_STANDS + ("planned",))
+                nm = key if not am else r["name"]
+                if bad and nm not in [x[0] for x in out]: out.append((nm, r["label"]))
     return out
 
 
@@ -147,7 +205,7 @@ def decode(file_data):
     except Exception: return b""
 
 
-def build_zip(prop, rs, generated, raw_files, title, company, final, warnings=()):
+def build_zip(prop, rs, generated, raw_files, title, company, final, warnings=(), stages_=None):
     """generated: [(filename, bytes, what)]. raw_files: {doc id: (name, type, bytes)}. Files go in byte for byte."""
     b = io.BytesIO(); listed = []; missing = []; used = set()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
@@ -162,21 +220,23 @@ def build_zip(prop, rs, generated, raw_files, title, company, final, warnings=()
                 if ext and not re.search(r"\.[A-Za-z0-9]{2,4}$", base): base += "." + ext
                 path = f"2 Forms and supporting files/{_safe(_short(r['name']))} - {base}"; k = 2
                 while path in used: path = re.sub(r"( \(\d+\))?(\.[A-Za-z0-9]+)?$", lambda m: f" ({k}){m.group(2) or ''}", path, count=1); k += 1
-                used.add(path); z.writestr(path, data); listed.append((path, r["name"] + (" (you marked it signed)" if r["signed"] else ""), len(data)))
+                used.add(path); z.writestr(path, data); listed.append((path, r["name"] + (" (you marked it signed)" if r["signed"] else " (NOT marked signed)" if r["needs_signature"] else "") + (" (marked: needs review)" if r["state"] == "review" else ""), len(data)))
         outside = [r for r in rs if not r["in_package"]]
         L = ["PACKAGE CONTENTS", title, f"Prepared for {company} on {datetime.utcnow().strftime('%B %-d, %Y')}", "",
              "FINAL PROPOSAL DOCUMENT" if final else "WORKING DRAFT, NOT FOR SUBMISSION", "", f"IN THIS PACKAGE ({len(listed)} file{'' if len(listed) == 1 else 's'})"]
         L += [f"  {p}\n      {w}, {max(1, round(s / 1024)):,} KB" for p, w, s in listed] or ["  Nothing"]
         def block(head, rows_, line):
             if rows_: L.extend(["", f"{head} ({len(rows_)})"] + [f"  {r['name']}\n      {line(r)}" for r in rows_])
-        planned = [r for r in outside if r["planned"]]; sent = [r for r in outside if r["state"] == "delivered"]; na = [r for r in outside if r["state"] == "na"]
-        rest = [r for r in outside if r not in planned and r not in sent and r not in na]
+        planned = [r for r in outside if r["planned"]]; sent = [r for r in outside if r["state"] == "dispatched"]; got = [r for r in outside if r["state"] == "delivered"]; na = [r for r in outside if r["state"] == "na"]
+        rest = [r for r in outside if r not in planned and r not in sent and r not in got and r not in na]
         L += ["", f"NOT IN THIS PACKAGE ({len(outside) + len(missing)})"] + ([] if outside or missing else ["  Nothing on the checklist is missing from it."])
-        block("STILL NEEDED", rest, lambda r: f"{r['label']}. Next: {r['next'][0]}." if r["next"] else r["label"] + ".")
+        block("STILL NEEDED", rest, lambda r: f"{r['label']}. Next step: {r['next'][0]}." if r["next"] else r["label"] + ".")
         if missing: L += ["", f"COULD NOT BE ADDED ({len(missing)})"] + [f"  {n}\n      {w}" for n, w in missing]
         block("PLANNED TO GO SEPARATELY, NOT CONFIRMED AS SENT", planned, lambda r: r["plan"])
-        block("SENT SEPARATELY, CONFIRMED BY YOU", sent, lambda r: f"Sent {_day(r['sent_on'])}" + (f" by {r['method']}" if r["method"] else "") + (f". Reference: {r['ref']}" if r["ref"] else "") + ".")
+        block("SENT SEPARATELY, DELIVERY NOT CONFIRMED", sent, lambda r: f"You recorded it as sent on {_day(r['sent_on'])}{_by(r['method'])}" + (f". Reference: {r['ref']}" if r["ref"] else "") + ". Receipt is not confirmed.")
+        block("SENT SEPARATELY, DELIVERY CONFIRMED BY YOU", got, lambda r: f"You recorded it as sent on {_day(r['sent_on'])}{_by(r['method'])} and received on {_day(r['received_on'])}" + (f". Reference: {r['ref']}" if r["ref"] else "") + ".")
         block("MARKED NOT NEEDED", na, lambda r: "Your reason: " + r["note"] + ".")
+        if stages_: L += ["", "WHERE THIS SUBMISSION STANDS"] + [f"  {x['label']}: {'yes' if x['done'] else 'no'}. {x['text']}" for x in stages_]
         if warnings: L += ["", "CHECK BEFORE SENDING"] + [f"  {w}" for w in warnings]
         L += ["", "This list covers the documents found in the notice text and any you added. The full solicitation and its attachments may ask for more.",
               "ConstructBid did not fill in, sign or submit any government form, and has not checked these files for compliance.", "Your files are exact copies of what you uploaded."]
