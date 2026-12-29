@@ -103,6 +103,9 @@ def main():
     if os.environ.get("STAGING_ACCEPT") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("accept_walk.py", "ACCEPT")
     if os.environ.get("DC_VOLUME") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("dc_volume.py", "DCVOL")   # open data (CC BY), counts only, stores nothing
     if os.environ.get("SUPPLY_DETAIL") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("supply_detail.py", "DETAIL")   # counts only, stores nothing
+    if os.environ.get("SUPPLY_FULL") in ("1", "2") and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("supply_full.py", "FULL")   # counts only, stores nothing
+    if os.environ.get("DC_PROFILE") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("dc_profile.py", "DCPROF")   # open data (CC BY 4.0), read only, stores nothing
+    if os.environ.get("HOTFIX_TEST") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("hotfix_check.py", "HOTFIX")   # scratch database on the staging server, dropped afterwards
     if os.environ.get("SUPPLY_RECHECK") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("supply_recheck.py", "RECHECK")   # aggregate only, stores nothing
     if os.environ.get("HOLDOUT_QUARANTINE") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("staging_quarantine.py", "QUAR")   # staging rows only, moved not deleted
     if os.environ.get("D2_VERIFY") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("d2_verify.py", "D2V")   # production read only, counts only

@@ -774,13 +774,6 @@ def gen_prop(sec,o,c,past):
     pps=[{"project_name":p.get("name"),"customer":p.get("client"),"contract_value":p.get("value"),"start_date":str(p.get("year") or ""),"scope":p.get("scope")} for p in (past or [])]
     head={"executive":"EXECUTIVE SUMMARY — DRAFT","technical":"TECHNICAL APPROACH — DRAFT","pastPerformance":"PAST PERFORMANCE — DRAFT","staffing":"STAFFING PLAN — DRAFT","compliance":"COMPLIANCE CHECKLIST — DRAFT"}[sec]
     return head+"\n\n"+PR.draft_section(key,head,rv,c,{"past_performance":pps})+"\n\nItems in [[ADD: ...]] and [[CONFIRM: ...]] need you. Nothing here was assumed about your company."
-def _old_gen_prop_unused(sec,o,c,past):
-    t={"executive":f"EXECUTIVE SUMMARY — DRAFT\n\n{c['name']} is pleased to submit this proposal for {o['title']} in response to {o.get('agency','')}.\n\nAs a certified {', '.join(c.get('certifications',[]))} firm, {c['name']} brings proven experience in {', '.join(c.get('services','')[:3])}.\n\nWith bonding of ${c.get('bonding_capacity',0)/1e6:.1f}M across {', '.join(c.get('regions',[]))}, we are well-positioned.\n\n[ADD: Approach]\n[ADD: Differentiators]\n[ADD: Timeline]",
-    "technical":f"TECHNICAL APPROACH — DRAFT\n\nProject Understanding:\n{o.get('scope','[Not provided]')}\n\nPhase 1 — Mobilization\n- Site assessment\n- Work plan\n- Safety/QC plans\n\nPhase 2 — Execution\n- [ADD: Tasks]\n- QC inspections\n- Daily reporting\n\nPhase 3 — Closeout\n- Final inspections\n- As-built docs\n- Site restoration",
-    "pastPerformance":"PAST PERFORMANCE — DRAFT\n\n"+("\n\n".join([f"{i+1}. {p['name']}\n   Client: {p['client']}\n   Value: ${p['value']:,.0f}\n   Year: {p['year']}\n   Scope: {p['scope']}" for i,p in enumerate(past)]) if past else "[No projects yet]"),
-    "staffing":"STAFFING PLAN — DRAFT\n\n1. Project Manager — [Name]\n2. Superintendent — [Name]\n3. Safety Officer — [Certs]\n4. QC Manager — [Certs]",
-    "compliance":"COMPLIANCE CHECKLIST\n\n"+"\n".join([f"[ ] {x} current" for x in c.get("certifications",[])])+f"\n[ ] NAICS {o.get('naics','')} confirmed\n[ ] Bonding sufficient\n[ ] Insurance current\n[ ] Licenses obtained"}
-    return t.get(sec,"Not found.")
 
 # ═══ ROUTES ═══
 def _landing_html():
