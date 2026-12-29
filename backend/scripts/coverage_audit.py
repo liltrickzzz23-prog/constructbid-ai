@@ -101,6 +101,7 @@ def main():
     if os.environ.get("COLLECTION_AUDIT") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("collection_audit.py", "COLLECT"); _run2("collection_audit.py", "COLLECT", "file_vs_stored")
     if os.environ.get("STAGING_WALK") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("staging_walk.py", "SWALK")
     if os.environ.get("SUPPLY_RECHECK") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("supply_recheck.py", "RECHECK")   # aggregate only, stores nothing
+    if os.environ.get("D2_VERIFY") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("d2_verify.py", "D2V")   # production read only, counts only
     if os.environ.get("SUPPLY_PROBE") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("supply_probe.py", "SUPPLY")
     if os.environ.get("BENCH_EXPORT") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
         # Benchmark holdout export (benchmark/RUNBOOK.md): read-only selection from the source database's notice copy.
