@@ -217,9 +217,14 @@ def main():
     import httpx
     P("live build", httpx.get(base + "/api/status", cookies={"cb_preview": cookie} if cookie else None, timeout=30).json().get("build"))
     if not local:
-        for a in (["pip", "install", "-q", "playwright==1.49.1", "icalendar"], ["playwright", "install", "--with-deps", "chromium"]):
-            r = subprocess.run([sys.executable, "-m", *a], capture_output=True, text=True)
-            if r.returncode: P("setup failed", r.stderr[-300:]); return
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "playwright", "icalendar"], capture_output=True, text=True)
+        if r.returncode: P("setup failed", r.stderr[-300:]); return
+        r = subprocess.run([sys.executable, "-m", "playwright", "install", "--with-deps", "chromium"], capture_output=True, text=True)
+        if r.returncode:                              # a newer Debian than Playwright knows: take the system's own Chromium
+            P("bundled browser not installed, trying the system one")
+            subprocess.run("apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq chromium fonts-liberation", shell=True, capture_output=True, text=True)
+            import shutil
+            if not shutil.which("chromium"): P("setup failed", r.stderr[-300:]); return
         clean()
     todo = (os.environ.get("ACCEPT_ONLY") or "1,2,3,4,5,6").split(","); run = []
     while todo or run:
