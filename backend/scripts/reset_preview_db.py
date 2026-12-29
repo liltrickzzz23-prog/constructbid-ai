@@ -15,6 +15,9 @@ def norm(u):
 
 if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1" or os.environ.get("RESET_PREVIEW_DB") != "1":
     print("[RESET] not requested; skipping"); sys.exit(0)
+if os.environ.get("RESET_AFTER_BENCHMARKS") != "1":
+    print("[RESET] refused: a fresh copy of production would bring benchmark-period notices to staging, and would erase the walkthrough company. "
+          "Use after the Feb 2, 2027 evaluation, with RESET_AFTER_BENCHMARKS=1"); sys.exit(0)
 src = norm(os.environ.get("SOURCE_DATABASE_URL", ""))
 if not src or target is None: sys.exit("[RESET] missing database settings; refusing")
 a, b = make_url(src), make_url(str(target.url))
