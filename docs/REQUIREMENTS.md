@@ -170,7 +170,7 @@ Test names: `v3` = tests/test_zz_v3.py, `e2e3` = tests/test_zz_e2e_v3.py (browse
 | Q13 | 1 | Test runs can't fail by crossing midnight or by reaching real sites | 4 failures on Dec 26 | tests/conftest.py: one clock from noon Eastern for tests, servers and pages; no background lookups | VC | clean full run | none |
 | Q14 | 1 | Founder walkthrough company, fictional and isolated | None | scripts/founder_demo.py, third button on the preview page, banner | VC | `src`; `walk` | Built once and left alone by later deploys since Dec 29 (was rebuilt on every staging deploy), which resets changes made in it |
 
-## Next cycle backlog (recorded Dec 29, not started)
+## Backlog recorded Dec 29, before Development Cycle 4 (B1 and B2 are now done: see V5 and V6 below)
 
 Neither is a data-integrity emergency: today a document marked "sent separately" still shows under "Left to do outside
 ConstructBid", and the schedule check still asks for an explanation.
@@ -179,6 +179,45 @@ ConstructBid", and the schedule check still asks for an explanation.
 |---|---|---|---|---|---|---|
 | B1 | 1 | Keep planned external delivery apart from confirmed external delivery | app/package.py treats "sent separately" as settled as soon as it is chosen, so a note that a bond will be couriered can count toward a complete package | Two states: "Will be sent separately" (open, with method, who, by when) and "Sent, confirmed" (date, method, tracking or receipt reference, who confirmed). Only the second settles the item | A planned courier never raises package readiness or removes the item from what's left; the contents list words the two differently; existing "separate" records become planned, not confirmed; changing back to planned reopens the item | Not started |
 | B2 | 1 | Flag schedule dependencies where lead time runs from an approval | app/consistency.py compares an estimated arrival day with the first phase that needs the material, but never says when approval is required | Show the latest approval day that still protects the phase, what must be submitted before it, and what is still unknown | Example: roof installation starts day 36, material takes four weeks after approval. The check says approval is needed by about day 8, asks when submittals go in and how long review takes, and says the date is uncertain until the review time is known. Nothing is assumed about the agency's review time | Not started |
+
+## D4. Development Cycle 4 (Dec 29, 2026 assignment: reliability, contractor experience, commercial readiness)
+
+Naming: the Dec 28 work above is headed "C4". This assignment, sent Dec 29, is titled "Development Cycle 4". Its rows are V1 to V26.
+Evidence: `cy5-*` are tests/test_zz_cycle5_*.py; `att` is tests/test_zz_attachments.py; `acc` is scripts/accept_walk.py on deployed staging; `scr` is qa/screens.py.
+
+| ID | P | Requirement | Before | Now | Status | Evidence | Limitations |
+|---|---|---|---|---|---|---|---|
+| V1 | 1 | One event model for every date, with source words, time, zone, mandatory, confirmed or not, revision | Agenda dropped times; .ics made all-day events | app/events.py feeds the panel, agenda, notifications and .ics. No zone: the time stays in the title and the event is all-day with a note | VC | `cy5-events`; `acc` with the icalendar parser | Not opened in Outlook, Google or Apple Calendar |
+| V2 | 1 | Time zones, daylight saving, noon and midnight, year ends, cancelled and amended events, stable IDs | Partly | Covered, IDs don't change between exports, cancelled dates export as cancelled | VC | `cy5-events` | Same |
+| V3 | 1 | The app says exactly what changed in a solicitation, reopens only what it affects and locks final files on the server | A general warning; final files still downloaded | app/revisions.py compares aspects; 409 until each change is handled; drafts always work; outside submissions can still be recorded | VC | `cy5-changes`; `acc` contractor 6 | Reads the notice and what the contractor enters, not SAM.gov attachments |
+| V4 | 1 | The format checker judges only the contractor's document | Flagged ConstructBid's own notes | Checks the final file's parts separately and says what needs a person | VC | `src` | Page count is only certain in Word |
+| V5 | 1 | Planned outside delivery isn't confirmed delivery (was B1) | One state | Planned needs how, who, when; only confirmed settles it | VC | `cy5-changes`; scenario 3 | none |
+| V6 | 1 | Schedule shows the latest approval date for long-lead material (was B2) | No | Yes, and demolition doesn't wait for new material | VC | `pg` | Uses the days the contractor gives |
+| V7 | 1 | No broken sentences or unexplained scores | "Confirm Bonding required: the description asks for bid first"; scores of 100 | Rewritten; scripts/wording_scan.py read 1,722 distinct sentences from 1,500 notices for 4 profiles | VC | `cy5-panel`; scan | Rules, not a human editor |
+| V8 | 1 | Opening a contract answers eight questions, next step first, with section navigation and place kept | Long page | Decision block, seven sections, scroll and typing kept | VC | `cy5-panel`; `acc` | none |
+| V9 | 1 | Official values never replaced by the contractor's; questions ready to send | Partly | Correct a detail or record an amendment; both values kept; copyable questions | VC | `src`; `acc` | none |
+| V10 | 1 | Proposal requirements link to where they are answered, with levels and page references | List | Linked, five levels, compliance section, evaluated items get their own section | VC | `pg`; four scenarios | Attachment-only requirements need the attachment |
+| V11 | 1 | Four fictional proposals finished to final files and opened | One | Simple quote, technical and price, multi-volume, amended | VC | qa/four_scenarios.py | Answers were scripted |
+| V12 | 1 | UEI and CAGE can be given in the proposal and are saved to the profile; schools and cities aren't asked | No place; a new contractor could never finish | Questions added | VC | `cy5-accept`; `acc` | A value is checked for length only |
+| V13 | 2 | Today, Opportunities, Pipeline and Proposals redesigned | See screenshots | Done | VC | `scr`; before and after set | No contractor has been watched using them |
+| V14 | 1 | No clipping or sideways scroll from 320 to 1920 px in light and dark | 320 px overflow in two places | 0 problems at 9 widths, both modes, 26 screens | VC | `scr` | Headless Chromium, not real phones or Safari |
+| V15 | 1 | Unknown answers stay unknown; an incomplete profile gets a short list and the one most useful question | Partly | Done, whole list one click away | VC | `acc` contractor 4 | none |
+| V16 | 1 | Market check answers carry into sign-up | Refresh after sign-up went back to the market check | Fixed | VC | `cy5-accept`; `acc` | none |
+| V17 | 1 | Attachment prototype: PDF and Word, on our server, page references, conflicts settled by a person | None | app/attach.py, staging flag only | VC (prototype) | `att` 15 tests; `acc` contractor 3 | No scans, drawings or spreadsheets. Not on production |
+| V18 | 1 | Nothing written is lost | Lost on failed saves, refreshes and background redraws | Local backup, atomic versions, saves in order, chosen files kept | VC | `cy5-safety`; `cy5-accept` | The backup lives in one browser |
+| V19 | 1 | Double clicks and repeats make one record | Two proposals possible | One | VC | `cy5-safety` | none |
+| V20 | 1 | Other companies' work can't be opened by ID | Held | Checked again across 20 calls | VC | `cy5-safety` | Not an outside penetration test |
+| V21 | 1 | Matching and the daily import don't stop the site | One sign-up or the import froze every visitor | Run off the main loop, one match per company at a time | VC on staging | `cy5-accept` | **Production still has the old behavior** until this branch is approved |
+| V22 | 1 | Faster list and market check | 3.7 MB list; market check timed out at 90 s with three visitors | 201 KB; 1 to 10 s | VC | qa/perf.py; `acc` | Measured with 3 at a time, not 100 |
+| V23 | 1 | Supply by profile with what-ifs | Median only | docs/SUPPLY_CYCLE4.md | VC | staging run | Recompetes measured for 7 of 22; values understated |
+| V24 | 1 | Remaining state and local research | 11 areas open | docs/SUPPLY_RESEARCH.md update | Partial | public pages | Prince William, Alexandria, HRSD, two housing authorities and several terms pages not read |
+| V25 | 1 | Six fictional contractors walk the deployed site | None | scripts/accept_walk.py: 267 checks, 0 failed (Dec 29, 09:58 UTC) | VC | `acc` | AI, award history, email and billing were not exercised |
+| V26 | 1 | A failed look-up doesn't take the page down | Notifications page could fail | Shows what it has | VC | `cy5-accept` | none |
+
+## Counts, Dec 29 (after Development Cycle 4)
+- Total requirements: 112 (86 earlier plus V1 to V26). B1 and B2 of the Dec 29 backlog are V5 and V6, not counted twice.
+- Verified complete: 102 (77 earlier plus 25). Verification outstanding: 4 (B4, B5, B6, B8 benchmark runs). Partially implemented: 3 (S1, B10, V24).
+  Blocked: 1 (R8). Deferred: 2 (R10, S3). Not implemented: 0.
 
 ## Counts, Dec 28
 - Total requirements: 86 (72 earlier plus 14 new in C4). Verified complete: 77. Verification outstanding: 4 (B4, B5, B6, B8).

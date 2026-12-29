@@ -249,3 +249,14 @@ Resume notes (read first if the session restarts):
   2027 06:02 UTC. Daily read-only storage and import check scheduled. Two backlog items in docs/REQUIREMENTS.md.
   Mac released the staging reservation Dec 29, 1:33 AM ET. Reset done: bench_supplemental/INDEPENDENT_WALKTHROUGH.md.
   NO NEW DEVELOPMENT until Mac's next assignment, which will include the independent review's findings.
+
+## Dec 29 — Development Cycle 4 (assignment sent 1:59 AM ET)
+- Commits 432a30a to the head of improve-v2 (staging from redesign-phase1). main stays 7da475e. Tracker rows V1 to V26.
+- Phases 1 to 9 done. Supply: docs/SUPPLY_CYCLE4.md. State and local: docs/SUPPLY_RESEARCH.md (update at the end).
+- Tools now in backend/qa (demo_proposals, four_scenarios, screens, perf). `SHOT_WIDTHS=390 python qa/screens.py <dir> main,public`.
+- Staging flags: ATTACHMENTS_PROTOTYPE=1 (keep). STAGING_ACCEPT, SUPPLY_DETAIL, DC_VOLUME are one-off runs, back to 0 afterwards. The walk tests the
+  site that is live, so deploy first, then redeploy with STAGING_ACCEPT=1. SUPPLY_DETAIL's recompete part is too slow for the 1,200 s limit (7 of 22 done).
+- Found by the walk: no place for UEI and CAGE; refresh after sign-up returned to the market check; half-typed forms and chosen files lost when the page
+  redrew; checklist saves landing out of order; matching and the daily import froze the whole site; market check over 90 s; first matches after 73 s.
+- Production facts to raise: the web service and database run in Singapore; the daily import blocks production while it runs (fixed on this branch only).
+- Still scheduled: D2 first import check Dec 29 18:41 UTC, storage check daily, Jan 1 retention, benchmark Jan 8, 10, 11, 12 and Feb 2.
