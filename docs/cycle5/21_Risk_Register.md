@@ -22,7 +22,7 @@ Chance and harm are my judgment. "Live" means it affects production today.
 | 13 | SAM.gov changes or stops its daily file | Yes | Low | **Very high** | Alert within a day, old data kept | A second route (its API) tested in advance | Build |
 | 14 | A real customer's file is lost or leaks | Yes | Low | Very high | Companies kept apart, backups | Outside security test, two-step sign-in, virus scanning, a written plan | Mac |
 | 15 | Paid AI costs run up | No | Low | Medium | Off by default now, monthly cap, daily cap per company | Keep off | Mac |
-| 16 | The large unreleased branch keeps growing: @@COMMITS@@ commits | No | High | Medium | Rehearsed upgrade and rollback | Release it in one go after the hotfix. Stop adding features | Mac |
+| 16 | The large unreleased branch keeps growing: 204 commits | No | High | Medium | Rehearsed upgrade and rollback | Release it in one go after the hotfix. Stop adding features | Mac |
 | 17 | The only reviewer is the one who wrote it | Yes | Certain | Medium | Tests, your independent reviewer | A second person reads the release | Mac |
 | 18 | A state agency objects to how data is used | No | Low | Medium | Only licensed DC data, off in production | Written permission first | Mac |
 | 19 | The benchmark comes back below target | No | Medium | Medium | Both engines frozen, blind judging | Say so publicly and fix it | Build |

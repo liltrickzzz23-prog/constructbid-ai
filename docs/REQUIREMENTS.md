@@ -243,8 +243,8 @@ Evidence: `cy5-*` are tests/test_zz_cycle5_*.py; `att` is tests/test_zz_attachme
 | W23 | 1 | Archived notices and the benchmark | Unknown | 3 of the 122 fall in the first window, none in the second | VC | counts only | See ENGINEERING_PROGRESS |
 
 ## Counts, Dec 29 (after Development Cycle 5)
-- Total requirements: 135 (112 earlier plus W1 to W23). Verified complete: @@VCN@@. Awaiting approval: 1 (W1). Verification outstanding: 4 (B4, B5, B6, B8
-  benchmark runs). Partially implemented: @@PN@@. Blocked: 1 (R8). Deferred: 2 (R10, S3). Not implemented: 0. V24 is completed by W14.
+- Total requirements: 135 (112 earlier plus W1 to W23). Verified complete: 124. Awaiting approval: 1 (W1). Verification outstanding: 4 (B4, B5, B6, B8
+  benchmark runs). Partially implemented: 3 (S1, B10, W9). Blocked: 1 (R8). Deferred: 2 (R10, S3). Not implemented: 0. V24 is completed by W14.
 
 ## Counts, Dec 29 (after Development Cycle 4)
 - Total requirements: 112 (86 earlier plus V1 to V26). B1 and B2 of the Dec 29 backlog are V5 and V6, not counted twice.

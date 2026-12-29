@@ -19,8 +19,8 @@ Why not smaller pieces? The new screens, proposal workspace, eligibility checks 
 
 | | |
 |---|---|
-| Commits ahead of production | **@@COMMITS@@**. Your figure of about 190 was right at the start of this cycle: 189 |
-| Changed files | **@@FILES@@** (@@LINES@@). It was 178 at the start |
+| Commits ahead of production | **204**. Your figure of about 190 was right at the start of this cycle: 189 |
+| Changed files | **210** (about +33,700 and −1,170 lines). It was 178 at the start |
 | Where they are | About a quarter is the app itself. The rest is tests, checking scripts and benchmark records |
 | Web addresses the app answers | 69 in production, 152 here. **None were removed**, so old browser tabs keep working |
 | Database | **New tables and new columns only.** Nothing is renamed, dropped or converted. They are created when the app starts, in 1.3 seconds on 75,000 notices |
@@ -65,7 +65,7 @@ Production's real code made a database and was used by six made-up people. This 
 | **Rollback:** production's code on the upgraded database, old accounts intact | **Pass** |
 | **Rollback:** proposals written after the release | Still stored, but the old version can't show them |
 
-@@REHEARSAL@@
+**56 checks, 56 passed.** The first run had failures. Two came from a test file that was too small, and one from my own check: it counted alerts to your address as customer email. Both were corrected and it was run again from the start.
 
 It also **found a real bug**. Opportunity numbers were short enough that two could clash by chance, and one clash stopped that company's matching for the day. It would have become likely as customers were added. Fixed here. **Production still has it**, and I kept it out of the hotfix because you asked for nothing unrelated there.
 
@@ -104,8 +104,8 @@ Checked with controlled test accounts. This is my own review, not an outside one
 | # | Condition | Now |
 |---|---|---|
 | 1 | Freeze hotfix live and quiet for 3 days | **No**. Needs your approval |
-| 2 | Full automated tests pass on the exact version | @@TESTS@@ |
-| 3 | Browser acceptance passes on deployed staging | @@ACCEPT@@ |
+| 2 | Full automated tests pass on the exact version | **Yes.** 424 passed, 0 failed |
+| 3 | Browser acceptance passes on deployed staging | **Yes.** 267 checks, 0 failed, version fb17609 |
 | 4 | Rehearsal passes with made-up accounts | **Yes** |
 | 5 | Rehearsal repeated on a private copy of last night's backup | **No**. Needs your approval |
 | 6 | Last night's backup restored and checked, **with the full 72,000 notices in it** | **Not yet.** Today's restore test passed at 4:51 AM Eastern, before the first full import. Tomorrow's will be the first with the full set |
