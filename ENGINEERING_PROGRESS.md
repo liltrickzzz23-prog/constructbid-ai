@@ -242,3 +242,9 @@ Resume notes (read first if the session restarts):
   the same commit 7da475e, verified). D2 assessed, recommendation A with exact approval wording. D3 and D4 prepared in
   bench_supplemental/ (outside the frozen folder); Jan 12 and Feb 2 task prompts updated. Full report:
   bench_supplemental/D1_D2_REPORT.md. Follow-up check scheduled Jan 1.
+- Dec 29 (Mac's D2 approval and founder preview): STORE_ALL_NOTICES=1 on production web, 05:55:57 UTC, same commit 7da475e
+  (bench_supplemental/D2_ACTIVATION.md). Supply reassessed with archived notices: bench_supplemental/SUPPLY_RECHECK.md.
+  Staging f5c9f42 (app identical to 94fcd00). Deploys no longer rebuild the walkthrough company (FOUNDER_DEMO=0, and
+  founder_demo.py leaves an existing one alone unless FOUNDER_DEMO_REBUILD=1). One preview email, link valid to Jan 12,
+  2027 06:02 UTC. Daily read-only storage and import check scheduled. Two backlog items in docs/REQUIREMENTS.md.
+  STAGING IS RESERVED for Mac's review: no feature work, no resets.
