@@ -488,7 +488,7 @@ def match_company(se, cd, upsert, since=None, recovery=False):
     held = [r[0] for r in se.query(Opportunity.sam_notice_id).filter(Opportunity.company_id == cd["id"], Opportunity.sam_notice_id.isnot(None)).all()]
     notices = candidate_notices(se, cd, since=since, include_ids=held)
     for n in notices:
-        n["id"] = f"sam-{uuid.uuid4().hex[:8]}"; n["company_id"] = cd["id"]
+        n["id"] = f"sam-{uuid.uuid4().hex[:16]}"; n["company_id"] = cd["id"]
     added, updated, nfy = upsert(se, cd, notices, 40, event_kind=("recovered" if recovery else "discovered"))
     return {"candidates": len(notices), "added": added, "updated": updated}, ([] if recovery else nfy)
 

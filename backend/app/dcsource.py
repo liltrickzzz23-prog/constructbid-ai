@@ -40,14 +40,16 @@ def _when(ms):
     t = datetime.fromtimestamp(ms / 1000, timezone.utc).astimezone(ET); off = t.strftime("%z"); return t.date().isoformat(), t.strftime("%Y-%m-%dT%H:%M:00") + off[:3] + ":" + off[3:]
 
 
-WORK = re.compile(r"\b(construct\w*|renovat\w*|rehabilitat\w*|roof(?!top garden)\w*|hvac|heating|air condition\w*|plumb\w*|electrical|demolition|paving|pavement|asphalt|concrete|masonry|carpentry|boiler\w*|chiller\w*|elevators?|abatement|general contract\w*|(?:building|facility|facilities|bridge|road\w*|street|sidewalk|alley|curb|fence|door|window|floor\w*|gate|pump|generator|sprinkler|fire (?:alarm|extinguisher|suppression)) (?:\w+[ ,]+){0,2}(?:repair\w*|replace\w*|install\w*|maintenance|upgrade\w*|improvement\w*)|painting|drywall|excavat\w*|sewer|storm ?water|streetlight\w*)\b", re.I)
-NOTWORK = re.compile(r"\b(software|subscription|training|laborator\w*|staffing|temporary (?:services|professional)|clinical|treatment services|medical|consult\w*|feasibility|design services|engineering services|architect\w*|traffic analysis|supplies|furniture|vehicles?|uniforms?)\b", re.I)
-DESIGN = re.compile(r"\b(?:design|engineering|architect\w*|consult\w*|planning|inspection|testing|management|relocation) services\b|\b(?:feasibility|traffic analysis|a/e)\b", re.I)
+WORK = re.compile(r"\b(construct\w*|renovat\w*|rehabilitat(?!ive)\w*|roof(?!top garden)\w*|hvac|heating|air condition\w*|plumb\w*|electrical|demolition|paving|pavement|asphalt|concrete|masonry|carpentry|boiler\w*|chiller\w*|elevators?|abatement|general contract\w*|(?:building|facility|facilities|bridge|road\w*|street|sidewalk|alley|curb|fence|door|window|floor\w*|gate|pump|generator|sprinkler|fire (?:alarm|extinguisher|suppression)) (?:\w+[ ,]+){0,2}(?:repair\w*|replace\w*|install\w*|maintenance|upgrade\w*|improvement\w*)|painting|drywall|excavat\w*|sewer|storm ?water|streetlight\w*)\b", re.I)
+NOTWORK = re.compile(r"\b(software|subscription|training|laborator\w*|staffing|temporary (?:services|professional)|clinical|treatment services|medical|consult\w*|feasibility|design services|engineering services|architect\w*|traffic analysis|supplies|furniture|vehicles?|uniforms?|credits|portable|workforce|residence|lumber|plywood|lab equipment)\b", re.I)
+DESIGN = re.compile(r"\b(?:design|engineering|architect\w*|consult\w*|planning|inspection|testing|management|cm|construction management|relocation) services\b|\b(?:feasibility|traffic analysis|a/e)\b", re.I)
 def is_work(title, lines):
     """Construction, installation or building repair, by what DC wrote. The commodity class alone isn't enough: DC files a
     pregnancy survey under the same class as building work."""
     cls = {str(l.get("code") or "")[:3] for l in lines}; txt = " ".join(l.get("text") or "" for l in lines)
     if DESIGN.search(title): return False
+    if re.search(r"\bcredits\b|\bworkforce\b|\btraining\b|\bportable\b|\bplywood\b|\blumber\b|\bequipment and parts\b|rehabilitative residence", title, re.I): return False       # buying goods, classes or credits, whatever trade they mention
+    if lines and all(DESIGN.search(l.get("text") or "") for l in lines) : return False
     if WORK.search(title): return not (NOTWORK.search(title) and not re.search(r"construct|repair|replace|install|renovat|rehabilit", title, re.I)) or bool(cls & {"909", "913", "914"} and WORK.search(txt))
     return bool(cls & {"909", "913", "914"}) and bool(WORK.search(txt)) and not NOTWORK.search(title)
 
@@ -185,8 +187,12 @@ def match(se, cd, today=None):
 def run(se, trigger="scheduled", client=None):
     """Read, check, store, then match, all recorded. When the source fails, yesterday's records stay exactly as they were."""
     from app import sync as SYNC
-    from app.database import Company
+    from app.database import Company, SyncRun
     import app.main as M
+    if se.get_bind().dialect.name == "postgresql":              # two servers during a deployment must not read at the same moment
+        from sqlalchemy import text
+        if se.query(SyncRun).filter(SyncRun.kind == SOURCE, SyncRun.status == "running", SyncRun.started_at > datetime.utcnow() - timedelta(minutes=15)).first(): return {"status": "skipped_running"}
+        if not se.execute(text("select pg_try_advisory_xact_lock(74120261)")).scalar(): return {"status": "skipped_running"}
     r = SYNC.start_run(se, SOURCE, trigger)
     try: c = store(se, fold(read(client))); se.commit()
     except Exception as e:
