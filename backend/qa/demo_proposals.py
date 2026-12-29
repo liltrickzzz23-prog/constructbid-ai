@@ -161,6 +161,13 @@ class UI:
         btn = "[data-pcand='use']" if pg.is_visible("[data-pcand='use']") else "[data-pcand='append']"
         pg.click(btn); pg.wait_for_timeout(1200)
     def resolve(self, leave_out_add=True):
+        for _ in range(6):                            # the page redrew between finding a button and pressing it: look again
+            try: return self._resolve(leave_out_add)
+            except Exception as e:
+                if "not attached" not in str(e): raise
+                self.pg.wait_for_timeout(700)
+        return self._resolve(leave_out_add)
+    def _resolve(self, leave_out_add=True):
         """Click through marked items: Confirmed / It's true / Leave out (only optional ADD items)."""
         pg = self.pg; left = []
         for _ in range(40):
