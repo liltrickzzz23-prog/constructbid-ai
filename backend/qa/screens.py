@@ -6,7 +6,8 @@ import httpx
 from playwright.sync_api import sync_playwright
 from demo_proposals import CHROME
 OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True); ONLY = set(sys.argv[2].split(",")) if len(sys.argv) > 2 else None
-WIDTHS = {320: 640, 375: 812, 390: 844, 430: 932, 768: 1024, 1280: 860, 1920: 1080}
+WIDTHS = {320: 640, 375: 812, 390: 844, 430: 932, 768: 1024, 1024: 768, 1280: 860, 1440: 900, 1920: 1080}
+if os.environ.get('SHOT_WIDTHS'): WIDTHS = {int(x): WIDTHS[int(x)] for x in os.environ['SHOT_WIDTHS'].split(',')}
 want = lambda k: ONLY is None or k in ONLY
 db = os.path.join(tempfile.mkdtemp(), "s.db"); E = {k: v for k, v in os.environ.items() if not k.startswith(("STRIPE", "SAM_", "ANTHROPIC", "RESEND", "PREVIEW", "COPY_", "PROPOSAL_AI"))}
 E.update(DATABASE_URL="sqlite:///" + db, JWT_SECRET="demo-secret-local", CUSTOMER_EMAIL_MODE="off", DISABLE_SCHEDULER="1", SKIP_BACKGROUND_MATCH="1", PYTHONPATH=BE)
@@ -73,20 +74,33 @@ try:
         b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"]); D = ("founder-demo@constructbid.invalid", "demo-local-password")
         if want("main"):
             for w, h in WIDTHS.items():
-                for dark in ((False, True) if w in (390, 1280) else (False,)):
+                for dark in (False, True):
                     pg = login(b, w, h, *D, dark=dark); t = f"{w}{'-dark' if dark else ''}"
-                    for v in ("today", "opps", "pipe", "cal", "props", "library", "field", "insights", "notif", "company", "settings"):
+                    for v in ("today", "opps", "pipe", "cal", "props", "library", "field", "insights", "notif", "recomp", "company", "settings"):
                         pg.evaluate(f"() => go('{v}')"); pg.wait_for_timeout(1100); shot(pg, f"{v}-{t}")
                     for nm, title in (("sam", "Repair Roof Leaks"), ("import", "School Gym"), ("blocker", "Barracks Complex"), ("elig", "Example VA Campus")):
                         pg.evaluate("t => openOpp(S.opps.find(o=>o.title.includes(t)).id)", title); pg.wait_for_timeout(1300); shot(pg, f"panel-{nm}-{t}", False)
                         ov = pg.evaluate("() => { const q=document.querySelector('#panel .scroll')||document.querySelector('#panel'); return q.scrollWidth-q.clientWidth }")
                         if ov > 0: BAD.append((f"panel-{nm}-{t}", {"panel overflow": ov}))
                         pg.evaluate("() => closePanel()"); pg.wait_for_timeout(250)
+                    # the last thing on a page must not sit under the fixed bar at the bottom of a phone
+                    for v in ("opps", "company", "settings", "library"):
+                        pg.evaluate(f"() => go('{v}')"); pg.wait_for_timeout(700); pg.evaluate("() => scrollTo(0, document.documentElement.scrollHeight)"); pg.wait_for_timeout(200)
+                        hid = pg.evaluate("() => { const n=document.querySelector('nav.tabbar'); if(!n||!n.offsetHeight) return 0; const top=n.getBoundingClientRect().top; const b=[...document.querySelectorAll('main button, main input, main a')].filter(e=>e.offsetHeight&&!e.closest('nav,.savebar,[class*=sticky]')&&getComputedStyle(e).position!=='fixed'); return Math.max(0,...b.map(e=>e.getBoundingClientRect().bottom-top)) }")
+                        if hid > 0: BAD.append((f"{v}-{t}", {"under the bottom bar": hid}))
+                    ids = pg.evaluate("() => OPPS().filter(x=>!x.closed).slice(0,3).map(x=>x.id)"); pg.evaluate("a => { a.forEach(i=>toggleCmp(i)); go('compare') }", ids); pg.wait_for_timeout(900); shot(pg, f"compare-{t}"); pg.evaluate("a => a.forEach(i=>toggleCmp(i))", ids)
                     for nm, title in (("part", "Building 70"), ("done", "Outpatient Clinic")):
                         pid = pg.evaluate("t => S.props.find(x=>x.opportunity_title.includes(t)).id", title); pg.evaluate("i => { P.ptab='req'; go('proposal/'+i) }", pid); pg.wait_for_selector(".steps .step", timeout=20000); pg.wait_for_timeout(500)
                         for tab in ("req", "work", "pack", "review", "export"): pg.click(f'.steps [data-ptab="{tab}"]'); pg.wait_for_timeout(700); shot(pg, f"proposal-{nm}-{tab}-{t}")
                     if pg.errs: BAD.append((t, {"errors": pg.errs}))
                     pg.context.close(); print("[SCREENS]", t, flush=True)
+        if want("public"):
+            for w, h in WIDTHS.items():
+                for dark in (False, True):
+                    c = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=2 if w < 600 else 1, color_scheme="dark" if dark else "light", has_touch=w < 600); q = c.new_page(); t = f"{w}{'-dark' if dark else ''}"; q.route("**/*", lambda rt: rt.continue_() if rt.request.url.startswith(base) else rt.abort())
+                    q.goto(base + "/"); q.wait_for_timeout(500); shot(q, f"landing-{t}"); q.goto(base + "/check"); q.wait_for_selector("[data-covtrade]", timeout=30000); q.wait_for_timeout(300); shot(q, f"market-{t}")
+                    q.evaluate("() => { S.auth='signup'; render() }"); q.wait_for_selector("#signupForm"); shot(q, f"signup-{t}"); q.evaluate("() => { S.auth=null; render() }"); q.wait_for_selector("#loginForm"); shot(q, f"login-{t}"); c.close()
+            print("[PUBLIC] done", flush=True)
         if want("email"):
             pg = login(b, 1280, 860, *D); pg.evaluate("() => go('notif')"); pg.wait_for_timeout(1200)
             its = pg.evaluate("() => S.notif.items.map(x=>[x.id,x.kind,x.title])"); seen = set()
