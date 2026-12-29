@@ -34,5 +34,5 @@ waits for that import instead of getting a targeted one.
 On Dec 28 the staging walk edited a test company's profile, which triggered the app's normal targeted import on staging. It
 stored 343 public notices dated Dec 22 or later and matched 40 to test company D. Found on Dec 29 by counting only. The
 frozen engine files have had no commits since the Dec 24 freeze and both freezes verify. The walk's printed cases were four
-historical notices, and test company D's numbers were read two seconds after the edit, before the import finished. The rows
-were left in place: the walk script refuses to run while they exist, and staging needs a reset before development resumes.
+historical notices, and test company D's numbers covered the same 270 records before and after the edit, so none of the new
+notices were in them. The rows were moved out of the app's reach at 06:36 UTC Dec 29 (INDEPENDENT_WALKTHROUGH.md).

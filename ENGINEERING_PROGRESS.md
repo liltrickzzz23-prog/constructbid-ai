@@ -247,4 +247,5 @@ Resume notes (read first if the session restarts):
   Staging f5c9f42 (app identical to 94fcd00). Deploys no longer rebuild the walkthrough company (FOUNDER_DEMO=0, and
   founder_demo.py leaves an existing one alone unless FOUNDER_DEMO_REBUILD=1). One preview email, link valid to Jan 12,
   2027 06:02 UTC. Daily read-only storage and import check scheduled. Two backlog items in docs/REQUIREMENTS.md.
-  STAGING IS RESERVED for Mac's review: no feature work, no resets.
+  Mac released the staging reservation Dec 29, 1:33 AM ET. Reset done: bench_supplemental/INDEPENDENT_WALKTHROUGH.md.
+  NO NEW DEVELOPMENT until Mac's next assignment, which will include the independent review's findings.
