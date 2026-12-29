@@ -269,6 +269,13 @@ def test_demo_company_is_isolated():
     hd = {"Authorization": "Bearer " + m.ct(FD.UID, FD.CID, 0)}; ks = {o["rec"]["key"] for o in client.get("/api/opportunities", headers=hd).json()}; assert {"strong", "blocker", "sub", "watch", "noloc"} <= ks
     os.environ.pop("FOUNDER_DEMO", None); os.environ.pop("COPY_TARGET_IS_PREVIEW", None); FD.main()                                    # refuses outside staging
 
+def test_a_deploy_never_rebuilds_an_existing_walkthrough_company(monkeypatch):
+    from scripts import founder_demo as FD
+    assert FD.exists(); called = []
+    monkeypatch.setattr(FD, "build", lambda *a, **k: called.append(1)); monkeypatch.setenv("COPY_TARGET_IS_PREVIEW", "1"); monkeypatch.setenv("FOUNDER_DEMO", "1")
+    monkeypatch.delenv("FOUNDER_DEMO_REBUILD", raising=False); FD.main(); assert called == []
+    monkeypatch.setenv("FOUNDER_DEMO_REBUILD", "1"); FD.main(); assert called == [1]
+
 def test_the_test_clock_starts_at_noon_so_a_run_cannot_cross_midnight():
     from datetime import datetime
     from app import buckets as B

@@ -1,7 +1,7 @@
 """Founder walkthrough data: one isolated, fictional company with every stage of the product filled in.
 
-Staging: runs in the pre-deploy when FOUNDER_DEMO=1 and COPY_TARGET_IS_PREVIEW=1 (staging is rebuilt on every deploy, so
-the demo is too). Local: python -m scripts.founder_demo local. Refuses anywhere else.
+Staging: runs in the pre-deploy when FOUNDER_DEMO=1 and COPY_TARGET_IS_PREVIEW=1 (built once; later
+deploys leave it alone unless FOUNDER_DEMO_REBUILD=1). Local: python -m scripts.founder_demo local. Refuses anywhere else.
 Isolation: company co-demo-tidewater, user usr-demo-founder, no email address, alerts and digest off, no notice ids (so
 nothing joins the public notice store, matching, AI readings or benchmark data), no government or AI request, no email.
 Everything is built through the app's own functions and API, so what the walkthrough shows is what the product does."""
@@ -196,8 +196,18 @@ def build(password=None):
     P("emails sent: 0 | public notices added: 0"); se.close(); return ids
 
 
+def exists():
+    """A deploy must never erase what was done inside the walkthrough company."""
+    from app.database import SessionLocal, Company, User, init_db
+    init_db(); se = SessionLocal()
+    try: return bool(se.get(Company, CID) and se.get(User, UID))
+    finally: se.close()
+
+
 def main(local=False):
     if not local and not (os.environ.get("COPY_TARGET_IS_PREVIEW") == "1" and os.environ.get("FOUNDER_DEMO") == "1"): P("not staging; skipped"); return
+    if not local and os.environ.get("FOUNDER_DEMO_REBUILD") != "1" and exists():
+        P("walkthrough company already there; left exactly as it is (FOUNDER_DEMO_REBUILD=1 rebuilds it)"); return
     build("demo-local-password" if local else None); P("done")
 
 

@@ -168,7 +168,17 @@ Test names: `v3` = tests/test_zz_v3.py, `e2e3` = tests/test_zz_e2e_v3.py (browse
 | Q11 | 1 | Phone layout with full data | Tested with nearly empty accounts | Compact header, collapsed filters, readiness summary, clamped titles | VC | `pop`; qa/screens.py 0 problems at 7 widths, light and dark | none |
 | Q12 | 1 | Each notification says what, which contract, why, when and what next | Headline and body | notify.explain, tabs, mark one read, email preview | VC | `src`; `n2`; `pop`; `walk` | Email delivery stays off |
 | Q13 | 1 | Test runs can't fail by crossing midnight or by reaching real sites | 4 failures on Dec 26 | tests/conftest.py: one clock from noon Eastern for tests, servers and pages; no background lookups | VC | clean full run | none |
-| Q14 | 1 | Founder walkthrough company, fictional and isolated | None | scripts/founder_demo.py, third button on the preview page, banner | VC | `src`; `walk` | Rebuilt on every staging deploy, which resets changes made in it |
+| Q14 | 1 | Founder walkthrough company, fictional and isolated | None | scripts/founder_demo.py, third button on the preview page, banner | VC | `src`; `walk` | Built once and left alone by later deploys since Dec 29 (was rebuilt on every staging deploy), which resets changes made in it |
+
+## Next cycle backlog (recorded Dec 29, not started)
+
+Neither is a data-integrity emergency: today a document marked "sent separately" still shows under "Left to do outside
+ConstructBid", and the schedule check still asks for an explanation.
+
+| ID | P | Requirement | Today | Wanted | Accept when | Status |
+|---|---|---|---|---|---|---|
+| B1 | 1 | Keep planned external delivery apart from confirmed external delivery | app/package.py treats "sent separately" as settled as soon as it is chosen, so a note that a bond will be couriered can count toward a complete package | Two states: "Will be sent separately" (open, with method, who, by when) and "Sent, confirmed" (date, method, tracking or receipt reference, who confirmed). Only the second settles the item | A planned courier never raises package readiness or removes the item from what's left; the contents list words the two differently; existing "separate" records become planned, not confirmed; changing back to planned reopens the item | Not started |
+| B2 | 1 | Flag schedule dependencies where lead time runs from an approval | app/consistency.py compares an estimated arrival day with the first phase that needs the material, but never says when approval is required | Show the latest approval day that still protects the phase, what must be submitted before it, and what is still unknown | Example: roof installation starts day 36, material takes four weeks after approval. The check says approval is needed by about day 8, asks when submittals go in and how long review takes, and says the date is uncertain until the review time is known. Nothing is assumed about the agency's review time | Not started |
 
 ## Counts, Dec 28
 - Total requirements: 86 (72 earlier plus 14 new in C4). Verified complete: 77. Verification outstanding: 4 (B4, B5, B6, B8).

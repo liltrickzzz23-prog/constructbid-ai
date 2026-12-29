@@ -119,17 +119,46 @@ def founding_verify():
         except Exception: pass
     P("FOUNDING SUMMARY", sum(res), "of", len(res), "passed; sandbox customer deleted")
 
+def check_link(url, exp):
+    """Opens the new link on the live staging address, then reads the walkthrough company through it. Counts only."""
+    import httpx, re, json
+    base = url.split("/preview/start")[0]; ok = True
+    def ck(name, good, detail=""):
+        nonlocal ok; ok = ok and bool(good); P("LINK", "PASS" if good else "FAIL", name, detail)
+    with httpx.Client(timeout=60) as c:
+        ck("site refuses visitors without the link", c.get(base + "/dashboard").status_code in (401, 403))
+        ck("altered link refused", c.get(url[:-1] + ("0" if url[-1] != "0" else "1")).status_code in (401, 403))
+        ck("altered expiry refused", c.get(url.replace(str(exp), str(exp - 60))).status_code in (401, 403))
+        r = c.get(url); ck("link opens", r.status_code == 200)
+        m = re.search(r'tour="([^"]+)"', r.text); ck("walkthrough button ready", bool(m)); ck("new contractor button", "Start as a new contractor" in r.text)
+        if m:
+            h = {"Authorization": "Bearer " + m.group(1)}
+            for path in ("/api/me", "/api/today", "/api/opportunities", "/api/proposals", "/api/notifications", "/api/saved", "/api/field-reports", "/api/past-performance",
+                         "/api/content-snippets", "/api/recompetes", "/api/documents", "/api/notification-prefs"):
+                q = c.get(base + path, headers=h); d = q.json() if q.status_code == 200 else None
+                ck(path, q.status_code == 200, f"{len(d)} items" if isinstance(d, list) else (json.dumps({k: len(v) for k, v in d.items() if isinstance(v, (list, dict))})[:200] if isinstance(d, dict) else q.status_code))
+        for path in ("/", "/dashboard"): ck("page " + path, c.get(base + path).status_code == 200)
+    return ok
+
 def send_link():
-    """PREVIEW_SEND_LINK=1: email a 7-day preview link to Mac's approved test address only. The link and the signing
+    """PREVIEW_SEND_LINK=1: email a preview link (14 days, the most the app accepts) to Mac's approved test address only. The link and the signing
     secret never appear in logs; only the masked address and the send status are printed."""
     import asyncio, hmac, hashlib, time
     from app import email_out as EMAIL
     key = os.environ.get("PREVIEW_LINK_SECRET", ""); dom = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "")
     to = next((a for a in sorted(EMAIL.test_addresses()) if a == "liltrickzzz23@gmail.com"), None)
     if len(key) < 32 or not dom or not to: P("preview link not sent: secret, domain or approved address missing"); return
-    exp = int(time.time()) + 7 * 86400
+    exp = int(time.time()) + 14 * 86400
     url = f"https://{dom}/preview/start?t={exp}." + hmac.new(key.encode(), f"preview.{exp}".encode(), hashlib.sha256).hexdigest()
-    day = time.strftime("%B %-d", time.gmtime(exp))
+    day = time.strftime("%B %-d, %Y at %H:%M UTC", time.gmtime(exp))
+    # One email per approval, even if a deploy is retried
+    from app.database import SessionLocal, StagingSetting
+    tag = "preview_link_sent_" + (os.environ.get("PREVIEW_SEND_ID") or "default"); se = SessionLocal()
+    try:
+        if se.get(StagingSetting, tag): P("preview link already sent for this approval; not sending again"); return
+        if not check_link(url, exp): P("preview link not sent: the link check failed"); return
+        se.add(StagingSetting(key=tag, value=str(exp))); se.commit()
+    finally: se.close()
     html = (f"<div style='font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;max-width:520px'>"
             f"<p>Here is your private ConstructBid preview.</p>"
             f"<p><a href='{url}' style='display:inline-block;background:#c2410c;color:#fff;padding:14px 22px;border-radius:10px;text-decoration:none;font-weight:600'>Open the preview</a></p>"
