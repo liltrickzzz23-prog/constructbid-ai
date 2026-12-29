@@ -59,7 +59,14 @@ window.checklistBlock=function(x,cl){
     <form data-cladd2 style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><input name="text" placeholder="Add your own task" aria-label="New task" style="flex:1;min-width:160px"><input name="due" type="date" aria-label="Internal deadline"><select class="sel" name="kind" aria-label="Task type"><option value="recommended">Recommended</option><option value="required">Required</option><option value="optional">Optional</option></select><button class="btn sm">Add</button></form>
     <p class="muted" style="font-size:12px;margin:8px 0 0">Required and Verify items come from the notice text or your profile; each shows its source. Check the solicitation for anything not listed.</p></section>`;
 };
-async function saveChecklist(id){ try{ await api(`/api/opportunities/${id}/checklist`,{method:'PUT',body:JSON.stringify({items:S.checklist[id]})}); const c=S.checklist[id]; S.checklists[id]={done:c.filter(i=>(i.state||(i.done?'done':'open'))!=='open').length,total:c.length}; }catch(e){ toast('Not saved: '+e.message); try{ const d=await api(`/api/opportunities/${id}/checklist`); S.checklist[id]=d.items; }catch{ (S.checklist[id]||{}).unsaved=true; } if(S.sel===id) renderPanel(); } }
+const CLQ={}; window.CLQ_=id=>(CLQ[id]||{}).rev||0;      // one save at a time per contract; a change made while a save is on its way goes out right after it, so an older list can never land last
+async function saveChecklist(id){
+  const q=CLQ[id]=CLQ[id]||{busy:false,again:false,rev:0}; q.rev++; if(q.busy){ q.again=true; return; } q.busy=true;
+  try{ do{ q.again=false; await api(`/api/opportunities/${id}/checklist`,{method:'PUT',body:JSON.stringify({items:S.checklist[id]})}); }while(q.again);
+    const c=S.checklist[id]; S.checklists[id]={done:c.filter(i=>(i.state||(i.done?'done':'open'))!=='open').length,total:c.length}; }
+  catch(e){ toast('Not saved: '+e.message); if(!q.again) try{ const d=await api(`/api/opportunities/${id}/checklist`); if(!q.again){ S.checklist[id]=d.items; renderPanel(); } }catch{} }
+  q.busy=false; if(q.again) saveChecklist(id);
+}
 window.libraryBlock=function(x){
   const pr=propFor(x.id);
   return `<section class="dsec"><h3>Proposal</h3>${pr?`<div class="docrow"><div>${ic('props')}</div><div style="flex:1"><b>${esc(PSTAT[pr.status][0])}</b><div class="muted" style="font-size:12.5px">${pr.progress.done} of ${pr.progress.total} sections written${pr.progress.markers?`, ${plural(pr.progress.markers,'item')} to fill in or confirm`:''}. Saved ${esc(fmtD(pr.updated_at))}.</div></div><button class="btn sm primary" data-propopen="${pr.id}">Open</button></div>`
@@ -185,7 +192,7 @@ function restoreBackup(id){ let b=null; try{ b=JSON.parse(localStorage.getItem(D
 function dirty(){ if(P.pdraft){ P.pdraft.dirty=true; P.pdraft.rev=(P.pdraft.rev||0)+1; setSaved('Unsaved changes'); backup(); } }
 async function saveProp(quiet, extra){
   const dr=P.pdraft; if(!dr) return false;
-  if(P.psaving){ await P.psaving; if(P.pdraft!==dr||(!dr.dirty&&!extra)) return !dr.dirty; }          // a second click waits for the first save, then saves what is left
+  while(P.psaving){ await P.psaving; if(P.pdraft!==dr||(!dr.dirty&&!extra)) return !dr.dirty; }          // a second click waits for the first save, then saves what is left
   let ok=false, done; P.psaving=new Promise(z=>done=z); const rev=dr.rev||0; setSaved('Saving…');
   try{ const r=await api('/api/proposals/'+dr.id,{method:'PUT',body:JSON.stringify({version:dr.version,...Object.fromEntries(DF.map(k=>[k,dr[k]])),...(extra||{})})});
     dr.version=r.version; dr.dirty=(dr.rev||0)!==rev; if(dr.dirty) backup(true); else dropBackup(dr.id);      // typed while the save was on its way: still unsaved

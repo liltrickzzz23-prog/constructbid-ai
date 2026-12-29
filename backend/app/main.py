@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse,JSONResponse
 from pydantic import BaseModel
 from typing import Optional
-import json,os,uuid,httpx,asyncio,re,base64,bcrypt,jwt,stripe,hmac,hashlib,math,collections
+import json,os,uuid,httpx,asyncio,threading,re,base64,bcrypt,jwt,stripe,hmac,hashlib,math,collections
 import re as _re
 from datetime import datetime,date,timedelta
 from contextlib import asynccontextmanager
@@ -512,6 +512,13 @@ async def ar_loop():
         ars["next_run"]=(datetime.utcnow()+timedelta(hours=ARH)).isoformat()
         await asyncio.sleep(ARH*3600)
 
+_match_locks={}
+def _match_locked(se,cd,since,recovery):
+    """One match at a time for each company, saved before the next one starts, so two can't add the same notice twice."""
+    from app import sync as SYNC
+    with _match_locks.setdefault(cd["id"],threading.Lock()):
+        r=SYNC.match_company(se,cd,upsert_notices,since=since,recovery=recovery);se.commit();return r
+
 async def run_matching(se,trigger="scheduled",company_ids=None):
     """Match the central SAM.gov data to each company that has active access.
     - Without access (trial ended, cancelled): no new matches or notifications; matching is marked paused.
@@ -534,7 +541,7 @@ async def run_matching(se,trigger="scheduled",company_ids=None):
             since=None if backfill else (cs.last_success_at-timedelta(hours=2) if cs.last_success_at else None)
             cs.last_attempt_at=datetime.utcnow()
             try:
-                c,nfy=SYNC.match_company(se,cd,upsert_notices,since=since,recovery=backfill)
+                c,nfy=await asyncio.to_thread(_match_locked,se,cd,since,backfill)      # off the event loop: other people's pages keep loading
             except Exception as e:
                 se.rollback();cs=se.get(CompanySync,comp.id)
                 if cs:cs.last_error=SYNC.redact(str(e));se.commit()

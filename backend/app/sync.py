@@ -359,13 +359,13 @@ async def _run_extract_sync(trigger, add_naics):
             await alert(se, "extract_failed", f"Daily SAM.gov file download failed ({kind}): {detail}. Customers still see the last good data.")
             return {"id": run.id, "status": run.status}
         t0 = time.time()
-        v = validate_extract(se, tmp.name, info.get("last_modified"))
+        v = await asyncio.to_thread(validate_extract, se, tmp.name, info.get("last_modified"))      # reading a file of 70,000 notices must not freeze the site
         nf = None if STORE_ALL else (set(add_naics) if add_naics else all_company_naics(se))
-        counts = import_extract_file(se, tmp.name, naics_filter=nf, deactivate=v["deactivate"] and not add_naics)
+        counts = await asyncio.to_thread(import_extract_file, se, tmp.name, naics_filter=nf, deactivate=v["deactivate"] and not add_naics)
         if nf is not None: counts["naics_filter"] = sorted(nf)
         counts.update(file_bytes=info.get("bytes"), file_last_modified=info.get("last_modified"), seconds=round(time.time() - t0, 1),
                       parse_errors=v["parse_errors"], previous_rows=v["previous_rows"], same_file_as_last=v["same_file"])
-        try: counts["pruned"] = prune_inactive(se)
+        try: counts["pruned"] = await asyncio.to_thread(prune_inactive, se)
         except Exception: se.rollback()
         prev_ok = se.query(SyncRun).filter(SyncRun.kind == "extract", SyncRun.status.in_(["success", "success_zero"]), SyncRun.id != run.id).order_by(SyncRun.started_at.desc()).first()
         failed_since = se.query(SyncRun).filter(SyncRun.kind == "extract", SyncRun.status == "failed",

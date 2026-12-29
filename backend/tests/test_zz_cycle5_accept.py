@@ -66,3 +66,44 @@ def test_market_check_counts_only_what_a_full_reading_would_count(monkeypatch):
     copy = lambda: [[dict(n) for n in g] for g in N]; quick = [C.assess(copy(), m, a, today=T) for a in asks]
     monkeypatch.setattr(C, "place", lambda n, t: tuple(C.GEO.STATE_ADJ)); full = [C.assess(copy(), m, a, today=T) for a in asks]
     assert quick == full and quick[0]["windows"]["90"]["strong"] >= 2
+
+
+def test_matching_and_the_daily_import_do_not_freeze_other_visitors(tmp_path):
+    """Both used to run on the one loop that answers every request, so one new sign-up or the daily file stopped the site."""
+    code = """
+import asyncio, time
+import app.main as M, app.sync as SY
+from app import database as D
+D.init_db(); slow = lambda ret: (lambda *a, **k: (time.sleep(.8), ret)[1])
+async def ok(p, retries=3): return True, 1, {'last_modified': 'x', 'bytes': 1}
+SY.match_company = slow(({'added': 0, 'updated': 0, 'candidates': 0}, [])); SY.download_extract = ok
+SY.validate_extract = slow({'deactivate': False, 'parse_errors': 0, 'previous_rows': 1, 'same_file': False, 'rows': 1}); SY.import_extract_file = slow({'rows': 1})
+async def gap(co):
+    t = asyncio.create_task(co); worst = 0; last = time.time()
+    while not t.done(): await asyncio.sleep(.02); n = time.time(); worst = max(worst, n - last); last = n
+    t.result(); return worst
+async def go():
+    se = D.SessionLocal(); c = D.Company(id='co-x', name='X', naics=['238160'], regions=['VA'], services=['roofing']); se.add(c); se.commit()
+    M.check_sub = lambda c: True
+    print('MATCH', await gap(M.run_matching(se, trigger='t', company_ids={'co-x'})) < .4); print('IMPORT', await gap(SY.run_extract_sync('t')) < .4)
+asyncio.run(go())
+"""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = subprocess.run([sys.executable, "-W", "ignore", "-c", code], cwd=root, capture_output=True, text=True, timeout=90, env={**os.environ, "DATABASE_URL": f"sqlite:///{tmp_path}/n.db", "JWT_SECRET": "t", "CUSTOMER_EMAIL_MODE": "off", "DISABLE_SCHEDULER": "1", "PYTHONPATH": root})
+    assert "MATCH True" in r.stdout and "IMPORT True" in r.stdout, (r.stdout[-400:], r.stderr[-900:])
+
+
+@HB
+def test_quick_changes_over_a_slow_connection_all_reach_the_server(server):
+    tok, h = acct(server); o = opp(server, h); httpx.put(f"{server}/api/opportunities/{o}", headers=h, json={"status": "pursuing"}, timeout=30)
+    pid = httpx.post(server + "/api/proposals", headers=h, json={"opportunity_id": o}, timeout=60).json()["id"]
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"]); pg = b.new_page(); codes = []; pg.route("**/*", lambda r: r.continue_() if r.request.url.startswith(server) else r.abort())
+        pg.on("response", lambda r: r.request.method == "PUT" and codes.append(r.status)); pg.goto(server + "/app"); pg.evaluate("t => localStorage.setItem('cb_token', t)", tok); pg.goto(server + "/app"); pg.wait_for_function("() => S.loaded", timeout=30000)
+        # the first save is slower than the second one, as on a busy server
+        pg.evaluate("() => { let n=0; const f=window.fetch; window.fetch=async(u,q)=>{ if(q&&q.method==='PUT') await new Promise(z=>setTimeout(z, n++%2?60:900)); return f(u,q) } }")
+        pg.evaluate("i => openOpp(i)", o); pg.wait_for_selector("#panel [data-clstate]", timeout=20000, state="attached"); pg.evaluate("() => jumpPsec('prep')"); pg.click("#panel [data-clstate='0']"); pg.fill("#panel form[data-cladd2] input[name=text]", "Call the supplier"); pg.click("#panel form[data-cladd2] button"); pg.wait_for_timeout(2500)
+        it = httpx.get(f"{server}/api/opportunities/{o}/checklist", headers=h).json()["items"]; assert it[0]["done"] and any(i["text"] == "Call the supplier" for i in it), it
+        pg.evaluate("i => { closePanel(true); P.ptab='work'; go('proposal/'+i) }", pid); pg.wait_for_function("i => P.pdraft && P.pdraft.id===i", arg=pid, timeout=20000); codes.clear()
+        pg.evaluate("() => { const s=P.pdraft.sections; for(let k=0;k<4;k++){ s[k%s.length].body='Text '+k; P.pdraft.dirty=true; P.pdraft.rev=(P.pdraft.rev||0)+1; __saveProp(true) } }"); pg.wait_for_function("() => !P.pdraft.dirty && !P.psaving", timeout=20000)
+        assert codes and set(codes) == {200}, codes; b.close()

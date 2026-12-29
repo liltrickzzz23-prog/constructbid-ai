@@ -33,7 +33,7 @@ def doc_text(path):
 
 
 class S(UI):
-    def state(self): return self.pg.evaluate("() => { const d=PDX(); return {ready:d.readiness.ready, open:d.readiness.groups.filter(g=>g.mandatory).flatMap(g=>g.items.map(i=>g.id+': '+i.text)), deliveries:d.readiness.groups.find(g=>g.id==='deliveries').items.map(i=>i.text), notes:d.readiness.groups.find(g=>g.id==='manual').items.map(i=>i.text), rows:d.pack.rows.map(r=>[r.name,r.label,r.facts]), stages:d.pack.stages.map(s=>[s.label,s.done,s.detail])} }")
+    def state(self): self.pg.wait_for_function("() => !P.pdraft.dirty && !P.psaving", timeout=60000); self.pg.wait_for_timeout(700); return self.pg.evaluate("() => { const d=PDX(); return {ready:d.readiness.ready, open:d.readiness.groups.filter(g=>g.mandatory).flatMap(g=>g.items.map(i=>g.id+': '+i.text)), deliveries:d.readiness.groups.find(g=>g.id==='deliveries').items.map(i=>i.text), notes:d.readiness.groups.find(g=>g.id==='manual').items.map(i=>i.text), rows:d.pack.rows.map(r=>[r.name,r.label,r.facts]), stages:d.pack.stages.map(s=>[s.label,s.done,s.detail])} }")
     def include(self, *keys):
         for k in keys:
             if not self.pg.query_selector(f'.pwlist [data-psec="{k}"]'): continue

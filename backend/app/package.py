@@ -129,7 +129,11 @@ def false_included(text, rs):
 
 
 def _safe(n, fallback="file"):
-    n = re.sub(r"[^A-Za-z0-9 ._()-]+", " ", n or "").strip(" ."); return re.sub(r"\s+", " ", n)[:90] or fallback
+    n = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 ._()-]+", " ", n or "")).strip(" .")
+    if len(n) > 90:                                   # cut at a word, and never inside brackets
+        n = n[:90].rsplit(" ", 1)[0]
+        if n.count("(") > n.count(")"): n = n[:n.rindex("(")]
+    return n.strip(" .-") or fallback
 
 
 EXT = {"application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "text/plain": "txt", "text/csv": "csv", "application/msword": "doc", "application/vnd.ms-excel": "xls",
