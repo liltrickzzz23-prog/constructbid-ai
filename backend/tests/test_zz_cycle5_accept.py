@@ -1,5 +1,5 @@
 """Defects the acceptance walk found (Dec 29 assignment, Phase 9). Each one stopped or misled a fictional contractor."""
-import httpx, sys, types
+import httpx, os, subprocess, sys
 from test_zz_cycle5_safety import HB, acct, opp, server, CHROME, pw
 
 
@@ -15,12 +15,19 @@ def test_uei_and_cage_can_be_given_inside_the_proposal_and_reach_the_profile(ser
     assert co()["uei"] == "ABCDEFGH1234" and g()["answers"]["uei"] == "ABCDEFGH1234"
 
 
-def test_notifications_still_open_when_the_search_for_new_ones_fails(server, monkeypatch):
-    import app.routes_ops as R, app.main as M
-    from fastapi.testclient import TestClient
-    c = TestClient(M.app); c.__enter__(); t = c.post("/api/signup", json={"email": "scanfail@example.com", "password": "safety-pass-1", "company_name": "Scan Co (fictional)"}).json()["token"]
-    def boom(*a, **k): raise RuntimeError("database is locked")
-    monkeypatch.setattr(R, "_scan", boom); r = c.get("/api/notifications", headers={"Authorization": "Bearer " + t}); assert r.status_code == 200 and "items" in r.json()
+def test_notifications_still_open_when_the_search_for_new_ones_fails(tmp_path):
+    code = """
+import app.main as M, app.routes_ops as R
+from fastapi.testclient import TestClient
+def boom(*a, **k): raise RuntimeError('database is locked')
+R._scan = boom
+with TestClient(M.app) as c:
+    t = c.post('/api/signup', json={'email': 'scanfail@example.com', 'password': 'safety-pass-1', 'company_name': 'Scan Co (fictional)'}).json()['token']
+    r = c.get('/api/notifications', headers={'Authorization': 'Bearer ' + t}); print('CODE', r.status_code, 'items' in r.json())
+"""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = subprocess.run([sys.executable, "-W", "ignore", "-c", code], cwd=root, capture_output=True, text=True, timeout=90, env={**os.environ, "DATABASE_URL": f"sqlite:///{tmp_path}/n.db", "JWT_SECRET": "t", "CUSTOMER_EMAIL_MODE": "off", "DISABLE_SCHEDULER": "1", "PYTHONPATH": root})
+    assert "CODE 200 True" in r.stdout, (r.stdout[-300:], r.stderr[-600:])
 
 
 @HB
