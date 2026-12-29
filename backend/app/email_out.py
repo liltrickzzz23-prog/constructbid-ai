@@ -37,8 +37,8 @@ def mask(e):
 
 def reset_email_allowed():
     """Password reset emails the account owner asked for may go out while customer email is off or in test mode.
-    RESET_EMAIL_WHEN_OFF=0 turns this exception off."""
-    return os.environ.get("RESET_EMAIL_WHEN_OFF", "1") == "1"
+    Off unless RESET_EMAIL_WHEN_OFF=1, so a release can never start sending mail by itself."""
+    return os.environ.get("RESET_EMAIL_WHEN_OFF", "0") == "1"
 
 def decide(to, test=False, requested_reset=False):
     """Returns None to send, or the suppression status. requested_reset: only the forgot-password endpoint sets it."""

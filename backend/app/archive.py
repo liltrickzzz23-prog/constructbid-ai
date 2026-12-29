@@ -83,7 +83,7 @@ async def download(name, path):
 def due(se):
     """(run now?, days to take): first run = backfill; then weekly."""
     from app.database import SyncRun, PublicNotice
-    if os.environ.get("ARCHIVE_IMPORT", "1") != "1": return False, 0
+    if os.environ.get("ARCHIVE_IMPORT", "0") != "1": return False, 0
     last = se.query(SyncRun).filter(SyncRun.kind == "archive", SyncRun.status.in_(["success", "success_zero"])).order_by(SyncRun.started_at.desc()).first()
     if not last:
         has = se.query(PublicNotice.notice_id).filter(PublicNotice.source == "archive").first()

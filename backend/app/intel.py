@@ -45,7 +45,7 @@ def month_spent(se):
     return se.query(func.coalesce(func.sum(AIUsage.cost_usd), 0)).filter(AIUsage.created_at >= start).scalar() or 0
 
 def check_budget(se, company_id=None, extra=0.0):
-    if os.environ.get("AI_ENABLED", "1") != "1": raise BudgetExceeded("AI features are turned off.")
+    if os.environ.get("AI_ENABLED", "0") != "1": raise BudgetExceeded("AI features are turned off.")
     spent = month_spent(se)
     if spent >= MONTHLY_BUDGET or spent + extra > MONTHLY_BUDGET: raise BudgetExceeded(f"Monthly AI budget of ${MONTHLY_BUDGET:.0f} reached.")
     if company_id:

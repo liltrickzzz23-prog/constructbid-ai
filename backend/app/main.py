@@ -496,7 +496,7 @@ async def ar_loop():
             for comp in se.query(Company).all():
                 cd=c2d(comp)
                 if cd.get("naics") and check_sub(comp):
-                    await pregenerate_intel(se,cd,limit=int(os.environ.get("AI_PREGEN_PER_RUN","5")))
+                    await pregenerate_intel(se,cd,limit=int(os.environ.get("AI_PREGEN_PER_RUN","0")))
                 try:await maybe_send_digest(se,comp,cd)
                 except Exception as e:print(f"[DIGEST] {comp.id}: {SYNC.redact(e)}")
                 try:await maybe_send_weekly_report(se,comp,cd)

@@ -26,11 +26,11 @@ env={**os.environ,"DATABASE_URL":root.rsplit("/",1)[0]+"/"+DB,"JWT_SECRET":"t"*4
 for k in ("COPY_TARGET_IS_PREVIEW","HOTFIX_TEST","STRIPE_SECRET_KEY","PREVIEW_PASSWORD","SOURCE_DATABASE_URL","SAM_API_KEY","HTTP_PROXY","HTTPS_PROXY","http_proxy","https_proxy","RESEND_API_KEY","ANTHROPIC_API_KEY"): env.pop(k,None)
 def boot():
     p=subprocess.Popen([sys.executable,"-W","ignore","-m","uvicorn","app.main:app","--port",str(PORT),"--log-level","warning"],cwd=WT,env=env,stdout=open(f"/tmp/hf/{L}.log","a"),stderr=subprocess.STDOUT)
-    for _ in range(100):
+    for _ in range(400):
         try:
             if httpx.get(B+"/api/status",trust_env=False,timeout=2).status_code==200: return p
         except Exception: time.sleep(.2)
-    raise SystemExit("no boot")
+    print(L,"no boot, exit",p.poll(),open(f"/tmp/hf/{L}.log").read()[-1200:].replace(root.split("@")[0],"[db]"),flush=True); raise SystemExit("no boot")
 srv=boot(); C=httpx.Client(base_url=B,trust_env=False,timeout=180)
 def su(e,co): return {"Authorization":"Bearer "+C.post("/api/signup",json={"email":e,"password":"load-pass-1","company_name":co,"name":"T"}).json()["token"]}
 P=[{"naics":["238220"],"services":["hvac","mechanical"],"regions":["VA","MD","DC"],"bonding_capacity":2000000},{"naics":["238160","236220"],"services":["roofing","general construction"],"regions":["TX","FL"],"certifications":["8(a)"]},{"naics":["238210"],"services":["electrical"],"regions":["CA","WA"]},{"naics":["561730"],"services":["landscaping"],"regions":["GA","NC"],"certifications":["SDVOSB"]},{"naics":["237310"],"services":["paving"],"regions":["NY","PA"]}]
