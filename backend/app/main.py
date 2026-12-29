@@ -493,6 +493,10 @@ async def ar_loop():
                 go,days=ARCH.due(se)
                 if go:print("[ARCHIVE]",await ARCH.run(se,days))
             except Exception as e:print(f"[ARCHIVE] {SYNC.redact(e)}")
+            try:                                          # Washington, DC open data: off unless DC_SOURCE=1; its failure never touches SAM.gov data
+                from app import dcsource as DCS
+                if DCS.due(se):print("[DC]",await SYNC.in_import_thread(DCS.run))
+            except Exception as e:print(f"[DC] {SYNC.redact(e)}")
             for comp in se.query(Company).all():
                 cd=c2d(comp)
                 if cd.get("naics") and check_sub(comp):
@@ -541,6 +545,10 @@ async def run_matching(se,trigger="scheduled",company_ids=None):
                 totals["failed_companies"]+=1;print(f"[SYNC] match failed for {comp.id}: {SYNC.redact(e)}");continue
             now=datetime.utcnow()
             c.update(backfill=backfill,trigger=trigger)
+            try:
+                from app import dcsource as DCS
+                if DCS.on():c["dc_added"]=(await SYNC.match_off_loop(cd["id"],lambda s,cd=cd:DCS.match(s,cd)))["added"]
+            except Exception as e:print(f"[DC] match failed for {cd['id']}: {SYNC.redact(e)}")
             if not cs.first_matched_at:cs.first_matched_at=now
             if backfill:se.flush();cs.last_backfill_at=datetime.utcnow()
             cs.paused_since=None;cs.last_success_at=now;cs.last_error=None;cs.last_counts=c
@@ -1020,6 +1028,18 @@ def coverage_demand(request:Request):
         return{"entries":n,"by_trade":tr.most_common(),"by_state":st.most_common(),"by_verdict":lv.most_common(),"top_trade_state":pair.most_common(25)}
     finally:se.close()
 
+@app.get("/api/sources")
+def data_sources(request:Request):
+    """Which places opportunities come from, how fresh each is, and the credit a licence asks for."""
+    gu(request);from app import dcsource as DCS
+    se=SessionLocal()
+    try:return{"federal":{"on":True,"name":"SAM.gov"},"dc":DCS.status(se)}
+    finally:se.close()
+@app.post("/api/admin/dc-run")
+async def dc_run(request:Request):
+    _require_admin(request);from app import dcsource as DCS,sync as SYNC
+    if not DCS.on():raise HTTPException(409,"The DC source is off")
+    return await SYNC.in_import_thread(DCS.run,"manual")
 # ---- Forwarded-email intake (prototype; off unless INTAKE_ENABLED=1, which only staging sets)
 INTAKE_DOMAIN=os.environ.get("INTAKE_DOMAIN","intake.constructbid.invalid")
 _INTAKE_HITS={}

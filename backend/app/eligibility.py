@@ -89,6 +89,10 @@ def items(set_aside, naics, text, cd, docs=None, confirmed=None, today=None, fed
     else:
         key = field or (narrow or kinds or [None])[0]
         if key == "open": add("setaside", "Set-aside", "No set-aside.", quote, "open", "Any responsible firm may offer.", "Open to any responsible firm; no set-aside applies")
+        elif key == "other" and re.search(r"\bCBE\b|certified business enterprise", sa, re.I):
+            has = "cbe" in {str(c).strip().lower() for c in cd.get("certifications") or []}
+            add("setaside", "DC CBE status", "Only firms the District has certified as a Certified Business Enterprise may submit. This is DC's own program, not a federal set-aside.", quote, "contractor" if has else "confirm", "Your company profile lists it. ConstructBid didn't verify it." if has else "Nothing in your profile says you hold it. A federal certification such as 8(a) or HUBZone doesn't count.",
+                "The offeror states that it holds DC CBE certification", "[[CONFIRM: your firm is certified by the DC Department of Small and Local Business Development]]", "Look yourself up in DC's CBE directory before you spend time on this.")
         elif key == "other": add("setaside", "Set-aside", f"Set-aside: {sa}.", quote, "confirm", "ConstructBid doesn't recognize this program, so it can't compare it with your profile.", f"The offeror states that it is eligible under this set-aside ({sa})", "[[CONFIRM: your firm is eligible under this set-aside]]", "Check the program's rules yourself.")
         elif key == "small": _size(add, cd, naics, quote, "setaside", "Only small businesses may submit.")
         elif key:

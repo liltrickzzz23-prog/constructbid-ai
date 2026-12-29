@@ -29,6 +29,7 @@ KINDS = {
     "confirmed": ("You confirmed", "Your company marked this as checked"),
     "calc": ("Calculated", "Worked out by ConstructBid by comparing facts. Not a government statement"),
     "ai": ("AI reading", "Read from the notice by AI. Check it against the quote"),
+    "dc": ("DC open data", "Published by the District of Columbia's Office of Contracting and Procurement. Not a federal notice, and not on SAM.gov"),
     "missing": ("Not stated", "Not found in the information available here"),
     "confirm": ("Confirm this", "You need to check this yourself"),
 }
@@ -43,6 +44,7 @@ def origin(source):
     """Where the whole record came from: {kind, label, detail, official}."""
     s = (source or "manual").strip(); low = s.lower()
     if low == "sam.gov": k, d = "sam", "This record comes from SAM.gov."
+    elif low == "dc_pass": k, d = "dc", "A Washington, DC government solicitation, from the District's open data. Federal rules such as SAM.gov registration don't apply unless the solicitation says so."
     elif low.startswith("csv"):
         name = s[4:].strip() if len(s) > 4 else ""
         k, d = "import", f"Imported from your file{' ' + name if name else ''}. Nothing here has been checked against SAM.gov."
@@ -79,10 +81,10 @@ _FACT = (re.compile(r"^Open to all businesses \(no set-aside\)$"), re.compile(r"
 def _basis(c, o, fs):
     """What a conclusion was worked out from, in plain words."""
     t, dim = c.get("text") or "", c.get("dim") or ""
-    who = {"sam": "SAM.gov", "import": "your file", "manual": "what you entered", "email": "the forwarded email"}[o]
+    who = {"sam": "SAM.gov", "import": "your file", "manual": "what you entered", "email": "the forwarded email", "dc": "DC's listing"}[o]
     def src(f):
         k = fs.get(f) or "missing"
-        return {"sam": "SAM.gov", "import": "your file", "manual": "what you entered", "email": "the forwarded email", "missing": "not stated"}.get(k, who)
+        return {"sam": "SAM.gov", "import": "your file", "manual": "what you entered", "email": "the forwarded email", "dc": "DC's listing", "missing": "not stated"}.get(k, who)
     if dim == "trade" and "NAICS" in t: return f"NAICS code ({src('naics')}) compared with your profile's codes"
     if dim == "trade": return f"the title and codes ({who}) compared with the work in your profile"
     if dim == "scope": return f"the {'product or service code' if fs.get('psc_code') not in (None, 'missing') else 'title'} ({who}) and the kinds of work in your profile"
@@ -101,7 +103,7 @@ _COMPARES = re.compile(r"your (profile|bonding|service area|codes|capacity|busin
 def attribute(c, o, fs):
     """{k, basis} for one engine check, blocker or evidence line."""
     s = c.get("source"); t = c.get("text") or ""
-    note = {"sam": "text", "import": "import", "manual": "manual", "email": "email"}[o]
+    note = {"sam": "text", "import": "import", "manual": "manual", "email": "email", "dc": "dc"}[o]
     if s == "ai": return {"k": "ai", "basis": ""}
     if s == "missing": return {"k": "missing", "basis": ""}
     if s == "notice_text": 
@@ -131,8 +133,12 @@ _NONSAM = [
 ]
 
 
+_DC = [(r"The notice hasn't been read in depth yet", "Only DC's short listing has been read, not the solicitation documents"), (r"Not published on SAM\.gov", "Not in DC's listing"), (r"SAM\.gov (set-aside field|response date)", r"DC's \1"),
+       (r"[Tt]he notice text", "DC's listing"), (r"\bThe notice\b", "DC's listing"), (r"\bthe notice\b", "DC's listing"), (r"(on|from) SAM\.gov", r"\1 DC's procurement site"), (r"SAM\.gov", "DC's listing")]
 def plain(text, o):
     if o == "sam" or not text: return text
+    if o == "dc":
+        for pat, rep in _DC: text = re.sub(pat, rep, text)
     for pat, rep in _NONSAM: text = re.sub(pat, rep, text)
     return text
 

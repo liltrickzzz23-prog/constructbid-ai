@@ -449,6 +449,14 @@ class CompanySetting(Base):
     proposal_defaults = Column(JSON, nullable=True)   # company-level proposal answers reused by every proposal (signer, contact, years...)
     updated_at = Column(DateTime, default=datetime.utcnow)
 
+class LocalNotice(Base):
+    """One state or local solicitation from an openly licensed source (app/dcsource.py). Never mixed with public_notices."""
+    __tablename__ = "local_notices"
+    id = Column(String, primary_key=True)
+    source = Column(String, index=True); number_key = Column(String, index=True)
+    data = Column(JSON, default=dict); content_hash = Column(String); status = Column(String); due_date = Column(String); is_work = Column(Boolean, default=False)
+    first_seen_at = Column(DateTime, default=datetime.utcnow); last_seen_at = Column(DateTime, default=datetime.utcnow); last_changed_at = Column(DateTime, default=datetime.utcnow); gone_at = Column(DateTime, nullable=True)
+
 class CompanySync(Base):
     """Per-company matching status for the central SAM.gov sync. Company data only; no credentials."""
     __tablename__ = "company_sync"
