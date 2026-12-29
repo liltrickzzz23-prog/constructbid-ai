@@ -34,7 +34,7 @@ class S(UI):
             self.section(k); self.answer(ans)
             if self.pg.query_selector("[data-pladd]") and not self.pg.query_selector("[data-pl]"): self.price(price)
             if pp and ("past_performance" in k):
-                for i in self.pg.eval_on_selector_all("[data-ppadd]", "e => e.map(x => x.dataset.ppadd)"): self.pg.click(f'[data-ppadd="{i}"]'); self.pg.wait_for_timeout(600)
+                for i in self.pg.eval_on_selector_all("[data-ppadd]", "e => e.map(x => x.dataset.ppadd)")[:getattr(self, "maxpp", 9)]: self.pg.click(f'[data-ppadd="{i}"]'); self.pg.wait_for_timeout(600)
         self.save()
         if self.pg.query_selector("[data-pdraftall]"): self.draft_all()
         else:
@@ -94,7 +94,7 @@ def go(base):
             if ui.pg.query_selector('[data-pkmode="volumes"]'): ui.pg.check('[data-pkmode="volumes"]'); ui.pg.wait_for_timeout(1300)
             ui.shot("3-package", True); ui.finals("3", "multi-volume")
         if "4" in ONLY:
-            oid = ids[BOILER_RFP["title"]]; ui.start_proposal(oid); ui.tab("work"); ui.include("compliance"); ui.save(); ui.fill(BOIL_ANS, BOIL_PRICE); ui.finish_sections(); ui.tab("pack")
+            ui.maxpp = 2; oid = ids[BOILER_RFP["title"]]; ui.start_proposal(oid); ui.tab("work"); ui.include("compliance"); ui.save(); ui.fill(BOIL_ANS, BOIL_PRICE); ui.finish_sections(); ui.tab("pack")
             for i, n in ui.pg.evaluate("() => PDX().pack.rows.map(r=>[r.id,r.name])"): ui.attach(i, f"{n.split(' (')[0]} signed - FICTIONAL.pdf", FORM(n + " stand-in")); ui.status(i, "signed")
             ui.finals("4", "before-amendment"); RES["4-before"] = RES.pop("4"); pid = ui.pg.evaluate("S.viewArg")
             # the buyer amends it: entered on the opportunity's Documents section
@@ -126,7 +126,7 @@ def go(base):
             ui.save(); ui.tab("work")
             for k, t in ui.sections():
                 ui.section(k); ui.pg.fill("#pedit", ""); ui.draft("draft") if "past_performance" not in k else None
-                if "past_performance" in k:
+                if "past_performance" in k and not pg.query_selector("[data-pprm],[data-ppdel]") and "Scope of work" not in pg.input_value("#pedit"):
                     for i in pg.eval_on_selector_all("[data-ppadd]", "e => e.map(x => x.dataset.ppadd)"): pg.click(f'[data-ppadd="{i}"]'); pg.wait_for_timeout(500)
             r["left"] = ui.finish_sections(); ui.tab("req"); pg.wait_for_timeout(300); r["open_before_settling"] = ui.state()["open"]
             for _ in range(12):

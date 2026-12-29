@@ -881,12 +881,25 @@ def signup(d:SignupReq,background_tasks:BackgroundTasks):
         return{"token":ct(uid,cid),"user":{"id":uid,"email":us.email,"name":us.name,"company_id":cid},"company":{"id":cid,"name":co.name,"plan_status":"trial","trial_days_left":TRIAL_DAYS},"is_new":True}
     finally:se.close()
 
+_FAILS={}      # wrong passwords in the last 15 minutes, by address and connection. In memory: a restart clears it
+_NOBODY=bcrypt.hashpw(b"nobody",bcrypt.gensalt()).decode()
+def _login_blocked(email,ip,now=None):
+    import time;now=now or time.time()
+    if len(_FAILS)>5000:_FAILS.clear()
+    n=lambda k:len([t for t in _FAILS.get(k,[]) if now-t<900])
+    return n(("both",email,ip))>=8 or n(("email",email))>=30 or n(("ip",ip))>=60
+def _login_failed(email,ip,now=None):
+    import time;now=now or time.time()
+    for k in(("both",email,ip),("email",email),("ip",ip)):_FAILS[k]=[t for t in _FAILS.get(k,[]) if now-t<900][-60:]+[now]
+
 @app.post("/api/login")
-def login(d:LoginReq):
-    se=SessionLocal()
+def login(d:LoginReq,request:Request):
+    se=SessionLocal();em=d.email.lower().strip();ip=_ip(request)
     try:
-        u=se.query(User).filter(User.email==d.email.lower().strip()).first()
-        if not u or not vp(d.password,u.password_hash):raise HTTPException(401,"Invalid credentials")
+        if _login_blocked(em,ip):raise HTTPException(429,"Too many wrong passwords. Wait 15 minutes, or use Forgot password.")
+        u=se.query(User).filter(User.email==em).first()
+        if not vp(d.password,u.password_hash if u else _NOBODY) or not u:_login_failed(em,ip);raise HTTPException(401,"Invalid credentials")
+        _FAILS.pop(("both",em,ip),None)
         co=se.query(Company).filter(Company.id==u.company_id).first()
         pi=plan_info(co)
         return{"token":ct(u.id,u.company_id,u.session_version),"user":{"id":u.id,"email":u.email,"name":u.name,"company_id":u.company_id},"company":{"id":co.id,"name":co.name,"theme":co.theme or"dark-blue",**pi} if co else None}

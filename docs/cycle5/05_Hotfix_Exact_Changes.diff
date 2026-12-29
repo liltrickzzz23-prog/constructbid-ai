@@ -1,0 +1,167 @@
+diff --git a/backend/app/main.py b/backend/app/main.py
+index 9caf467..a51533c 100644
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -348,7 +348,8 @@ async def run_matching(se,trigger="scheduled",company_ids=None):
+                 se.commit();totals["paused_companies"]+=1;continue
+             if not cd.get("naics"):continue
+             try:
+-                c,nfy=SYNC.match_company(se,cd,score)
++                se.commit()                                  # hold no connection while the worker thread matches
++                c,nfy=await SYNC.match_company_off_loop(cd,score)
+             except Exception as e:
+                 se.rollback()
+                 st=se.get(CompanySync,comp.id)
+diff --git a/backend/app/sync.py b/backend/app/sync.py
+index c5e08d6..9f7929c 100644
+--- a/backend/app/sync.py
++++ b/backend/app/sync.py
+@@ -7,7 +7,8 @@ company's profile. Company opportunities, statuses, notes and checklists stay pr
+ Every run is recorded in sync_runs. A run that works and finds nothing new is `success_zero`, never `failed`.
+ Credentials never appear in logs, errors or the interface (see redact()).
+ """
+-import os, re, io, csv, uuid, json, asyncio, tempfile, time
++import os, re, io, csv, uuid, json, asyncio, tempfile, time, threading
++from concurrent.futures import ThreadPoolExecutor
+ from datetime import datetime, timedelta, date
+ import httpx
+ import hashlib
+@@ -45,6 +46,37 @@ KEY_ROTATE_DAYS = 90
+ STORE_ALL = os.environ.get("STORE_ALL_NOTICES", "") == "1"
+ _extract_lock = asyncio.Lock()
+ 
++# ---------------- Heavy work off the event loop ----------------
++# Reading SAM.gov's file and matching a company take seconds of pure CPU. On the event loop that stops every page for
++# every visitor, so both run in their own small thread pools. Rules that keep this safe:
++#  - each job opens and closes its OWN database session inside the thread; a session is never used from two threads
++#  - one import thread (imports are already one at a time) and a few matching threads, so connections stay bounded
++#  - one match at a time for each company, so two can never add the same notice twice
++_import_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sam-import")
++_match_pool = ThreadPoolExecutor(max_workers=int(os.environ.get("MATCH_THREADS", "3")), thread_name_prefix="match")
++_match_locks = {}
++_match_locks_guard = threading.Lock()
++
++async def in_import_thread(fn, *args, **kw):
++    """Run fn(session, ...) in the import thread with a session of its own."""
++    def job():
++        se = SessionLocal()
++        try: return fn(se, *args, **kw)
++        except BaseException: se.rollback(); raise
++        finally: se.close()
++    return await asyncio.get_running_loop().run_in_executor(_import_pool, job)
++
++async def match_company_off_loop(cd, score):
++    """match_company in a worker thread: own session, one at a time per company, committed before the next one starts."""
++    with _match_locks_guard: lock = _match_locks.setdefault(cd["id"], threading.Lock())
++    def job():
++        with lock:
++            se = SessionLocal()
++            try: return match_company(se, cd, score)
++            except BaseException: se.rollback(); raise
++            finally: se.close()
++    return await asyncio.get_running_loop().run_in_executor(_match_pool, job)
++
+ def redact(s):
+     s = str(s or "")
+     s = re.sub(r"(api_key|apikey|key|token|password)=([^&\s\"']+)", r"\1=[redacted]", s, flags=re.I)
+@@ -358,13 +390,14 @@ async def _run_extract_sync(trigger, add_naics):
+             await alert(se, "extract_failed", f"Daily SAM.gov file download failed ({kind}): {detail}. Customers still see the last good data.")
+             return {"id": run.id, "status": run.status}
+         t0 = time.time()
+-        v = validate_extract(se, tmp.name, info.get("last_modified"))
++        v = await in_import_thread(validate_extract, tmp.name, info.get("last_modified"))
+         nf = None if STORE_ALL else (set(add_naics) if add_naics else all_company_naics(se))
+-        counts = import_extract_file(se, tmp.name, naics_filter=nf, deactivate=v["deactivate"] and not add_naics)
++        se.commit()                     # give this connection back while the import thread uses its own
++        counts = await in_import_thread(import_extract_file, tmp.name, naics_filter=nf, deactivate=v["deactivate"] and not add_naics)
+         if nf is not None: counts["naics_filter"] = sorted(nf)
+         counts.update(file_bytes=info.get("bytes"), file_last_modified=info.get("last_modified"), seconds=round(time.time() - t0, 1),
+                       parse_errors=v["parse_errors"], previous_rows=v["previous_rows"], same_file_as_last=v["same_file"])
+-        try: counts["pruned"] = prune_inactive(se)
++        try: counts["pruned"] = await in_import_thread(prune_inactive)
+         except Exception: se.rollback()
+         prev_ok = se.query(SyncRun).filter(SyncRun.kind == "extract", SyncRun.status.in_(["success", "success_zero"]), SyncRun.id != run.id).order_by(SyncRun.started_at.desc()).first()
+         failed_since = se.query(SyncRun).filter(SyncRun.kind == "extract", SyncRun.status == "failed",
+diff --git a/backend/tests/test_sync_freeze.py b/backend/tests/test_sync_freeze.py
+new file mode 100644
+index 0000000..0a2114b
+--- /dev/null
++++ b/backend/tests/test_sync_freeze.py
+@@ -0,0 +1,77 @@
++"""The site must keep answering while SAM.gov's file is imported and companies are matched (hotfix, Dec 29 2026)."""
++import asyncio, threading, time
++import pytest
++from test_sync import client, m, SYNC, SessionLocal, Opportunity, PublicNotice, Company, CompanySync, _row, _write_extract, _cid
++
++
++@pytest.fixture(scope="module")
++def auth():
++    r = client.post("/api/signup", json={"email": "freeze@example.com", "password": "pw123456", "company_name": "Freeze Co"}); assert r.status_code == 200, r.text
++    h = {"Authorization": f"Bearer {r.json()['token']}"}
++    assert client.put("/api/company", headers=h, json={"services": ["HVAC"], "certifications": ["SDVOSB"], "naics": ["238220"], "bonding_capacity": 2_000_000, "regions": ["VA"]}).status_code == 200
++    return h
++
++
++async def _longest_gap(job):
++    """The longest time the event loop went without running anything else while job ran."""
++    gap = [0.0]; stop = [False]
++    async def tick():
++        last = time.perf_counter()
++        while not stop[0]:
++            await asyncio.sleep(.01); now = time.perf_counter(); gap[0] = max(gap[0], now - last); last = now
++    t = asyncio.create_task(tick()); await asyncio.sleep(.03)
++    try: r = await job
++    finally: stop[0] = True; await t
++    return r, gap[0]
++
++
++def test_matching_leaves_the_site_answering(auth, monkeypatch):
++    seen = {}
++    def slow(se, cd, score, **k): seen.update(thread=threading.current_thread().name, session=se); time.sleep(.6); return {"added": 0, "updated": 0, "recovery": False}, []
++    monkeypatch.setattr(SYNC, "match_company", slow); se = SessionLocal()
++    try: r, gap = asyncio.run(_longest_gap(m.run_matching(se, trigger="test", company_ids={_cid(auth)})))
++    finally: se.close()
++    assert r["companies"] == 1 and gap < .35 and seen["thread"].startswith("match") and seen["session"] is not se
++
++
++def test_the_whole_import_runs_off_the_loop_with_its_own_session(tmp_path, monkeypatch):
++    path = _write_extract(tmp_path, [_row("fz1", "FZ-1", "HVAC Freeze Test")]); used = {}
++    async def fake_download(dest, *a, **k):
++        import shutil; shutil.copy(path, dest); return True, 1, {"bytes": 1, "last_modified": "fz"}
++    def wrap(name, ret):
++        def f(se, *a, **k): used[name] = (threading.current_thread().name, id(se)); time.sleep(.25); return ret
++        return f
++    monkeypatch.setattr(SYNC, "download_extract", fake_download)
++    monkeypatch.setattr(SYNC, "validate_extract", wrap("validate", {"deactivate": False, "parse_errors": 0, "previous_rows": 1, "same_file": False}))
++    monkeypatch.setattr(SYNC, "import_extract_file", wrap("import", {"new": 1, "updated": 0, "rows": 1, "with_description": 1})); monkeypatch.setattr(SYNC, "prune_inactive", wrap("prune", 0))
++    r, gap = asyncio.run(_longest_gap(SYNC.run_extract_sync("test")))
++    assert set(used) == {"validate", "import", "prune"} and all(t.startswith("sam-import") for t, _ in used.values()) and gap < .2, (used, gap)
++
++
++def test_many_matches_at_once_for_one_company_add_nothing_twice(tmp_path, auth):
++    cid = _cid(auth); se = SessionLocal(); SYNC.import_extract_file(se, _write_extract(tmp_path, [_row(f"dup{i}", f"DUP-{i}", f"HVAC Duplicate Check {i}") for i in range(12)])); se.close()
++    async def many():
++        ss = [SessionLocal() for _ in range(6)]
++        try: return await asyncio.gather(*[m.run_matching(s, trigger="test", company_ids={cid}) for s in ss])
++        finally: [s.close() for s in ss]
++    rs = asyncio.run(many()); se = SessionLocal()
++    try:
++        ids = [x for (x,) in se.query(Opportunity.sam_notice_id).filter(Opportunity.company_id == cid, Opportunity.sam_notice_id.like("dup%")).all()]
++        assert sorted(ids) == sorted({f"dup{i}" for i in range(12)}) and sum(r["added"] for r in rs) == 12 and not any(r["failed_companies"] for r in rs)
++    finally: se.close()
++
++
++def test_a_failed_match_is_recorded_and_the_next_one_works(auth, monkeypatch):
++    cid = _cid(auth); real = SYNC.match_company; se = SessionLocal()
++    def boom(s, cd, score, **k): s.query(Company).first(); raise RuntimeError("database went away")
++    try:
++        monkeypatch.setattr(SYNC, "match_company", boom); r = asyncio.run(m.run_matching(se, trigger="test", company_ids={cid})); assert r["failed_companies"] == 1
++        se.expire_all(); assert "database went away" in (se.get(CompanySync, cid).last_error or "")
++        monkeypatch.setattr(SYNC, "match_company", real); r = asyncio.run(m.run_matching(se, trigger="test", company_ids={cid})); assert r["failed_companies"] == 0 and r["companies"] == 1
++    finally: se.close()
++
++
++def test_a_failed_import_rolls_back_its_own_session(monkeypatch):
++    def bad(se): se.add(PublicNotice(notice_id="half", naics="238220")); se.flush(); raise ValueError("stopped part way")
++    with pytest.raises(ValueError): asyncio.run(SYNC.in_import_thread(bad))
++    se = SessionLocal(); assert se.get(PublicNotice, "half") is None; se.close()
