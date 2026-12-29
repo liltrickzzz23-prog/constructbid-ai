@@ -227,7 +227,7 @@ Evidence: `cy5-*` are tests/test_zz_cycle5_*.py; `att` is tests/test_zz_attachme
 | W7 | 1 | Quality review as a contracting officer, four packages in Word, PDF and ZIP | Not done | Done; 11 wording and layout fixes | VC | qa/check_packages.py; docs/cycle5/10 | No real contracting officer has read them |
 | W8 | 1 | Federal supply with complete text | 62% of descriptions cut | 9,403 notices, complete | VC | docs/cycle5/11 | Attachments not read |
 | W9 | 1 | 54 regional companies and variations | None | 54 done, variations for 31 | Partial | docs/cycle5/11 | Time limit reached for 23 variations |
-| W10 | 2 | Recompetes for the other 15 profiles | 7 of 22 | See docs/cycle5/11 | @@W10@@ | staging run | "+" means a page limit was reached |
+| W10 | 2 | Recompetes for the other 15 profiles | 7 of 22 | See docs/cycle5/11 | VC | staging run | "+" means a page limit was reached |
 | W11 | 1 | Pricing and competitors from official pages | None | Seven price points, ten products | VC | docs/cycle5/17 | Two vendors' pages conflict, two don't publish |
 | W12 | 1 | DC data on staging, off in production | Research | app/dcsource.py, own table and run log, credited | VC on staging | `dc` 15 tests; live run Dec 29 | About 1 open-to-all job a month |
 | W13 | 1 | Permission drafts, none sent | None | Seven drafts | VC | docs/cycle5/16 | Three have no published email address |

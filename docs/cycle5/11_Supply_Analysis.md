@@ -107,7 +107,36 @@ Strong matches a month, those worth reviewing, and the longest gap in days.
 
 # Expiring contracts (recompetes)
 
-@@RECOMP@@
+**All 22 profiles are now measured.** The 15 marked "new" were read from USAspending on December 29. One regional company was added before the time limit: Hampton Roads HVAC, 80+ ending, 36 of them recurring services.
+
+| Profile | Contracts ending in 12 months | Of those, recurring services | Measured |
+|---|---|---|---|
+| Mid-Atlantic HVAC, renovation and roofing | 299+ | **48** | Dec 28 |
+| Texas highway and site, 8(a) | 71+ | **11** | Dec 28 |
+| Florida landscaping, WOSB | 78+ | **66** | Dec 28 |
+| Pacific Northwest site and utility, SDVOSB | 35 | **4** | Dec 28 |
+| Nationwide mechanical | 563+ | **64** | Dec 28 |
+| California electrical | 97+ | **31** | Dec 28 |
+| Northeast roofing | 16 | **4** | Dec 28 |
+| Southeast general contractor, HUBZone | 324+ | **16** | new |
+| Colorado and Utah painting, VOSB | 11 | **3** | new |
+| Gulf Coast marine and dredging | 106 | **10** | new |
+| Midwest abatement and demolition | 78+ | **14** | new |
+| Hawaii and Guam general contractor, SDVOSB | 196+ | **12** | new |
+| Alaska civil and site | 39 | **3** | new |
+| New England electrical | 33 | **9** | new |
+| Northern Plains and Mountain roads | 108 | **22** | new |
+| Florida and Georgia roofing, SDVOSB | 18 | **4** | new |
+| Southwest fencing | 33+ | **10** | new |
+| Mid-Atlantic fire protection | 277+ | **92** | new |
+| Texas and Oklahoma HVAC and plumbing | 68+ | **19** | new |
+| California general contractor, 8(a) | 318+ | **26** | new |
+| Central Plains concrete and paving | 59 | **6** | new |
+| Nationwide environmental remediation | 614+ | **153** | new |
+
+"+" means the search reached its page limit and the true number is higher.
+
+**What it means.** Only recurring services are usually bid again: maintenance, fire systems, landscaping, remediation. One-time building jobs mostly aren't, and many records are too vague to tell. The recurring count ranges from 3 to 153 over a year. So this feature is worth something to **fire protection, remediation, landscaping, HVAC service and electrical** firms, and little to roofers, painters and general contractors. A contract ending is a lead to look into, not an open bid.
 
 # Washington, DC
 

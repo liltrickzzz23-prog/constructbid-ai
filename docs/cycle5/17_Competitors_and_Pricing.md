@@ -63,7 +63,7 @@ One won job of $50,000 or more pays for years of any of these prices. **That arg
 | Reading a notice and saying what could rule you out | **High for people new to federal work** | None from users |
 | Preparing a proposal | **Probably the best reason to pay**, a few times a year | None from users. Time saved hasn't been measured |
 | Deadlines and calendar | Low alone, useful with the rest | None |
-| Past awards and expiring contracts | Moderate for firms that plan ahead | @@RECOMPLINE@@ |
+| Past awards and expiring contracts | Moderate for firms that plan ahead | Measured: 3 to 153 recurring contracts ending within a year. Strongest for fire protection, remediation, landscaping and HVAC service |
 
 **Why they'd cancel:** too few bids, no wins, doing it on SAM.gov free, no state or local work, or bidding only twice a year.
 **Why they'd renew:** a proposal in progress, a won job, a deadline it saved, or their documents and past projects already being in it.
