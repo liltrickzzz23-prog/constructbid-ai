@@ -214,6 +214,38 @@ Evidence: `cy5-*` are tests/test_zz_cycle5_*.py; `att` is tests/test_zz_attachme
 | V25 | 1 | Six fictional contractors walk the deployed site | None | scripts/accept_walk.py: 267 checks, 0 failed (Dec 29, 09:58 UTC) | VC | `acc` | AI, award history, email and billing were not exercised |
 | V26 | 1 | A failed look-up doesn't take the page down | Notifications page could fail | Shows what it has | VC | `cy5-accept` | none |
 
+## Development Cycle 5 (assignment of Dec 29, 2026, 15:21 ET)
+
+| ID | Pr | Requirement | Before | Now | Status | Evidence | Limits |
+|---|---|---|---|---|---|---|---|
+| W1 | 1 | Isolated production hotfix for the import and sign-up freeze | Fix only on improve-v2 | Branch hotfix-import-freeze, c2bd618, 3 files | Ready, **awaiting Mac's approval** | 94 tests; load tests on a test machine and on Railway | Not deployed. Imports are slower while the site is very busy |
+| W2 | 1 | Production-representative load test, before and after | None | 10 situations, 75,000 to 150,000 notices | VC | docs/cycle5/05 | 150,000 only on the test machine |
+| W3 | 1 | One document-status model for every statement | Three places disagreed | package.py decides, everything reads it | VC | integrity tests, about 2,560 combinations; regenerated packages | none |
+| W4 | 1 | Six separate stages, submission never called ready while something is outstanding | One flag | Done, in the app and the ZIP | VC | `integrity`; package 3 | none |
+| W5 | 1 | Eligibility says who stated what | "Confirmed in SAM.gov" without a check | Seven states, dated look-ups only | VC | 7 cases | Live SAM.gov look-up not exercised |
+| W6 | 1 | Every generated claim has a source and a condition | None | docs/PROPOSAL_CLAIMS.md; sentences traced in finished files | VC | `integrity` | Can't tell if a contractor's own statement is true |
+| W7 | 1 | Quality review as a contracting officer, four packages in Word, PDF and ZIP | Not done | Done; 11 wording and layout fixes | VC | qa/check_packages.py; docs/cycle5/10 | No real contracting officer has read them |
+| W8 | 1 | Federal supply with complete text | 62% of descriptions cut | 9,403 notices, complete | VC | docs/cycle5/11 | Attachments not read |
+| W9 | 1 | 54 regional companies and variations | None | 54 done, variations for 31 | Partial | docs/cycle5/11 | Time limit reached for 23 variations |
+| W10 | 2 | Recompetes for the other 15 profiles | 7 of 22 | See docs/cycle5/11 | @@W10@@ | staging run | "+" means a page limit was reached |
+| W11 | 1 | Pricing and competitors from official pages | None | Seven price points, ten products | VC | docs/cycle5/17 | Two vendors' pages conflict, two don't publish |
+| W12 | 1 | DC data on staging, off in production | Research | app/dcsource.py, own table and run log, credited | VC on staging | `dc` 15 tests; live run Dec 29 | About 1 open-to-all job a month |
+| W13 | 1 | Permission drafts, none sent | None | Seven drafts | VC | docs/cycle5/16 | Three have no published email address |
+| W14 | 2 | Remaining buyer research and ranked roadmap | 6 areas open | Done | VC | docs/cycle5/15 | Portal terms not read in full |
+| W15 | 1 | US hosting proposal and runbook | None | Done, nothing moved | VC | docs/cycle5/18 | Virginia speed is an estimate |
+| W16 | 1 | Contractor pilot kit | None | 12 items and a tracker | VC | docs/cycle5/19 | Nobody contacted. Legal pages not reviewed |
+| W17 | 1 | Full release assessment and rehearsal | Partial | 56 checks, 0 failed, on made-up accounts | VC | qa/release_rehearsal.py; docs/cycle5/20 | Not rehearsed on a production backup |
+| W18 | 1 | Nothing costly or outward switches itself on at release | Four features did | All off unless set | VC | rehearsal; `walkfix` | none |
+| W19 | 1 | AI switched off is an answer, not an error | 429 and 500 | Plain reading, plain message | VC | `walkfix` | none |
+| W20 | 1 | Password guessing is limited | No limit | 8 tries in 15 minutes a connection, 30 an address | VC on staging | `login_limit` | **Production has no limit.** In memory only |
+| W21 | 1 | Two opportunities can't share a number | 8 characters | 16 | VC on staging | rehearsal | Production still has 8 |
+| W22 | 2 | Calendar limits and schedules with no slack are raised | Missed | Done | VC | `quality` | Common wording only |
+| W23 | 1 | Archived notices and the benchmark | Unknown | 3 of the 122 fall in the first window, none in the second | VC | counts only | See ENGINEERING_PROGRESS |
+
+## Counts, Dec 29 (after Development Cycle 5)
+- Total requirements: 135 (112 earlier plus W1 to W23). Verified complete: @@VCN@@. Awaiting approval: 1 (W1). Verification outstanding: 4 (B4, B5, B6, B8
+  benchmark runs). Partially implemented: @@PN@@. Blocked: 1 (R8). Deferred: 2 (R10, S3). Not implemented: 0. V24 is completed by W14.
+
 ## Counts, Dec 29 (after Development Cycle 4)
 - Total requirements: 112 (86 earlier plus V1 to V26). B1 and B2 of the Dec 29 backlog are V5 and V6, not counted twice.
 - Verified complete: 102 (77 earlier plus 25). Verification outstanding: 4 (B4, B5, B6, B8 benchmark runs). Partially implemented: 3 (S1, B10, V24).

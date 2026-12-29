@@ -100,10 +100,10 @@ class UI:
         pg.wait_for_timeout(250)
     def answer(self, answers):
         pg = self.pg; n = 0
-        for el in pg.query_selector_all("[data-pans]"):
-            qid = el.get_attribute("data-pans")
+        for qid in pg.eval_on_selector_all("[data-pans]", "e => e.map(x => x.dataset.pans)"):        # looked up again each time: a save can redraw the form
+            el = pg.locator(f'[data-pans="{qid}"]').first
             if qid in answers and not (el.input_value() or "").strip():
-                if el.evaluate("e => e.tagName") == "SELECT": el.select_option(answers[qid])
+                if el.evaluate("e => e.tagName") == "SELECT": el.select_option(str(answers[qid]))
                 else: el.fill(str(answers[qid]))
                 n += 1; self.eff.add("Company answers, saved for every proposal" if qid in COMPANY_Q else "Answers about this project", 1, len(str(answers[qid]).split()))
         return n

@@ -25,6 +25,26 @@ without repeating investigations.
 ## Status
 See sections below; newest first.
 
+## Dec 29, cycle 5: production stabilization, proposal integrity, market expansion, commercial readiness
+
+Assignment of Dec 29, 15:21 ET, ten phases. Production `main` 7da475e untouched, no production setting changed. Frozen files not edited; FROZEN-OK.
+Documents for review: `docs/cycle5/`. IDs W1 to W23 in `docs/REQUIREMENTS.md`.
+
+- **Freeze hotfix (W1, W2):** branch `hotfix-import-freeze` c2bd618, one commit on 7da475e. Slowest 5% of page loads during the daily import: 26.9 s to 3.9 s on
+  Railway, 12.9 s to 1.0 s on a test machine, with eight people clicking nonstop. 0 failed requests, same data, no settings or schema. The cost: that import
+  took 9 minutes on Railway under that load instead of 34 s. Lowering Python's thread switch interval was tried and didn't help. **Awaiting approval.**
+- **Proposal integrity (W3 to W6):** `app/package.py` is the only source of document status, `app/eligibility.py` of eligibility wording.
+- **Quality (W7, W22):** requirements list is a table, points to the section that answers it, company after approach, superintendent asked and not assumed,
+  calendar limits, no title page on a letter, plainer letter. `qa/check_packages.py` checks finished ZIPs without the app's code.
+- **Supply (W8 to W10):** complete text changed no strong match in 22 profiles. Median 1.3. Best region and trade: multi-trade in Maryland, 10.7.
+- **DC (W12):** live on staging, no account receives it (`DC_SOURCE=1`, `DC_COMPANIES=none`). 46 construction jobs in 14 months, 15 open to all.
+- **Release (W17 to W21):** paid AI, automatic AI, archive import and reset mail would have switched on by themselves; now off by default. Rehearsal 56 of 56.
+  Found: clashing opportunity numbers, no limit on password guessing. Both fixed here, both still in production.
+- **Archived notices and the benchmarks (W23):** of the 122 construction notices archived before full collection, 119 were posted before Dec 22 and matter to
+  neither test. 3 were posted Dec 22 or 23, so the first window (Dec 22 to Jan 11) is short by 3 of about 324 so far, under 1%. The second window (Jan 12 to
+  Feb 1) starts after full collection. **No backfill is needed.** Say "3 archived notices missing" in the January 12 report.
+- Staging flags left: ATTACHMENTS_PROTOTYPE=1, DC_SOURCE=1, DC_COMPANIES=none; all one-off flags 0.
+
 ## Dec 28, cycle 4: product quality (staging only)
 
 Assignment of Dec 28, 16:55 ET, nine areas. Production `main` 7da475e untouched. Frozen files not edited; FROZEN-OK.
