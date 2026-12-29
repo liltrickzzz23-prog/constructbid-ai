@@ -137,7 +137,7 @@ def distance_limits(text):
         if "?" in sent or not re.search(r"place of business|office|located|location|facility|respond|servicing|mobiliz|headquarter|contractor|offeror|vendor|firm", sent, re.I):
             continue
         mand = bool(re.search(r"\b(must|shall|required|requirement|to be considered|in order to|eligible|will not be considered)\b", sent, re.I))
-        out.append({"miles": int(m.group(1)), "of": _clean(m.group(3))[:60], "mandatory": mand, "quote": sent[:420]})
+        out.append({"miles": int(m.group(1)), "of": re.sub(r"\s+(?:to be (?:eligible|considered)|in order to|at the time|prior to|for award|and (?:must|shall|be)|will not)\b.*$", "", _clean(m.group(3)), flags=re.I)[:60], "mandatory": mand, "quote": sent[:420]})
     return out[:3]
 
 def site_visits(text, today):
@@ -428,15 +428,20 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     out["assess"] = {"version": VERSION, "eligibility": elig, "scope": sc, "checks": checks, "trade_label": trade_label, "must_confirm": [c["text"] for c in must],
                      "preliminary": pub is None, "attachments": {"listed": n_attach, "reviewed": docs_reviewed},
                      "ai_claims": ai, "bonding": bonds, "frozen_key": key,
-                     "dates": evs}
+                     "dates": evs,
+                     "distance": {"miles": round(approx), "text": ZD.phrase(approx), "from": bzip} if approx is not None else None}
+    if not official(o) and "SAM.gov" in (out.get("next") or ""): out["next"] = "Get the full bid package from the buyer, then decide whether to pursue."
     out["assess"]["next_step"] = next_step(checks, o, cd)
     out["assess"]["dimensions"] = dimensions(checks, rec, cd)
+    out["assess"]["brief"] = brief(o, cd, out, out["assess"])
     out["headline"] = decision_line(o, cd, out, sc)
     return out
 
+def official(o): return bool(o.get("sam_notice_id")) or o.get("source") == "sam.gov"
+
 def next_step(checks, o, cd):
     """One complete instruction for the most important open question. Written per kind of check, never cut from its text."""
-    o = o or {}; asker = "the contracting officer" if o.get("sam_notice_id") else "the buyer"
+    o = o or {}; asker = "the contracting officer" if official(o) else "the buyer"
     order = {"eligibility": 0, "location": 1, "size": 2, "readiness": 3}
     open_ = sorted((c for c in checks if c["dim"] in order and c["status"] in ("check", "blocker") and (c["source"] == "notice_text" or c["dim"] == "eligibility")), key=lambda c: (c["status"] != "blocker", order[c["dim"]]))
     for c in open_:
@@ -459,7 +464,7 @@ def next_step(checks, o, cd):
             if "sole source" in t.lower(): return "Pass. This notice says one company will get the award."
             if "Small business set-aside" in t: return "Confirm you are small for NAICS " + (str(o.get("naics")) if o.get("naics") else "code on this notice") + " under the SBA size standard." if c["status"] == "check" else "Pass, or look for a small business you can work under."
             m = re.match(r"(.+?): confirm you hold this certification", t)
-            if m: return f"Confirm you hold the certification this set-aside needs ({m.group(1)})."
+            if m: return f"Confirm you hold the certification this set-aside needs: {set_aside_name(m.group(1)).replace(" set-aside", "")}."
             if "holders" in t.lower(): return "Pass unless you already hold this contract vehicle."
             return f"Ask {asker} to confirm you meet this: {t.rstrip('.')[0].lower() + t.rstrip('.')[1:].replace('. Confirm you meet it', '')}."
         if c["dim"] == "readiness":
@@ -492,7 +497,9 @@ def dimensions(checks, rec, cd):
     bonding = cd.get("bonding_capacity") or 0
     lo, hi = cd.get("pref_min_value") or 0, cd.get("pref_max_value") or 0
     if amt:
-        if bonding and amt > bonding: groups["financial"].append({"dim": "size", "status": "check", "text": f"Published value {_fm(amt)} is above your {_fm(bonding)} single project bonding.", "source": "verified"})
+        low = v.get("low") or 0
+        if bonding and low and low <= bonding < amt: groups["financial"].append({"dim": "size", "status": "check", "text": f"The published range is {_fm(low)} to {_fm(amt)}. Your single project bonding is {_fm(bonding)}, so it depends on where the price lands.", "source": "verified"})
+        elif bonding and amt > bonding: groups["financial"].append({"dim": "size", "status": "check", "text": f"Published value {_fm(amt)} is above your {_fm(bonding)} single project bonding.", "source": "verified"})
         elif hi and amt > hi: groups["financial"].append({"dim": "size", "status": "check", "text": f"Published value {_fm(amt)} is above your preferred maximum job size.", "source": "verified"})
         elif lo and amt < lo: groups["financial"].append({"dim": "size", "status": "check", "text": f"Published value {_fm(amt)} is below your preferred minimum job size.", "source": "verified"})
         else: groups["financial"].append({"dim": "size", "status": "ok", "text": f"Published value {_fm(amt)} fits your capacity and preferences.", "source": "verified"})
@@ -506,6 +513,8 @@ def dimensions(checks, rec, cd):
     out = []
     for k, label in DIM_ORDER:
         cs = groups[k]
+        if k == "geographic" and any(c["dim"] == "location" and c["status"] == "ok" for c in cs): cs = [c for c in cs if not (c["dim"] == "travel" and c["status"] == "unknown")]   # inside the area you chose; only the mileage is missing
+        cs = sorted(cs, key=lambda c: -_RANK[c["status"]])
         if not cs: st = "ok" if k != "info" else "ok"
         else: st = max((c["status"] for c in cs), key=lambda x: _RANK[x])
         out.append({"key": k, "label": label, "status": st, "word": words[st], "items": [c["text"] for c in cs]})
@@ -515,6 +524,16 @@ def _place(o, rec):
     city = (o.get("pop_city") or "").strip().title()
     st = (o.get("pop_state") or (rec.get("geo") or {}).get("state") or "").strip()
     return f"{city}, {st}" if city and st else st or ""
+
+def set_aside_name(sa):
+    """"Service-Disabled Veteran-Owned Small Business (SDVOSB) Set-Aside (FAR 19.14)" -> "SDVOSB set-aside"."""
+    s = re.sub(r"\s*\((?:FAR|DFARS)[^)]*\)", "", sa).strip(); sole = re.search(r"sole source", s, re.I)
+    m = re.search(r"\((SDVOSB|VOSB|WOSB|EDWOSB|SDVOSBC|8\(?a\)?)\)", s) or re.search(r"\b(SDVOSB|EDWOSB|WOSB|VOSB|HUBZone|8\(a\))", s)
+    if m: n = "SDVOSB" if m.group(1) == "SDVOSBC" else m.group(1)
+    elif re.search(r"partial small", s, re.I): n = "Partial small business"
+    elif re.search(r"small business", s, re.I): n = "Small business"
+    else: return s if re.search(r"set[- ]aside|sole source", s, re.I) else s + " set-aside"
+    return n + (" sole source" if sole else " set-aside")
 
 def decision_line(o, cd, rec, sc):
     """One plain sentence: what it is, where, who can bid, and the first thing to check."""
@@ -527,10 +546,11 @@ def decision_line(o, cd, rec, sc):
     where = f" in {place}" if place else ""
     if gc == "in_area" and place: where += ", in your service area"
     sa = (o.get("set_aside") or "").strip()
-    who = "" if not sa or sa in ("Full & Open", "None") else f" {sa} set-aside."
+    who = "" if not sa or sa in ("Full & Open", "None") else f" {set_aside_name(sa)}."
     first = ""
     b = rec.get("blocker")
-    if b and b.get("kind") in ("blocker", "concern"): first = " " + b["text"].rstrip(".") + "."
+    if b and b.get("kind") == "blocker": first = " " + b["text"].rstrip(".") + "."
+    elif b and b.get("kind") == "concern": first = " " + (a.get("next_step") or b["text"].rstrip(".") + ".")
     elif a.get("must_confirm"): first = " " + (a.get("next_step") or a["must_confirm"][0].rstrip(".") + ".")
     s = f"{what}{where}.{who}{first}"
     return re.sub(r"\.\.", ".", s).strip()
@@ -547,3 +567,75 @@ def _work_phrase(title):
             if rep and lab.endswith(" work"): return lab[:-5] + " " + rep
             return lab
     return ""
+
+def _lc(t): return t[:1].lower() + t[1:] if t[1:2].islower() else t
+def brief(o, cd, rec, a):
+    """The short answers a contractor needs first: can we qualify, can we handle it, what could stop us, what isn't
+    known, what to ask. Built from the sourced checks only (no AI). Each answer is one of: yes_so_far, unconfirmed, no,
+    unknown. A gap in the notice or the profile is always 'unknown' or 'missing', never 'no'."""
+    checks = a["checks"]; sam = official(o); asker = "the contracting officer" if sam else "the buyer"
+    where = "the notice text" if sam else "the description you provided"
+    def strip(t, quote=""):
+        if "no bonding capacity amount" in t:
+            k = [n for n, p in (("bid", r"\bbid (?:bond|guarantee|security)"), ("performance", r"performance (?:bond|and payment)"), ("payment", r"payment bond")) if re.search(p, quote or "", re.I)]
+            pct = re.search(r"(\d+)\s*(?:%|percent)", quote or "")
+            if pct and k[:1] == ["bid"]: return f"A bid guarantee of {pct.group(1)} percent is required. No bonding capacity amount is stated."
+            return f"{'A ' if len(k) == 1 else ''}{' and '.join(k) or 'bond'} bond{'s' if len(k) != 1 else ''} {'are' if len(k) != 1 else 'is'} required, but the amount isn't stated."
+        return re.sub(r"^(?:Eligibility unconfirmed|Bonding required):\s*", "", t).strip()
+    cap = lambda t: t[:1].upper() + t[1:]
+    pick = lambda dims, sts: [c for c in checks if c["dim"] in dims and c["status"] in sts]
+    # can we qualify: who may bid, where the business must be, a mandatory visit already missed
+    qb = pick(("eligibility", "location"), ("blocker",)); qc = pick(("eligibility",), ("check",)) + [c for c in checks if c["dim"] == "location" and c["status"] == "check" and c["source"] == "notice_text"]
+    missed = [c for c in checks if c["dim"] == "readiness" and c["status"] == "blocker"]
+    ok_line = next((c["text"] for c in checks if c["dim"] == "eligibility" and c["status"] == "ok"), "")
+    if qb or missed: q = {"state": "no", "word": "Not as things stand", "text": cap(strip((qb + missed)[0]["text"])), "more": len(qb + missed) - 1 + len(qc)}
+    elif qc: q = {"state": "unconfirmed", "word": "Not confirmed yet", "text": cap(strip(qc[0]["text"])), "more": len(qc) - 1}
+    else: q = {"state": "yes_so_far", "word": "Nothing rules you out so far", "text": ((ok_line.rstrip(".") + ". ") if ok_line else "") + f"This covers {where} and your profile. The full solicitation decides.", "more": 0}
+    # can we handle it: value against bonding, bonding asked for
+    bonding = cd.get("bonding_capacity") or 0; v = rec.get("value") or {}
+    dims = {d["key"]: d for d in a["dimensions"]}; bd, fd = dims["bonding"], dims["financial"]
+    sts = {bd["status"], fd["status"]}; lead = next((d["items"][0] for d in sorted((bd, fd), key=lambda d: -_RANK[d["status"]]) if d["items"]), "")
+    lead = cap(strip(lead, next((x.get("quote", "") for x in checks if x["text"] == lead), "")))
+    if "blocker" in sts: c = {"state": "no", "word": "Above your bonding", "text": lead}
+    elif "check" in sts: c = {"state": "unconfirmed", "word": "Needs checking", "text": lead}
+    elif fd["status"] == "ok" or bd["status"] == "ok": c = {"state": "yes_so_far", "word": "Fits what you told us", "text": (fd if fd["status"] == "ok" else bd)["items"][0]}
+    else: c = {"state": "unknown", "word": "Can't tell yet", "text": "No contract value or bonding amount is published. That is a gap in the notice, not a reason you can't do the work."}
+    if not bonding and c["state"] != "yes_so_far" and not re.search("your bonding capacity", c["text"]): c["text"] += " Your profile has no bonding amount to compare with."
+    # what could stop us: every blocker, then every open requirement the notice itself states
+    stop = [{"text": cap(strip(x["text"], x.get("quote", ""))), "level": "blocker" if x["status"] == "blocker" else "confirm", "quote": x.get("quote", ""), "source": x["source"]}
+            for x in sorted(pick(("eligibility", "location", "size", "scope", "readiness"), ("blocker",)) + [y for y in checks if y["status"] == "check" and y["dim"] in ("eligibility", "location", "size") and y["source"] in ("notice_text", "verified")]
+                            + [y for y in checks if y["status"] == "check" and y["dim"] == "readiness" and "andatory" in y["text"]], key=lambda y: y["status"] != "blocker")]
+    # what isn't known, in the notice and in the profile
+    miss = []
+    if v.get("kind") == "unknown": miss.append({"k": "value", "who": "notice", "text": "Contract value"})
+    elif v.get("kind") == "vehicle_ceiling": miss.append({"k": "value", "who": "notice", "text": "Size of each job (only the total ceiling is published)"})
+    if bd["status"] == "unknown": miss.append({"k": "bonding", "who": "notice", "text": "Bonding requirement"})
+    if o.get("due_date") in (None, ""): miss.append({"k": "due", "who": "notice", "text": "Bid deadline"})
+    if (rec.get("geo") or {}).get("class") == "unknown": miss.append({"k": "place", "who": "notice", "text": "Where the work is"})
+    att = a["attachments"]
+    if att["listed"] > att["reviewed"]: miss.append({"k": "attachments", "who": "unread", "text": f"{att['listed'] - att['reviewed']} attachment{'s' if att['listed'] - att['reviewed'] != 1 else ''} we haven't read"})
+    elif any(x["dim"] == "info" and "statement of work" in x["text"] for x in checks): miss.append({"k": "sow", "who": "unread", "text": "The statement of work or drawings the notice refers to"})
+    if not bonding: miss.append({"k": "p_bonding", "who": "profile", "text": "Your bonding capacity"})
+    if not (cd.get("business_zip") or "").strip(): miss.append({"k": "p_zip", "who": "profile", "text": "Your business ZIP, for distance"})
+    if cd.get("small_business") is None and re.search("small", o.get("set_aside") or "", re.I): miss.append({"k": "p_small", "who": "profile", "text": "Whether you are a small business"})
+    # questions worth sending, written from the gaps; never claims the answer
+    ask = []
+    text_ok = {x["k"] for x in miss}
+    if "value" in text_ok: ask.append("What is the estimated price range (magnitude) for this project?")
+    if "bonding" in text_ok: ask.append("Are bid, performance or payment bonds required, and in what amounts?")
+    for x in checks:
+        if x["source"] != "notice_text" or x["status"] not in ("check", "unknown"): continue
+        t = x["text"]
+        if x["dim"] == "size" and "no bonding capacity amount" in t: ask.append("What bond amounts are required for the bid, and for performance and payment?")
+        elif x["dim"] == "size" and "doesn't say whether single" in t: ask.append("Is the stated bonding capacity a single project limit or an aggregate limit?")
+        elif x["dim"] == "location" and "within" in t:
+            m = re.search(r"within (\d+) miles of (.+?)(?:\.|,|$)", t)
+            if m: ask.append(f"How is the {m.group(1)}-mile limit from {m.group(2)} measured, and is it a condition of award?")
+        elif x["dim"] == "info" and "NAICS" in t: ask.append("Which NAICS code and size standard apply to this solicitation?")
+        elif x["dim"] == "readiness" and re.search("visit|conference", t) and "didn't say" not in t and "attendance was required" in t: ask.append("Was attendance at the site visit required, and can you share the notes?")
+    for e in a.get("dates") or []:
+        if e.get("confirm") and not e.get("passed") and not e.get("cancelled") and e["kind"] in ("site_visit", "pre_bid", "questions", "bid_due") and not e.get("tz"): ask.append(f"What time zone applies to the {_lc(e['label'])}?")
+    if "place" in text_ok: ask.append("Where will the work be performed?")
+    seen = []; [seen.append(z) for z in ask if z not in seen]
+    must = [{"label": e["label"], "when": _dt(e), "passed": bool(e.get("passed")), "date": e["date"], "kind": e["kind"]} for e in a.get("dates") or [] if e.get("mandatory") and not e.get("cancelled") and e["kind"] in ("site_visit", "pre_bid", "registration")]
+    return {"qualify": q, "capacity": c, "stop": stop, "missing": miss, "ask": seen[:6], "ask_who": asker, "mandatory": must}

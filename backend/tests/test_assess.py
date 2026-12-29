@@ -33,7 +33,7 @@ def test_dscr_roof_requirements_found_with_their_sentences():
     assert "size standard" in texts and "not on a certification" in texts
     assert "statement of work" in texts                            # SOW referenced, no attachment available
     assert r["blocker"]["kind"] == "concern" and "120 miles" in r["blocker"]["text"]
-    assert r["headline"].startswith("Roof replacement in Richmond, VA, in your service area. Small Business set-aside.")
+    assert r["headline"].startswith("Roof replacement in Richmond, VA, in your service area. Small business set-aside.")
     assert a["must_confirm"] and a["preliminary"] is False
     q = next(c for c in a["checks"] if "120 miles" in c["text"])
     assert "bona fide place of business" in q["quote"]
@@ -126,7 +126,7 @@ def test_distance_rule_never_reads_as_met():
     t = next(c["text"] for c in r["assess"]["checks"] if "120 miles" in c["text"])
     assert t.startswith("Eligibility unconfirmed") and "22801" in t and "confirm the distance yourself" in t
     assert r["assess"]["eligibility"] == "unconfirmed"
-    assert "Eligibility unconfirmed" in r["headline"]
+    assert r["assess"]["next_step"] in r["headline"] and r["assess"]["brief"]["qualify"]["state"] == "unconfirmed"
     assert not any(c["status"] == "ok" and "miles" in c["text"] for c in r["assess"]["checks"])
 
 def test_next_action_follows_the_company_stage():

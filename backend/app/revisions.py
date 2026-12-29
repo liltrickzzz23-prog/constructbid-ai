@@ -37,6 +37,20 @@ def _norm(t): return re.sub(r"[^a-z0-9$%.]+", " ", re.sub(r"(?<=\d),(?=\d)", "",
 def _h(*v): return hashlib.sha256("|".join(str(x) for x in v).encode()).hexdigest()[:12]
 
 
+RULES = 2          # raise when the reading of requirements changes, so old baselines are re-read by the new rules instead of looking changed
+O_FIELDS = ("title", "set_aside", "due_date", "response_deadline_raw", "pop_state", "pop_city", "naics", "sam_notice_id", "sam_type", "source", "agency")
+
+
+def reread(base, now):
+    """A baseline written under older reading rules, brought up to date from the solicitation text kept with it."""
+    src = (base or {}).get("_src"); cur = now.get("_src") or {}
+    if not base or not src or src.get("v") == RULES: return base
+    if _norm(src.get("text")) == _norm(cur.get("text")) and src.get("o") == cur.get("o"): return dict(now)
+    from app import propgen as G, proposal as PR
+    o, t = src.get("o") or {}, src.get("text") or ""
+    return snapshot(o, t, G.requirement_items(o, {}, {}, t), PR.requirement_review(o, {}, {}, text=t).get("sections_required"))
+
+
 def snapshot(o, text, req, volumes=()):
     """{key: {aspect, text, sig}}. key names the requirement so an edit pairs the old wording with the new."""
     from app import events as E
@@ -66,6 +80,7 @@ def snapshot(o, text, req, volumes=()):
         if not k: n[asp] = n.get(asp, 0) + 1; k = f"{asp}_{_h(_norm(q))}"
         put(k, asp, q if asp not in ("forms", "submission") else f"{i['text']}" + (f" ({q})" if q and q != i["text"] else ""), q)
     for v in volumes or []: put("vol_" + _h(_norm(v["name"])), "volumes", v["name"])
+    out["_src"] = {"v": RULES, "text": (text or "")[:120000], "o": {k: o.get(k) or "" for k in O_FIELDS}}
     return out
 
 
@@ -75,7 +90,7 @@ def _sim(a, b):
 
 def diff(old, new):
     """[{id, key, aspect, label, before, after, action}] in a sensible order. Unpaired old and new items of the same kind that read alike become one change."""
-    old, new = old or {}, new or {}; out = []
+    old, new = ({k: v for k, v in (x or {}).items() if k != "_src"} for x in (old, new)); out = []
     def add(key, asp, b, a, bk=None):
         lab, act, _ = ASPECT[asp]; out.append({"id": _h(key, b and b["sig"], a and a["sig"]), "key": key, "old_key": bk or key, "aspect": asp, "label": lab, "before": b["text"] if b else "", "after": a["text"] if a else "", "action": act})
     gone = {k: v for k, v in old.items() if k not in new}; came = {k: v for k, v in new.items() if k not in old}
@@ -121,5 +136,6 @@ def settle(p, now_snap, ids, note="", who=""):
         base.pop(c["old_key"], None)
         if c["key"] in now_snap: base[c["key"]] = now_snap[c["key"]]
         hist.append({**{k: c[k] for k in ("id", "aspect", "label", "before", "after", "action")}, "sections": [s["title"] for s in c["sections"]], "handled_at": datetime.utcnow().isoformat(timespec="seconds"), "note": (note or "")[:300], "by": who}); done.append(c)
+    if "_src" in now_snap and not diff(base, now_snap): base["_src"] = now_snap["_src"]
     p.baseline = base; p.changes = hist[-300:]
     return done

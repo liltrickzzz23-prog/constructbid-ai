@@ -313,6 +313,7 @@ class Opportunity(Base):
     submitted_at = Column(String, nullable=True)       # date the company says it submitted its bid (YYYY-MM-DD)
     bid_amount = Column(Float, nullable=True)          # the company's own bid amount
     submission_ref = Column(String, nullable=True)     # confirmation number or note
+    owner = Column(String, nullable=True)              # user id of the teammate responsible for this bid
     outcome_notes = Column(Text, nullable=True)        # loss or award debrief notes the company writes
     field_sources = Column(JSON, nullable=True)        # {field: {k, was, notice, at}}: fields whose source differs from the record's own (app/sources.py)
 
@@ -469,7 +470,7 @@ class Project(Base):
     year = Column(Integer, default=2024)
     scope = Column(Text, default="")
 
-ADDED_COLUMNS = {"opportunities": ["sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
+ADDED_COLUMNS = {"opportunities": ["owner VARCHAR", "sam_base_type VARCHAR","sam_active VARCHAR","sam_archive_date VARCHAR","response_deadline_raw VARCHAR",
     "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","pop_country VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
     "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP","submitted_at VARCHAR","bid_amount FLOAT","submission_ref VARCHAR","outcome_notes TEXT","field_sources JSON"],
     "documents": ["expires_on VARCHAR"], "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN", "uei VARCHAR", "cage_code VARCHAR", "website VARCHAR", "max_travel_miles INTEGER", "profile_notes JSON"], "users": ["session_version INTEGER DEFAULT 0"], "company_settings": ["notify_prefs JSON", "proposal_defaults JSON"],

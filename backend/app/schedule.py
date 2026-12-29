@@ -46,6 +46,17 @@ def _num(s):
 def _cap(s): return s[:1].upper() + s[1:]
 
 
+SOL_STAGES = [("access", r"base access|badg(?:e|ing)|security (?:escort|clearance)|visitor (?:control|pass)", "site access or badging"), ("review", r"submittals?", "submittals and their review"), ("commissioning", r"commission(?:ing|ed)|start-?up", "commissioning or start-up"),
+              ("design", r"design[- ]build|shop drawings?|engineered drawings?|stamped", "design or shop drawings"), ("inspection", r"test and balance|\bTAB\b|final inspection|pre-?final", "testing or inspection"), ("closeout", r"as-?built|O&M manuals?|operation and maintenance manuals?|close-?out", "closeout documents"), ("permit", r"\bpermits?\b", "permits"), ("outage", r"(?:utility|power|water|service) (?:outage|shut-?down|interruption)", "utility outages")]
+
+
+def uncovered(A, sol_text=""):
+    """Activities the solicitation names that the contractor's schedule answers never mention. No duration is suggested."""
+    mine = " ".join(str(A.get(k) or "") for k in ("phases", "long_lead", "lead_plan", "before_work")); same = dict(STAGE)
+    if not (A.get("phases") or "").strip(): return []
+    return [lab for k, p, lab in SOL_STAGES if re.search(p, sol_text or "", re.I) and not re.search(p + ("|" + same[k] if k in same else "") + ("|submittal" if k == "review" else ""), mine, re.I)]
+
+
 def analyze(A, sol_text=""):
     """{items, rows, findings}. findings: {kind, level: open|note, text, field}."""
     A = {k: str(v or "").strip() for k, v in (A or {}).items()}; T = timeline(A.get("phases")); L = items(A.get("long_lead")); F = []; rows = []
@@ -91,7 +102,9 @@ def analyze(A, sol_text=""):
             F.append({"kind": "order_" + ka + kb, "level": "open", "field": "phases", "text": f"\u201c{a}\u201d is listed before \u201c{b}\u201d. Check the order of your phases, or confirm that it's right."})
     late = [t["name"] for t in T if not t["days"]]
     if T and late and len(late) < len(T): F.append({"kind": "nodur", "level": "note", "field": "phases", "text": "No duration for " + ", ".join(f"\u201c{x}\u201d" for x in late[:3]) + ", so days after it can't be worked out."})
-    return {"items": rows, "phases": T, "findings": F, "review_stated": stated}
+    un = uncovered(A, sol_text)
+    if un: F.append({"kind": "uncovered", "level": "note", "field": "phases", "text": "The solicitation mentions " + (", ".join(un[:-1]) + " and " + un[-1] if len(un) > 1 else un[0]) + ", but your schedule answers don't. Say where " + ("they fit" if len(un) > 1 else "it fits") + ", or that " + ("they don't" if len(un) > 1 else "it doesn't") + " affect your days."})
+    return {"items": rows, "phases": T, "findings": F, "review_stated": stated, "uncovered": un}
 
 
 def prose(A, sol_text=""):

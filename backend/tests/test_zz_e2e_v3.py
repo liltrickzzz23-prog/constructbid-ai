@@ -29,7 +29,7 @@ def test_proposal_to_win_and_field_report(env):
     errs = []
     with pw.sync_playwright() as p:
         b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
-        pg = b.new_page(viewport={"width": 1366, "height": 900}, accept_downloads=True)
+        pg = b.new_page(viewport={"width": 1366, "height": 900}, accept_downloads=True); pg.on("dialog", lambda d: d.accept())
         pg.on("pageerror", lambda ex: errs.append(str(ex)))
         pg.route("**/*", lambda rt: rt.continue_() if rt.request.url.startswith(base) else rt.abort())
         pg.goto(base + "/app"); pg.evaluate("t => localStorage.setItem('cb_token', t)", tok); pg.goto(base + "/app?r=1#/opps")

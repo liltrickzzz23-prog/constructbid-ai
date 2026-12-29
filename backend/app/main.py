@@ -69,7 +69,7 @@ def notice_info(se,ids):
 def o2d(o):
     return{"id":o.id,"company_id":o.company_id,"title":o.title or"","agency":o.agency or"",
     "naics":o.naics or"","location":o.location or"","due_date":o.due_date or"","value":o.value or 0,
-    "set_aside":o.set_aside or"","scope":o.scope or"","status":o.status or"new","source":o.source or"manual",
+    "set_aside":o.set_aside or"","scope":o.scope or"","owner":getattr(o,"owner",None) or"","status":o.status or"new","source":o.source or"manual",
     "notes":o.notes or"","outcome":o.outcome or"","outcome_value":o.outcome_value or 0,
     "submitted_at":getattr(o,"submitted_at",None) or "","bid_amount":getattr(o,"bid_amount",None) or 0,"submission_ref":getattr(o,"submission_ref",None) or "","outcome_notes":getattr(o,"outcome_notes",None) or "",
     "sam_notice_id":o.sam_notice_id,"sam_sol_number":o.sam_sol_number or"",
@@ -739,10 +739,10 @@ class CompanyUpd(BaseModel):
     pref_min_value:Optional[float]=None;pref_max_value:Optional[float]=None;role_pref:Optional[str]=None;small_business:Optional[bool]=None;clear_small_business:Optional[bool]=None
     profile_notes:Optional[dict]=None;uei:Optional[str]=None;cage_code:Optional[str]=None;website:Optional[str]=None;max_travel_miles:Optional[int]=None
 class OppCreate(BaseModel):
-    title:str;agency:str;naics:str;location:str;due_date:str;value:float;set_aside:str;scope:str
+    title:str;agency:str;naics:str;location:str;due_date:str;value:float;set_aside:str;scope:str;due_time:Optional[str]=None;due_zone:Optional[str]=None
 class OppUpdate(BaseModel):
     status:Optional[str]=None;notes:Optional[str]=None;outcome:Optional[str]=None;outcome_value:Optional[float]=None;value:Optional[float]=None
-    submitted_at:Optional[str]=None;bid_amount:Optional[float]=None;submission_ref:Optional[str]=None;outcome_notes:Optional[str]=None
+    submitted_at:Optional[str]=None;bid_amount:Optional[float]=None;submission_ref:Optional[str]=None;outcome_notes:Optional[str]=None;owner:Optional[str]=None
 class FRReq(BaseModel):
     project_name:str;notes:str
 class PropReq(BaseModel):
@@ -1626,7 +1626,7 @@ def opp_summary(request:Request):
 def create_opp(data:OppCreate,request:Request):
     u=gu(request);se=SessionLocal()
     try:
-        o=Opportunity(id=f"opp-{uuid.uuid4().hex[:8]}",company_id=u["company_id"],**data.dict(),source="manual")
+        o=Opportunity(id=f"opp-{uuid.uuid4().hex[:8]}",company_id=u["company_id"],**{k:v for k,v in data.dict().items() if k not in("due_time","due_zone")},response_deadline_raw=ROWN.raw_deadline(data.due_date,data.due_time or"",data.due_zone or"") or None,source="manual")
         se.add(o);se.commit()
         c=se.query(Company).filter(Company.id==u["company_id"]).first()
         return{**o2d(o),**score(o2d(o),c2d(c) if c else{})}
@@ -1734,6 +1734,9 @@ def update_opp(oid:str,data:OppUpdate,request:Request):
             o.bid_amount=data.bid_amount or None
         if data.submission_ref is not None:o.submission_ref=data.submission_ref.strip()[:200] or None
         if data.notes is not None:o.notes=data.notes
+        if data.owner is not None:
+            if data.owner and not se.query(User).filter(User.id==data.owner,User.company_id==u["company_id"]).first():raise HTTPException(400,"That person is not on your team")
+            o.owner=data.owner or None
         if data.outcome is not None and data.status is None:
             if data.outcome not in("","won","lost"):raise HTTPException(400,"Outcome is won or lost")
             o.outcome=data.outcome or None
@@ -3218,4 +3221,6 @@ from app.routes_ops import router as _ops_router
 app.include_router(_v3_router)
 app.include_router(_ops_router)
 from app.routes_cal import router as _cal_router
+from app import routes_own as ROWN
+app.include_router(ROWN.router)
 app.include_router(_cal_router)

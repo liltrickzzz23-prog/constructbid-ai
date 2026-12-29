@@ -151,6 +151,9 @@ def _tracked(se, p, o, rv):
         later = [v for v in o.versions or [] if isinstance(v, dict) and (v.get("sam_posted_date") or "")[:10] > since]
         if later: p.baseline = {**rv["_snap"], "_before_tracking": {"aspect": "attachments", "text": f"The version from when this draft was started ({since})", "sig": "before"}}
         se.commit()
+    elif (p.baseline.get("_src") or {}).get("v") != RV.RULES:
+        nb = RV.reread(p.baseline, rv["_snap"]) if p.baseline.get("_src") else p.baseline
+        if nb is not p.baseline: p.baseline = nb; se.commit()
     now = dict(rv["_snap"])
     if "_before_tracking" in (p.baseline or {}): now["_before_tracking"] = {"aspect": "attachments", "text": "The notice was updated after this draft was started. ConstructBid wasn't tracking changes yet, so compare the current notice with your draft once.", "sig": "after"}
     rv["_now"] = now
@@ -204,7 +207,7 @@ def prop_list(request: Request):
         titles = {o.id: (o.title, o.due_date) for o in se.query(Opportunity).filter(Opportunity.company_id == u["company_id"], Opportunity.id.in_([p.opportunity_id for p in ps] or ["-"])).all()}
         out = []
         for p in ps:
-            d = prop2d(p); d.pop("sections"); d["opportunity_title"], d["due_date"] = titles.get(p.opportunity_id, ("(opportunity removed)", None)); out.append(d)
+            d = prop2d(p); d["price_total"] = G.price_total(p.price_lines or [])[0] or None; d.pop("sections"); d["opportunity_title"], d["due_date"] = titles.get(p.opportunity_id, ("(opportunity removed)", None)); out.append(d)
         return out
     finally: se.close()
 
@@ -229,6 +232,20 @@ def _save_company_defaults(se, company_id, answers):
     cs = se.query(CompanySetting).filter(CompanySetting.company_id == company_id).first()
     if not cs: cs = CompanySetting(company_id=company_id); se.add(cs)
     cs.proposal_defaults = {**(cs.proposal_defaults or {}), **keep}
+
+
+REUSE_Q = {"pm", "reporting", "changes", "pm_name", "super_name", "quals", "qc_who", "qc_points", "safety_lead", "safety_docs", "hazards", "protection", "equipment", "self_perform", "sub_coord"}
+
+
+def _prior_answers(se, p, company_id):
+    """What this company wrote for the same question in its latest other proposal, offered for reuse. Never filled in for them,
+    and never anything about price, schedule, attendance or where a commitment stands."""
+    from app.database import Proposal
+    out = {}
+    for x in se.query(Proposal).filter(Proposal.company_id == company_id, Proposal.id != p.id).order_by(Proposal.updated_at.desc()).limit(12).all():
+        for k, v in (x.answers or {}).items():
+            if k in REUSE_Q and k not in out and str(v or "").strip(): out[k] = {"value": str(v)[:4000], "from": re.sub(r"^(Quote|Bid|Proposal):\s*", "", x.title or "")[:90], "date": str(x.updated_at)[:10]}
+    return out
 
 
 @router.post("/api/proposals")
@@ -267,7 +284,10 @@ def prop_get(pid: str, request: Request):
         lib = {"past_performance": [pp2d(x) for x in se.query(PastPerformance).filter(PastPerformance.company_id == u["company_id"]).all()],
                "snippets": [{"id": s.id, "title": s.title, "category": s.category} for s in se.query(ContentSnippet).filter(ContentSnippet.company_id == u["company_id"]).all()]}
         out["req"] = rv["req"]
-        out["guidance"] = {s_["key"]: G.guidance(s_["key"], rv["req"], cd, out["answers"], out["picks"], lib, s_.get("title", "")) for s_ in out["sections"]}
+        out["guidance"] = {s_["key"]: G.guidance(s_["key"], rv["req"], cd, out["answers"], out["picks"], lib, s_.get("title", ""), out["sections"]) for s_ in out["sections"]}
+        out["targets"] = {i["id"]: t for i in rv["req"]["items"] for t in [G.target(i, out["sections"])] if t}
+        out["prior"] = _prior_answers(se, p, u["company_id"])
+        out["standing"] = {"status": G.STANDING, "staffstatus": G.STAFF_STANDING}
         out["readiness"] = _readiness(se, out, rv["req"], cd, o, u["company_id"], out["open_changes"])
         from app import package as PK, docfmt as DF, consistency as CK
         dm = _doc_meta(se, u["company_id"]); rs = PK.rows({**out, "_changes": out["open_changes"]}, rv["req"], dm); sp = DF.spec(rv["req"])
@@ -473,6 +493,7 @@ async def prop_suggest(pid: str, d: DraftReq, request: Request):
         if d.mode == "improve":
             txt, sources = improve_text(d.text or sec.get("body") or ""), ["your own text, cleaned up (abbreviations, capitals, sentence endings)"]
         else:
+            rv["_sections"] = p.sections or []
             txt, sources = G.draft(sec["key"], sec.get("title") or "", rv["req"], cd, answers, picks, rv, p.price_lines or [], rv.get("agency_name", ""))
         source = "deterministic"; note = "Built from your answers, your company profile, the records you selected and the solicitation. Nothing was added that you didn't provide."
         mode = _ai_mode()
@@ -512,6 +533,7 @@ def prop_draft_all(pid: str, request: Request):
         for s in p.sections or []:
             if s.get("included", True) is False or (s.get("body") or "").strip(): continue
             if G.base_key(s["key"], s.get("title", "")) == "past_performance" and not picks["past_performance"]: continue
+            rv["_sections"] = secs if "secs" in locals() else (p.sections or [])
             t, _ = G.draft(s["key"], s.get("title") or "", rv["req"], cd, p.answers or {}, picks, rv, p.price_lines or [], rv.get("agency_name", ""))
             out.append({"key": s["key"], "text": t, "suggested_hash": hashlib.sha256(t.encode()).hexdigest()[:16]})
         return {"sections": out}

@@ -97,11 +97,11 @@ def test_contractor_scenario(env):
             rows = pg.inner_text(".rows")
             assert "Eligibility to confirm" in rows                               # DSCR: the 120-mile rule is not confirmed
             n_confirm = pg.evaluate("() => S.opps.filter(o=>o.insight_group==='actionable'&&(o.rec.assess||{}).eligibility==='unconfirmed').length")
-            assert n_confirm >= 1 and rows.count("Eligibility to confirm") == n_confirm
+            assert n_confirm >= 1 and rows.count("Eligibility to confirm") + rows.count("Bonding to confirm") == n_confirm
             dscr = pg.evaluate("() => S.opps.find(o=>o.title.startsWith('DSCR')).id")
             pg.evaluate("id => openOpp(id)", dscr); pg.wait_for_selector("#panel .decision"); pg.wait_for_timeout(300)
             panel = pg.inner_text("#panel")
-            assert "Eligibility unconfirmed" in panel and "120 miles" in panel and "Decide now" not in panel.split("Next action")[0]
+            assert "Eligibility to confirm" in panel and "Not confirmed yet" in panel and "120 miles" in panel and "Decide now" not in panel.split("What is the work?")[0]
             _shot(pg, f"{tag}-detail-dscr"); issues[f"{tag} detail"] = _a11y(pg)
             if tag == "desktop":
                 nih = pg.evaluate("() => S.opps.find(o=>o.title.startsWith('NIH')).id")
