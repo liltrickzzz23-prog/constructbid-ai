@@ -49,3 +49,9 @@ def test_an_outage_plan_counts_as_mentioning_outages():
 
 def test_the_company_comes_after_the_approach():
     import inspect; s = inspect.getsource(G); assert s.index('"understanding", "schedule", "staffing"') and '"subcontracting", "overview")' in s
+
+def test_a_requirement_about_insurance_is_not_taken_for_a_claim_about_the_company():
+    q = "Offerors shall also submit a certificate of insurance showing general liability coverage"; kw = dict(cd={"name": "Co"}, answers={}, notice_text=q + ".")
+    import inspect; f = G.check_claims if hasattr(G, "check_claims") else next(v for k, v in vars(G).items() if callable(v) and k.startswith("claim"))
+    n = inspect.signature(f).parameters; a = {k: v for k, v in kw.items() if k in n}
+    assert not [x for x in f(f"- {q}: see \u201cForms\u201d.", **a) if x["kind"] == "insurance"] and [x for x in f("We carry general liability coverage of $5,000,000.", **a) if not x["supported"]]

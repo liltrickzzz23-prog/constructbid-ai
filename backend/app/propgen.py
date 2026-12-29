@@ -1004,6 +1004,8 @@ def claim_check(text, cd, support_text="", answers=None, acks=None, notice_text=
     for para in clean.split("\n"):
         for s in _sentences(para):
             core = re.sub(r"^\s*(?:[-*\u2022]|\d+[.)])\s*", "", s).strip(); core = " ".join(core.split(": ", 1)[-1].split()).rstrip(".\u2026").lower()
+            lab = re.sub(r":\s*(?:see |see$|instruction for |applies after award).*$", "", re.sub(r"^\s*[-*\u2022]\s*", "", s), flags=re.I); lab = [" ".join(x.split()).rstrip(".").lower() for x in (lab, lab.split(": ", 1)[-1])] if lab != s else []       # a line of the requirements table
+            if any(len(x) > 25 and x in nt for x in lab): continue
             if len(core) > 25 and core in nt: continue                                    # restates the solicitation, not a claim about the company
             for kind, pat in CLAIM_RULES:
                 m = re.search(pat, s, re.I) if kind not in ("past_performance",) else re.search(pat, s)
