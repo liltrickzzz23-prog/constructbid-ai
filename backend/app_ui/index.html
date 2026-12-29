@@ -606,7 +606,7 @@ const S = { token: localStorage.getItem('cb_token'), me: null, opps: [], loaded:
 /* ---------- utilities ---------- */
 const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-if(location.hash==='#check'||location.pathname==='/check'){ S.auth='check'; }
+if(location.hash==='#check'||(location.pathname==='/check'&&!/^#\/\w/.test(location.hash))){ S.auth='check'; }
 if(location.hash.startsWith('#reset=')){ S.resetToken=decodeURIComponent(location.hash.slice(7)); S.auth='reset'; S.token=null; localStorage.removeItem('cb_token'); history.replaceState(null,'',location.pathname); }
 const ICONS = {
   today:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -1028,7 +1028,7 @@ function viewToday(){
   const dl=all.filter(x=>x.active&&!x.closed&&x.days!==null&&x.days>=0&&(x.status==='pursuing'||x.saved)).sort((a,b)=>a.days-b.days).slice(0,5);
   const dlRow=x=>{ const u=x.days<=7&&x.rec.deadline.kind==='bid'; const d=parseDate(x.due_date); return `<button class="dl ${u?'u':''}" data-open="${x.id}"><div class="d"><div class="w">${d.toLocaleDateString('en-US',{month:'short'})}</div><div class="n">${d.getDate()}</div></div><div style="min-width:0;flex:1"><div class="nm">${esc(x.titleClean)}</div><div class="sub">${x.rec.deadline.kind==='response'?'Response date, ':''}${x.days===0?'today':plural(x.days,'day')+' left'}${x.status==='pursuing'?', pursuing':', saved'}</div></div></button>`; };
   // since the last visit: only what actually happened
-  const ev=(S.today&&S.today.events)||[]; const ids=k=>[...new Set(ev.filter(e=>k.includes(e.kind)).map(e=>e.opportunity_id))].filter(i=>all.some(o=>o.id===i));
+  const ev=(S.today&&!S.today.first_visit&&S.today.events)||[]; const ids=k=>[...new Set(ev.filter(e=>k.includes(e.kind)).map(e=>e.opportunity_id))].filter(i=>all.some(o=>o.id===i));
   const fresh=all.filter(x=>x.created_at&&S.lastVisit&&x.created_at>S.lastVisit&&bucket(x)==='review').map(x=>x.id); const chg=ids(['updated','stage_changed']), dch=ids(['deadline_changed']);
   const since=[[fresh,'new match to review','new matches to review','New since your last visit'],[dch,'deadline changed','deadlines changed','Deadline changed'],[chg,'notice updated or amended','notices updated or amended','Updated or amended']].filter(z=>z[0].length);
   const sub=all.filter(x=>x.status==='submitted').map(x=>x.id);
@@ -1044,7 +1044,7 @@ function viewToday(){
           :`<div class="it"><div class="ico" style="background:var(--good-soft);color:var(--good)">${ic('check')}</div><div class="tx"><b>Nothing is waiting on you</b><div>No bids due within a week, changed notices or expiring documents.</div></div></div>`}</section>
       <div class="sect tdh"><h2>${c.strong?'Worth your time':'Worth reviewing (no strong fits today)'}</h2>${startIds.length>picks.length?`<button class="linkbtn" data-tab="review" data-rf="start">See your starting list (${startIds.length})</button>`:strongN>picks.length?`<button class="linkbtn" data-tab="review" data-rf="strong">See all ${strongN} strong fits</button>`:''}</div>
       ${!c.strong&&S.opps.length?noStrong(all,c):''}
-      ${picks.length?`<div class="picks">${picks.map(pickCard).join('')}</div>`:emptyMatches()}
+      ${picks.length?`<div class="picks">${picks.map(pickCard).join('')}</div>`:!c.strong&&S.opps.length?'':emptyMatches()}
       <p class="muted breakdown">${(()=>{ const RELEVANT=['review','pursuing','submitted','sub','checkloc']; const open=all.filter(x=>RELEVANT.includes(bucket(x)));
         return `${plural(open.length,'open lead')} in all. ${c.notfit} not a fit and ${c.closed} closed are left out. <button class="linkbtn" data-go="insights">See the breakdown</button>`; })()}</p>
     </div>
@@ -1165,8 +1165,11 @@ async function bulkAction(kind){
 /* A profile with several unknowns gives many uncertain matches. Start with the short list, say why, and keep the rest one tap away. */
 function shortStart(all){
   if(S.tab!=='review'||S.onlyIds||S.rf!=='all'||S.showAllRv||S.q) return null; const rv=all.filter(x=>bucket(x)==='review'); const pick=rv.filter(x=>(x.rec.focus||{}).pick);
-  const it=improveItems(all,{...((S.me||{}).company||{}),...((P.company||{}).co||{})}); const unsure=rv.filter(x=>(x.rec.assess||{}).eligibility==='unconfirmed'||isLess(x)||['blocker','watch'].includes(x.rec.key)).length;
-  return it.length>=2&&rv.length>=12&&pick.length>=1&&pick.length<=rv.length*.6&&pick.length<=12?{pick,rv,it,unsure}:null;
+  if(!P.company){ if(rv.length>=12&&!P.company_err&&!P.company_busy) pageLoad('company', async()=>{ const [co,geo,em,team]=await Promise.all([api('/api/company'),api('/api/settings/geo'),api('/api/settings/email'),api('/api/team').catch(()=>[])]); return {co,geo,em,team}; }); return null; }
+  const co=P.company.co; const n=co.profile_notes||{}; const open=[!co.bonding_capacity&&n.bonding!=='na',!co.certs_confirmed,co.small_business==null,!co.business_zip,!(co.services||[]).length].filter(Boolean).length; if(open<2) return null;
+  const it=improveItems(all,co); if(!it.length) it.push(co.small_business==null||!co.certs_confirmed?['elig','Say whether you are small and which certifications you hold','It settles which set-asides you can bid.',4]:['size','Add your bonding limit','It shows which jobs you can carry.',3]);
+  const unsure=rv.filter(x=>(x.rec.assess||{}).eligibility==='unconfirmed'||isLess(x)||['blocker','watch'].includes(x.rec.key)).length;
+  return rv.length>=12&&pick.length>=1&&pick.length<=rv.length*.6&&pick.length<=12?{pick,rv,it,unsure}:null;
 }
 function viewOpps(){
   const all=OPPS(); const ss=shortStart(all); const list=ss?filterList(all).filter(x=>(x.rec.focus||{}).pick):filterList(all);
@@ -1196,7 +1199,7 @@ function viewOpps(){
     </div>
     ${P.filtOpen?`<div class="advf" id="advf"><label class="ff"><span>Recommendation</span><select class="sel ${S.rf!=='all'?'active':''}" data-f="rf" aria-label="Recommendation">${RF.map(([v,l])=>`<option value="${v}" ${S.rf===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="ff"><span>Set-aside</span><select class="sel ${S.sa!=='any'?'active':''}" data-f="sa" aria-label="Set-aside"><option value="any">Set-aside: any</option>${setAsides.map(s=>`<option ${S.sa===s?'selected':''}>${esc(s)}</option>`).join('')}</select></label><label class="ff"><span>Bonding</span><select class="sel ${S.bond&&S.bond!=='any'?'active':''}" data-f="bond" aria-label="Bonding"><option value="any">Bonding: any</option><option value="ok" ${S.bond==='ok'?'selected':''}>Within my bonding</option><option value="unknown" ${S.bond==='unknown'?'selected':''}>Requirement not stated</option><option value="blocker" ${S.bond==='blocker'?'selected':''}>Above my bonding</option></select></label><label class="ff"><span>Contract value</span><select class="sel ${S.val&&S.val!=='any'?'active':''}" data-f="val" aria-label="Published value"><option value="any">Value: any</option><option value="published" ${S.val==='published'?'selected':''}>Value published</option><option value="unpublished" ${S.val==='unpublished'?'selected':''}>Value not published</option><option value="2000000" ${S.val==='2000000'?'selected':''}>Published, up to $2M</option><option value="5000000" ${S.val==='5000000'?'selected':''}>Published, up to $5M</option></select></label><label class="ff"><span>Trade match</span><select class="sel ${S.trade&&S.trade!=='any'?'active':''}" data-f="trade" aria-label="Trade match"><option value="any">Trade: any match</option><option value="direct" ${S.trade==='direct'?'selected':''}>Direct or close match</option><option value="partial" ${S.trade==='partial'?'selected':''}>Partial match</option></select></label><label class="ff"><span>Distance</span><select class="sel ${S.near==='within'?'active':''}" data-f="near" aria-label="Distance"><option value="any">Distance: any</option><option value="within" ${S.near==='within'?'selected':''}>Within my travel radius (approximate)</option></select></label><label class="ff"><span>Stage</span><select class="sel ${S.stage!=='any'?'active':''}" data-f="stage" aria-label="Stage">${STAGE_FILTERS.map(([v,l])=>`<option value="${v}" ${S.stage===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="ff"><span>Changes</span><select class="sel ${S.chg&&S.chg!=='any'?'active':''}" data-f="chg" aria-label="Changes"><option value="any">Any time</option><option value="new" ${S.chg==='new'?'selected':''}>New since my last visit</option><option value="amended" ${S.chg==='amended'?'selected':''}>Recently amended</option></select></label></div>`:''}
     <div class="ftline">${active?`<button class="btn sm quiet" data-clear>${ic('x')}Clear ${plural(active,'filter')}</button>`:''}${active||savedFilters().length||P.saveF?filterBar():''}<span class="count">${S.loaded? `${list.length} shown${list.length?` · <button class="linkbtn" data-pickall>Select ${Math.min(list.length,S.limit||60)} shown</button>`:''}`:''}</span></div>
-    ${ss?`<div class="note sstart"><div><b>Start with these ${ss.pick.length}.</b> ${ss.rv.length} contracts are in your list, and ${ss.unsure} of them depend on something we don’t know yet. ${esc(ss.it[0][1])} would settle the most. ${esc(ss.it[0][2])}</div><div class="factions"><button class="btn sm primary" data-obgo="${ss.it[0][3]}">Answer it</button><button class="btn sm" data-showallrv>Show all ${ss.rv.length}</button></div></div>`:''}
+    ${ss?`<div class="note sstart"><div><b>Start with these ${ss.pick.length}.</b> ${ss.rv.length} contracts are in your list, and ${ss.unsure} of them are early notices or depend on something we don’t know yet. <b>Most useful next:</b> ${esc(ss.it[0][1].replace(/^./,c=>c.toLowerCase()))}. ${esc(ss.it[0][2])}</div><div class="factions"><button class="btn sm primary" data-obgo="${ss.it[0][3]}">Answer it</button><button class="btn sm" data-showallrv>Show all ${ss.rv.length}</button></div></div>`:''}
     <div class="rows">${!S.loaded? skeletonRows(4) : list.length? shown.map(oppRow).join('') + (list.length>shown.length?`<button class="btn" data-more style="align-self:center">Show more (${list.length-shown.length} left)</button>`:'') :
       hiddenByFilters? `<div class="empty"><h3>No contracts match these filters</h3><p style="margin:0 0 14px">${filterCount(all,S.tab)} in this tab are hidden by your filters.</p><button class="btn" data-clear>Clear filters</button></div>` :
       S.tab==='review'? emptyMatches() :
@@ -1550,7 +1553,11 @@ function evidenceBlock(x){
 /* Re-rendering replaces the HTML, which used to reset scroll positions and close open sections (the panel jumped
    to the top when "Who has won" or the checklist finished loading). keepView saves scroll, open sections, keyboard
    focus and anything typed but not saved, and puts them back. */
-const ctlKey=el=>{ if(el.id) return '#'+el.id; const d=Object.entries(el.dataset||{}).filter(([k])=>k!=='keepfocus').map(([k,v])=>k+'='+v).join('&'); const f=el.closest('form'); const fk=f?(f.id||Object.entries(f.dataset).map(([k,v])=>k+'='+v).join('&')):''; return [el.tagName,fk,el.name||'',d,(d||el.name)?'':(el.textContent||'').trim().slice(0,40)].join('|'); };
+const ctlKey=el=>{ if(el.id) return '#'+el.id; const d=Object.entries(el.dataset||{}).filter(([k])=>k!=='keepfocus').map(([k,v])=>k+'='+v).join('&'); const f=el.closest('form'); const fk=f?(f.id||Object.entries(f.dataset).map(([k,v])=>k+'='+v).join('&')):''; return [el.tagName,fk,el.name||'',el.type==='radio'||el.type==='checkbox'?el.value:'',d,(d||el.name)?'':(el.textContent||'').trim().slice(0,40)].join('|'); };
+/* The page can refresh itself while the computer's file window is open. The file input it was opened from is then gone, and the chosen file used to vanish without a word. */
+document.addEventListener('click',e=>{ const el=e.target; if(!(el instanceof HTMLInputElement)||el.type!=='file'||el._fwd) return; el._fwd=true;
+  el.addEventListener('change',()=>{ if(el.isConnected) return; let r=el; while(r.parentNode&&r.parentNode.nodeType===1) r=r.parentNode; const h=document.createElement('div'); h.hidden=true; h.append(r); document.body.append(h); el.dispatchEvent(new Event('change',{bubbles:true})); setTimeout(()=>h.remove(),0); }); },true);
+document.addEventListener('submit',e=>{ e.target._sent=true; },true); document.addEventListener('input',e=>{ const f=e.target.closest&&e.target.closest('form'); if(f) f._sent=false; },true);   // a form that was sent starts empty again; one still being filled in keeps its text
 function keepView(root, fn){
   if(!root){ fn(); return; }
   const SC='.scroll,[data-keepscroll],[data-keepx]'; const sk=(el,i)=>el.id||el.dataset.keepscroll||('keepx' in el.dataset?'x':'')||('i'+i);
@@ -1559,7 +1566,7 @@ function keepView(root, fn){
   const opened=[...root.querySelectorAll('details')].map((d,i)=>d.open?dk(d,i):null).filter(Boolean);
   const closed=[...root.querySelectorAll('details')].map((d,i)=>!d.open?dk(d,i):null).filter(Boolean);
   const FLD='input:not([type=file]):not([type=password]):not([type=hidden]),textarea,select'; const typed={};
-  if(root.id==='panel') root.querySelectorAll(FLD).forEach(el=>{ if(!el.closest('form')) return; const c=el.type==='checkbox'||el.type==='radio'; const def=el.tagName==='SELECT'?[...el.options].findIndex(o=>o.defaultSelected):0; const ch=c?el.checked!==el.defaultChecked:el.tagName==='SELECT'?el.selectedIndex!==Math.max(0,def):el.value!==el.defaultValue; if(ch) typed[ctlKey(el)]=[c?el.checked:el.value, c?el.defaultChecked:el.tagName==='SELECT'?null:el.defaultValue]; });
+  root.querySelectorAll(FLD).forEach(el=>{ const fm=el.closest('form'); if(!fm||fm._sent) return; const c=el.type==='checkbox'||el.type==='radio'; const def=el.tagName==='SELECT'?[...el.options].findIndex(o=>o.defaultSelected):0; const ch=c?el.checked!==el.defaultChecked:el.tagName==='SELECT'?el.selectedIndex!==Math.max(0,def):el.value!==el.defaultValue; if(ch) typed[ctlKey(el)]=[c?el.checked:el.value, c?el.defaultChecked:el.tagName==='SELECT'?null:el.defaultValue]; });
   const winY=window.scrollY; const a=document.activeElement; const had=a&&a!==document.body&&root.contains(a); const focusId=had?a.id:''; const fkey=had&&!a.id?ctlKey(a):''; let sel=null; try{ if(had&&a.selectionStart!=null) sel=[a.selectionStart,a.selectionEnd]; }catch{}
   fn();
   const now=[root, ...root.querySelectorAll(SC)];
@@ -1758,13 +1765,13 @@ document.addEventListener('submit', async e=>{
       localStorage.setItem('cb_token',d.token); S.token=d.token; S.auth=null; S.resetToken=null; S.loaded=false; S._loading=false; S.view='today'; history.replaceState(null,'',location.pathname+'#/today'); render(); toast('Password changed. You\'re signed in.'); }catch(err){ $('#resetErr').textContent=err.message; } return; }
   if(e.target.id==='loginForm'){ e.preventDefault(); const f=new FormData(e.target); $('#loginErr').textContent='';
     try{ const r=await fetch('/api/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:f.get('email'),password:f.get('password')})}); const d=await r.json(); if(!r.ok) throw new Error(d.detail||'Sign in failed');
-      localStorage.setItem('cb_token',d.token); S.token=d.token; S.loaded=false; S._loading=false; render(); }catch(err){ $('#loginErr').textContent=err.message; } }
+      localStorage.setItem('cb_token',d.token); S.token=d.token; S.auth=null; S.loaded=false; S._loading=false; if(location.pathname==='/check') history.replaceState(null,'','/app'+(/^#\/\w/.test(location.hash)?location.hash:'')); render(); }catch(err){ $('#loginErr').textContent=err.message; } }
   if(e.target.id==='signupForm'){ e.preventDefault(); const f=new FormData(e.target); $('#signupErr').textContent='';
     try{ if(String(f.get('password')).length<8) throw new Error('Use at least 8 characters for your password');
       const r=await fetch('/api/signup',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:f.get('name'),company_name:f.get('company'),email:f.get('email'),password:f.get('password')})}); const d=await r.json(); if(!r.ok) throw new Error(d.detail==='Email taken'?'That email already has an account. Sign in instead.':(d.detail||'Sign up failed'));
       localStorage.setItem('cb_token',d.token); S.token=d.token;
       const cp=covToProfile(covSaved()); if(cp&&cp.naics.length){ try{ await api('/api/company',{method:'PUT',body:JSON.stringify(cp)}); localStorage.removeItem('cb_cov'); P.obFromCheck=true; }catch{} }
-      S.auth=null; S.loaded=false; S._loading=false; S.view='onboarding'; location.hash='#/onboarding'; render(); }catch(err){ $('#signupErr').textContent=err.message; } return; }
+      S.auth=null; S.loaded=false; S._loading=false; S.view='onboarding'; history.replaceState(null,'','/app#/onboarding'); render(); }catch(err){ $('#signupErr').textContent=err.message; } return; }
   if(e.target.id==='saveFilter'){ e.preventDefault(); const n=e.target.n.value.trim(); if(!n) return; const sf=savedFilters().filter(f=>f.name!==n); sf.push({name:n,f:currentFilter()}); localStorage.setItem('cb_filters',JSON.stringify(sf.slice(-8))); P.saveF=false; render(); toast('Saved view “'+n+'”'); return; }
   if(e.target.id==='docForm'){ e.preventDefault(); const f=e.target; const dr=P.docDraft; if(!dr) return; const btn=f.querySelector('button.primary'); btn.disabled=true; btn.textContent='Uploading…';
     try{ const data=await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(dr.file); });
@@ -2261,7 +2268,7 @@ function covResult(r){
     :`<p class="muted" style="margin:0">No examples to show: nothing in the stored history was a strong match for this profile.</p>`;
   const cta = v.level==='good'
     ? `<div class="obnav"><span class="muted" style="font-size:13px">${PUB.trial_days}-day free trial. No card needed. Your answers carry over, so you won't be asked again.</span><button class="btn primary" data-auth="signup">Start free trial</button></div>`
-    : `<form class="covwait" id="covWait"><p style="margin:0"><b>${v.level==='limited'?'Want to wait for more coverage?':'We recommend waiting.'}</b> Leave your email and we'll tell you when we cover more of your market. That's the only email we'll send.</p>
+    : `<form class="covwait" id="covWait"><p style="margin:0"><b>${v.level==='limited'?'Want to wait for more coverage?':v.level==='unknown'?'Want the number when we have it?':'We recommend waiting.'}</b> Leave your email and we'll tell you when we cover more of your market. That's the only email we'll send.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><input name="email" type="email" required autocomplete="email" placeholder="you@company.com" aria-label="Email" style="flex:1 1 220px"><button class="btn primary">Join the list</button></div>
         <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
         <label class="chk2"><input type="checkbox" name="consent" required> I agree that ConstructBid may keep my email and these answers to tell me when it covers more of my market.</label>
@@ -2269,7 +2276,7 @@ function covResult(r){
         <span class="fmsg ok" role="status">${esc(COV.joined)}</span>
         ${COV.code?`<p style="margin:0;font-size:13px">Your removal code: <b class="mono">${esc(COV.code)}</b>. Save it to delete your entry later.</p>`:''}
         <p class="muted" style="font-size:12.5px;margin:0"><button type="button" class="linkbtn" data-covremove>Remove my email from the list</button></p>
-        ${v.level==='limited'?`<p class="muted" style="font-size:13px;margin:0">Or <button type="button" class="linkbtn" data-auth="signup">start a free trial</button> and judge the leads yourself.</p>`:''}</form>`;
+        <p class="muted" style="font-size:13px;margin:0">Or <button type="button" class="linkbtn" data-auth="signup">start a free trial</button> and judge the leads yourself. Your answers carry over.</p></form>`;
   return `<section class="card obcard" id="covRes" style="margin-top:18px" aria-live="polite">
     <div class="banner ${tone==='good'?'info':''}" style="margin:0;${tone==='good'?'background:var(--good-soft);color:var(--good)':tone==='urgent'?'background:var(--urgent-soft);color:var(--urgent)':''}"><b>${esc(v.title)}</b></div>
     <p style="margin:0">${esc(v.text)}</p>${rate}

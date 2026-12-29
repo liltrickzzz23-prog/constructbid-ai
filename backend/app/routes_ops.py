@@ -276,7 +276,9 @@ def notif_list(request: Request, refresh: bool = False):
     u = _M().gu(request); se = _se()
     from app.database import Notification
     try:
-        _scan(se, u["company_id"], force=refresh)
+        try: _scan(se, u["company_id"], force=refresh)
+        except Exception as e:                       # looking for new ones failed; the ones already found are still shown
+            se.rollback(); print("[NOTIFY] scan failed", type(e).__name__, flush=True)
         from app.database import Opportunity
         rows = se.query(Notification).filter(Notification.company_id == u["company_id"]).order_by(Notification.created_at.desc(), Notification.id).limit(100).all()
         st = {o.id: (o.status or "new") for o in se.query(Opportunity.id, Opportunity.status).filter(Opportunity.company_id == u["company_id"],

@@ -1,7 +1,7 @@
 """Screenshots and layout checks of the walkthrough company and of setup for four contractor types.
 python qa/screens.py <out dir>   (local server, throwaway database, fictional data)"""
 import os, sys, json, time, socket, subprocess, tempfile, uuid
-HERE = os.path.dirname(os.path.abspath(__file__)); BE = os.path.join(os.path.dirname(HERE), "backend"); sys.path[:0] = [HERE, BE]
+HERE = os.path.dirname(os.path.abspath(__file__)); BE = os.path.dirname(HERE); sys.path[:0] = [HERE, BE]
 import httpx
 from playwright.sync_api import sync_playwright
 from demo_proposals import CHROME

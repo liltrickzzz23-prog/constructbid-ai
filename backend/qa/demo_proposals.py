@@ -14,7 +14,7 @@ screenshots, and demo_log.json (what each step did, which accounts were used).""
 import os, sys, json, csv, io, time, uuid, shutil, subprocess, tempfile, socket
 import httpx
 
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); BE = os.path.join(ROOT, "backend")
+HERE = os.path.dirname(os.path.abspath(__file__)); BE = ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(BE, "tests"))
 from fixtures_solicitations import ROOF_RFP, ROOF_RFP_TEXT, HVAC_RFQ, HVAC_RFQ_TEXT
 from playwright.sync_api import sync_playwright

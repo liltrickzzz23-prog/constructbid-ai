@@ -287,6 +287,7 @@ Q = lambda qid, text, required=False, scope="proposal", help="", kind="text": {"
 QUESTIONS = {
     "cover": [Q("signer", "Who signs offers for your company? Name and title.", True, "company", "Only a person authorized to bind the company."),
               Q("poc", "Point of contact for this offer: name, phone and email.", True, "company"),
+              Q("uei", "Your UEI, 12 characters, from your SAM.gov registration.", False, "company", "Federal offers need it. Saved to your company profile."), Q("cage", "Your CAGE code, 5 characters.", False, "company", "Also on your SAM.gov registration. Leave blank if it isn't assigned yet."),
               Q("validity_days", "How many days will your offer stay valid?", False, "proposal", "Use what the solicitation requires (often 60 or 90 days).", "number")],
     "overview": [Q("years", "How many years has the company been in business?", False, "company", "Leave blank rather than guess. It will only appear if you fill it in.", "number"),
                  Q("employees", "How many people do you employ (or typical crew size)?", False, "company", "Only an accurate number.", "number"),
@@ -332,6 +333,7 @@ QUESTIONS = {
     "capability": [Q("approach", "In a few lines, what will you provide and how?", True, "proposal", "A short description is enough for most quotes.")],
     "quote_letter": [Q("signer", "Who signs quotes for your company? Name and title.", True, "company", "Only a person authorized to bind the company."),
                      Q("poc", "Point of contact for this quote: name, phone and email.", True, "company"),
+                     Q("uei", "Your UEI, 12 characters, from your SAM.gov registration.", False, "company", "Federal offers need it. Saved to your company profile."), Q("cage", "Your CAGE code, 5 characters.", False, "company", "Also on your SAM.gov registration. Leave blank if it isn't assigned yet."),
                      Q("validity_days", "How many days will your quote stay valid?", True, "proposal", "Use what the solicitation requires (often 30 to 90 days).", "number")],
     "past_performance": [],
     "compliance": [],
@@ -729,12 +731,13 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         body.append(f"This {'quotation' if base == 'quote_letter' else 'offer'} remains valid for {A['validity_days']} calendar days from the due date." if A.get("validity_days")
                     else "This offer remains valid for [[ADD: number of days the solicitation requires]] calendar days from the due date.")
         body.append(f"Please direct questions about this {'quotation' if base == 'quote_letter' else 'offer'} to {need('poc', 'point of contact: name, phone and email')}.")
-        ids = ", ".join(x for x in (f"UEI {cd['uei']}" if cd.get("uei") else "", f"CAGE {cd['cage_code']}" if cd.get("cage_code") else "") if x)
+        uei, cage = cd.get("uei") or A.get("uei"), cd.get("cage_code") or A.get("cage"); ids = ", ".join(x for x in (f"UEI {uei}" if uei else "", f"CAGE {cage}" if cage else "") if x)
+        federal = (rv_old or {}).get("_federal", True)
         sig = A.get("signer") or "[[ADD: name and title of the person authorized to sign]]"
         from datetime import datetime, timezone, timedelta as _td
         today_et = (datetime.now(timezone.utc) - _td(hours=5)).date()
         return "\n\n".join([today_et.strftime("%B %-d, %Y"), "Contracting Officer\n" + (agency or "[[ADD: agency]]"), f"Subject: Solicitation {sol}, {title_n}"] + body
-                           + ["Sincerely,", f"{sig}\n{name}" + (f"\n{ids}" if ids else "\n[[ADD: UEI and CAGE code]]")]), src
+                           + ["Sincerely,", f"{sig}\n{name}" + (f"\n{ids}" if ids else "\n[[ADD: UEI and CAGE code]]" if federal else "")]), src
     if base == "overview":
         src += ["company profile", "your answers"]
         svc = _and([x if re.search(r"[A-Z]{2}", x) else x[0].lower() + x[1:] for x in cd.get("services") or [] if x]) or "[[ADD: the work you perform]]"

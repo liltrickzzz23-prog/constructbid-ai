@@ -114,6 +114,8 @@ def _opp_ctx(se, o, company_id):
     from app import sources as SRC
     SRC.requirement_sources(rv["req"], d); rv["origin"] = SRC.origin(d.get("source"))
     rv["agency_name"] = PR.agency_name(d.get("agency"))
+    # a school or city asks for no UEI; only a federal buyer, or a notice that mentions SAM.gov, does
+    rv["_federal"] = d.get("source") == "sam.gov" or bool(re.search(r"\bFAR \d|\bUEI\b|SAM\.gov|\bCAGE\b|\bSF[\s-]?(?:1442|1449|24|30|33|18)\b", text + " " + (d.get("set_aside") or ""))) or bool(re.search(r"department of (?:the )?(?:army|navy|air force|defense|veterans|energy|interior|agriculture|homeland)|veterans affairs|army corps|\bNASA\b|\bGSA\b|\bUSACE\b|air force|\bnavy\b|U\.?S\.? ", d.get("agency") or "", re.I))
     from app import revisions as RV
     rv["_snap"] = RV.snapshot(d, text, rv["req"], rv.get("sections_required"))
     return d, cd, rec, rv
@@ -230,6 +232,12 @@ COMPANY_Q = {q["id"] for qs in G.QUESTIONS.values() for q in qs if q["scope"] ==
 def _save_company_defaults(se, company_id, answers):
     from app.database import CompanySetting
     keep = {k: _clip(v, 2000) for k, v in (answers or {}).items() if k in COMPANY_Q and str(v or "").strip()}
+    ids = {k: re.sub(r"[^A-Z0-9]", "", str((answers or {}).get(k) or "").upper()) for k in ("uei", "cage")}
+    from app.database import Company
+    co = se.query(Company).filter(Company.id == company_id).first()
+    if co and len(ids["uei"]) == 12 and ids["uei"] != (co.uei or ""): co.uei = ids["uei"]
+    if co and len(ids["cage"]) == 5 and ids["cage"] != (co.cage_code or ""): co.cage_code = ids["cage"]
+    keep = {k: v for k, v in keep.items() if k not in ("uei", "cage")}                # kept once, on the company profile
     if not keep: return
     cs = se.query(CompanySetting).filter(CompanySetting.company_id == company_id).first()
     if not cs: cs = CompanySetting(company_id=company_id); se.add(cs)
@@ -286,6 +294,7 @@ def prop_get(pid: str, request: Request):
         od, cd, rec, rv = _opp_ctx(se, o, u["company_id"])
         out = prop2d(p)
         out["requirements"] = rv
+        out["answers"] = {**({"uei": cd["uei"]} if cd.get("uei") else {}), **({"cage": cd["cage_code"]} if cd.get("cage_code") else {}), **{k: v for k, v in out["answers"].items() if not (k in ("uei", "cage") and cd.get("uei" if k == "uei" else "cage_code"))}}
         out["open_changes"] = _tracked(se, p, o, rv); out["change_history"] = list(reversed(p.changes or [])); out["submissions"] = p.submissions or []
         out["requirements_changed"] = bool(out["open_changes"])
         facts_t = _facts_text(se, u["company_id"])

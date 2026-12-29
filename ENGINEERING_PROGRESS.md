@@ -34,7 +34,7 @@ Assignment of Dec 28, 16:55 ET, nine areas. Production `main` 7da475e untouched.
 - **Starting list:** `app/focus.py`, after the engine. **Setup:** `profile_notes` JSON on companies stores "unknown" and "na".
 - **Notifications:** `notify.explain`, `notifications.detail` JSON. **Demo:** `scripts/founder_demo.py`, FOUNDER_DEMO=1 on staging, rebuilt on every deploy.
 - **Tests:** `tests/conftest.py` sets one clock (noon Eastern, CB_TEST_START overrides) and stops background lookups. Install requirements-dev.txt to run them.
-- **Evidence tools:** `qa/demo_proposals.py local <dir>`, `qa/screens.py <dir>`. Don't put "pkill -f chrom" in the same shell command as a test run started with sh -c: it kills its own shell.
+- **Evidence tools:** `backend/qa/demo_proposals.py local <dir>`, `backend/qa/screens.py <dir>`. Don't put "pkill -f chrom" in the same shell command as a test run started with sh -c: it kills its own shell.
 - **Staging walk guard:** counts real records and stored notices dated Dec 22 or later; the fictional demo records are counted apart.
 - **Known limits:** recommend.py still reads "not mandatory" as mandatory when an AI reading supplies the site visit (frozen file, AI is off). A PDF with real Times New Roman wasn't produced here.
 
