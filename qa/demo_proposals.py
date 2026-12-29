@@ -140,7 +140,7 @@ class UI:
         pg = self.pg
         pg.evaluate("id => { go('opps',{tab:'all'}); openOpp(id); }", oid); pg.wait_for_selector("#panel [data-status='pursuing']", timeout=20000)
         pg.click("#panel [data-status='pursuing']"); pg.wait_for_selector("#panel .pf [data-propstart]", timeout=20000)
-        pg.click("#panel .pf [data-propstart]"); pg.wait_for_selector(".steps", timeout=20000); pg.wait_for_timeout(600)
+        pg.click("#panel .pf [data-propstart]"); pg.wait_for_selector("nav.steps", timeout=20000); pg.wait_for_timeout(600)
         return pg.evaluate("() => S.viewArg")
     def section(self, key):
         pg = self.pg

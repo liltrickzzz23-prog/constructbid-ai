@@ -130,3 +130,14 @@ def test_next_steps_are_whole_instructions(text, sam, want):
     o = {"title": "Gym roof replacement", "naics": "238160", "set_aside": "", "pop_state": "VA", "sam_notice_id": "x" if sam else None}
     s = AS.assess(o, {"naics": ["238160"], "regions": ["VA"]}, {"key": "strong", "trade": {"score": 100}, "geo": {"class": "in_area", "state": "VA"}, "value": {"kind": "unknown"}}, text=text)
     n = s["assess"]["next_step"]; assert n.startswith(want) and n.endswith(".") and "Confirm Bonding required" not in s["headline"]
+
+def test_generated_sentences_are_whole_and_never_promise():
+    """The wording scan (scripts/wording_scan.py) over the fictional solicitations and several profiles."""
+    from scripts import wording_scan as W; from fixtures_solicitations import ELEC_RFP, ELEC_RFP_TEXT, BOILER_RFP, BOILER_RFP_TEXT
+    P = [{"naics": ["236220", "238160", "238220", "238210"], "services": ["roofing", "HVAC"], "regions": ["Nationwide"], "bonding_capacity": 2e6, "business_zip": "23502"}, {"naics": ["236220"], "regions": ["VA"]}, {"naics": ["238160"], "regions": ["TX"], "small_business": False}]
+    for o, t in ((ROOF_RFP, ROOF_RFP_TEXT), (HVAC_RFQ, HVAC_RFQ_TEXT), (ELEC_RFP, ELEC_RFP_TEXT), (BOILER_RFP, BOILER_RFP_TEXT)):
+        for cd in P:
+            d = {**o, "location": o["pop_state"], "source": "sam.gov", "scope": ""}; d["stage"] = m.stage_info(d); r = m.rec_for(d, cd, None, None, text=t)
+            for k, s in W.texts(r["assess"], r):
+                bad = [p for p in W.problems(k, s) if p not in ("ends on a joining word", "double punctuation", "repeated word")] if s else []; assert not bad, (k, s, bad)
+    from app.assess import bid_percent; assert bid_percent("A bid guarantee of 20 percent of the bid price and 100 percent performance bonds are required") == "20" and bid_percent("100% performance bond; 5% bid bond") == "5"

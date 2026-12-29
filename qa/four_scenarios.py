@@ -107,7 +107,7 @@ def go(base):
             pg = ui.pg; pg.evaluate("id => { go('opps',{tab:'all'}); openOpp(id); }", oid); pg.wait_for_selector("form[data-ownedit]", state="attached"); pg.click("details[data-k=ownedit] summary"); A = BOILER_AMENDMENT
             for k in ("amendment_no", "add_text", "due_date", "due_time"): pg.fill(f"form[data-ownedit] [name={k}]", A[k])
             pg.select_option("form[data-ownedit] [name=due_zone]", A["due_zone"]); ui.shot("4-amendment-form"); pg.click("form[data-ownedit] button.primary"); pg.wait_for_timeout(1500)
-            pg.evaluate("i => { closePanel(true); P.ptab='req'; go('proposal/'+i); }", pid); pg.wait_for_selector(".steps", timeout=20000); pg.wait_for_timeout(900); ui.shot("4-changes", True)
+            pg.evaluate("i => { closePanel(true); P.ptab='req'; go('proposal/'+i); }", pid); pg.wait_for_selector("nav.steps", timeout=20000); pg.wait_for_timeout(900); ui.shot("4-changes", True)
             r = RES["4"] = {"changes": pg.evaluate("() => PDX().open_changes.map(c=>[c.label,c.before,c.after,c.sections.map(s=>s.title)])"), "after_amendment": ui.state()}
             tok = h1; r["final_blocked"] = {u: httpx.get(f"{base}/api/proposals/{pid}/{u}", headers=tok).status_code for u in ("export.docx?final=1", "package.zip?final=1")}
             # the contractor works through it: answers, price, text, form, then marks each change handled
@@ -123,7 +123,9 @@ def go(base):
                 if k in ("technical",) or "technical" in k: pg.fill("[data-pans=approach]", BOIL_ANS["approach"].replace("start up;", "replace the gas regulator serving the boilers; start up;"))
             ui.save(); ui.tab("pack")
             for i, n, s in pg.evaluate("() => PDX().pack.rows.map(r=>[r.id,r.name,r.settled])"):
-                if not s: ui.attach(i, f"{n.split(' (')[0]} - FICTIONAL.pdf", FORM(n + " stand-in")); ui.status(i, "signed" if "insur" not in n.lower() else "prepared")
+                if not s:
+                    ui.attach(i, f"{n.split(' (')[0]} - FICTIONAL.pdf", FORM(n + " stand-in"))
+                    if not i.startswith("amend_"): ui.status(i, "signed" if "insur" not in n.lower() else "prepared")
             ui.tab("req")
             for cb in pg.query_selector_all("[data-pack]"):
                 if not cb.is_checked(): cb.check(); pg.wait_for_timeout(60)

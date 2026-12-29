@@ -65,6 +65,7 @@ def analyze(A, sol_text=""):
     stated = int(m.group(1) or m.group(2)) if m else None
     plan = A.get("lead_plan")
     work = [t for t in T if t["stage"] == "work" and t["start"]]
+    work = [t for t in work if not re.match(r"\s*(?:demoli|remov|tear|strip|abat|dismantl|disconnect)", t["name"], re.I)] or work      # taking the old out doesn't wait for the new
     for it in L:
         words = {w for w in re.findall(r"[a-z]{4,}", it["name"].lower())} - STOP
         need = next((t for t in work if words & set(re.findall(r"[a-z]{4,}", t["name"].lower()))), None) or (work[0] if work else None)

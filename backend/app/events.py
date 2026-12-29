@@ -4,6 +4,7 @@ checklist and proposal all read dates from here, so a time or time zone can't be
 Rules: a time is shown exactly when the source gives one. A time zone is used only when the source states it (or, for
 "local time", when the place of performance has a single zone, and then it is marked inferred). A time without a zone is
 kept and shown, exports as an all-day entry with the time in the title, and asks for confirmation. Nothing is guessed."""
+import functools
 import re, hashlib
 from datetime import datetime, date, time, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -149,7 +150,17 @@ def _mandatory(ctx):
     return None
 
 
-def from_text(text, state="", today=None):
+OFFER_DUE = ("bid_deadline", r"\b(?:offers?|proposals?|quotes?|quotations?|bids?|responses?|submissions?)\s+(?:\w+\s+){0,3}?(?:due|received|submitted|accepted|close[sd]?)\b|(?:closing|due|response|bid opening) date\b|receipt of (?:offers?|proposals?|quotes?|quotations?|bids?)\b|bid opening\b")
+
+
+def from_text(text, state="", today=None, offers=False):
+    """See _from_text. The same text is asked about several times while one screen is built, so the last few thousand readings are kept."""
+    return [{**e, "superseded": [dict(z) for z in e["superseded"]]} for e in _from_text(text or "", state or "", bool(offers))]
+
+
+GONE = re.compile(r"\b(?:cancel+ed|cancellation|will not be held|no longer (?:be )?(?:held|required)|postponed indefinitely)\b", re.I)
+@functools.lru_cache(maxsize=4096)
+def _from_text(text, state, offers):
     """Dated events in free text. Each needs a date in the same sentence as what it is about; nothing is carried across."""
     S = sentences(text); found = []
     rev = ""
@@ -157,8 +168,10 @@ def from_text(text, state="", today=None):
         m = re.search(r"\bamendment\s*(?:no\.?\s*)?0*(\d{1,4})\b", s, re.I)
         here = f"{int(m.group(1)):04d}" if m and 0 < int(m.group(1)) < 1000 else ""
         ds = list(re.finditer(DPAT, s, re.I))
-        gone = re.search(r"\b(?:cancel+ed|cancellation|will not be held|no longer (?:be )?(?:held|required)|postponed indefinitely)\b", s, re.I)
-        for kind, pat in SUBJ:
+        gone = GONE.search(s)
+        if not ds and not gone: continue
+        for kind, pat in ([OFFER_DUE] if offers else []) + SUBJ:
+            if kind == "bid_deadline" and (any(re.search(p, s, re.I) for k, p in SUBJ if k in ("questions", "site_visit", "pre_bid", "registration", "submittal")) or not re.search(CUE, s, re.I) or re.search(r"\b(?:within|valid|remain|expire|award(?:ed)?)\b", s, re.I)): continue
             sm = [x for x in re.finditer(pat, s, re.I)]
             if not sm: continue
             if kind == "questions" and re.search(r"\b(?:answers?|responses?) to (?:the )?questions?\b", s, re.I) and not re.search(r"questions?[^.]{0,60}\b(?:due|submitted|no later|by|deadline)\b", s, re.I): continue

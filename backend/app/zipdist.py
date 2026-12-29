@@ -29,4 +29,4 @@ def miles(z1, z2):
     return round(3958.8 * 2 * math.asin(math.sqrt(h)))
 
 def phrase(m):
-    return f"about {m} miles in a straight line between ZIP areas (approximate, not a driving distance)"
+    return f"about {m} {'mile' if m == 1 else 'miles'} in a straight line between ZIP areas (approximate, not a driving distance)"

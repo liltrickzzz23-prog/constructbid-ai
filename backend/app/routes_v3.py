@@ -146,13 +146,13 @@ def _tracked(se, p, o, rv):
     notice has newer versions than the draft, it says so instead of guessing what changed."""
     from app import revisions as RV
     if p.status == "submitted" and not p.baseline: return []
-    if not p.baseline:
+    if not p.baseline or "_src" not in p.baseline:            # none yet, or one written before the source text was kept with it
         p.baseline = rv["_snap"]; since = p.created_at.isoformat()[:10] if p.created_at else ""
         later = [v for v in o.versions or [] if isinstance(v, dict) and (v.get("sam_posted_date") or "")[:10] > since]
         if later: p.baseline = {**rv["_snap"], "_before_tracking": {"aspect": "attachments", "text": f"The version from when this draft was started ({since})", "sig": "before"}}
         se.commit()
     elif (p.baseline.get("_src") or {}).get("v") != RV.RULES:
-        nb = RV.reread(p.baseline, rv["_snap"]) if p.baseline.get("_src") else p.baseline
+        nb = RV.reread(p.baseline, rv["_snap"])
         if nb is not p.baseline: p.baseline = nb; se.commit()
     now = dict(rv["_snap"])
     if "_before_tracking" in (p.baseline or {}): now["_before_tracking"] = {"aspect": "attachments", "text": "The notice was updated after this draft was started. ConstructBid wasn't tracking changes yet, so compare the current notice with your draft once.", "sig": "after"}
@@ -161,7 +161,9 @@ def _tracked(se, p, o, rv):
 
 
 def _readiness(se, pd, req, cd, o, company_id, changes=None):
-    pd = {**pd, "due_date": o.due_date, "_docs": _doc_meta(se, company_id), "_changes": changes or []}
+    from app import routes_attach as RA
+    cf, unread = RA.open_conflicts(se, company_id, o.id)
+    pd = {**pd, "due_date": o.due_date, "_docs": _doc_meta(se, company_id), "_changes": changes or [], "_doc_conflicts": cf, "_doc_unread": unread}
     return G.readiness(pd, req, cd, _facts_text(se, company_id) + " " + _price_facts(pd), notice_text=o.description_text or o.scope or "")
 
 
@@ -259,11 +261,18 @@ def prop_create(d: PropCreate, request: Request):
         od, cd, rec, rv = _opp_ctx(se, o, u["company_id"])
         req = rv["req"]; kind = req["kind"]["kind"]
         word = {"quote": "Quote", "sealed_bid": "Bid"}.get(kind, "Proposal")
-        p = Proposal(id=_uid(), company_id=u["company_id"], opportunity_id=o.id, title=f"{word}: {o.title}"[:200], status="draft",
+        p = Proposal(id="p" + hashlib.sha256(f"{u['company_id']}|{o.id}".encode()).hexdigest()[:15], company_id=u["company_id"], opportunity_id=o.id, title=f"{word}: {o.title}"[:200], status="draft",
                      sections=G.plan(req, rv), forms=[{"name": i["text"], "have": False, "note": ""} for i in req["items"] if i["cat"] == "forms"],
                      acks={"amendments": [], "attachments_read": False}, picks={"past_performance": [], "snippets": []}, req_hash=PR.requirement_hash(rv), baseline=rv["_snap"], changes=[], submissions=[], version=1,
                      kind=kind, answers=_company_defaults(se, u["company_id"]), price_lines=[], signatures=[])
-        se.add(p); se.commit()
+        se.add(p)
+        try: se.commit()
+        except Exception as e:                                  # the same request arrived twice at once: one proposal, not two
+            from sqlalchemy.exc import IntegrityError
+            if not isinstance(e, IntegrityError): raise
+            se.rollback(); ex = se.query(Proposal).filter(Proposal.company_id == u["company_id"], Proposal.opportunity_id == d.opportunity_id).first()
+            if ex: return {**prop2d(ex), "existing": True}
+            raise
         return prop2d(p)
     finally: se.close()
 
@@ -311,6 +320,16 @@ class PropSave(BaseModel):
     title: Optional[str] = None; sections: Optional[list[dict]] = None; forms: Optional[list[dict]] = None
     acks: Optional[dict] = None; picks: Optional[dict] = None; status: Optional[str] = None; note: Optional[str] = None
     answers: Optional[dict] = None; price_lines: Optional[list[dict]] = None; signatures: Optional[list[str]] = None; package: Optional[dict] = None
+
+
+def _claim(se, p, version):
+    """Take the next version number in one step in the database. Of two saves that arrive together, one gets it and the
+    other is told; without this both pass the check above and the later one silently replaces the earlier."""
+    from app.database import Proposal
+    from sqlalchemy import func
+    n = se.query(Proposal).filter(Proposal.id == p.id, func.coalesce(Proposal.version, 1) == version).update({Proposal.version: version + 1}, synchronize_session=False)
+    if not n: se.rollback(); raise HTTPException(409, "This proposal was changed in another window. Reload to see the latest version; your text is still in this window.")
+    se.refresh(p)
 
 
 def _iso(s, past=False):
@@ -369,6 +388,7 @@ def prop_save(pid: str, d: PropSave, request: Request):
     try:
         p = _own_prop(se, pid, u["company_id"])
         if d.version != (p.version or 1): raise HTTPException(409, "This proposal was changed in another window. Reload to see the latest version; your text is still in this window.")
+        _claim(se, p, d.version)
         changed = False
         if d.sections is not None:
             new = _clean_sections(d.sections)
@@ -403,7 +423,7 @@ def prop_save(pid: str, d: PropSave, request: Request):
                 rd = _readiness(se, cur, rv["req"], cd, o, u["company_id"], _tracked(se, p, o, rv))
                 if not rd["ready"]: raise HTTPException(409, f"Not ready: {rd['blocking']} item(s) on the readiness list still need you.")
             p.status = d.status
-        p.version = (p.version or 1) + 1; p.updated_at = datetime.utcnow()
+        p.updated_at = datetime.utcnow()
         old = se.query(ProposalVersion).filter(ProposalVersion.proposal_id == p.id).order_by(ProposalVersion.created_at.desc()).offset(50).all()
         for v in old:
             if not (v.note or "").startswith("As recorded submitted"): se.delete(v)
@@ -604,7 +624,8 @@ def prop_restore(pid: str, d: RestoreReq, request: Request):
         v = se.query(ProposalVersion).filter(ProposalVersion.id == d.version_id, ProposalVersion.proposal_id == pid, ProposalVersion.company_id == u["company_id"]).first()
         if not v: raise HTTPException(404)
         se.add(ProposalVersion(id=_uid(), proposal_id=p.id, company_id=p.company_id, version=p.version or 1, sections=p.sections or [], note="Before restoring an earlier version"))
-        p.sections = v.sections; p.version = (p.version or 1) + 1; p.updated_at = datetime.utcnow(); se.commit()
+        body = v.sections; _claim(se, p, d.version)
+        p.sections = body; p.updated_at = datetime.utcnow(); se.commit()
         return {"ok": True, "version": p.version}
     finally: se.close()
 
@@ -622,9 +643,10 @@ def prop_settle(pid: str, d: SettleReq, request: Request):
         p = _own_prop(se, pid, u["company_id"]); o = _own_opp(se, p.opportunity_id, u["company_id"])
         if d.version != (p.version or 1): raise HTTPException(409, "This proposal was changed in another window. Reload to see the latest version; your text is still in this window.")
         od, cd, rec, rv = _opp_ctx(se, o, u["company_id"]); _tracked(se, p, o, rv)
+        _claim(se, p, d.version)
         done = RV.settle(p, rv["_now"], set(d.ids[:200]), d.note or "", u["user_id"])
         if not done: raise HTTPException(409, "That change isn't open any more. Reload to see the current list.")
-        p.version = (p.version or 1) + 1; p.updated_at = datetime.utcnow(); se.commit()
+        p.updated_at = datetime.utcnow(); se.commit()
         return {"ok": True, "version": p.version, "handled": len(done), "open": len(RV.open_changes(p, rv["_now"]))}
     finally: se.close()
 
@@ -646,6 +668,9 @@ def prop_submitted(pid: str, d: SubmitReq, request: Request):
         if left and not d.acknowledge_open:
             raise HTTPException(409, {"code": "open_items", "count": len(left), "items": left[:12], "message": f"{len(left)} item{'s are' if len(left) != 1 else ' is'} still open here. You can record the submission anyway; the open items are saved with the record."})
         from app.database import ProposalVersion
+        last = (p.submissions or [None])[-1]
+        if last and p.status == "submitted" and (last["submitted_at"], last.get("method"), last.get("ref"), last.get("version")) == (d.submitted_at, _clip(d.method, 120), _clip(d.ref, 240), p.version or 1):
+            return {"ok": True, "status": "submitted", "opportunity_status": o.status, "existing": True}      # the same record sent twice
         se.add(ProposalVersion(id=_uid(), proposal_id=p.id, company_id=p.company_id, version=p.version or 1, sections=p.sections or [], note=f"As recorded submitted on {d.submitted_at}"))
         p.submissions = (p.submissions or []) + [{"submitted_at": d.submitted_at, "recorded_at": datetime.utcnow().isoformat(timespec="seconds"), "method": _clip(d.method, 120), "ref": _clip(d.ref, 240), "version": p.version or 1,
                                                   "open_items": left[:40], "open_count": len(left), "total": G.price_total(p.price_lines or [])[0], "deadline": rv["_snap"]["deadline"]["text"]}]

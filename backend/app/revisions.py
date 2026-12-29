@@ -37,7 +37,7 @@ def _norm(t): return re.sub(r"[^a-z0-9$%.]+", " ", re.sub(r"(?<=\d),(?=\d)", "",
 def _h(*v): return hashlib.sha256("|".join(str(x) for x in v).encode()).hexdigest()[:12]
 
 
-RULES = 2          # raise when the reading of requirements changes, so old baselines are re-read by the new rules instead of looking changed
+RULES = 3          # raise when the reading of requirements changes, so old baselines are re-read by the new rules instead of looking changed
 O_FIELDS = ("title", "set_aside", "due_date", "response_deadline_raw", "pop_state", "pop_city", "naics", "sam_notice_id", "sam_type", "source", "agency")
 
 
@@ -69,7 +69,7 @@ def snapshot(o, text, req, volumes=()):
         if i["cat"] == "technical" and not i["id"].startswith("constraint_"): continue
         if i["source"] in ("missing", "ai") or i["cat"] in ("deadline", "questions", "site_visit", "signatures", "eligibility", "format", "disqualifiers", "attachments"): continue
         if i["cat"] == "amendments":
-            if i["id"].startswith("amend_"): put(i["id"], "amendment", f"Amendment {i['id'][6:]}: {i.get('quote') or ''}", i["id"])
+            if i["id"].startswith("amend_"): put(i["id"], "amendment", (f"Amendment {i['id'][6:]}: {i['quote']}" if len(i.get("quote") or "") > 20 else f"Amendment {i['id'][6:]}"), i["id"])
             continue
         asp = CAT.get(i["cat"])
         if not asp: continue

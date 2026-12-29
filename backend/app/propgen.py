@@ -105,7 +105,7 @@ def scope_points(text, limit=6):
     return out
 
 
-DUTY = re.compile(r"\b(?:contractor|subcontractor|offerors?|bidders?|quoters?|vendor|proposals?|quotes?|bids?)\b[^.]{0,60}?\b(?:shall|must|(?:is|are) required to)\b", re.I)
+DUTY = re.compile(r"\b(?:contractor|subcontractor|offerors?|bidders?|quoters?|vendor|proposals?|quotes?|bids?)\b[^.]{0,60}?\b(?:shall|must|(?:is|are) required to)\b|^\W*(?:all|each|every|any)\b[^.]{0,60}\b(?:requires?|shall|must)\b", re.I)
 def other_duties(text, items, limit=40):
     """Every remaining sentence that puts a duty on the contractor or on the offer, so nothing stated is silently dropped."""
     have = [" ".join((i.get("quote") or "").split()).lower() for i in items]; out = []
@@ -194,9 +194,13 @@ def requirement_items(o, cd, rec, text, today=None, attachments=None):
         (r"52\.204-24|52\.204-26|52\.212-3|representations and certifications|reps (and|&) certs", "Representations and certifications (FAR 52.204-24/26, 52.212-3)", False),
         (r"past performance questionnaire|\bPPQ\b", "Past performance questionnaires", False),
         (r"subcontracting plan", "Subcontracting plan", False),
+        (r"certificates? of insurance|proof of insurance", "Certificate of insurance", False),
+        (r"cop(?:y|ies) of [^.]{0,40}licen[cs]e|licen[cs]e cop(?:y|ies)", "Copy of your license", False),
     ]
+    AFTER = re.compile(r"after (?:contract )?award|upon award|successful (?:offeror|bidder)|awardee|within \d+ (?:calendar |working )?days (?:of|after) (?:award|notice)|before (?:starting|commencing|beginning) work|prior to (?:the )?(?:start|commencement)", re.I)
     for pat, name, sig in FORMS:
         m = re.search(pat, text, re.I)
+        if m and name in ("Certificate of insurance", "Copy of your license") and all(AFTER.search(x) for x in S if re.search(pat, x, re.I)): continue      # asked for after award, not with the offer
         if m:
             s = next((x for x in S if re.search(pat, x, re.I)), m.group(0))
             add("forms", name, "required" if MUST.search(s) or sig else _level(s, "recommended"), s[:320], key="form_" + re.sub(r"[^a-z0-9]+", "_", name.lower())[:24])
@@ -1035,6 +1039,10 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
         where = c["sections"][0]["key"] if c.get("sections") else None
         t = f"{c['label']} changed" if c["before"] and c["after"] else f"{c['label']} added" if c["after"] else f"{c['label']} removed"
         G["changes"].append({"text": f"{t}. " + (f"Now: {_shorten(c['after'], 180).rstrip('.')}. " if c["after"] else f"Was: {_shorten(c['before'], 180).rstrip('.')}. ") + c["action"], "go": go("changes", field=c["id"]), "change": c["id"], "sections": [x["title"] for x in c.get("sections") or []]})
+    for c in prop.get("_doc_conflicts") or []:
+        G["consistency"].append({"text": f"{c['label']}: the notice says {c['notice']}, but \u201c{c['doc']}\u201d says {c['document']}" + (f" (page {c['page']})" if c.get("page") else "") + ". Say which is right in the opportunity's Documents section.", "go": {"tab": "req", "opp_docs": True}})
+    for d_ in prop.get("_doc_unread") or []:
+        G["manual"].append({"text": f"\u201c{d_['name']}\u201d was {'only partly read' if d_['status'] == 'partly_read' else 'not read'} by ConstructBid. Read it yourself, then mark it as read.", "go": {"tab": "req", "opp_docs": True}})
     for s in secs:
         base = base_key(s["key"], s.get("title", ""))
         body = s.get("body") or ""

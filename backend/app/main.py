@@ -625,6 +625,8 @@ async def lifespan(app):
     task=asyncio.create_task(ar_loop());yield;task.cancel()
 
 app=FastAPI(title="ConstructBid AI",version="8.0.0",lifespan=lifespan)
+from starlette.middleware.gzip import GZipMiddleware
+app.add_middleware(GZipMiddleware,minimum_size=2000,compresslevel=5)   # the contract list is megabytes of repetitive JSON; phones wait for it
 app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_methods=["*"],allow_headers=["*"])
 
 @app.middleware("http")
@@ -817,7 +819,7 @@ def privacy_page():return _legal_page("privacy")
 def public_config():
     """What the signed-out pages need to show accurately: the advertised price, the trial length, and whether the
     Terms and Privacy pages are available (drafts are staging-only until Mac approves them)."""
-    return{"price_usd":advertised_price(),"trial_days":TRIAL_DAYS,"legal_pages":legal_pages_on(),"support_email":SUPPORT_EMAIL or ""}
+    return{"price_usd":advertised_price(),"trial_days":TRIAL_DAYS,"legal_pages":legal_pages_on(),"support_email":SUPPORT_EMAIL or "","attachments":os.environ.get("ATTACHMENTS_PROTOTYPE")=="1"}
 
 @app.get("/api/status")
 def status():return{"app":"ConstructBid AI","version":"8.0.0","status":"running","build":(os.environ.get("RAILWAY_GIT_COMMIT_SHA") or "")[:7] or None}
@@ -1609,7 +1611,7 @@ def list_opps(request:Request):
             ca=comps.get(o.id)
             if ca and ca.data:d.setdefault("ai",{}).update(verdict=ca.data.get("verdict"),headline=ca.data.get("headline"))
             if not d.get("pop_country"):d["pop_country"]=ni.get("country") or ""
-            d["rec"]=rec_for(d,cd,pa.data if pa and pa.data else None,ca.data if ca and ca.data else None,text=texts.get(o.id) or "")
+            d["rec"]=rec_cached(d,cd,pa.data if pa and pa.data else None,ca.data if ca and ca.data else None,text=texts.get(o.id) or "")
             d["origin"]=SOURCES.origin(o.source);d["prov"]=SOURCES.field_sources(d);d["official"]=official.get(o.id)
             d["base_bucket"]=BUCKETS.base_bucket(d);d["bucket"]=BUCKETS.bucket(d);d["insight_group"]=BUCKETS.insight_group(d)
             if d["bucket"]=="review":d["rec"]["focus"]=FOCUS.focus(d["rec"],d,cd)
@@ -1626,6 +1628,9 @@ def opp_summary(request:Request):
 def create_opp(data:OppCreate,request:Request):
     u=gu(request);se=SessionLocal()
     try:
+        dup=se.query(Opportunity).filter(Opportunity.company_id==u["company_id"],Opportunity.source=="manual",Opportunity.title==data.title,Opportunity.due_date==data.due_date,Opportunity.created_at>=datetime.utcnow()-timedelta(seconds=20)).first()
+        if dup:                                                    # the same form sent twice
+            c=se.query(Company).filter(Company.id==u["company_id"]).first();return{**o2d(dup),**score(o2d(dup),c2d(c) if c else{})}
         o=Opportunity(id=f"opp-{uuid.uuid4().hex[:8]}",company_id=u["company_id"],**{k:v for k,v in data.dict().items() if k not in("due_time","due_zone")},response_deadline_raw=ROWN.raw_deadline(data.due_date,data.due_time or"",data.due_zone or"") or None,source="manual")
         se.add(o);se.commit()
         c=se.query(Company).filter(Company.id==u["company_id"]).first()
@@ -1776,6 +1781,9 @@ def del_opp(oid:str,request:Request):
     try:
         o=se.query(Opportunity).filter(Opportunity.id==oid,Opportunity.company_id==u["company_id"]).first()
         if not o:raise HTTPException(404)
+        from app.database import Proposal,OppDocument
+        if se.query(Proposal).filter(Proposal.company_id==u["company_id"],Proposal.opportunity_id==oid).first():raise HTTPException(409,"This contract has a proposal. Pass on it instead, so your writing isn't lost.")
+        se.query(OppDocument).filter(OppDocument.company_id==u["company_id"],OppDocument.opportunity_id==oid).delete()
         se.delete(o);se.commit();return{"deleted":True}
     finally:se.close()
 
@@ -2216,6 +2224,22 @@ from app import buckets as BUCKETS
 from app import checklist as CHECKLIST
 
 from app import sources as SOURCES, focus as FOCUS
+import pickle as _pk,collections as _cl,threading as _th,hashlib as _hl
+_REC=_cl.OrderedDict();_REC_LOCK=_th.Lock();_REC_MAX=3000
+def rec_cached(d,cd,pub=None,ca=None,text=""):
+    """rec_for, remembered while nothing it depends on has changed: the record, the company profile, the notice text, the
+    AI notes, the day and the build are all in the key, so a change to any of them is a new reading. Each caller gets its own copy."""
+    k=_hl.sha256(json.dumps([d,cd,pub,ca,text,date.today().isoformat()],sort_keys=True,default=str).encode()).digest()
+    with _REC_LOCK:
+        v=_REC.get(k)
+        if v is not None:_REC.move_to_end(k)
+    if v is None:
+        v=_pk.dumps(rec_for(d,cd,pub,ca,text=text),protocol=5)
+        with _REC_LOCK:
+            _REC[k]=v
+            while len(_REC)>_REC_MAX:_REC.popitem(last=False)
+    return _pk.loads(v)
+
 def rec_for(d,cd,pub=None,ca=None,text=None):
     """The one recommendation every screen, alert and digest uses: the frozen engine (app/recommend.py, under benchmark)
     followed by the deterministic second-stage assessment (app/assess.py) that reads the notice text for requirements."""
@@ -3223,4 +3247,6 @@ app.include_router(_ops_router)
 from app.routes_cal import router as _cal_router
 from app import routes_own as ROWN
 app.include_router(ROWN.router)
+from app import routes_attach as RATT
+app.include_router(RATT.router)
 app.include_router(_cal_router)

@@ -37,6 +37,11 @@ def _chip(text, fg, bg):
     return (f'<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 9px;border-radius:999px;background:{bg};color:{fg};'
             f'font-size:12px;line-height:18px;font-family:{FONT};white-space:nowrap">{escape(text)}</span>')
 
+def trade_word(o):
+    """How closely the work matches, in words. A bare number out of 100 reads like a chance of winning, which it isn't."""
+    s = ((o.get("rec") or {}).get("trade") or {}).get("score"); s = o.get("score") if s is None else s; s = s or 0
+    return "Direct match" if s >= 90 else "Close match" if s >= 75 else "Partial match" if s >= 45 else "Weak match"
+
 def opp_card(o, company=None):
     company = company or {}; cid = company.get("id")
     a = FIT.assess(o, company)
@@ -50,7 +55,7 @@ def opp_card(o, company=None):
     if (o.get("value") or 0) > 0: chips += _chip(f"Value ${o['value']/1e6:.1f}M" if o["value"] >= 1e6 else f"Value ${o['value']:,.0f}", C["text"], C["chip"])
     fg, bg = {"good": (C["good"], C["good_soft"]), "good_check": (C["good"], C["good_soft"]), "warn": (C["warn"], C["warn_soft"])}.get(a["tone"], (C["muted"], C["chip"]))
     score = (f'<td width="76" valign="top" align="right" style="padding:0 0 0 12px"><div style="display:inline-block;min-width:56px;padding:6px 8px;border-radius:8px;'
-             f'background:{bg};color:{fg};text-align:center;font-family:{DISPLAY}"><div style="font-size:18px;font-weight:700;line-height:20px">{a["score"]}</div>'
+             f'background:{bg};color:{fg};text-align:center;font-family:{DISPLAY}"><div style="font-size:12.5px;font-weight:700;line-height:16px">{trade_word(o)}</div>'
              f'<div style="font-size:10px;line-height:13px;text-transform:uppercase;letter-spacing:.03em">{escape(a["short"])}</div></div></td>')
     def line(label, text, color):
         return (f'<div style="margin-top:4px;font-size:13px;line-height:19px;color:{C["muted"]};font-family:{FONT}"><strong style="color:{color}">{label}</strong> '
@@ -108,7 +113,7 @@ def _test_note(what):
             f'<strong>Test preview.</strong> {what}</div>')
 
 def _text_line(o, cid):
-    return f"- {_clean_title(o.get('title'))} | {FIT.state_name(o.get('location')) or 'Location not listed'} | {_due(o.get('due_date'))} | fit {int(o.get('score') or 0)}\n  {opp_url(o, cid)}"
+    return f"- {_clean_title(o.get('title'))} | {FIT.state_name(o.get('location')) or 'Location not listed'} | {_due(o.get('due_date'))} | {trade_word(o)}\n  {opp_url(o, cid)}"
 
 def notification(company, opps, unsubscribe_url=None, test_preview=False):
     cn = company.get("name") or "your company"; cid = company.get("id")
@@ -160,8 +165,8 @@ def onboarding(company_name, user_name="", company_id=None):
                 f'<td style="padding:12px 0;font-family:{FONT};font-size:14px;line-height:21px;color:{C["text"]}"><strong>{title}</strong><br>'
                 f'<span style="color:{C["muted"]}">{body}</span></td></tr>')
     steps = ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px">'
-             + step(1, "Complete your company profile", "Your NAICS codes, services, certifications, bonding and service area decide which contracts you see and how they score.")
-             + step(2, "Review your first matches", "ConstructBid AI checks SAM.gov every day. Each match shows its fit score, why it fits and the response deadline.")
+             + step(1, "Complete your company profile", "Your NAICS codes, services, certifications, bonding and service area decide which contracts you see and which come first.")
+             + step(2, "Review your first matches", "ConstructBid AI checks SAM.gov every day. Each match shows why it fits, what to check first and the response deadline.")
              + step(3, "Choose your alerts", "In Settings, turn on new-match alerts and pick a daily or weekly digest so strong fits reach you before the deadline.")
              + "</table>")
     intro = _p(f"Hi {escape(first)}," if first else "Hello,") + _p(f"Your account for {escape(company_name or 'your company')} is ready. Three steps get you to your first worthwhile bid:")

@@ -249,8 +249,10 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     ft = (pub.get("summary", {}).get("what", "") + " " if pub and isinstance(pub.get("summary"), dict) else "") + text
     sc = scope_of(o)
     prefs = set((cd.get("work_types") or [])) or DEFAULT_WORK
-    want_scope = sc["kind"] in prefs or sc["kind"] == "unknown"
     cnaics = {str(x) for x in (cd.get("naics") or [])}
+    # A company whose own listed code is a service trade (remediation, landscaping, security systems) does that service.
+    own_service = str(o.get("naics") or "") in cnaics and not str(o.get("naics")).startswith("23") and sc["kind"] in ("other_service", "facility_service", "maintenance_service", "equipment_service") and ((rec.get("trade") or {}).get("score") or 0) >= 75
+    want_scope = sc["kind"] in prefs or sc["kind"] == "unknown" or own_service
     bonds = bonding_requirements(ft)
     dist = distance_limits(ft)
     evs = notice_events(o, ft, today)
@@ -382,6 +384,11 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     if pub is None: add("info", "unknown", "The notice hasn't been read in depth yet. Treat this as preliminary.", "calculated")
     if n_attach and not docs_reviewed: add("info", "check", f"{n_attach} attachment{'s' if n_attach != 1 else ''} not reviewed. Read {'them' if n_attach != 1 else 'it'} on SAM.gov before deciding.", "verified")
     elif not n_attach and any(f["kind"] == "attachments" for f in fl): add("info", "check", "The notice refers to a statement of work or drawings that aren't available here. Open the notice on SAM.gov to read them.", "notice_text", next(f["quote"] for f in fl if f["kind"] == "attachments"))
+    if o.get("due_date"):
+        from app import events as EV
+        td = [e for e in EV.from_text(text, o.get("pop_state") or "", offers=True) if e["kind"] == "bid_deadline"]
+        if td and all(e["date"] != str(o["due_date"])[:10] for e in td):
+            e = td[-1]; add("info", "check", f"The {'notice text' if official(o) else 'description'} gives a different due date, {date.fromisoformat(e['date']).strftime('%b %-d, %Y')}, than the deadline field, {date.fromisoformat(str(o['due_date'])[:10]).strftime('%b %-d, %Y')}. Plan for the earlier one until {'the contracting officer' if official(o) else 'the buyer'} confirms.", "notice_text", e["quote"])
     unver = [a for a in ai if not a["verified"] and a.get("text")]
     if unver: add("info", "unknown", f"{len(unver)} AI note{'s' if len(unver) != 1 else ''} could not be matched to the notice text. Treat {'them' if len(unver) != 1 else 'it'} as unconfirmed.", "ai")
 
@@ -434,7 +441,7 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     out["assess"]["next_step"] = next_step(checks, o, cd)
     out["assess"]["dimensions"] = dimensions(checks, rec, cd)
     out["assess"]["brief"] = brief(o, cd, out, out["assess"])
-    out["headline"] = decision_line(o, cd, out, sc)
+    out["headline"] = _dot(decision_line(o, cd, out, sc))
     return out
 
 def official(o): return bool(o.get("sam_notice_id")) or o.get("source") == "sam.gov"
@@ -454,8 +461,8 @@ def next_step(checks, o, cd):
             m = re.search(r"\$[\d.,]+\s?(?:[KMB]\b|billion|million)?", t); amt = m.group(0).strip() if m else ""
             if "no bonding capacity amount" in t:
                 kind = "bid" if re.search(r"\bbid (?:bond|guarantee)", c.get("quote") or "", re.I) else "performance and payment" if re.search(r"performance", c.get("quote") or "", re.I) else "required"
-                pct = re.search(r"(\d+)\s*(?:%|percent)", c.get("quote") or "")
-                return (f"Tell your surety the bid guarantee is {pct.group(1)} percent of your price and ask for it early." if pct and kind == "bid" else f"Ask {asker} for the required {kind} bond amount, then confirm it with your surety.")
+                pct = bid_percent(c.get("quote"))
+                return (f"Tell your surety the bid guarantee is {pct} percent of your price and ask for it early." if pct and kind == "bid" else f"Ask {asker} for the required {kind} bond amount, then confirm it with your surety.")
             if c["status"] == "blocker": return f"Ask your surety whether they would raise your limit to {amt} before you spend time on this." if amt else "Talk to your surety before you spend time on this."
             if "aggregate" in t: return f"Ask your surety whether you can carry {amt} in total bonded work."
             if "Add your bonding capacity" in t: return "Add your bonding capacity on the Company page so it can be compared with this job."
@@ -568,6 +575,11 @@ def _work_phrase(title):
             return lab
     return ""
 
+def bid_percent(q):
+    """The bid guarantee's own percentage. A sentence often names 100 percent performance bonds too."""
+    m = re.search(r"bid (?:bond|guarantee|security)(?:(?!performance|payment)[^.;%]){0,70}?(\d{1,3})\s*(?:%|percent)|(\d{1,3})\s*(?:%|percent)[^.;%]{0,40}?bid (?:bond|guarantee|security)", q or "", re.I)
+    return m and (m.group(1) or m.group(2))
+def _dot(t): return t if not t or t[-1] in ".?!\u201d" else t + "."
 def _lc(t): return t[:1].lower() + t[1:] if t[1:2].islower() else t
 def brief(o, cd, rec, a):
     """The short answers a contractor needs first: can we qualify, can we handle it, what could stop us, what isn't
@@ -578,10 +590,10 @@ def brief(o, cd, rec, a):
     def strip(t, quote=""):
         if "no bonding capacity amount" in t:
             k = [n for n, p in (("bid", r"\bbid (?:bond|guarantee|security)"), ("performance", r"performance (?:bond|and payment)"), ("payment", r"payment bond")) if re.search(p, quote or "", re.I)]
-            pct = re.search(r"(\d+)\s*(?:%|percent)", quote or "")
-            if pct and k[:1] == ["bid"]: return f"A bid guarantee of {pct.group(1)} percent is required. No bonding capacity amount is stated."
+            pct = bid_percent(quote)
+            if pct and k[:1] == ["bid"]: return f"A bid guarantee of {pct} percent is required. No bonding capacity amount is stated."
             return f"{'A ' if len(k) == 1 else ''}{' and '.join(k) or 'bond'} bond{'s' if len(k) != 1 else ''} {'are' if len(k) != 1 else 'is'} required, but the amount isn't stated."
-        return re.sub(r"^(?:Eligibility unconfirmed|Bonding required):\s*", "", t).strip()
+        return _dot(re.sub(r"^(?:Eligibility unconfirmed|Bonding required):\s*", "", t).strip())
     cap = lambda t: t[:1].upper() + t[1:]
     pick = lambda dims, sts: [c for c in checks if c["dim"] in dims and c["status"] in sts]
     # can we qualify: who may bid, where the business must be, a mandatory visit already missed
@@ -604,7 +616,7 @@ def brief(o, cd, rec, a):
     # what could stop us: every blocker, then every open requirement the notice itself states
     stop = [{"text": cap(strip(x["text"], x.get("quote", ""))), "level": "blocker" if x["status"] == "blocker" else "confirm", "quote": x.get("quote", ""), "source": x["source"]}
             for x in sorted(pick(("eligibility", "location", "size", "scope", "readiness"), ("blocker",)) + [y for y in checks if y["status"] == "check" and y["dim"] in ("eligibility", "location", "size") and y["source"] in ("notice_text", "verified")]
-                            + [y for y in checks if y["status"] == "check" and y["dim"] == "readiness" and "andatory" in y["text"]], key=lambda y: y["status"] != "blocker")]
+                            + [y for y in checks if y["status"] == "check" and (y["dim"] == "readiness" and "andatory" in y["text"] or "different due date" in y["text"])], key=lambda y: y["status"] != "blocker")]
     # what isn't known, in the notice and in the profile
     miss = []
     if v.get("kind") == "unknown": miss.append({"k": "value", "who": "notice", "text": "Contract value"})
@@ -633,6 +645,7 @@ def brief(o, cd, rec, a):
             if m: ask.append(f"How is the {m.group(1)}-mile limit from {m.group(2)} measured, and is it a condition of award?")
         elif x["dim"] == "info" and "NAICS" in t: ask.append("Which NAICS code and size standard apply to this solicitation?")
         elif x["dim"] == "readiness" and re.search("visit|conference", t) and "didn't say" not in t and "attendance was required" in t: ask.append("Was attendance at the site visit required, and can you share the notes?")
+        elif x["dim"] == "info" and "different due date" in t: ask.insert(0, "The posted deadline and the notice text give different due dates. Which one applies?")
     for e in a.get("dates") or []:
         if e.get("confirm") and not e.get("passed") and not e.get("cancelled") and e["kind"] in ("site_visit", "pre_bid", "questions", "bid_due") and not e.get("tz"): ask.append(f"What time zone applies to the {_lc(e['label'])}?")
     if "place" in text_ok: ask.append("Where will the work be performed?")
