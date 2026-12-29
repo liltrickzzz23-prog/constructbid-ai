@@ -348,7 +348,8 @@ async def run_matching(se,trigger="scheduled",company_ids=None):
                 se.commit();totals["paused_companies"]+=1;continue
             if not cd.get("naics"):continue
             try:
-                c,nfy=SYNC.match_company(se,cd,score)
+                se.commit()                                  # hold no connection while the worker thread matches
+                c,nfy=await SYNC.match_company_off_loop(cd,score)
             except Exception as e:
                 se.rollback()
                 st=se.get(CompanySync,comp.id)
