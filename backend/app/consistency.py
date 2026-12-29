@@ -47,19 +47,10 @@ def checks(prop, req, cd, total=None, pps=None):
     pop = next((i for i in req.get("items") or [] if i["id"].startswith("constraint_period_of_performance")), None)
     limit = _days(pop["quote"]) if pop and re.search(r"day|week|month", pop["quote"], re.I) else None
     if dur and limit and dur > limit: add(_id("pop", dur, limit), f"Your {dur}-day duration is longer than the {limit} days the solicitation allows.", "schedule", "duration")
-    lead = _days(A.get("long_lead"))
-    if A.get("long_lead") and not A.get("lead_plan"):
-        if lead and ph and len(known) == len(ph):
-            day = 0; start = None; prep = 0
-            for nm, d in ph:
-                if PREP.search(nm) and start is None: prep += d
-                elif start is None: start = day + 1; first = nm
-                day += d
-            arrive = (prep if LEADREF.search(A["long_lead"]) else 0) + lead
-            if start and arrive >= start:
-                add(_id("lead", A["long_lead"], ph), f"Long-lead material could arrive around day {arrive}, but \u201c{first}\u201d starts on day {start}. Say how the schedule handles that, or adjust the phases.", "schedule", "lead_plan")
-        elif not lead: add(_id("leadq", A["long_lead"]), "You listed long-lead items without saying how long they take. Add the lead time so the schedule can be checked.", "schedule", "long_lead")
-        elif not ph: add(_id("leadp", A["long_lead"]), f"Long-lead material takes about {lead} days. Add your phases, or say how it fits the schedule.", "schedule", "lead_plan")
+    if A.get("long_lead") or A.get("phases"):
+        from app import schedule as SC
+        for f in SC.analyze(A, prop.get("_notice") or "")["findings"]:
+            if f["level"] == "open": add(_id(f["kind"], f["text"]), f["text"], "schedule", f["field"])
     crew = int(A["crew"]) if A.get("crew", "").isdigit() else None; emp = int(A["employees"]) if A.get("employees", "").isdigit() else None
     if crew and emp and crew > emp and not A.get("subs"): add(_id("crew", crew, emp), f"Peak crew is {crew} but the company has {emp} employees. Say who the rest are, such as a subcontractor.", "staffing", "subs")
     notes = " ".join(A.get(k, "") for k in ("approach", "hazards", "materials", "protection", "inspections"))

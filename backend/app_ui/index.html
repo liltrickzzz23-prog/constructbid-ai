@@ -346,6 +346,8 @@ body.panel-open main{padding-right:40px}
 .panel h2{font-size:25px;line-height:1.22;letter-spacing:-.015em}
 .dsub{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13.5px;margin-top:6px}
 .pv{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;flex:0 0 auto;vertical-align:middle}
+.chgl{list-style:none;margin:0;padding:0;display:grid;gap:12px}.chg{border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:12px 14px}.chg-was,.chg-now{display:grid;grid-template-columns:58px 1fr;gap:8px;font-size:13.5px;margin-top:6px}.chg-was>span,.chg-now>span{font-size:12px;color:var(--muted);padding-top:1px}.chg-was>div{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--line2,var(--line))}.chg-now>div{font-weight:600}.chg-do{margin:8px 0;font-size:13.5px}
+.pkf{list-style:none;display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 0;padding:0;font-size:12.5px;color:var(--muted)}.pkf li{display:flex;align-items:center;gap:5px}.pkf li.y{color:var(--good);font-weight:600}.pkf svg{width:13px;height:13px}.pkf i{width:11px;height:11px;border:1.5px solid var(--line);border-radius:50%}.pksep{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .pv-v{background:var(--good-soft);color:var(--good)}.pv-c{background:#E6EEFB;color:#1D4ED8}.pv-a{background:var(--brand-soft);color:var(--brand)}.pv-m{background:var(--chip);color:var(--muted)}.pv-t{background:#EEF2E6;color:#4D6A1F}[data-theme="dark"] .pv-t{background:#232B17;color:#B5D383}
 [data-theme="dark"] .pv-c{background:#17243A;color:#93C5FD}
 .rb-less{background:var(--chip);color:var(--muted)}.pv-i{background:#FFF1DC;color:#8A4B00}.pv-p{background:#E7F3F1;color:#0F5E57}.pv-q{background:var(--warn-soft);color:var(--warn)}[data-theme="dark"] .pv-i{background:#33240F;color:#F5C27A}[data-theme="dark"] .pv-p{background:#12302D;color:#7FD6CB}
@@ -660,7 +662,10 @@ const dayMs = 864e5;
 function parseDate(s){ if(!s) return null; const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s); if(!m) return null; return new Date(+m[1],+m[2]-1,+m[3]); }
 function daysLeft(s){ const d=parseDate(s); if(!d) return null; const t=new Date(); t.setHours(0,0,0,0); return Math.round((d-t)/dayMs); }
 const fmtDate = (s,opt={weekday:'short',month:'short',day:'numeric'}) => { const d=parseDate(s); return d? d.toLocaleDateString('en-US',opt):''; };
-function fmtTime(raw){ const m=/T(\d{2}):(\d{2})/.exec(raw||''); if(!m) return ''; let h=+m[1]; const ap=h>=12?'PM':'AM'; h=h%12||12; const z=/([+-]\d{2}):?\d{2}$/.exec(raw); const tz={'-05':'ET','-04':'ET','-06':'CT','-07':'MT','-08':'PT','-10':'HT','-09':'AKT'}[z?z[1]:'']||''; return `${h}:${m[2]} ${ap}${tz?' '+tz:''}`; }
+/* SAM.gov gives an offset, not a zone: -05:00 is Eastern in winter and Central in summer, so the date decides. */
+function rawZone(raw){ const m=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?([+-])(\d{2}):?(\d{2})$/.exec(raw||''); if(!m) return ''; const off=(m[1]==='+'?1:-1)*(+m[2]*60+ +m[3]); const at=new Date(raw);
+  for(const [z,l] of [['America/New_York','ET'],['America/Chicago','CT'],['America/Denver','MT'],['America/Los_Angeles','PT'],['America/Anchorage','AKT'],['Pacific/Honolulu','HT']]){ try{ const p=new Intl.DateTimeFormat('en-US',{timeZone:z,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(at).reduce((o,q)=>(o[q.type]=q.value,o),{}); if((Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute)-at.getTime())/6e4===off) return l; }catch{} } return `UTC${m[1]}${+m[2]}${+m[3]?':'+m[3]:''}`; }
+function fmtTime(raw){ const m=/T(\d{2}):(\d{2})/.exec(raw||''); if(!m) return ''; let h=+m[1]; const ap=h>=12?'PM':'AM'; h=h%12||12; const z=rawZone(raw); return `${h}:${m[2]} ${ap}${z?' '+z:', time zone not stated'}`; }
 const plural = (n,w,p) => n===1? `${n} ${w}` : `${n} ${p||w+'s'}`;
 const ago = iso => { const d=new Date(iso); if(isNaN(d)) return ''; const h=(Date.now()-d)/36e5; return h<1?'just now':h<24?Math.round(h)+' hours ago':d.toLocaleDateString('en-US',{month:'short',day:'numeric'}); };
 function seen(){ try{return JSON.parse(localStorage.getItem('cb_seen')||'[]')}catch{return[]} }
@@ -673,7 +678,7 @@ async function api(path, opts={}){
   const r = await fetch(path, {...opts, credentials:'same-origin', headers:{'Content-Type':'application/json', ...(S.token?{Authorization:'Bearer '+S.token}:{}) , ...(opts.headers||{})}});
   if (r.status===401 && !path.includes('/login')){ localStorage.removeItem('cb_token'); S.token=null; render(); throw new Error('Please sign in again'); }
   let d=null; try{ d=await r.json(); }catch{}
-  if (!r.ok) { const e=new Error((d&&d.detail)||('Request failed ('+r.status+')')); e.status=r.status; throw e; }
+  if (!r.ok) { const dt=d&&d.detail; const e=new Error((typeof dt==='string'?dt:dt&&dt.message)||('Request failed ('+r.status+')')); e.status=r.status; if(dt&&typeof dt==='object'&&!Array.isArray(dt)) e.data=dt; throw e; }
   return d;
 }
 
@@ -1187,76 +1192,41 @@ function viewPipeline(){
 }
 
 /* ---------- Calendar ---------- */
-function calEvents(){
-  const all=OPPS(); const ev=[];
-  for (const x of all){
-    if (x.phase==='decided'||x.phase==='passed') continue;            // results are history, not upcoming dates
-    if (x.closed && x.status!=='submitted') continue;
-    const care = x.status==='pursuing'||x.status==='submitted'||x.saved||(!x.decided&&x.insight_group==='actionable')||(!x.decided&&x.fit.practical);
-    if (!care) continue;
-    if (x.status==='submitted'){ if(x.due_date) ev.push({date:x.due_date,time:'',raw:'',title:`Bid submitted${x.submitted_at?' '+fmtDate(x.submitted_at,{month:'short',day:'numeric'}):''}: ${x.titleClean}`,id:x.id,k:'muted',src:'Your record'}); continue; }
-    const raw=x.deadline_raw||x.response_deadline_raw||'';
-    if (x.due_date) ev.push({date:x.due_date,time:fmtTime(raw),raw,title:x.titleClean,due:x.rec.deadline.kind==='bid',resp:x.rec.deadline.kind==='response',id:x.id,k:x.status==='pursuing'?'brand':(x.days!==null&&x.days<=7?'urgent':'muted'),src:PV[fk(x,'due_date')][0]});
-    for (const d of ((x.rec.assess||{}).dates||[])) if(!d.passed) ev.push({date:d.date,time:'',raw:'',title:`${d.kind==='site_visit'?(d.mandatory?'Mandatory site visit':'Site visit'):'Questions due'}: ${x.titleClean}`,id:x.id,k:d.mandatory?'urgent':'muted',src:isSam(x)?'Notice text':'Description in '+PV[okind(x)][0].toLowerCase(),kind:d.kind});
-    const intel=S.intel[x.id]; const kd = intel && intel.public && intel.public.key_dates || [];
-    for (const d of kd){ const m=/(\d{4})-(\d{2})-(\d{2})/.exec(d.date)||null; let iso=null;
-      if (m) iso=m[0]; else { const t=Date.parse(d.date); if(!isNaN(t)) { const dd=new Date(t); iso=`${dd.getFullYear()}-${String(dd.getMonth()+1).padStart(2,'0')}-${String(dd.getDate()).padStart(2,'0')}`; } }
-      if (iso) ev.push({date:iso,time:'',title:`${d.label}: ${x.titleClean}`,id:x.id,k:'muted',src:d.source}); }
-  }
-  // Your own internal deadlines: checklist tasks with a date on contracts you pursue.
-  for (const x of all){ if(x.status!=='pursuing') continue; for (const it of (S.checklist[x.id]||[])){ const st=it.state||(it.done?'done':'open'); if(it.due&&st==='open'&&(it.custom||!['submit','site','questions'].includes(it.key))) ev.push({date:it.due,time:'',raw:'',title:`${it.custom?'Your task':'Checklist'}: ${it.text} (${x.titleClean})`,id:x.id,k:'brand',src:'Your checklist',kind:'task'}); } }
-  // Same day: timed items in time order (converted to UTC so mixed time zones compare correctly), then untimed ones.
-  for (const w of (P.rcw||[])) if(w.end_date) ev.push({date:w.end_date,time:'',raw:'',title:`Contract ends (watch for the follow-on): ${agencyShort(w.sub_agency||w.agency)||'Agency'}${w.incumbent?', held by '+smartCase(w.incumbent):''}`,id:'',k:'muted',src:'Award records (USAspending.gov)',kind:'recompete'});
-  const seenK=new Set();
-  return ev.filter(e=>{ const k=e.id+'|'+e.date+'|'+e.title; if(seenK.has(k)) return false; seenK.add(k); return true; })
-           .sort(calCmp);
-}
-function calCmp(a,b){ const t=e=>{ if(!e.raw) return '\uffff'; const d=new Date(e.raw); return isNaN(d)?'\uffff':d.toISOString(); };
-  const c=(x,y)=>x<y?-1:x>y?1:0; return c(a.date,b.date)||c(t(a),t(b))||a.title.localeCompare(b.title); }
-function icsFor(ev){
-  const esc2=s=>String(s||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');
-  const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
-  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ConstructBid AI//Calendar//EN','CALSCALE:GREGORIAN'];
-  for(const e of ev){
-    const d=new Date(e.raw); const timed=e.raw&&!isNaN(d);
-    const day=e.date.replace(/-/g,''); const next=new Date(e.date+'T00:00:00Z'); next.setUTCDate(next.getUTCDate()+1);
-    lines.push('BEGIN:VEVENT',`UID:${e.id}-${day}-${(e.kind||'due')}@constructbidai.com`,`DTSTAMP:${stamp}`,
-      timed?`DTSTART:${d.toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'')}`:`DTSTART;VALUE=DATE:${day}`,
-      timed?`DTEND:${new Date(d.getTime()+30*60000).toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'')}`:`DTEND;VALUE=DATE:${next.toISOString().slice(0,10).replace(/-/g,'')}`,
-      `SUMMARY:${esc2((e.due?'Bid due: ':e.resp?'Response date: ':'')+e.title)}`,`DESCRIPTION:${esc2('Source: '+e.src+'. '+(/SAM\.gov|Notice text/.test(e.src)?'Check the notice on SAM.gov for the official date and time.':'Confirm the date with the buyer.'))}`,'END:VEVENT');
-  }
-  lines.push('END:VCALENDAR'); return lines.join('\r\n');
-}
-function downloadIcs(){
-  const today=new Date(); today.setHours(0,0,0,0);
-  const ev=calEvents().filter(e=>parseDate(e.date)>=today);
-  const b=new Blob([icsFor(ev)],{type:'text/calendar'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='constructbid-deadlines.ics'; document.body.appendChild(a); a.click(); a.remove();
-  toast(`${plural(ev.length,'date')} exported`);
+/* Dates come from the server (app/events.py), the same list the .ics file is made from, so a time can't be lost here. */
+function calIds(){ return OPPS().filter(x=>!(x.phase==='decided'||x.phase==='passed')&&!(x.closed&&x.status!=='submitted')&&(['pursuing','submitted'].includes(x.status)||x.saved||(!x.decided&&(x.insight_group==='actionable'||x.fit.practical)))).map(x=>x.id); }
+function loadCal(force){ if(!S.loaded) return; const ids=calIds(); const key=ids.join(',')+'|'+S.opps.map(o=>(o.status||'n')[0]).join(''); if(P.cal_busy||(!force&&P.calKey===key)) return; P.calKey=key; pageLoad('cal',()=>api('/api/calendar',{method:'POST',body:JSON.stringify({ids})}).then(d=>d.events)); }
+const calTitle=e=>`${e.cancelled?'Canceled: ':''}${e.mandatory&&['site_visit','pre_bid'].includes(e.kind)?'Mandatory '+e.label.toLowerCase():e.label}`;
+const calTone=e=>e.cancelled||e.status_opp==='submitted'?'muted':e.mandatory||(e.kind==='bid_deadline'&&daysLeft(e.date)<=7&&daysLeft(e.date)>=0)?'urgent':e.kind==='task'||e.status_opp==='pursuing'?'brand':'muted';
+async function downloadIcs(){
+  try{ const r=await fetch('/api/calendar.ics',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Authorization:'Bearer '+S.token},body:JSON.stringify({ids:calIds()})}); if(!r.ok) throw new Error('The calendar file could not be made. Try again.');
+    const n=+r.headers.get('X-Event-Count')||0; if(!n){ toast('No upcoming dates to export'); return; } download('constructbid-dates.ics',await r.blob()); toast(`${plural(n,'date')} exported. Times are included where the source gives one.`); }catch(e){ toast(e.message); }
 }
 function viewCalendar(){
-  if(!P.rcw && !P.rcw_err) pageLoad('rcw', ()=>api('/api/recompetes/watch'));
-  const ev=calEvents(); const today=new Date(); today.setHours(0,0,0,0);
+  loadCal();
+  const ev=P.cal||[]; const today=new Date(); today.setHours(0,0,0,0);
   const base=S.calMonth? new Date(S.calMonth) : new Date(today.getFullYear(),today.getMonth(),1);
   const start=new Date(base); start.setDate(1-start.getDay());
   const by={}; ev.forEach(e=>(by[e.date]=by[e.date]||[]).push(e));
   const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const dest=e=>e.id?`data-open="${e.id}"`:`data-go="${e.go||'library'}"`; const nm=e=>cleanTitle(e.title||'');
+  const tShort=e=>(e.when||'').replace(/, time zone not stated/,'').replace(/ (a|p)\.m\./,'$1').replace(/:00/,'').replace(/ (Eastern|Central|Mountain|Pacific)/,(m,z)=>' '+z[0]+'T');
   let cells=''; for(let i=0;i<42;i++){ const d=new Date(start); d.setDate(start.getDate()+i); const k=iso(d); const inm=d.getMonth()===base.getMonth(); const isT=d.getTime()===today.getTime();
-    cells+=`<div class="cell ${inm?'':'out'}"><div class="dn ${isT?'today':''}">${d.getDate()}</div>${(by[k]||[]).slice(0,3).map(e=>`<button class="cev ${e.k}" ${e.id?`data-open="${e.id}"`:'data-go="recomp"'} title="${esc((e.due?'Bid due: ':e.resp?'Response date: ':'')+e.title)}">${esc(e.title)}</button>`).join('')}${(by[k]||[]).length>3?`<div class="muted" style="font-size:11px">+${by[k].length-3} more</div>`:''}</div>`; }
-  const upcoming=ev.filter(e=>parseDate(e.date)>=today).slice(0,30);
-  // Calendar weeks (Sunday to Saturday), not rolling 7-day windows.
+    cells+=`<div class="cell ${inm?'':'out'}"><div class="dn ${isT?'today':''}">${d.getDate()}</div>${(by[k]||[]).slice(0,3).map(e=>`<button class="cev ${calTone(e)}" ${dest(e)} title="${esc(calTitle(e)+(e.when?' at '+e.when:'')+': '+nm(e))}">${tShort(e)?`<b>${esc(tShort(e))}</b> `:''}${esc(calTitle(e))}: ${esc(nm(e))}</button>`).join('')}${(by[k]||[]).length>3?`<button class="linkbtn" style="font-size:11px" data-calday="${k}">+${by[k].length-3} more</button>`:''}</div>`; }
+  const upcoming=ev.filter(e=>parseDate(e.date)>=today); const shown=S.calDay?ev.filter(e=>e.date===S.calDay):upcoming.slice(0,S.calAll?500:30);
   const wkStart=new Date(today); wkStart.setDate(today.getDate()-today.getDay());
-  const weekLabel=d=>{ const x=parseDate(d); if(x.getTime()===today.getTime()) return 'Today'; const n=Math.floor((x-wkStart)/dayMs); return n<7?'Later this week':n<14?'Next week':x.getMonth()===today.getMonth()?'Later this month':x.toLocaleDateString('en-US',{month:'long',year:'numeric'}); };
+  const weekLabel=d=>{ const x=parseDate(d); if(x.getTime()===today.getTime()) return 'Today'; const n=Math.floor((x-wkStart)/dayMs); return n<7?'Later this week':n<14?'Next week':x.getMonth()===today.getMonth()&&x.getFullYear()===today.getFullYear()?'Later this month':x.toLocaleDateString('en-US',{month:'long',year:'numeric'}); };
   let agenda='', lastG='';
-  for (const e of upcoming){ const g=weekLabel(e.date); if(g!==lastG){ agenda+=`<div class="ag">${g}</div>`; lastG=g; }
-    agenda+=`<button class="arow" ${e.id?`data-open="${e.id}"`:'data-go="recomp"'}><span class="bar2 ${e.k}"></span><span style="flex:1;min-width:0"><span class="muted" style="font-size:12.5px">${esc(fmtDate(e.date))}${e.time?' · '+e.time:''}</span><br><b>${e.due?'Bid due: ':e.resp?'Response date (not a bid): ':''}${esc(e.title)}</b><br><span class="muted" style="font-size:12px">Source: ${esc(e.src)}</span></span></button>`; }
+  for (const e of shown){ const g=S.calDay?fmtDate(S.calDay,{weekday:'long',month:'long',day:'numeric'}):weekLabel(e.date); if(g!==lastG){ agenda+=`<div class="ag">${esc(g)}</div>`; lastG=g; }
+    agenda+=`<button class="arow" ${dest(e)}><span class="bar2 ${calTone(e)}"></span><span style="flex:1;min-width:0"><span class="muted" style="font-size:12.5px">${esc(fmtDate(e.date))}${e.when?` · <b style="color:var(--text)">${esc(e.when)}</b>`:['task','doc_expiry','other'].includes(e.kind)?'':' · no time stated'}</span><br><b${e.cancelled?' style="text-decoration:line-through"':''}>${esc(calTitle(e))}</b><br><span>${esc(nm(e))}</span>${e.confirm?`<br><span class="tag warn" style="white-space:normal;margin-top:3px">${esc(e.confirm)}</span>`:''}${(e.superseded||[]).length?`<br><span class="muted" style="font-size:12px">Was ${esc(e.superseded.map(s=>fmtDate(s.date,{month:'short',day:'numeric'})+(s.when?' at '+s.when:'')).join(', '))}</span>`:''}<br><span class="muted" style="font-size:12px">${esc(e.source_label||'')}${e.revision?', '+esc(e.revision):''}</span></span></button>`; }
   const unknown = OPPS().filter(x=>!x.closed && x.days===null && (x.stage.accepting||(!x.sam_notice_id&&!x.closed)) && (x.status==='pursuing'||x.saved)).length;
-  return `<div class="top"><div><h1>Calendar</h1><div class="sub">Deadlines and key dates for contracts you pursue, save, or that are actionable. Each date shows where it came from.</div></div>
-    <div class="acts"><button class="btn" data-ics>${ic('cal')}Export to your calendar (.ics)</button></div></div>
+  return `<div class="top"><div><h1>Calendar</h1><div class="sub">Dates from the contracts you pursue, save or should look at, with the time and time zone the source gives.</div></div>
+    <div class="acts"><button class="btn" data-ics>${ic('cal')}Export to your calendar</button></div></div>${pageErr('cal')}
     <div class="grid2"><div><div class="calh"><button class="btn sm icon" data-calnav="-1" aria-label="Previous month">‹</button><h2>${base.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><button class="btn sm icon" data-calnav="1" aria-label="Next month">›</button><button class="btn sm" data-calnav="0">Today</button></div>
       <div class="calg">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="ch2">${d}</div>`).join('')}${cells}</div></div>
-      <section class="card" style="padding:18px 20px"><div class="sect"><h2>Agenda</h2></div>${agenda||'<p class="muted" style="font-size:13px">No upcoming dates.</p>'}
+      <section class="card" style="padding:18px 20px"><div class="sect"><h2>Agenda</h2>${S.calDay?'<button class="linkbtn" data-calday="">Show all dates</button>':''}</div>${agenda||(P.cal?`<p class="muted" style="font-size:13px">${S.calDay?'Nothing on this day.':'No upcoming dates. Pursue or save a contract and its dates appear here.'}</p>`:P.cal_err?'':skeletonRows(3))}${!S.calDay&&!S.calAll&&upcoming.length>30?`<button class="linkbtn" data-calall style="margin-top:8px">Show all ${upcoming.length}</button>`:''}
       ${unknown?`<p class="muted" style="font-size:12.5px;margin-top:12px">${plural(unknown,'pursued or saved opportunity has','pursued or saved opportunities have')} no deadline listed and can’t be placed on the calendar.</p>`:''}</section></div>`;
 }
+document.addEventListener('click',e=>{ const t=e.target.closest('[data-calday],[data-calall]'); if(!t) return; if(t.dataset.calall!==undefined) S.calAll=true; else S.calDay=t.dataset.calday||null; render(); });
 
 function viewClassic(name){
   return `<div class="top"><div><h1>${esc(name)}</h1><div class="sub">Being rebuilt in the new design.</div></div></div>
@@ -1484,8 +1454,7 @@ function nextAction(x){
   if(['won','lost'].includes(x.status)) return 'Result recorded.';
   if(x.closed) return 'This notice is closed.';
   const A=x.rec.assess||{};
-  if(A.eligibility==='unconfirmed'&&(A.must_confirm||[]).length){ const what=A.must_confirm[0].replace(/^Eligibility unconfirmed:\s*/,'').replace(/^the notice requires /,'').replace(/[,.].*$/,'');
-    return `Confirm ${what} first. Then decide${x.days!==null&&x.days>=0?`: ${x.days===0?'due today':plural(x.days,'day')+' left'}`:''}.`; }
+  if(A.next_step&&['unconfirmed','blocked'].includes(A.eligibility)) return A.next_step;
   if(A.eligibility==='blocked') return 'Resolve the blocker before spending time on this.';
   return x.rec.next||'Decide whether to pursue.';
 }
@@ -1990,7 +1959,7 @@ function viewCompare(){
     ['Where',x=>esc(x.place||(x.rec.geo&&x.rec.geo.country)||'Not published')],
     ['Value',x=>{ const v=x.rec.value; return v.kind==='unknown'?'<span class="muted">Not published</span>':`<b>${esc(v.text)}</b><div class="muted" style="font-size:12px">${esc(v.label)}</div>`; }],
     ['Set-aside',x=>esc(x.set_aside&&x.set_aside!=='Full & Open'?x.set_aside:'None')],
-    ['Trade match',x=>`<span class="mono">${x.rec.trade.score}</span> <span class="muted" style="font-size:12px">${esc(x.rec.trade.label)}</span>`],
+    ['Trade match',x=>`<b>${esc((x.rec.assess||{}).trade_label||tradeLabel(x.rec.trade.score))}</b><div class="muted" style="font-size:12px">With the work you list. Not a chance of winning</div>`],
     ['Agency',x=>esc(x.agencyShort)],
     ['NAICS',x=>esc(x.naics||'Not listed')],
   ];

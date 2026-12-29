@@ -2,3 +2,4 @@
 pytest
 time-machine==3.6.0
 playwright
+icalendar>=6

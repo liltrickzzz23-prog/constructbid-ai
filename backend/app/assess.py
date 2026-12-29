@@ -165,6 +165,17 @@ def question_deadlines(text, today):
         if dd: out.append({"date": dd.isoformat(), "passed": dd < today, "quote": _sentence(text, m.start(), m.end())[:300]})
     return out[:2]
 
+def notice_events(o, text, today):
+    """Dated events in the notice text (app/events.py), plus any date the older patterns read that the event reader didn't."""
+    from app import events as E
+    ev = E.from_text(text, (o or {}).get("pop_state") or (o or {}).get("location") or "")
+    have = {(e["kind"] if e["kind"] != "pre_bid" else "site_visit", e["date"]) for e in ev} | {("site_visit" if e["kind"] == "pre_bid" else e["kind"], x["date"]) for e in ev for x in e["superseded"]}
+    kinds = {k for k, _ in have}
+    for k, xs in (("site_visit", site_visits(text, today)), ("questions", question_deadlines(text, today))):
+        if k not in kinds: ev += [E.make(k, date.fromisoformat(x["date"]), mandatory=x.get("mandatory"), quote=x["quote"], key=str(n)) for n, x in enumerate(xs, 1)]
+    for e in ev: e["passed"] = date.fromisoformat(e["date"]) < today
+    return ev
+
 NAICS_NAMES = {"236210": "Industrial Building Construction", "236220": "Commercial and Institutional Building Construction",
     "237110": "Water and Sewer Line Construction", "237310": "Highway, Street, and Bridge Construction", "237990": "Other Heavy and Civil Engineering Construction",
     "238110": "Poured Concrete Foundation and Structure Contractors", "238120": "Structural Steel and Precast Concrete Contractors",
@@ -229,6 +240,9 @@ def verify_ai(pub, text):
     return out
 
 # ---------------------------------------------------------------- the assessment
+def _dt(e):
+    return date.fromisoformat(e["date"]).strftime("%b %-d") + (f" at {e['when']}" if e["when"] else "")
+
 def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     today = today or date.today()
     text = text or ""
@@ -239,8 +253,9 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     cnaics = {str(x) for x in (cd.get("naics") or [])}
     bonds = bonding_requirements(ft)
     dist = distance_limits(ft)
-    visits = site_visits(ft, today)
-    qs = question_deadlines(ft, today)
+    evs = notice_events(o, ft, today)
+    visits = [e for e in evs if e["kind"] in ("site_visit", "pre_bid") and not e["cancelled"]]
+    qs = [e for e in evs if e["kind"] == "questions" and not e["cancelled"]]
     nconf = naics_conflicts(ft, o.get("naics"))
     fl = flags(ft)
     ai = verify_ai(pub, text)
@@ -356,12 +371,12 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     for s in visits:
         if s["passed"]:
             add("readiness", "blocker" if s["mandatory"] else "check",
-                f"The {'mandatory ' if s['mandatory'] else ''}site visit was {date.fromisoformat(s['date']).strftime('%b %-d')}." + ("" if s["mandatory"] else " The notice doesn't say attendance was required."), "notice_text", s["quote"])
+                f"The {'mandatory ' if s['mandatory'] else ''}{'site visit' if s['kind'] == 'site_visit' else 'pre-bid conference'} was {date.fromisoformat(s['date']).strftime('%b %-d')}." + ("" if s["mandatory"] else " The notice doesn't say attendance was required."), "notice_text", s["quote"])
         else:
-            add("readiness", "check", f"{'Mandatory site visit' if s['mandatory'] else 'Site visit'} on {date.fromisoformat(s['date']).strftime('%b %-d')}.", "notice_text", s["quote"])
+            add("readiness", "check", f"{('Mandatory ' if s['mandatory'] else '') + (s['label'].lower() if s['mandatory'] else s['label'])} on {_dt(s)}." + (f" {s['confirm']}" if s["confirm"] else ""), "notice_text", s["quote"])
     for qd in qs:
         if qd["passed"]: add("readiness", "unknown", f"The questions deadline ({date.fromisoformat(qd['date']).strftime('%b %-d')}) has passed.", "notice_text", qd["quote"])
-        else: add("readiness", "check", f"Questions are due {date.fromisoformat(qd['date']).strftime('%b %-d')}.", "notice_text", qd["quote"])
+        else: add("readiness", "check", f"Questions are due {_dt(qd)}." + (f" {qd['confirm']}" if qd["confirm"] else ""), "notice_text", qd["quote"])
     if isinstance(days, int) and 0 <= days <= 3: add("readiness", "check", "Due today." if days == 0 else f"Due in {days} day{'s' if days != 1 else ''}. Check you can prepare a complete bid in time.", "verified")
     # information
     if pub is None: add("info", "unknown", "The notice hasn't been read in depth yet. Treat this as preliminary.", "calculated")
@@ -413,11 +428,47 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     out["assess"] = {"version": VERSION, "eligibility": elig, "scope": sc, "checks": checks, "trade_label": trade_label, "must_confirm": [c["text"] for c in must],
                      "preliminary": pub is None, "attachments": {"listed": n_attach, "reviewed": docs_reviewed},
                      "ai_claims": ai, "bonding": bonds, "frozen_key": key,
-                     "dates": [{"kind": "site_visit", "date": v_["date"], "mandatory": v_["mandatory"], "passed": v_["passed"], "quote": v_["quote"][:240]} for v_ in visits]
-                              + [{"kind": "questions", "date": q_["date"], "passed": q_["passed"], "quote": q_["quote"][:240]} for q_ in qs]}
+                     "dates": evs}
+    out["assess"]["next_step"] = next_step(checks, o, cd)
     out["assess"]["dimensions"] = dimensions(checks, rec, cd)
     out["headline"] = decision_line(o, cd, out, sc)
     return out
+
+def next_step(checks, o, cd):
+    """One complete instruction for the most important open question. Written per kind of check, never cut from its text."""
+    o = o or {}; asker = "the contracting officer" if o.get("sam_notice_id") else "the buyer"
+    order = {"eligibility": 0, "location": 1, "size": 2, "readiness": 3}
+    open_ = sorted((c for c in checks if c["dim"] in order and c["status"] in ("check", "blocker") and (c["source"] == "notice_text" or c["dim"] == "eligibility")), key=lambda c: (c["status"] != "blocker", order[c["dim"]]))
+    for c in open_:
+        t = c["text"]
+        if c["dim"] == "location":
+            m = re.search(r"within (\d+) miles of (.+?)(?:\.|,|$)", t)
+            if m: return f"Check that your place of business is within {m.group(1)} miles of {m.group(2)}, measured the way the notice says."
+            continue
+        if c["dim"] == "size":
+            m = re.search(r"\$[\d.,]+\s?(?:[KMB]\b|billion|million)?", t); amt = m.group(0).strip() if m else ""
+            if "no bonding capacity amount" in t:
+                kind = "bid" if re.search(r"\bbid (?:bond|guarantee)", c.get("quote") or "", re.I) else "performance and payment" if re.search(r"performance", c.get("quote") or "", re.I) else "required"
+                pct = re.search(r"(\d+)\s*(?:%|percent)", c.get("quote") or "")
+                return (f"Tell your surety the bid guarantee is {pct.group(1)} percent of your price and ask for it early." if pct and kind == "bid" else f"Ask {asker} for the required {kind} bond amount, then confirm it with your surety.")
+            if c["status"] == "blocker": return f"Ask your surety whether they would raise your limit to {amt} before you spend time on this." if amt else "Talk to your surety before you spend time on this."
+            if "aggregate" in t: return f"Ask your surety whether you can carry {amt} in total bonded work."
+            if "Add your bonding capacity" in t: return "Add your bonding capacity on the Company page so it can be compared with this job."
+            return "Confirm the bonding amount with your surety."
+        if c["dim"] == "eligibility":
+            if "sole source" in t.lower(): return "Pass. This notice says one company will get the award."
+            if "Small business set-aside" in t: return "Confirm you are small for NAICS " + (str(o.get("naics")) if o.get("naics") else "code on this notice") + " under the SBA size standard." if c["status"] == "check" else "Pass, or look for a small business you can work under."
+            m = re.match(r"(.+?): confirm you hold this certification", t)
+            if m: return f"Confirm you hold the certification this set-aside needs ({m.group(1)})."
+            if "holders" in t.lower(): return "Pass unless you already hold this contract vehicle."
+            return f"Ask {asker} to confirm you meet this: {t.rstrip('.')[0].lower() + t.rstrip('.')[1:].replace('. Confirm you meet it', '')}."
+        if c["dim"] == "readiness":
+            if "site visit" in t.lower() or "conference" in t.lower():
+                if c["status"] == "blocker": return f"Ask {asker} whether firms that missed the mandatory visit can still bid."
+                m = re.search(r" on (.+?)\. ", t + " ")
+                return ("Plan to attend the mandatory " if "andatory" in t else "Decide whether to attend the ") + ("pre-bid conference" if "conference" in t.lower() else "site visit") + (f" on {m.group(1)}." if m else ".")
+            if t.startswith("Questions are due"): return "Send your questions by " + t[len("Questions are due "):].split(". ")[0].rstrip(".") + "."
+    return ""
 
 DIM_ORDER = [("trade", "Trade relevance"), ("formal", "Formal eligibility"), ("geographic", "Geographic eligibility"),
              ("bonding", "Bonding compatibility"), ("financial", "Financial feasibility"), ("info", "Missing information"), ("readiness", "Bid readiness")]
@@ -480,7 +531,7 @@ def decision_line(o, cd, rec, sc):
     first = ""
     b = rec.get("blocker")
     if b and b.get("kind") in ("blocker", "concern"): first = " " + b["text"].rstrip(".") + "."
-    elif a.get("must_confirm"): first = " Confirm: " + a["must_confirm"][0].rstrip(".") + "."
+    elif a.get("must_confirm"): first = " " + (a.get("next_step") or a["must_confirm"][0].rstrip(".") + ".")
     s = f"{what}{where}.{who}{first}"
     return re.sub(r"\.\.", ".", s).strip()
 

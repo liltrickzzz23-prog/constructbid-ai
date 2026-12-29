@@ -110,6 +110,10 @@ def test_lifecycle_is_consistent_everywhere(env):
         ams = [i["id"][6:] for i in g["req"]["items"] if i["id"].startswith("amend_")]
         httpx.put(base + f"/api/proposals/{pidA}", headers=h, json={"version": g["version"], "sections": secs, "forms": forms, "signatures": sig, "acks": {"amendments": ams, "attachments_read": True}}).raise_for_status()
         g = httpx.get(base + f"/api/proposals/{pidA}", headers=h).json()
+        # the genuine changes made above hold the final export until each is handled; nothing else is reset
+        assert not g["readiness"]["ready"] and g["open_changes"] and httpx.get(base + f"/api/proposals/{pidA}/export.docx?final=1", headers=h).status_code == 409
+        httpx.post(base + f"/api/proposals/{pidA}/changes", headers=h, json={"ids": [c["id"] for c in g["open_changes"]], "version": g["version"]}).raise_for_status()
+        g = httpx.get(base + f"/api/proposals/{pidA}", headers=h).json()
         assert g["readiness"]["ready"], [x for x in g["readiness"]["groups"] if x["mandatory"] and x["items"]]
         # 9. record the external submission through the Export step
         reload(); pg.evaluate("id => go('proposal/'+id)", pidA); pg.wait_for_selector(".steps", timeout=15000)
@@ -120,8 +124,8 @@ def test_lifecycle_is_consistent_everywhere(env):
         assert all(x["superseded"] for x in n["items"] if x["opportunity_id"] == A and x["kind"] == "deadline")
         assert not any(x["opportunity_id"] == A and x["kind"] == "deadline" and not x["read"] and not x["superseded"] for x in n["items"])
         assert names["A"][:20] not in pg.evaluate("() => { go('today'); return document.querySelector('main').innerText }") or "Submitted" in view("today")
-        cal = pg.evaluate("id => calEvents().filter(e=>e.id===id).map(e=>e.title)", A)
-        assert cal and all(t.startswith("Bid submitted") for t in cal)
+        cal = [e for e in httpx.post(base + "/api/calendar", headers=h, json={"ids": []}).json()["events"] if e["id"] == A]
+        assert cal and all(e["label"].startswith("Bid submitted") for e in cal)
         view("pipe"); sub = col("Submitted"); assert names["A"][:20] in sub and "Proposal recorded as submitted" in sub
         # 10. record a win on A with the award amount
         open_(A); pg.click("#panel [data-status='won']"); pg.wait_for_selector("#outForm"); pg.fill("#outForm input[name=val]", "48,250"); pg.click("#outForm button"); pg.wait_for_timeout(700)
@@ -130,7 +134,7 @@ def test_lifecycle_is_consistent_everywhere(env):
         an = httpx.get(base + "/api/analytics", headers=h).json(); assert an["won"] == 1 and an["lost"] == 1 and an["won_value"] == 48250
         view("pipe"); won = col("Won"); assert "Awarded $48K" in won or "Awarded $48,250" in won
         assert "Due " not in won and "tasks" not in won                          # a result is history: no countdown, no task progress
-        cal = pg.evaluate("() => calEvents().map(e=>e.id)"); assert A not in cal and B not in cal
+        cal = [e["id"] for e in httpx.post(base + "/api/calendar", headers=h, json={"ids": [A, B]}).json()["events"]]; assert A not in cal and B not in cal
         ins = view("insights"); assert "Won" in ins
         # 12. correct an accidentally entered outcome: B was really won
         open_(B); pg.click("#panel [data-status='submitted']"); pg.wait_for_timeout(500); open_(B); pg.click("#panel [data-status='won']"); pg.wait_for_timeout(600)
@@ -146,7 +150,7 @@ def test_lifecycle_is_consistent_everywhere(env):
         assert names["C"][:20] not in col("Pursuing") if view("pipe") else True
         # 14. record a submission for D with the checklist incomplete: allowed, recorded honestly, nothing marked done
         pd_ = httpx.post(base + "/api/proposals", headers=h, json={"opportunity_id": D_}).json()
-        r = httpx.post(base + f"/api/proposals/{pd_['id']}/submitted", headers=h, json={"submitted_at": T.isoformat(), "method": "Email"}).json()
+        r = httpx.post(base + f"/api/proposals/{pd_['id']}/submitted", headers=h, json={"submitted_at": T.isoformat(), "method": "Email", "acknowledge_open": True}).json()
         assert r["opportunity_status"] == "submitted"
         cl = httpx.get(base + f"/api/opportunities/{D_}/checklist", headers=h).json()["items"]
         assert not any(i.get("state") == "done" for i in cl)                      # nothing falsely completed

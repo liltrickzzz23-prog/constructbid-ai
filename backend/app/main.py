@@ -3217,3 +3217,5 @@ from app.routes_v3 import router as _v3_router
 from app.routes_ops import router as _ops_router
 app.include_router(_v3_router)
 app.include_router(_ops_router)
+from app.routes_cal import router as _cal_router
+app.include_router(_cal_router)

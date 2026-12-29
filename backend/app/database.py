@@ -1,6 +1,6 @@
 """Database models for ConstructBid AI v7."""
 import os
-from sqlalchemy import create_engine, Column, String, Float, Integer, Boolean, Text, DateTime, JSON
+from sqlalchemy import create_engine, Column, String, Float, Integer, Boolean, Text, DateTime, JSON, LargeBinary
 from sqlalchemy.orm import sessionmaker, declarative_base
 from datetime import datetime
 
@@ -103,12 +103,37 @@ class Proposal(Base):
     price_lines = Column(JSON, default=list)           # [{clin, description, qty, unit, unit_price}]
     signatures = Column(JSON, default=list)            # requirement ids the contractor marked as signed by an authorized person
     package = Column(JSON, default=dict)               # submission package state per document (app/package.py)
+    baseline = Column(JSON, nullable=True)             # what the solicitation required when the draft started, updated as changes are handled (app/revisions.py)
+    changes = Column(JSON, default=list)               # history of solicitation changes and how each was handled
+    submissions = Column(JSON, default=list)           # every recorded submission, with what was open at the time
     version = Column(Integer, default=1)
     submitted_at = Column(String, nullable=True)
     submission_method = Column(String, default="")
     submission_ref = Column(String, default="")
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow)
+
+class OppDocument(Base):
+    """A solicitation document the contractor attached to one opportunity (prototype). Read on this server only, never
+    sent to an AI service or anyone else. data = the file as uploaded; pages = the text found, page by page."""
+    __tablename__ = "opp_documents"
+    id = Column(String, primary_key=True)
+    company_id = Column(String, index=True, nullable=False)
+    opportunity_id = Column(String, index=True, nullable=False)
+    name = Column(String, default="")
+    kind = Column(String, default="other")             # solicitation, sow, specification, amendment, wage, form, pricing, drawing, other
+    file_type = Column(String, default="")
+    size = Column(Integer, default=0)
+    sha256 = Column(String, default="")
+    data = Column(LargeBinary, nullable=True)
+    status = Column(String, default="")                # read, partly_read, not_read
+    detail = Column(JSON, default=dict)                # page counts, what couldn't be read and why
+    pages = Column(JSON, default=list)
+    findings = Column(JSON, default=list)              # possible requirements with page and quote
+    events = Column(JSON, default=list)
+    conflicts = Column(JSON, default=list)             # notice vs document, and how the contractor settled each
+    reviewed_at = Column(DateTime, nullable=True)      # when a person said they read it
+    created_at = Column(DateTime, default=datetime.utcnow)
 
 class ProposalVersion(Base):
     __tablename__ = "proposal_versions"
@@ -448,7 +473,7 @@ ADDED_COLUMNS = {"opportunities": ["sam_base_type VARCHAR","sam_active VARCHAR",
     "pop_city VARCHAR","pop_state VARCHAR","pop_zip VARCHAR","pop_country VARCHAR","psc_code VARCHAR","resource_links JSON","contacts JSON","description_text TEXT",
     "description_status VARCHAR","versions JSON","superseded_by VARCHAR","last_changed_at TIMESTAMP","submitted_at VARCHAR","bid_amount FLOAT","submission_ref VARCHAR","outcome_notes TEXT","field_sources JSON"],
     "documents": ["expires_on VARCHAR"], "companies": ["certs_confirmed BOOLEAN", "work_types JSON", "business_zip VARCHAR", "aggregate_bonding FLOAT", "pref_min_value FLOAT", "pref_max_value FLOAT", "role_pref VARCHAR", "small_business BOOLEAN", "uei VARCHAR", "cage_code VARCHAR", "website VARCHAR", "max_travel_miles INTEGER", "profile_notes JSON"], "users": ["session_version INTEGER DEFAULT 0"], "company_settings": ["notify_prefs JSON", "proposal_defaults JSON"],
-    "proposals": ["kind VARCHAR", "answers JSON", "price_lines JSON", "signatures JSON", "package JSON"], "notice_watch": ["facts JSON"], "notifications": ["detail JSON"],
+    "proposals": ["kind VARCHAR", "answers JSON", "price_lines JSON", "signatures JSON", "package JSON", "baseline JSON", "changes JSON", "submissions JSON"], "notice_watch": ["facts JSON"], "notifications": ["detail JSON"],
     "coverage_leads": ["consent_at TIMESTAMP", "removal_hash VARCHAR", "updated_at TIMESTAMP"]}
 
 def migrate():

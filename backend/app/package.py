@@ -12,12 +12,13 @@ STATUS = {
     "prepared": ("Prepared outside ConstructBid", "You filled it in; it still needs a signature or a file"),
     "signed": ("Signed outside ConstructBid", "You told us it is signed. The file isn't attached here"),
     "confirmed": ("Confirmed by you", "You told us it is ready. The file isn't attached here"),
-    "separate": ("Sent separately", "You will submit this outside the package"),
+    "separate": ("To be sent separately", "Planned. ConstructBid doesn't count it as sent until you confirm it"),
+    "delivered": ("Sent, confirmed by you", "You recorded when and how it was sent"),
     "review": ("Needs review", "Check this before relying on it"),
     "na": ("Doesn't apply", "You explained why it isn't needed"),
     "included": ("In the package", "The attached file goes into the ZIP"),
 }
-SETTABLE = ("missing", "prepared", "signed", "confirmed", "separate", "review", "na")
+SETTABLE = ("missing", "prepared", "signed", "confirmed", "separate", "delivered", "review", "na")
 FORM_HELP = {
     "SF 1442": "Fill in the offeror blocks (14 to 20), sign it, then attach the signed copy.",
     "SF 1449": "Fill in the quoter blocks and sign block 30, then attach the signed copy.",
@@ -31,23 +32,39 @@ FORM_HELP = {
 def _short(name): return (name or "").split(" (")[0]
 
 
+def _day(s):
+    try: return datetime.strptime((s or "")[:10], "%Y-%m-%d").strftime("%B %-d, %Y")
+    except ValueError: return ""
+
+
+def plan_text(s):
+    """One sentence for a separate delivery that is only planned."""
+    how = (s.get("method") or "").strip(); by = _day(s.get("by")); note = (s.get("note") or "").strip().rstrip(".")
+    return "To be sent separately" + (f" by {how}" if how else "") + (f", planned for {by}" if by else "") + (f" ({note})" if note else "") + "."
+
+
 def rows(prop, req, docs=None):
     """The checklist. docs: {id: {name, file_type, size}} for this company only."""
     docs = docs or {}; st = prop.get("package") or {}; acks = prop.get("acks") or {}; sigs = set(prop.get("signatures") or [])
     have = {f.get("name") for f in prop.get("forms") or [] if f.get("have")}
     sig_ids = {i["id"][4:]: i["id"] for i in req.get("items") or [] if i["cat"] == "signatures" and i["id"].startswith("sig_")}
+    changed = {c["pack"] for c in prop.get("_changes") or [] if c.get("pack")}
     out = []
     def add(iid, name, group, quote, required, done_outside, needs_sig, signed, help=""):
         s = dict(st.get(iid) or {}); files = [{"id": f, **docs[f]} for f in s.get("files") or [] if f in docs]
         k = s.get("status") if s.get("status") in SETTABLE else None
         if not k: k = ("signed" if signed else "prepared") if done_outside and needs_sig else "confirmed" if done_outside else "missing"
         if k == "na" and not (s.get("note") or "").strip(): k = "review"
-        inc = bool(files) and s.get("include", True) and k not in ("separate", "na")
+        if k == "delivered" and not s.get("sent_on"): k = "separate"                       # a delivery needs a date before it counts
+        if iid in changed and k != "na": k = "review"
+        planned = k == "separate" and bool((s.get("method") or "").strip() or s.get("by") or (s.get("note") or "").strip())
+        inc = bool(files) and s.get("include", True) and k not in ("separate", "delivered", "na")
         show = "included" if inc else "uploaded" if files and k in ("missing", "prepared") else k
-        settled = k == "na" or k == "separate" or (inc and k != "review" and (not needs_sig or signed or k in ("signed", "confirmed")))
-        need = [] if settled else (["Attach the signed file, or say you're sending it separately"] if k in ("signed", "confirmed") else ["Get it signed by someone authorized to bind your company"] if (files or k == "prepared") and needs_sig else ["Review it"] if k == "review" else [help or "Prepare it, then attach the file"])
+        settled = k in ("na", "delivered") or (inc and k != "review" and (not needs_sig or signed or k in ("signed", "confirmed")))
+        need = [] if settled else ["The solicitation changed this form. Replace it if needed, then mark the change handled"] if iid in changed else [plan_text(s) + " Confirm here once it has gone out"] if planned else ["Say how and when you will send it"] if k == "separate" else (["Attach the signed file, or say you're sending it separately"] if k in ("signed", "confirmed") else ["Get it signed by someone authorized to bind your company"] if (files or k == "prepared") and needs_sig else ["Review it"] if k == "review" else [help or "Prepare it, then attach the file"])
         out.append({"id": iid, "name": name, "group": group, "required": required, "quote": quote, "status": show, "state": k, "label": STATUS[show][0], "detail": STATUS[show][1],
-                    "needs_signature": needs_sig, "signed": bool(signed or k == "signed"), "files": files, "include": s.get("include", True), "note": s.get("note") or "", "in_package": inc, "settled": settled, "next": need, "help": help})
+                    "needs_signature": needs_sig, "signed": bool(signed or k == "signed"), "files": files, "include": s.get("include", True), "note": s.get("note") or "", "in_package": inc, "settled": settled, "planned": planned, "plan": plan_text(s) if k == "separate" else "", "method": s.get("method") or "", "by": s.get("by") or "", "sent_on": s.get("sent_on") or "", "ref": s.get("ref") or "",
+                    "facts": {"required": bool(required), "available": bool(files), "completed": k in ("prepared", "signed", "confirmed", "delivered") or bool(signed), "signed": (bool(signed or k == "signed") if needs_sig else None), "included": inc, "separate": k == "separate", "delivered": k == "delivered"}, "next": need, "help": help})
     for i in req.get("items") or []:
         if i["cat"] == "forms":
             tail = i["id"][5:]; sid = sig_ids.get(tail); sg = sid in sigs if sid else False
@@ -74,11 +91,11 @@ def stages(prop, readiness, rs):
     """Four separate facts that must not be confused with one another."""
     g = {x["id"]: x["items"] for x in (readiness or {}).get("groups") or []}
     doc_open = sum(len(g.get(k) or []) for k in DOC_GROUPS); req = [r for r in rs if r["required"] or r["state"] != "missing" or r["files"]]
-    out = [r for r in req if not r["settled"]]; sep = [r for r in req if r["state"] == "separate"]; read = any("attachments" in (i.get("text") or "").lower() for i in g.get("documents") or [])
+    out = [r for r in req if not r["settled"]]; sep = [r for r in req if r["planned"]]; out = [r for r in out if not r["planned"]]; sent = [r for r in req if r["state"] == "delivered"]; read = any("attachments" in (i.get("text") or "").lower() for i in g.get("documents") or [])
     n = lambda c, w: f"{c} {w}{'' if c == 1 else 's'}"
     return [
         {"id": "document", "label": "Proposal document", "done": doc_open == 0, "text": "Written and reviewed. It can be exported." if not doc_open else f"{n(doc_open, 'item')} still open in the text."},
-        {"id": "package", "label": "Submission package", "done": doc_open == 0 and not out and not read, "text": ("Every required document is in the package" + (f" or marked as sent separately ({len(sep)})" if sep else "") + ".") if not out and not doc_open and not read else (f"{n(len(out), 'required document')} not in the package yet." if out else "Read the solicitation's attachments first." if read else "Finish the proposal document first.")},
+        {"id": "package", "label": "Submission package", "done": doc_open == 0 and not out and not read, "text": ("Every document meant for this package is in it." + (f" {n(len(sep), 'document')} still to be sent separately." if sep else "") + (f" {n(len(sent), 'document')} sent separately, confirmed by you." if sent else "")) if not out and not doc_open and not read else (f"{n(len(out), 'required document')} not in the package yet." if out else "Read the solicitation's attachments first." if read else "Finish the proposal document first.")},
         {"id": "external", "label": "Left to do outside ConstructBid", "done": not out and not sep, "text": "Nothing recorded as outstanding." if not out and not sep else "; ".join(x for x in (f"{', '.join(_short(r['name']) for r in out[:4])}{' and more' if len(out) > 4 else ''} to finish" if out else "", f"{', '.join(_short(r['name']) for r in sep[:4])} to send separately" if sep else "") if x) + "."},
         {"id": "submitted", "label": "Submission", "done": prop.get("status") == "submitted", "text": f"You recorded it as submitted on {prop.get('submitted_at')}." if prop.get("status") == "submitted" else "Not recorded. You submit the offer yourself, then record it here."},
     ]
@@ -88,7 +105,8 @@ def provided_as(r):
     """How the exported proposal describes one document. Never says enclosed without a file."""
     if r["in_package"]: return "Enclosed as a separate file"
     if r["state"] == "na": return f"Not applicable: {r['note']}"
-    if r["state"] == "separate": return "Sent separately" + (f": {r['note']}" if r["note"] else "")
+    if r["state"] == "delivered": return f"Sent separately on {_day(r['sent_on'])}" + (f" by {r['method']}" if r["method"] else "")
+    if r["planned"]: return "Provided separately" + (f" by {r['method']}" if r["method"] else "")
     if r["state"] in ("signed", "confirmed"): return "Provided by the offeror as a separate document"
     return "[[ADD: not ready yet]]"
 
@@ -145,9 +163,16 @@ def build_zip(prop, rs, generated, raw_files, title, company, final, warnings=()
         L = ["PACKAGE CONTENTS", title, f"Prepared for {company} on {datetime.utcnow().strftime('%B %-d, %Y')}", "",
              "FINAL PROPOSAL DOCUMENT" if final else "WORKING DRAFT, NOT FOR SUBMISSION", "", f"IN THIS PACKAGE ({len(listed)} file{'' if len(listed) == 1 else 's'})"]
         L += [f"  {p}\n      {w}, {max(1, round(s / 1024)):,} KB" for p, w, s in listed] or ["  Nothing"]
-        L += ["", f"NOT IN THIS PACKAGE ({len(outside) + len(missing)})"]
-        L += [f"  {r['name']}\n      {r['label']}." + (f" Your note: {r['note']}" if r["note"] else "") + ("" if r["settled"] else f" Next: {r['next'][0]}.") for r in outside] + [f"  {n}\n      {w}" for n, w in missing]
-        if not outside and not missing: L.append("  Nothing on the checklist is missing from it.")
+        def block(head, rows_, line):
+            if rows_: L.extend(["", f"{head} ({len(rows_)})"] + [f"  {r['name']}\n      {line(r)}" for r in rows_])
+        planned = [r for r in outside if r["planned"]]; sent = [r for r in outside if r["state"] == "delivered"]; na = [r for r in outside if r["state"] == "na"]
+        rest = [r for r in outside if r not in planned and r not in sent and r not in na]
+        L += ["", f"NOT IN THIS PACKAGE ({len(outside) + len(missing)})"] + ([] if outside or missing else ["  Nothing on the checklist is missing from it."])
+        block("STILL NEEDED", rest, lambda r: f"{r['label']}. Next: {r['next'][0]}." if r["next"] else r["label"] + ".")
+        if missing: L += ["", f"COULD NOT BE ADDED ({len(missing)})"] + [f"  {n}\n      {w}" for n, w in missing]
+        block("PLANNED TO GO SEPARATELY, NOT CONFIRMED AS SENT", planned, lambda r: r["plan"])
+        block("SENT SEPARATELY, CONFIRMED BY YOU", sent, lambda r: f"Sent {_day(r['sent_on'])}" + (f" by {r['method']}" if r["method"] else "") + (f". Reference: {r['ref']}" if r["ref"] else "") + ".")
+        block("MARKED NOT NEEDED", na, lambda r: "Your reason: " + r["note"] + ".")
         if warnings: L += ["", "CHECK BEFORE SENDING"] + [f"  {w}" for w in warnings]
         L += ["", "This list covers the documents found in the notice text and any you added. The full solicitation and its attachments may ask for more.",
               "ConstructBid did not fill in, sign or submit any government form, and has not checked these files for compliance.", "Your files are exact copies of what you uploaded."]

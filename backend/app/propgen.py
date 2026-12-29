@@ -147,8 +147,8 @@ def requirement_items(o, cd, rec, text, today=None, attachments=None):
     # deadline
     raw = o.get("response_deadline_raw") or ""; due = (o.get("due_date") or "")[:10]
     if due:
-        tz = raw[19:22] if len(raw) >= 22 else ""
-        zone = {"-05": "Eastern", "-04": "Eastern", "-06": "Central", "-07": "Mountain", "-08": "Pacific"}.get(tz, "")
+        from app import events as EV
+        zone = EV.zone_name(raw)
         when = date.fromisoformat(due).strftime("%A, %B %-d, %Y")
         if len(raw) >= 16 and raw[10:11] == "T":
             h, mi = int(raw[11:13]), raw[14:16]; ap = "PM" if h >= 12 else "AM"; h = h % 12 or 12
@@ -278,6 +278,8 @@ QUESTIONS = {
                  Q("subs", "Which work will you subcontract, if any?", False)],
     "schedule": [Q("duration", "How long will the work take after notice to proceed? (calendar days)", True, "proposal", "Must fit the period of performance in the solicitation.", "number"),
                  Q("phases", "Main phases and rough durations.", False), Q("long_lead", "Any long-lead materials or equipment? Include how long they take.", False, "proposal", "Example: rooftop unit, 8 weeks after submittal approval."),
+                 Q("submittal_day", "On which day after notice to proceed will you submit product data for approval?", False, "proposal", "Needed when material can only be ordered after approval.", "number"),
+                 Q("review_days", "How many days does the government's submittal review take?", False, "proposal", "Use the solicitation's number. Leave it blank if you don't know; the schedule will say approval timing is open.", "number"),
                  Q("lead_plan", "How does the schedule allow for those lead times?", False, "proposal", "Example: submit product data the day we get notice to proceed; start on work that doesn't need the material.")],
     "quality": [Q("qc", "How do you check work before the government inspects it?", False, "company")],
     "safety": [Q("safety_lead", "Who is responsible for safety on site?", False),
@@ -701,7 +703,9 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
             seq = all(d for _, d in ph) and dur and sum(d for _, d in ph) == dur; day = 1; out += ["", f"The work runs in {len(ph)} phases:" if len(ph) > 1 else "Phase:"]
             for nm, d in ph:
                 out.append(f"- Days {day} to {day + d - 1}: {_cap(nm)} ({d} days)." if seq else f"- {_cap(nm)}" + (f": {d} days." if d else ".")); day += d or 0
-        if A.get("long_lead"): out += [""] + compose(A["long_lead"], "Long-lead materials")
+        if A.get("long_lead"):
+            from app import schedule as SC
+            out += ["", "Long-lead materials and what they depend on:"] + SC.prose(A, " ".join(i["quote"] for i in items if i.get("quote")))
         if A.get("lead_plan"): out += compose(A["lead_plan"], "How the schedule allows for them")
         return "\n".join(out), src
     if base == "quality":
@@ -868,11 +872,12 @@ def mark_unsupported(text, flags):
 
 # ================================================================== readiness
 GROUPS = [
+    ("changes", "Solicitation changes to check", True),
     ("sections", "Required sections remaining", True), ("questions", "Unanswered required questions", True),
     ("documents", "Missing documents and forms", True), ("signatures", "Missing signatures", True),
     ("amendments", "Amendments not acknowledged", True), ("placeholders", "Blanks to fill or confirm", True),
     ("claims", "Unsupported claims", True), ("consistency", "Details that don't agree", True), ("generated", "Drafted sections to review", True),
-    ("optional", "Optional improvements", False), ("manual", "Can't be checked automatically", False),
+    ("deliveries", "Still to send separately", False), ("optional", "Optional improvements", False), ("manual", "Can't be checked automatically", False),
 ]
 
 
@@ -886,6 +891,11 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
     sigs = set(prop.get("signatures") or [])
     def go(tab, section=None, field=None): return {"tab": tab, **({"section": section} if section else {}), **({"field": field} if field else {})}
     req_total = 0; req_done = 0
+    for c in prop.get("_changes") or []:
+        req_total += 1
+        where = c["sections"][0]["key"] if c.get("sections") else None
+        t = f"{c['label']} changed" if c["before"] and c["after"] else f"{c['label']} added" if c["after"] else f"{c['label']} removed"
+        G["changes"].append({"text": f"{t}. " + (f"Now: {_shorten(c['after'], 180).rstrip('.')}. " if c["after"] else f"Was: {_shorten(c['before'], 180).rstrip('.')}. ") + c["action"], "go": go("changes", field=c["id"]), "change": c["id"], "sections": [x["title"] for x in c.get("sections") or []]})
     for s in secs:
         base = base_key(s["key"], s.get("title", ""))
         body = s.get("body") or ""
@@ -909,10 +919,17 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
                 G["claims"].append({"text": f"{s['title']}: {f['label']}: \u201c{_shorten(f['sentence'], 140).rstrip('.')}.\u201d {f['reason']}", "go": go("work", s["key"])})
     from app import package as PK, consistency as CK, docfmt as DF
     rs = {x["id"]: x for x in PK.rows(prop, req, prop.get("_docs") or {})}
-    done_ = lambda x: x["settled"] or x["state"] in ("signed", "confirmed", "separate", "na")
+    done_ = lambda x: x["settled"] or x["planned"] or x["state"] in ("signed", "confirmed")
+    for x in rs.values():
+        if x["planned"]: G["deliveries"].append({"text": f"{x['name'].split(' (')[0]}: {x['plan']} Not confirmed sent.", "go": go("pack", field=x["id"])})
     for s in secs:
         for nm, lab in PK.false_included(s.get("body") or "", list(rs.values())):
             G["claims"].append({"text": f"{s['title']} says {nm} is included, but no file is in the package ({lab.lower()}). Attach it on the Package tab or change the wording.", "go": go("work", s["key"])})
+    prop = {**prop, "_notice": notice_text}
+    from app import schedule as SC
+    if any(base_key(s["key"], s.get("title", "")) == "schedule" for s in secs):
+        sk = next(s["key"] for s in secs if base_key(s["key"], s.get("title", "")) == "schedule")
+        G["manual"] += [{"text": f["text"], "go": go("work", sk, f["field"])} for f in SC.analyze(answers, notice_text)["findings"] if f["level"] == "note"]
     for c in CK.checks(prop, req, cd, price_total(prop.get("price_lines"))[0] or None): G["consistency"].append({"text": c["text"], "go": c["go"], "confirm": c["id"]})
     for i in req["items"]:
         if i["cat"] == "forms":
@@ -921,7 +938,7 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
             else: req_done += 1
         if i["cat"] == "signatures":
             req_total += 1; x = rs.get("form_" + i["id"][4:])
-            if i["id"] not in sigs and not (x and x["state"] in ("signed", "separate", "na")): G["signatures"].append({"text": i["text"], "go": go("pack" if x else "req", field=x["id"] if x else i["id"])})
+            if i["id"] not in sigs and not (x and (x["signed"] or x["planned"] or x["state"] in ("delivered", "na"))): G["signatures"].append({"text": i["text"], "go": go("pack" if x else "req", field=x["id"] if x else i["id"])})
             else: req_done += 1
         if i["cat"] == "amendments" and i["id"].startswith("amend_"):
             req_total += 1
@@ -961,7 +978,7 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
                     {"text": "Prices match the solicitation's schedule and arithmetic in the agency's own form.", "go": go("work", "pricing")}]
     mandatory = [g for g, _, m in GROUPS if m]
     blocking = sum(len(G[g]) for g in mandatory)
-    return {"ready": blocking == 0, "blocking": blocking,
+    return {"ready": blocking == 0, "blocking": blocking, "deliveries": len(G["deliveries"]), "changes": len(G["changes"]),
             "groups": [{"id": g, "label": l, "mandatory": m, "items": G[g]} for g, l, m in GROUPS],
             "progress": {"done": req_done, "total": req_total, "note": "Counts only what this solicitation requires: required sections, forms, signatures, amendments and attachments."},
             "disclaimer": "This checklist finds common gaps. It does not check compliance with the solicitation and cannot guarantee the agency will accept your offer."}

@@ -60,8 +60,8 @@ def _time(raw):
     m = re.search(r"T(\d{2}):(\d{2})", raw or "")
     if not m: return ""
     h, mi = int(m.group(1)), m.group(2); ap = "PM" if h >= 12 else "AM"; h = h % 12 or 12
-    tz = re.search(r"([+-]\d{2}):?(\d{2})$", raw or "")
-    zone = {"-05": "ET", "-04": "ET", "-06": "CT", "-07": "MT", "-08": "PT"}.get(tz.group(1) if tz else "", "time zone as the notice states")
+    from app import events as E
+    zone = {"Eastern": "ET", "Central": "CT", "Mountain": "MT", "Pacific": "PT"}.get(E.zone_name(raw), E.zone_name(raw) + " time" if E.zone_name(raw) else "time zone not stated")
     return f"{h}:{mi} {ap} {zone}"
 
 
@@ -252,10 +252,10 @@ def scan(se, company_id, now=None, force=False):
                     xd = _d(x["date"])
                     if not xd or xd < today or (xd - today).days > 7: continue
                     if x["kind"] == "questions" and p["questions"]:
-                        add("questions", o, f"Questions due {_fmt(xd)}: {o.title[:120]}", f"Questions are due {_fmt(xd)}. Notice wording: \u201c{_quote(x.get('quote'), 'question|inquir|RFI')}.\u201d", f"q:{o.id}:{x['date']}", x["date"])
-                    if x["kind"] == "site_visit" and p["site_visit"]:
-                        add("site_visit", o, f"{'Mandatory site visit' if x.get('mandatory') else 'Site visit'} {_fmt(xd)}: {o.title[:120]}",
-                            ("Attendance is required by the notice. " if x.get("mandatory") else "") + f"Notice wording: \u201c{_quote(x.get('quote'), 'site|visit|walk|conference')}.\u201d", f"sv:{o.id}:{x['date']}", x["date"], why="The notice says you must attend. Offers from firms that didn't can be rejected." if x.get("mandatory") else "")
+                        add("questions", o, f"Questions due {_fmt(xd)}: {o.title[:120]}", f"Questions are due {_fmt(xd)}{(' at ' + x['when']) if x.get('when') else ''}. {(x.get('confirm') + ' ') if x.get('confirm') else ''}Notice wording: \u201c{_quote(x.get('quote'), 'question|inquir|RFI')}.\u201d", f"q:{o.id}:{x['date']}", x["date"])
+                    if x["kind"] in ("site_visit", "pre_bid") and p["site_visit"] and not x.get("cancelled"):
+                        add("site_visit", o, f"{('Mandatory ' + x['label'][0].lower() + x['label'][1:]) if x.get('mandatory') else x['label']} {_fmt(xd)}: {o.title[:120]}",
+                            f"{_fmt(xd)}{(' at ' + x['when']) if x.get('when') else ', no time stated'}. " + ("Attendance is required by the notice. " if x.get("mandatory") else "") + ((x["confirm"] + " ") if x.get("confirm") else "") + f"Notice wording: \u201c{_quote(x.get('quote'), 'site|visit|walk|conference')}.\u201d", f"sv:{o.id}:{x['date']}", x["date"], why="The notice says you must attend. Offers from firms that didn't can be rejected." if x.get("mandatory") else "")
             except Exception as e:
                 print("[NOTIFY] dates skipped", type(e).__name__, str(e)[:100], flush=True)
     # --- new strong matches since the last scan

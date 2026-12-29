@@ -15,6 +15,12 @@ TWINS = {"Times New Roman": ("liberationserif", "tinos", "nimbusroman", "times-r
          "Calibri": ("carlito",), "Cambria": ("caladea",), "Courier New": ("liberationmono", "cousine", "courier")}
 
 
+def clip(t, n):
+    """Shortened at a word, with an ellipsis, so a note never stops mid-word."""
+    t = re.sub(r"\s+", " ", t or "").strip()
+    return t if len(t) <= n else t[:n].rsplit(" ", 1)[0].rstrip(" ,;:.") + "\u2026"
+
+
 def _n(w):
     w = (w or "").lower()
     return int(w) if w.isdigit() else NUM.get(w)
@@ -127,6 +133,18 @@ def _twin(fontname, want):
     n = _norm(fontname); return any(n.startswith(re.sub(r"[^a-z]", "", t)) for t in TWINS.get(want, ()))
 
 
+def manual(sp, kind):
+    """What this check can't settle, in plain words."""
+    out = []
+    if kind == "docx": out.append("Page count. A Word file has no fixed page count; save it as a PDF and check that file.")
+    if not sp["stated"]["font"] and not sp["stated"]["size"]: out.append("Font and size. The text ConstructBid has names none, so there is nothing to compare with. Check the full solicitation.")
+    if not sp.get("limit"): out.append("Page limit. None was found in the text ConstructBid has. It may be in an attachment.")
+    elif sp["limit"]["scope"] != "all": out.append("Which pages count toward the limit. Solicitations often leave out covers, resumes or past performance.")
+    if kind == "pdf": out.append("Margins and line spacing. A PDF doesn't record them reliably; check the Word file.")
+    out.append("File name, file size, volume labels and how to upload. Follow the solicitation's instructions.")
+    return out
+
+
 def check_pdf(data, sp):
     """Fonts in the file (and whether they are embedded), text sizes, page size and count, against the requested format."""
     from pypdf import PdfReader
@@ -163,7 +181,10 @@ def check_pdf(data, sp):
     if sp["stated"]["size"] and sizes:
         add(not small, f"No text smaller than {sp['size']}-point." if not small and not sp["exceptions"] else "Text sizes are within what the solicitation allows." if not small else f"About {max(1, round(100 * sum(small.values()) / tot))}% of the text is smaller than {sp['size']}-point (smallest {min(small):g}).")
     add(paper <= {(8.5, 11.0)}, "Every page is 8.5 by 11 inches." if paper <= {(8.5, 11.0)} else "Page size: " + ", ".join(f"{a:g} by {b:g}" for a, b in paper) + " inches.")
-    return {"kind": "pdf", "pages": pages, "fonts": [{"name": f, "embedded": e} for f, e in sorted(fonts.items())], "sizes": sorted(sizes), "results": out, "substituted": bool(sp["stated"]["font"] and not exact), "ok": all(r["ok"] for r in out)}
+    return {"kind": "pdf", "pages": pages, "manual": manual(sp, "pdf"), "fonts": [{"name": f, "embedded": e} for f, e in sorted(fonts.items())], "sizes": sorted(sizes), "results": out, "substituted": bool(sp["stated"]["font"] and not exact), "ok": all(r["ok"] for r in out)}
+
+
+NOTE_STYLE = "ConstructBid Draft Note"      # text only a working draft has; never in a final export
 
 
 def check_docx(data, sp):
@@ -176,29 +197,43 @@ def check_docx(data, sp):
         st = para.style
         while v is None and st is not None: v = getattr(st.font, attr); st = st.base_style
         return v if v is not None else getattr(base.font, attr)
+    notes = [0]
     def scan(paras, where):
         for p in paras:
+            if p.style is not None and p.style.name == NOTE_STYLE:                      # our own draft reminders are not the contractor's proposal
+                notes[0] += bool(p.text.strip()); continue
             for r in p.runs:
                 if not r.text.strip(): continue
                 f = eff(r, p, "name") or "(theme font)"; s = eff(r, p, "size"); s = s.pt if s else None
                 fonts.setdefault(f, set()).add(where)
                 if s: sizes.setdefault(s, set()).add(where)
-    scan(d.paragraphs, "text")
+    scan(d.paragraphs, "the text")
     for t in d.tables:
         for row in t.rows:
             for c in row.cells: scan(c.paragraphs, "tables")
     for s in d.sections:
         scan(s.header.paragraphs, "headers"); scan(s.footer.paragraphs, "footers")
         if s.different_first_page_header_footer: scan(s.first_page_footer.paragraphs, "footers")
-    out = []
+    out = []; st = sp["stated"]
     def add(ok, t): out.append({"ok": ok, "text": t})
-    if sp["stated"]["font"]:
+    if st["font"]:
         bad = {f: w for f, w in fonts.items() if not _is(f, sp["font"])}
-        add(not bad, f"All text is set in {sp['font']}, including tables, headers and footers." if not bad else "Other fonts: " + "; ".join(f"{f} in {', '.join(sorted(w))}" for f, w in bad.items()) + ".")
-    if sp["stated"]["size"]:
-        lim = lambda w: min({"tables": sp["table_size"], "headers": sp["header_size"], "footers": sp["header_size"]}.get(x, sp["size"]) for x in w)
-        bad = {s: w for s, w in sizes.items() if s < lim(w)}
-        add(not bad, f"Nothing is set smaller than {sp['size']}-point." if not bad and not sp["exceptions"] else "Text sizes are within what the solicitation allows." if not bad else "Smaller text: " + "; ".join(f"{s:g}-point in {', '.join(sorted(w))}" for s, w in sorted(bad.items())) + ".")
+        add(not bad, f"All proposal text is set in {sp['font']}, including tables, headers and footers." if not bad else "Other fonts: " + "; ".join(f"{f} in {' and '.join(sorted(w))}" for f, w in bad.items()) + ".")
+    if st["size"]:
+        lim = lambda x: {"tables": sp["table_size"], "headers": sp["header_size"], "footers": sp["header_size"]}.get(x, sp["size"])
+        bad = {s: sorted(x for x in w if s < lim(x)) for s, w in sizes.items()}; bad = {s: w for s, w in bad.items() if w}
+        add(not bad, f"No proposal text is smaller than {sp['size']}-point." if not bad and not sp["exceptions"] else "Text sizes are within what the solicitation allows." if not bad else "Smaller text: " + "; ".join(f"{s:g}-point in {' and '.join(w)}" for s, w in sorted(bad.items())) + ".")
+    if st["spacing"]:
+        def ls(p):
+            v = p.paragraph_format.line_spacing; z = p.style
+            while v is None and z is not None: v = z.paragraph_format.line_spacing; z = z.base_style
+            return v if isinstance(v, float) else base.paragraph_format.line_spacing if v is None else None
+        got = {round(v, 2) for p in d.paragraphs if p.text.strip() and (p.style is None or p.style.name != NOTE_STYLE) and not p.style.name.startswith("Heading") for v in [ls(p)] if v}
+        if got: add(max(got) <= sp["spacing"] + .01 if sp["spacing"] == 1.0 else min(got) >= sp["spacing"] - .01, f"Line spacing is {'single' if got == {1.0} else 'double' if got == {2.0} else ', '.join(f'{x:g}' for x in sorted(got))}.")
+    xml = "".join(x._element.xml for s in d.sections for x in (s.footer, s.header))
+    num = bool(re.search(r"\bPAGE\b", re.sub(r"<[^>]+>", " ", xml))) or 'w:instr=" PAGE' in xml
+    add(True if num else None, "Pages are numbered in the footer." if num else "No page numbers were found in the header or footer.")
     mg = {round(x.inches, 2) for s in d.sections for x in (s.left_margin, s.right_margin, s.top_margin, s.bottom_margin)}
     add(min(mg) >= sp["margin"] - .01, f"Margins are {min(mg):g} inch{'es' if min(mg) != 1 else ''} on every side." if len(mg) == 1 else f"Margins range from {min(mg):g} to {max(mg):g} inches.")
-    return {"kind": "docx", "pages": None, "fonts": [{"name": f, "embedded": None} for f in sorted(fonts)], "sizes": sorted(sizes), "results": out, "substituted": False, "ok": all(r["ok"] for r in out)}
+    if notes[0]: out.append({"ok": None, "text": f"{notes[0]} ConstructBid draft note{'s' if notes[0] != 1 else ''} left out of these checks. They are removed from the final file."})
+    return {"kind": "docx", "pages": None, "draft_notes": notes[0], "manual": manual(sp, "docx"), "fonts": [{"name": f, "embedded": None} for f in sorted(fonts)], "sizes": sorted(sizes), "results": out, "substituted": False, "ok": all(r["ok"] is not False for r in out)}

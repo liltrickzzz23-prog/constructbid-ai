@@ -181,7 +181,7 @@ def test_volumes_can_be_separate_files_and_stages_stay_distinct():
     h = acct(); pid = _prop(h, ROOF_RFP, ROOF_RFP_TEXT); g = put(h, pid, package={"_docs": {"mode": "volumes"}})
     n = _names(client.get(f"/api/proposals/{pid}/package.zip", headers=h).content); assert sum("Volume" in x for x in n) == 3 and any("Cover letter" in x for x in n)
     st = {x["id"]: x["done"] for x in g["pack"]["stages"]}; assert set(st) == {"document", "package", "external", "submitted"} and not any(st.values())
-    client.post(f"/api/proposals/{pid}/submitted", headers=h, json={"submitted_at": T.isoformat()}); st = {x["id"]: x["done"] for x in get(h, pid)["pack"]["stages"]}
+    client.post(f"/api/proposals/{pid}/submitted", headers=h, json={"submitted_at": T.isoformat(), "acknowledge_open": True}); st = {x["id"]: x["done"] for x in get(h, pid)["pack"]["stages"]}
     assert st["submitted"] and not st["package"]                                                                                   # recorded, but still not described as a complete package
 
 # ---------------------------------------------------------------- consistency, wording, past performance
@@ -189,7 +189,7 @@ def _chk(a, **k): return [c["text"] for c in CK.checks({"answers": a, "sections"
 
 def test_schedule_and_lead_time_must_agree():
     base = {"duration": "95", "phases": "submittals and mobilization, 15 days; east wing roof, 35 days; west wing roof, 35 days; closeout, 10 days", "long_lead": "TPO membrane, about 4 weeks after submittal approval"}
-    t = _chk(base); assert len(t) == 1 and "around day 43" in t[0] and "starts on day 16" in t[0]                                   # the reported defect
+    t = _chk(base); assert len(t) == 1 and "starts on day 16" in t[0] and "28 days after submittal approval" in t[0] and "too late" in t[0]                                   # the reported defect
     assert _chk({**base, "lead_plan": "order early"}) == [] and _chk({**base, "phases": base["phases"].replace("15 days", "50 days"), "duration": "130"})[0].startswith("Your 130-day duration is longer than the 120")
     assert "without saying how long" in _chk({**base, "long_lead": "TPO membrane"})[0] and any("add up to 95" in x for x in _chk({**base, "duration": "100"}))
     assert any("gives a total of $10.00" in x for x in _chk({}, cover="Our total price is $10.00.", total=25.0))

@@ -99,7 +99,7 @@ def test_proposal_workflow_end_to_end():
     # record the external submission
     bad = client.post(f"/api/proposals/{p['id']}/submitted", headers=h, json={"submitted_at": (T + timedelta(days=2)).isoformat()})
     assert bad.status_code == 400
-    ok = client.post(f"/api/proposals/{p['id']}/submitted", headers=h, json={"submitted_at": T.isoformat(), "method": "Email", "ref": "Sent to CO"}).json()
+    ok = client.post(f"/api/proposals/{p['id']}/submitted", headers=h, json={"submitted_at": T.isoformat(), "method": "Email", "ref": "Sent to CO", "acknowledge_open": True}).json()
     assert ok["opportunity_status"] == "submitted"
     assert next(o for o in client.get("/api/opportunities", headers=h).json() if o["id"] == oid)["status"] == "submitted"
 

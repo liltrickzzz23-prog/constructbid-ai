@@ -114,6 +114,8 @@ def _opp_ctx(se, o, company_id):
     from app import sources as SRC
     SRC.requirement_sources(rv["req"], d); rv["origin"] = SRC.origin(d.get("source"))
     rv["agency_name"] = PR.agency_name(d.get("agency"))
+    from app import revisions as RV
+    rv["_snap"] = RV.snapshot(d, text, rv["req"], rv.get("sections_required"))
     return d, cd, rec, rv
 
 
@@ -139,8 +141,24 @@ def _doc_meta(se, company_id):
             for i, n, t, z, c, e in se.query(Document.id, Document.name, Document.file_type, func.length(Document.file_data), Document.category, Document.expires_on).filter(Document.company_id == company_id).all() if (z or 0) > 0}
 
 
-def _readiness(se, pd, req, cd, o, company_id):
-    pd = {**pd, "due_date": o.due_date, "_docs": _doc_meta(se, company_id)}
+def _tracked(se, p, o, rv):
+    """Open solicitation changes for this proposal. A draft from before change tracking starts being tracked now; if the
+    notice has newer versions than the draft, it says so instead of guessing what changed."""
+    from app import revisions as RV
+    if p.status == "submitted" and not p.baseline: return []
+    if not p.baseline:
+        p.baseline = rv["_snap"]; since = p.created_at.isoformat()[:10] if p.created_at else ""
+        later = [v for v in o.versions or [] if isinstance(v, dict) and (v.get("sam_posted_date") or "")[:10] > since]
+        if later: p.baseline = {**rv["_snap"], "_before_tracking": {"aspect": "attachments", "text": f"The version from when this draft was started ({since})", "sig": "before"}}
+        se.commit()
+    now = dict(rv["_snap"])
+    if "_before_tracking" in (p.baseline or {}): now["_before_tracking"] = {"aspect": "attachments", "text": "The notice was updated after this draft was started. ConstructBid wasn't tracking changes yet, so compare the current notice with your draft once.", "sig": "after"}
+    rv["_now"] = now
+    return RV.open_changes(p, now)
+
+
+def _readiness(se, pd, req, cd, o, company_id, changes=None):
+    pd = {**pd, "due_date": o.due_date, "_docs": _doc_meta(se, company_id), "_changes": changes or []}
     return G.readiness(pd, req, cd, _facts_text(se, company_id) + " " + _price_facts(pd), notice_text=o.description_text or o.scope or "")
 
 
@@ -226,7 +244,7 @@ def prop_create(d: PropCreate, request: Request):
         word = {"quote": "Quote", "sealed_bid": "Bid"}.get(kind, "Proposal")
         p = Proposal(id=_uid(), company_id=u["company_id"], opportunity_id=o.id, title=f"{word}: {o.title}"[:200], status="draft",
                      sections=G.plan(req, rv), forms=[{"name": i["text"], "have": False, "note": ""} for i in req["items"] if i["cat"] == "forms"],
-                     acks={"amendments": [], "attachments_read": False}, picks={"past_performance": [], "snippets": []}, req_hash=PR.requirement_hash(rv), version=1,
+                     acks={"amendments": [], "attachments_read": False}, picks={"past_performance": [], "snippets": []}, req_hash=PR.requirement_hash(rv), baseline=rv["_snap"], changes=[], submissions=[], version=1,
                      kind=kind, answers=_company_defaults(se, u["company_id"]), price_lines=[], signatures=[])
         se.add(p); se.commit()
         return prop2d(p)
@@ -242,16 +260,17 @@ def prop_get(pid: str, request: Request):
         od, cd, rec, rv = _opp_ctx(se, o, u["company_id"])
         out = prop2d(p)
         out["requirements"] = rv
-        out["requirements_changed"] = bool(p.req_hash) and PR.requirement_hash(rv) != p.req_hash
+        out["open_changes"] = _tracked(se, p, o, rv); out["change_history"] = list(reversed(p.changes or [])); out["submissions"] = p.submissions or []
+        out["requirements_changed"] = bool(out["open_changes"])
         facts_t = _facts_text(se, u["company_id"])
         out["review"] = PR.review(out, rv, cd, facts_t)
         lib = {"past_performance": [pp2d(x) for x in se.query(PastPerformance).filter(PastPerformance.company_id == u["company_id"]).all()],
                "snippets": [{"id": s.id, "title": s.title, "category": s.category} for s in se.query(ContentSnippet).filter(ContentSnippet.company_id == u["company_id"]).all()]}
         out["req"] = rv["req"]
         out["guidance"] = {s_["key"]: G.guidance(s_["key"], rv["req"], cd, out["answers"], out["picks"], lib, s_.get("title", "")) for s_ in out["sections"]}
-        out["readiness"] = _readiness(se, out, rv["req"], cd, o, u["company_id"])
+        out["readiness"] = _readiness(se, out, rv["req"], cd, o, u["company_id"], out["open_changes"])
         from app import package as PK, docfmt as DF, consistency as CK
-        dm = _doc_meta(se, u["company_id"]); rs = PK.rows(out, rv["req"], dm); sp = DF.spec(rv["req"])
+        dm = _doc_meta(se, u["company_id"]); rs = PK.rows({**out, "_changes": out["open_changes"]}, rv["req"], dm); sp = DF.spec(rv["req"])
         out["pack"] = {"rows": rs, "stages": PK.stages(out, out["readiness"], rs), "docs": PK.doc_choice(out), "library": [{"id": k, **v} for k, v in dm.items()],
                        "warnings": _pack_warnings(se, out, rs, u["company_id"]), "statuses": {k: v[0] for k, v in PK.STATUS.items()}}
         out["format"] = {"text": DF.describe(sp), "spec": {k: sp[k] for k in ("font", "size", "margin", "table_size", "header_size", "source", "stated", "limit")}, "estimate": DF.estimate(out, sp, len(rs))}
@@ -274,6 +293,13 @@ class PropSave(BaseModel):
     answers: Optional[dict] = None; price_lines: Optional[list[dict]] = None; signatures: Optional[list[str]] = None; package: Optional[dict] = None
 
 
+def _iso(s, past=False):
+    s = str(s or "")[:10]
+    try: d = date.fromisoformat(s)
+    except ValueError: return ""
+    return "" if past and d > date.today() else s                       # something not sent yet can't be recorded as sent
+
+
 def _clean_package(se, pk, company_id):
     """Only known statuses, and only files that belong to this company."""
     from app import package as PK
@@ -282,7 +308,7 @@ def _clean_package(se, pk, company_id):
         if k == "_docs" and isinstance(v, dict): out[k] = {"mode": v.get("mode") if v.get("mode") in ("one", "volumes", "none") else "one"}
         elif k == "_extra" and isinstance(v, list): out[k] = [{"id": re.sub(r"[^a-z0-9_]", "", str(x.get("id") or ""))[:30] or "x_" + _uid()[:6], "name": _clip(x.get("name"), 120) or "Supporting document"} for x in v[:20] if isinstance(x, dict)]
         elif re.fullmatch(r"[a-z0-9_]{2,60}", str(k)) and isinstance(v, dict):
-            out[k] = {"status": v.get("status") if v.get("status") in PK.SETTABLE else None, "note": _clip(v.get("note"), 300), "include": v.get("include", True) is not False,
+            out[k] = {"status": v.get("status") if v.get("status") in PK.SETTABLE else None, "note": _clip(v.get("note"), 300), "method": _clip(v.get("method"), 80), "by": _iso(v.get("by")), "sent_on": _iso(v.get("sent_on"), past=True), "ref": _clip(v.get("ref"), 120), "include": v.get("include", True) is not False,
                       "files": [f for f in (v.get("files") or [])[:10] if f in mine]}
     return out
 
@@ -354,12 +380,13 @@ def prop_save(pid: str, d: PropSave, request: Request):
                 o = _own_opp(se, p.opportunity_id, u["company_id"]); od, cd, rec, rv = _opp_ctx(se, o, u["company_id"])
                 cur = prop2d(p, False)
                 if d.sections is not None: cur["sections"] = p.sections
-                rd = _readiness(se, cur, rv["req"], cd, o, u["company_id"])
+                rd = _readiness(se, cur, rv["req"], cd, o, u["company_id"], _tracked(se, p, o, rv))
                 if not rd["ready"]: raise HTTPException(409, f"Not ready: {rd['blocking']} item(s) on the readiness list still need you.")
             p.status = d.status
         p.version = (p.version or 1) + 1; p.updated_at = datetime.utcnow()
         old = se.query(ProposalVersion).filter(ProposalVersion.proposal_id == p.id).order_by(ProposalVersion.created_at.desc()).offset(50).all()
-        for v in old: se.delete(v)
+        for v in old:
+            if not (v.note or "").startswith("As recorded submitted"): se.delete(v)
         se.commit()
         return {"ok": True, "version": p.version, "versioned": changed, "progress": PR.section_progress(prop2d(p, False))}
     finally: se.close()
@@ -560,8 +587,28 @@ def prop_restore(pid: str, d: RestoreReq, request: Request):
     finally: se.close()
 
 
+class SettleReq(BaseModel):
+    ids: list[str]; note: Optional[str] = ""; version: int
+
+
+@router.post("/api/proposals/{pid}/changes")
+def prop_settle(pid: str, d: SettleReq, request: Request):
+    """The contractor says these solicitation changes are handled. Text, prices and files are never altered here."""
+    from app import revisions as RV
+    u = _M().gu(request); se = _se()
+    try:
+        p = _own_prop(se, pid, u["company_id"]); o = _own_opp(se, p.opportunity_id, u["company_id"])
+        if d.version != (p.version or 1): raise HTTPException(409, "This proposal was changed in another window. Reload to see the latest version; your text is still in this window.")
+        od, cd, rec, rv = _opp_ctx(se, o, u["company_id"]); _tracked(se, p, o, rv)
+        done = RV.settle(p, rv["_now"], set(d.ids[:200]), d.note or "", u["user_id"])
+        if not done: raise HTTPException(409, "That change isn't open any more. Reload to see the current list.")
+        p.version = (p.version or 1) + 1; p.updated_at = datetime.utcnow(); se.commit()
+        return {"ok": True, "version": p.version, "handled": len(done), "open": len(RV.open_changes(p, rv["_now"]))}
+    finally: se.close()
+
+
 class SubmitReq(BaseModel):
-    submitted_at: str; method: Optional[str] = ""; ref: Optional[str] = ""
+    submitted_at: str; method: Optional[str] = ""; ref: Optional[str] = ""; acknowledge_open: Optional[bool] = False
 
 
 @router.post("/api/proposals/{pid}/submitted")
@@ -572,6 +619,14 @@ def prop_submitted(pid: str, d: SubmitReq, request: Request):
         p = _own_prop(se, pid, u["company_id"]); o = _own_opp(se, p.opportunity_id, u["company_id"])
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d.submitted_at or ""): raise HTTPException(400, "Enter the date you submitted it")
         if d.submitted_at > date.today().isoformat(): raise HTTPException(400, "The submission date can't be in the future")
+        od, cd, rec, rv = _opp_ctx(se, o, u["company_id"]); ch = _tracked(se, p, o, rv)
+        rd = _readiness(se, prop2d(p, False), rv["req"], cd, o, u["company_id"], ch); left = [i["text"][:240] for g in rd["groups"] if g["mandatory"] for i in g["items"]]
+        if left and not d.acknowledge_open:
+            raise HTTPException(409, {"code": "open_items", "count": len(left), "items": left[:12], "message": f"{len(left)} item{'s are' if len(left) != 1 else ' is'} still open here. You can record the submission anyway; the open items are saved with the record."})
+        from app.database import ProposalVersion
+        se.add(ProposalVersion(id=_uid(), proposal_id=p.id, company_id=p.company_id, version=p.version or 1, sections=p.sections or [], note=f"As recorded submitted on {d.submitted_at}"))
+        p.submissions = (p.submissions or []) + [{"submitted_at": d.submitted_at, "recorded_at": datetime.utcnow().isoformat(timespec="seconds"), "method": _clip(d.method, 120), "ref": _clip(d.ref, 240), "version": p.version or 1,
+                                                  "open_items": left[:40], "open_count": len(left), "total": G.price_total(p.price_lines or [])[0], "deadline": rv["_snap"]["deadline"]["text"]}]
         p.status = "submitted"; p.submitted_at = d.submitted_at; p.submission_method = _clip(d.method, 120); p.submission_ref = _clip(d.ref, 240); p.updated_at = datetime.utcnow()
         o.status = "submitted"; o.submitted_at = d.submitted_at
         if d.ref and not o.submission_ref: o.submission_ref = _clip(d.ref, 240)
@@ -593,9 +648,9 @@ def prop_delete(pid: str, request: Request):
 def _export_ctx(se, pid, company_id):
     p = _own_prop(se, pid, company_id); o = _own_opp(se, p.opportunity_id, company_id)
     od, cd, rec, rv = _opp_ctx(se, o, company_id)
-    pd = prop2d(p, False); from app import package as PK
+    ch = _tracked(se, p, o, rv); pd = {**prop2d(p, False), "_changes": ch}; from app import package as PK
     rv["_docs"] = PK.rows(pd, rv["req"], _doc_meta(se, company_id))
-    return pd, rv, cd, _readiness(se, pd, rv["req"], cd, o, company_id)
+    return pd, rv, cd, _readiness(se, pd, rv["req"], cd, o, company_id, ch)
 
 
 def _fname(t, ext, final=False):
@@ -669,7 +724,7 @@ def prop_check_file(pid: str, d: FileCheck, request: Request):
         except HTTPException: raise
         except Exception: raise HTTPException(422, "We couldn't read that file. It may be damaged or password protected.")
         lim = sp.get("limit")
-        if lim and out["pages"]: out["results"].append({"ok": out["pages"] <= lim["pages"], "text": f"{out['pages']} page{'s' if out['pages'] != 1 else ''} in this file. The solicitation's limit is {lim['pages']}" + (" for the whole document." if lim["scope"] == "all" else f" for the {lim['scope'].replace('_', ' ')} volume, so count only those pages.")})
+        if lim and out["pages"]: out["results"].append({"ok": out["pages"] <= lim["pages"], "text": f"{out['pages']} page{'s' if out['pages'] != 1 else ''} in this file. The solicitation's limit is {lim['pages']}" + (" for the whole document." if lim["scope"] == "all" else f" for the {lim['scope'].replace('_', ' ')} volume, so count only those pages.")}); out["ok"] = all(r["ok"] is not False for r in out["results"])
         return out
     finally: se.close()
 

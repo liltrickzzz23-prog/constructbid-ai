@@ -130,7 +130,8 @@ def test_every_kind_with_fictional_data():
 
 def test_eastern_time_dst_missing_and_stale_dates():
     assert N._time("2027-03-15T14:00:00-04:00") == "2:00 PM ET" and N._time("2027-03-12T14:00:00-05:00") == "2:00 PM ET"   # both sides of the March 14 change
-    assert N._time("2027-03-15T14:00:00-07:00") == "2:00 PM MT" and "as the notice states" in N._time("2027-03-15T14:00:00")
+    # -07:00 on March 15 is Pacific daylight time (clocks changed March 14); the same offset in January is Mountain
+    assert N._time("2027-03-15T14:00:00-07:00") == "2:00 PM PT" and N._time("2027-01-15T14:00:00-07:00") == "2:00 PM MT" and "not stated" in N._time("2027-03-15T14:00:00")
     h, cid = _acct()
     nodate = _opp(h, "No deadline published (fictional)", 5)
     _edit(nodate, due_date="", response_deadline_raw="")
