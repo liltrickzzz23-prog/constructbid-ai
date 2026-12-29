@@ -50,6 +50,10 @@ SOL_STAGES = [("access", r"base access|badg(?:e|ing)|security (?:escort|clearanc
               ("design", r"design[- ]build|shop drawings?|engineered drawings?|stamped", "design or shop drawings"), ("inspection", r"test and balance|\bTAB\b|final inspection|pre-?final", "testing or inspection"), ("closeout", r"as-?built|O&M manuals?|operation and maintenance manuals?|close-?out", "closeout documents"), ("permit", r"\bpermits?\b", "permits"), ("outage", r"(?:utility|power|water|service) (?:outage|shut-?down|interruption)", "utility outages")]
 
 
+_SEASON = r"summer|winter|spring break|school (?:year|break|holiday|is out)|when school|semester|academic|heating season|cooling season|off[- ]season"
+CALENDAR = re.compile(r"[^.]*\b(?:(?:during|within|over|limited to|only in) (?:the )?(?:summer|winter|spring)(?: break| recess| months| season)?|(?:while|when) (?:school|classes) (?:is|are) (?:not in session|out)|(?:outside|before|after) (?:the )?(?:school year|heating season|cooling season))\b[^.]*\.?", re.I)
+
+
 def uncovered(A, sol_text=""):
     """Activities the solicitation names that the contractor's schedule answers never mention. No duration is suggested."""
     mine = " ".join(str(A.get(k) or "") for k in ("phases", "long_lead", "lead_plan", "before_work")); same = dict(STAGE)
@@ -103,6 +107,11 @@ def analyze(A, sol_text=""):
             F.append({"kind": "order_" + ka + kb, "level": "open", "field": "phases", "text": f"\u201c{a}\u201d is listed before \u201c{b}\u201d. Check the order of your phases, or confirm that it's right."})
     late = [t["name"] for t in T if not t["days"]]
     if T and late and len(late) < len(T): F.append({"kind": "nodur", "level": "note", "field": "phases", "text": "No duration for " + ", ".join(f"\u201c{x}\u201d" for x in late[:3]) + ", so days after it can't be worked out."})
+    cal = CALENDAR.search(" ".join((sol_text or "").split())); words = " ".join(str(A.get(k) or "") for k in ("phases", "lead_plan", "before_work", "long_lead"))
+    if cal and T and not re.search(_SEASON, words, re.I):
+        F.append({"kind": "calendar", "level": "open", "field": "before_work", "text": f"The solicitation limits when the work can happen: \u201c{cal.group(0).strip()[:200]}\u201d. Your schedule counts days from notice to proceed and doesn't say how they fit. Add it to what has to happen before you start, or to your phases."})
+    end = T[-1]["start"] + T[-1]["days"] - 1 if T and T[-1]["start"] and T[-1]["days"] else 0; allow = re.search(r"(\d{2,4})\s*(?:\(\d+\)\s*)?calendar days", sol_text or "", re.I)
+    if end and allow and end == int(allow.group(1)): F.append({"kind": "noslack", "level": "note", "field": "phases", "text": f"Your phases use all {end} days allowed. There is no room for a late delivery or bad weather."})
     un = uncovered(A, sol_text)
     if un: F.append({"kind": "uncovered", "level": "note", "field": "phases", "text": "The solicitation mentions " + (", ".join(un[:-1]) + " and " + un[-1] if len(un) > 1 else un[0]) + ", but your schedule answers don't. Say where " + ("they fit" if len(un) > 1 else "it fits") + ", or that " + ("they don't" if len(un) > 1 else "it doesn't") + " affect your days."})
     return {"items": rows, "phases": T, "findings": F, "review_stated": stated, "uncovered": un}

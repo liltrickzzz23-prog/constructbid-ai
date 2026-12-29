@@ -55,3 +55,9 @@ def test_a_requirement_about_insurance_is_not_taken_for_a_claim_about_the_compan
     import inspect; f = G.check_claims if hasattr(G, "check_claims") else next(v for k, v in vars(G).items() if callable(v) and k.startswith("claim"))
     n = inspect.signature(f).parameters; a = {k: v for k, v in kw.items() if k in n}
     assert not [x for x in f(f"- {q}: see \u201cForms\u201d.", **a) if x["kind"] == "insurance"] and [x for x in f("We carry general liability coverage of $5,000,000.", **a) if not x["supported"]]
+
+def test_a_calendar_limit_must_be_answered_and_a_full_schedule_is_pointed_out():
+    A = {"phases": "submittals, 20 days; boiler installation, 70 days"}; T = "Work shall be completed during the summer break. The period of performance is 90 calendar days after notice to proceed."
+    k = {f["kind"]: f for f in SC.analyze(A, T)["findings"]}; assert k["calendar"]["level"] == "open" and "summer break" in k["calendar"]["text"] and k["noslack"]["level"] == "note"
+    assert "calendar" not in {f["kind"] for f in SC.analyze({**A, "before_work": "notice to proceed timed for the summer break"}, T)["findings"]}
+    assert not {"calendar", "noslack"} & {f["kind"] for f in SC.analyze({"phases": "submittals, 20 days; roof, 40 days"}, "120 calendar days after notice to proceed. Submit the summer training report.")["findings"]}
