@@ -10,7 +10,7 @@ subtitle: "22 original profiles, 54 regional companies, expiring contracts and W
 3. **Full text did find more subcontracting leads**, mostly for the nationwide mechanical company (7 to 54 a month).
 4. **Contract value is still 0%.** The government doesn't publish it in this data. A price range appears in the text of 0 to 60% of notices, usually under 25%. **Unknown value isn't a mismatch**, and the app treats the two differently.
 5. **Best regional customers:** multi-trade companies in Maryland, DC and Northern Virginia (9 to 11 strong a month), then general contractors there (3 to 4), then HVAC and mechanical companies in Hampton Roads and North Carolina (3 to 4).
-6. **Bonding capacity made no difference** to any count from $500,000 to $10 million, because almost no notice states a value to compare it with. That's a limit of the data, not proof that bonding doesn't matter.
+6. **Bonding capacity made almost no difference.** From $500,000 to $10 million, only one or two companies' counts moved at all, because almost no notice states a value to compare it with. That's a limit of the data, not proof that bonding doesn't matter.
 
 # How it was measured
 
@@ -95,7 +95,7 @@ Strong matches a month, those worth reviewing, and the longest gap in days.
 | Bonding of $500,000 or $10 million | 3.0 | 3.3 | 1.7 | 1.0 | 6.3 | 1.7 |
 | Works nationwide | 22.0 | 27.1 | 20.4 | 11.4 | 96.9 | 22.0 |
 
-**In order of effect:** how far they travel, how many trades they really do, then a veteran certification. HUBZone and 8(a) added almost nothing in these three months. Variations were run for @@VARN@@ of the 54 companies before the time limit; the rest are not estimated.
+**In order of effect:** how far they travel, how many trades they really do, then a veteran certification. HUBZone and 8(a) added almost nothing in these three months. Variations were run for 31 of the 54 companies (all of Hampton Roads, Richmond and Northern Virginia, and four in DC) before the time limit; the rest are not estimated.
 
 ## Who can get steady value without a pretend nationwide area
 
