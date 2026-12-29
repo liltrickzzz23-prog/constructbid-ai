@@ -192,10 +192,12 @@ class UI:
             for k, v in l.items(): self.pg.fill(f'[data-pl="{i}"][data-plk="{k}"]', v); self.eff.add("Price fields", 1, len(v.split()))
         self.save()
     def status(self, iid, v, note=None):
-        self.pg.select_option(f'[data-pkst="{iid}"]', v); self.pg.wait_for_timeout(1300); self.eff.add("Package steps")
+        self.pg.select_option(f'[data-pkst="{iid}"]', v); self.pg.wait_for_timeout(300); self.pg.wait_for_function("() => !P.pdraft.dirty && !P.psaving", timeout=60000); self.pg.wait_for_timeout(900); self.eff.add("Package steps")
         if note: self.pg.fill(f'[data-pknote="{iid}"]', note); self.pg.dispatch_event(f'[data-pknote="{iid}"]', "change"); self.pg.wait_for_timeout(1300); self.eff.add("Package steps", 1, len(note.split()))
     def attach(self, iid, name, data):
-        self.pg.set_input_files(f'[data-pkfile="{iid}"]', {"name": name, "mimeType": "application/pdf", "buffer": data}); self.pg.wait_for_timeout(1900); self.eff.add("Files attached")
+        n = self.pg.evaluate("i => ((P.pdraft.package||{})[i]||{files:[]}).files.length", iid)
+        with self.pg.expect_file_chooser() as fc: self.pg.click(f'label:has([data-pkfile="{iid}"])')      # the way a person does it: the page may refresh while the file window is open
+        fc.value.set_files({"name": name, "mimeType": "application/pdf", "buffer": data}); self.pg.wait_for_function("a => ((P.pdraft.package||{})[a[0]]||{files:[]}).files.length > a[1] && !P.pdraft.dirty && !P.psaving", arg=[iid, n], timeout=60000); self.pg.wait_for_timeout(500); self.eff.add("Files attached")
     def package(self, final, name):
         with self.pg.expect_download(timeout=30000) as dl: self.pg.click(f'[data-ppack="{1 if final else 0}"]')
         path = os.path.join(self.out, name); dl.value.save_as(path); log("package", name, os.path.getsize(path), "bytes"); return path

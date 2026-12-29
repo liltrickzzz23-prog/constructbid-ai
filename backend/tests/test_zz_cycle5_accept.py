@@ -52,3 +52,17 @@ def test_forms_and_files_survive_a_background_refresh_and_a_reload_after_signup_
         q.fill("input[name=name]", "Test"); q.fill("input[name=company]", "Reload Co (fictional)"); q.fill("input[name=email]", "reload-1@example.com"); q.fill("#suPw", "Accept-12345x"); q.click("#signupForm button.btn.primary"); q.wait_for_selector(".obwrap h2", timeout=30000)
         assert "/check" not in q.url; q.reload(); q.wait_for_selector(".obwrap h2", timeout=30000)
         assert not errs, errs; b.close()
+
+
+def test_market_check_counts_only_what_a_full_reading_would_count(monkeypatch):
+    """The quick area check must never change an answer: compare with reading every notice in full."""
+    from datetime import date, timedelta
+    from app import coverage as C
+    T = date(2026, 12, 10); N = []
+    for i, (t, st, na, ds) in enumerate([("Replace Roof, Building 5", "VA", "238160", ""), ("Repair Roof, Fort Example, Maryland", "", "238160", ""), ("Roof Repair", "", "238160", "Work will be performed at Richmond, Virginia."), ("Roof Replacement", "TX", "238160", ""),
+            ("Roof Repair at Ramstein Air Base", "", "238160", ""), ("Reroof Hangar 3", "", "238160", ""), ("Replace HVAC Unit", "NC", "238220", ""), ("Roof Repair Sites in Virginia and Texas", "", "238160", ""), ("Construct Clinic", "VA", "236220", "")]):
+        N.append([{"title": t, "pop_state": st, "naics": na, "_desc": ds, "sam_type": "Solicitation", "sam_posted_date": (T - timedelta(days=5 + i)).isoformat(), "due_date": (T + timedelta(days=20 - 4 * i)).isoformat(), "sam_active": "Yes", "set_aside": "", "agency": "Example"}])
+    m = {"history_from": "2026-01-01", "built": "x"}; asks = [dict(trades=["roofing"], states=["VA"]), dict(trades=["roofing", "hvac"], states=["MD", "NC"]), dict(trades=["roofing"], states=[], nationwide=True), dict(trades=["general"], states=["VA", "TX"])]
+    copy = lambda: [[dict(n) for n in g] for g in N]; quick = [C.assess(copy(), m, a, today=T) for a in asks]
+    monkeypatch.setattr(C, "place", lambda n, t: tuple(C.GEO.STATE_ADJ)); full = [C.assess(copy(), m, a, today=T) for a in asks]
+    assert quick == full and quick[0]["windows"]["90"]["strong"] >= 2

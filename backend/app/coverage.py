@@ -19,7 +19,8 @@ from app import recommend as REC, trades as TR, sync as SYNC, ingest as ING, geo
 POOL_DAYS = 95
 CACHE_SECONDS = 6 * 3600
 _cache = {"at": 0.0, "pool": None, "meta": None}
-_lock = threading.Lock()
+_lock = threading.Lock(); _busy = threading.Lock()
+_results = {}                       # answers already worked out from the current copy of the notices
 
 # What a prospect can pick. NAICS codes are filled in from the trades (SBA/NAICS manual codes for each trade).
 TRADE_NAICS = {"general": ["236220", "236210", "236118"], "renovation": ["236220"], "newbuild": ["236220"], "hvac": ["238220"], "plumbing": ["238220"],
@@ -86,11 +87,40 @@ def build_pool(se, today=None):
             "history_from": hist_from.isoformat(), "archive_from": archive_from, "first_stored": first_stored.isoformat() if first_stored else None}
     return procs, meta
 
+def _rebuild(se):
+    p, m = build_pool(se); _cache["pool"], _cache["meta"] = p, m; _cache["at"] = time.time(); _results.clear()
+
+def _refresh_later():
+    """Rebuild while visitors keep getting the copy they have. Only one rebuild at a time."""
+    if not _busy.acquire(blocking=False): return
+    def go():
+        from app import database as D
+        se = None
+        try: se = D.SessionLocal(); _rebuild(se)
+        except Exception as e: print("[COVERAGE] refresh failed", type(e).__name__, flush=True); _cache["at"] = time.time() - CACHE_SECONDS + 600     # try again in ten minutes
+        finally:
+            if se: se.close()
+            _busy.release()
+    threading.Thread(target=go, daemon=True).start()
+
 def get_pool(se, force=False):
-    with _lock:
-        if force or _cache["pool"] is None or time.time() - _cache["at"] > CACHE_SECONDS:
-            _cache["pool"], _cache["meta"] = build_pool(se); _cache["at"] = time.time()
+    if not force and _cache["pool"] is not None:
+        if time.time() - _cache["at"] > CACHE_SECONDS: _refresh_later()
         return _cache["pool"], _cache["meta"]
+    with _lock:
+        if force or _cache["pool"] is None: _rebuild(se)
+        return _cache["pool"], _cache["meta"]
+
+def place(n, today):
+    """Every state the notice's work could be in, or None when it is abroad. The same reading recommend() does, kept
+    with the notice because it doesn't depend on who is asking."""
+    if "_place" not in n:
+        st, foreign, _, many = REC.locate(_opp(n, today), n.get("_desc") or "", None); n["_place"] = None if foreign else tuple(many or ([st] if st else []))
+    return n["_place"]
+
+def _scope(n):
+    if "_scope" not in n: n["_scope"] = TR.notice_scope({"title": n.get("title"), "naics": n.get("naics")}, "")
+    return n["_scope"]
 
 def profile_from(inp):
     """Clean a prospect's answers into the company profile shape recommend() uses."""
@@ -130,25 +160,37 @@ def _d(s):
     except ValueError: return None
 
 def assess(procs, meta, inp, today=None):
-    today = today or date.today()
-    cd, trades = profile_from(inp)
+    import json as _j
+    cd, trades = profile_from(inp); day = today or date.today()
+    k = _j.dumps([cd, trades, bool(inp.get("nationwide")), day.isoformat(), meta.get("built")], sort_keys=True, default=str)
+    if k not in _results or procs is not _cache["pool"]:
+        out = _assess(procs, meta, inp, cd, trades, day)
+        if procs is not _cache["pool"]: return out
+        if len(_results) > 300: _results.clear()
+        _results[k] = out
+    return _j.loads(_j.dumps(_results[k], default=str))
+
+def _assess(procs, meta, inp, cd, trades, today):
     if not trades and not cd["services"]: return {"error": "Pick at least one trade."}
     if not cd["regions"]: return {"error": "Pick the states you work in, or choose nationwide."}
     ct = {k for k, v in TR.company_trades(cd).items() if v[0] == "service"}
-    found = []
+    found = []; anywhere = GEO.is_nationwide(cd)
     for grp in procs:
         n = grp[-1]
         by_naics = SYNC._naics_match(n.get("naics") or "", cd["naics"])
-        prim, _, src = TR.notice_scope({"title": n.get("title"), "naics": n.get("naics")}, "")
+        prim, _, src = _scope(n)
         by_trade = src.startswith("the title") and bool(prim) and TR.title_covers(ct, prim)
         if not (by_naics or by_trade): continue
         first = _d(grp[0].get("sam_posted_date")); last = _d(n.get("sam_posted_date"))
         if not first or not last or first > today: continue
+        if not anywhere:                      # only work in the contractor's own states is ever counted, so nothing else needs the full reading
+            pl = place(n, today)
+            if not pl or not any(GEO.geo_class(x, cd) == "in_area" for x in pl): continue
         then = ENGINE.recommend(_opp(n, last), cd, text=n.get("_desc") or "", today=last)     # as it looked when posted
         t_then = _tier(then, cd)
-        now = ENGINE.recommend(_opp(n, today), cd, text=n.get("_desc") or "", today=today)    # as it stands today (same pipeline as the app)
-        t_now = _tier(now, cd); open_now = t_now in ("strong", "review") and now["key"] != "closed" and ING.is_open(_opp(n, today), today) is not False \
-            and (not n.get("due_date") or (_d(n.get("due_date")) or today) >= today) and (n.get("sam_active") or "").lower() != "no"
+        may = (not n.get("due_date") or (_d(n.get("due_date")) or today) >= today) and (n.get("sam_active") or "").lower() != "no" and ING.is_open(_opp(n, today), today) is not False
+        now = ENGINE.recommend(_opp(n, today), cd, text=n.get("_desc") or "", today=today) if may else None    # as it stands today (same pipeline as the app)
+        t_now = _tier(now, cd) if may else None; open_now = may and t_now in ("strong", "review") and now["key"] != "closed"
         if not t_then and not open_now: continue
         found.append({"first": first, "tier": t_then, "open_now": bool(open_now), "now_tier": t_now, "n": n, "r": now if open_now else then, "versions": len(grp)})
     hist_from = _d(meta.get("history_from")) or today

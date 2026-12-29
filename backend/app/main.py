@@ -573,9 +573,13 @@ async def match_one_company(cid,trigger):
     try:
         c=se.get(Company,cid)
         new=SYNC.uncovered_naics(se,(c.naics or []) if c else [])
+        await run_matching(se,trigger=trigger,company_ids={cid})        # what is already stored shows right away; fetching other codes can take a minute
         if new:
-            se.close();await SYNC.run_extract_sync("naics_added",add_naics=new);se=SessionLocal()
-        await run_matching(se,trigger=trigger,company_ids={cid})
+            se.close();r=await SYNC.run_extract_sync("naics_added",add_naics=new);se=SessionLocal()
+            if (r or {}).get("status")!="failed":
+                cs=se.get(CompanySync,cid)
+                if cs and cs.first_matched_at:cs.paused_since=datetime.utcnow();se.commit()      # the second pass is part of the same setup: silent, and over everything stored
+                await run_matching(se,trigger=trigger,company_ids={cid})
     except Exception as e:print(f"[SYNC] {trigger} for {cid} failed: {e}")
     finally:se.close()
 async def maybe_send_digest(se,comp,cd):
@@ -620,6 +624,9 @@ async def lifespan(app):
     try:await EMAIL.ensure_webhook()   # registers this environment's Resend delivery webhook once; secret fetched at runtime, never logged
     except Exception as e:print(f"[EMAIL] webhook setup: {type(e).__name__}")
     print(f"[EMAIL] customer email mode at startup: {EMAIL.mode()}")
+    if not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("SKIP_BACKGROUND_MATCH")!="1":
+        from app import coverage as COV
+        COV._refresh_later()   # the market check's copy of the notices is ready before the first visitor asks
     if not(background_jobs_enabled() or os.environ.get("SYNC_SCHEDULER","")=="1"):
         print("[BG] Background jobs disabled for this environment");yield;return
     task=asyncio.create_task(ar_loop());yield;task.cancel()

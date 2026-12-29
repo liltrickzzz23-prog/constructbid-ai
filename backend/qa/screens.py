@@ -86,7 +86,7 @@ try:
                     # the last thing on a page must not sit under the fixed bar at the bottom of a phone
                     for v in ("opps", "company", "settings", "library"):
                         pg.evaluate(f"() => go('{v}')"); pg.wait_for_timeout(700); pg.evaluate("() => scrollTo(0, document.documentElement.scrollHeight)"); pg.wait_for_timeout(200)
-                        hid = pg.evaluate("() => { const n=document.querySelector('nav.tabbar'); if(!n||!n.offsetHeight) return 0; const top=n.getBoundingClientRect().top; const b=[...document.querySelectorAll('main button, main input, main a')].filter(e=>e.offsetHeight&&!e.closest('nav,.savebar,[class*=sticky]')&&getComputedStyle(e).position!=='fixed'); return Math.max(0,...b.map(e=>e.getBoundingClientRect().bottom-top)) }")
+                        hid = pg.evaluate("() => { const n=document.querySelector('nav.tabbar'); if(!n||!n.offsetHeight) return 0; const top=n.getBoundingClientRect().top; const b=[...document.querySelectorAll('main button, main input, main a')].filter(e=>e.offsetHeight&&!e.closest('details:not([open])')&&!e.closest('nav,.savebar,[class*=sticky]')&&getComputedStyle(e).position!=='fixed'); return Math.max(0,...b.map(e=>e.getBoundingClientRect().bottom-top)) }")
                         if hid > 0: BAD.append((f"{v}-{t}", {"under the bottom bar": hid}))
                     ids = pg.evaluate("() => OPPS().filter(x=>!x.closed).slice(0,3).map(x=>x.id)"); pg.evaluate("a => { a.forEach(i=>toggleCmp(i)); go('compare') }", ids); pg.wait_for_timeout(900); shot(pg, f"compare-{t}"); pg.evaluate("a => a.forEach(i=>toggleCmp(i))", ids)
                     for nm, title in (("part", "Building 70"), ("done", "Outpatient Clinic")):
