@@ -19,6 +19,12 @@ from app.database import init_db
 init_db()
 client = TestClient(m.app)
 
+
+@pytest.fixture(autouse=True)
+def ai_on(monkeypatch):
+    """AI is off unless switched on. These tests are about it being on, with a stand-in for the provider."""
+    monkeypatch.setenv("AI_ENABLED", "1")
+
 GENERAL_CO = {"naics": ["238220"], "certifications": [], "regions": ["VA"],
               "services": ["HVAC repair", "plumbing"], "bonding_capacity": 2_000_000}
 CEMETERY_CO = {**GENERAL_CO, "services": ["cemetery maintenance", "grounds"]}

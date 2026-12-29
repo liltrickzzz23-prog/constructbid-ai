@@ -305,6 +305,7 @@ QUESTIONS = {
                    Q("changes", "How do you handle questions, changes and problems found on site?", False, "proposal", "Example: written RFI the same day; no extra work until the contracting officer approves it.")],
     "staffing": [Q("pm_name", "Project manager: name and relevant experience.", False, "proposal", "Name a real person. Include years, similar jobs and role on them."),
                  Q("super_name", "Site superintendent: name and relevant experience.", False, "proposal"),
+                 Q("super_full", "Will the superintendent be on site full time while work is in progress?", False, "proposal", "Many solicitations require it. Only say yes if you have priced it that way.", "yesno"),
                  Q("quals", "Licenses, training or certificates these people actually hold.", False, "proposal", "Example: superintendent holds OSHA 30, card dated 2025. Leave blank if you can't show the card."),
                  Q("staff_status", "Are these people already on your payroll?", False, "proposal", "Evaluators may ask. A person who hasn't agreed yet must be shown as proposed.", "staffstatus"),
                  Q("crew", "Crew size at peak.", False, "proposal", "", "number"),
@@ -434,7 +435,7 @@ def plan(req, rv_old=None):
         # the solicitation's volumes keep their order; the cover letter goes first and narrative sections sit inside the technical volume
         vol = [x for x in out if x["origin"] == "solicitation"]; std = [x for x in out if x["origin"] != "solicitation"]
         tech = next((v for v in vol if base_key(v["key"], v["title"]) == "technical"), None)
-        cover = [x for x in std if x["key"] == "cover"]; inner = [x for x in std if x["key"] in ("overview", "understanding", "schedule", "staffing", "management", "quality", "safety", "subcontracting")]
+        cover = [x for x in std if x["key"] == "cover"]; NARR = ("understanding", "schedule", "staffing", "management", "quality", "safety", "subcontracting", "overview"); inner = sorted([x for x in std if x["key"] in NARR], key=lambda x: NARR.index(x["key"]))
         rest = [x for x in std if x not in cover and x not in inner]
         for x in inner:
             if tech: x["parent"] = tech["key"]
@@ -689,6 +690,14 @@ def target(i, sections):
 def set_aside_text(t): return re.sub(r"\s*\((?:FAR|DFARS)[^)]*\)|\. Only eligible firms may submit\.?", "", t).rstrip(".")
 
 
+def _whole(s, n=260):
+    """A requirement in its own words, ended at a sentence or a clause. Never cut in the middle with dots."""
+    s = " ".join((s or "").split())
+    if len(s) <= n: return s
+    c = s[:n]; k = max(c.rfind(". "), c.rfind("; ")); k = k if k > 40 else c.rfind(", ")
+    return c[:k] if k > 40 else c.rsplit(" ", 1)[0]
+
+
 PACK_REF = "see the table of forms and documents"
 _COMMON = {"shall", "must", "will", "contractor", "offeror", "offerors", "government", "provide", "include", "required", "require", "requires", "requirement", "proposal", "proposals", "quote", "quotes", "submit", "submitted", "accordance", "statement",
            "solicitation", "contract", "their", "these", "those", "which", "with", "from", "that", "this", "have", "been", "each", "other", "under", "within", "before", "after", "than", "into", "work", "project", "projects", "minimum", "least", "days", "calendar", "ensure", "services", "necessary", "section"}
@@ -721,12 +730,20 @@ def matrix(req, sections, elig=None):
             else: out.append((i["text"].rstrip("."), i["quote"], "[[CONFIRM: your SAM.gov registration is active]]", "separate"))
             continue
         t = target(i, sections); label = _scope_line(i["quote"]) if i["cat"] == "technical" and not i["id"].startswith("constraint_") else i["text"].rstrip(".")
-        if i["cat"] in ("formatting", "page_limits", "experience", "bonding"): label = _shorten(i["quote"], 120)
-        if i["id"].startswith("constraint_"): label = f"{COND.get(i['text'].rstrip('.'), i['text'].rstrip('.'))}: {_shorten(i['quote'], 130)}"
-        label = label.rstrip(". ")
-        if label.lower() in seen: continue
-        seen.add(label.lower())
+        if i["cat"] in ("formatting", "page_limits", "experience", "bonding"): label = _whole(i["quote"])
+        if i["id"].startswith("constraint_"): label = f"{COND.get(i['text'].rstrip('.'), i['text'].rstrip('.'))}: {_whole(i['quote'])}"
+        label = label.rstrip(". "); same = re.sub(r"\W+", " ", (i["quote"] if i["id"].startswith("constraint_") else label).lower()).strip()
+        if same in seen: continue
+        seen.add(same)
+        if i["cat"] == "bonding" and re.search(r"after award|upon award|following award|before (?:the )?notice to proceed", i["quote"] or "", re.I):
+            ov = next((s for s in sections or [] if s.get("included", True) and base_key(s["key"], s.get("title", "")) == "overview" and "bonding capacity" in (s.get("body") or "")), None)
+            out.append((label, i["quote"], "applies after award" + (f". Our bonding capacity is stated in \u201c{ov['title']}\u201d" if ov else ""), "separate")); continue
         if not t: out.append((label, i["quote"], "", "check")); continue
+        if t["tab"] == "work" and (i["id"].startswith("duty_") or i["cat"] == "technical") and not i["id"].startswith("constraint_"):
+            # the section that says the most about it, so the reader is sent to the answer and not to a likely heading
+            q = _stems(i["quote"]); cand = [s for s in sections if s.get("included", True) and base_key(s["key"], s.get("title", "")) not in ("compliance", "understanding", "cover", "quote_letter", "pricing", "acknowledgments", "documents", "overview")]
+            hit = lambda s: len(q & _stems(MARK.sub(" ", s.get("body") or ""))); cur = next((s for s in sections if s["key"] == t["section"]), None); best = max(cand, key=hit, default=None)
+            if best and hit(best) > (hit(cur) if cur else 0): t = {"tab": "work", "section": best["key"], "title": best["title"]}
         if t["tab"] == "work":
             b = next((s.get("body") or "" for s in sections if s["key"] == t["section"]), "")
             st = "open" if not b.strip() or re.search(r"\[\[ADD: (?!optional)", b) else "answered" if i["cat"] == "past_performance" or i["cat"] == "pricing" or addresses(i["quote"], MARK.sub(" ", b)) else "look"
@@ -750,9 +767,9 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
     if base in ("cover", "quote_letter"):
         src += ["company profile", "your answers", "solicitation (number, title, amendments)"]
         tot, _ = price_total(price_lines)
-        body = [f"{name} is pleased to submit this {'quotation' if base == 'quote_letter' else 'offer'} in response to solicitation {sol}, {title_n}."]
+        body = [f"{name} submits this {'quotation' if base == 'quote_letter' else 'offer'} for the solicitation named above."]
         if base == "quote_letter":
-            body.append(f"Our total quoted price is {price_str(tot)}, as itemized in the price schedule." if tot else "Our quoted price is itemized in the price schedule. [[ADD: total price]]")
+            body.append(f"Our total quoted price is {price_str(tot)}." if tot else "Our quoted price is itemized in the price schedule. [[ADD: total price]]")
         if amend: body.append(f"We acknowledge amendment{'s' if len(amend) > 1 else ''} {_and([i['id'][6:] for i in amend])}." + ("" if (rv_old or {}).get("_acked") else " [[CONFIRM: every amendment is acknowledged the way the solicitation requires]]"))
         body.append(f"This {'quotation' if base == 'quote_letter' else 'offer'} remains valid for {A['validity_days']} calendar days from the due date." if A.get("validity_days")
                     else "This offer remains valid for [[ADD: number of days the solicitation requires]] calendar days from the due date.")
@@ -819,10 +836,13 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         out = []
         if A.get("pm_name"): out.append(f"Project manager: {_clean_line(A['pm_name'])}.")
         if A.get("super_name"): out.append(f"Site superintendent: {_clean_line(A['super_name'])}.")
+        need_full = any(re.search(r"full[- ]?time[^.]{0,40}superintendent|superintendent[^.]{0,80}(?:full[- ]?time|at all times)", i["quote"] or "", re.I) for i in items)
+        full = "The superintendent will be on site at all times while work is in progress." if A.get("super_full", "").lower() in ("yes", "y", "true") else "[[CONFIRM: a superintendent will be on site full time, as the solicitation requires. Answer the question above]]" if need_full and out else ""
         st = A.get("staff_status")
         if out and st == "proposed": out = [re.sub(r"^(Project manager|Site superintendent):", r"Proposed \1:", x).replace("Proposed Project", "Proposed project").replace("Proposed Site", "Proposed site") for x in out] + ["These people are proposed. They have not yet agreed to the assignment."]
         elif out and st == "agreed": out.append("They do not work for the company today. They have agreed in writing to work on this project. [[CONFIRM: you hold their signed commitment]]")
         elif out and st == "employed": out.append("They are current employees." if len(out) > 1 else "This person is a current employee.")
+        if full: out.append(full)
         ql = compose(A.get("quals", ""), "Licenses and training they hold")
         if ql: out += [""] + ql + ["[[CONFIRM: each license or certificate is current and you can provide a copy]]"]
         if A.get("crew"): out.append(f"Peak crew size: {A['crew']} workers.")
@@ -895,7 +915,8 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         tot, ok = price_total(price_lines)
         out = []
         if price_lines:
-            out.append(f"Our total price is {price_str(tot)}, itemized in the schedule above." if ok else "Our price is itemized in the schedule above.")
+            quote = any(s.get("key") == "quote_letter" and s.get("included", True) for s in (rv_old or {}).get("_sections") or [])
+            if not (quote and ok): out.append(f"Our total price is {price_str(tot)}, itemized in the schedule above." if ok else "Our price is itemized in the schedule above.")
         else:
             out.append("[[ADD: your price lines (enter them in the price schedule below)]]")
         if any(i["cat"] == "pricing" and "wage determination" in i["text"] for i in items):
@@ -904,12 +925,12 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         for qid, lead in (("price_basis", "Our price includes"), ("price_assume", "Our price is based on these assumptions")):
             ln = compose(A.get(qid, ""), lead)
             if ln: out.append("\n".join(ln) + (" [[CONFIRM: the solicitation allows assumptions with the price]]" if qid == "price_assume" else ""))
-        return "\n\n".join(out), src
+        return "\n\n".join(out or [f"Our total price is {price_str(price_total(price_lines)[0])}, itemized in the schedule above."]), src
     if base == "compliance":
         src += ["solicitation requirements", "your sections"]
         rows = matrix(req, (rv_old or {}).get("_sections") or [], (rv_old or {}).get("_elig"))
         if not rows: return "[[ADD: the notice text states no requirements to list; build this from the full solicitation]]", src
-        out = ["This list shows the requirements found in the solicitation notice and where this offer addresses each one.", ""]
+        out = ["This table lists the requirements found in the solicitation notice and where this offer addresses each one.", ""]
         for lab, q, where, st in rows:
             out.append(f"- {lab}: " + (f"see \u201c{where}\u201d." if st == "answered" else f"see \u201c{where}\u201d. [[CONFIRM: that section covers this. It doesn't use the same words]]" if st == "look" else re.sub(r"(?<![.\]])$", ".", where) if st == "separate" else f"[[ADD: answer this in \u201c{where}\u201d first]]" if where else "[[ADD: where your offer answers this]]"))
         return "\n".join(out + ["", "[[CONFIRM: you added the requirements that are only in the solicitation's attachments]]"]), src
@@ -918,7 +939,7 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         forms = [i for i in items if i["cat"] == "forms"]
         if not (forms or amend): return "[[ADD: forms and documents the solicitation requires]]", src
         # The export adds a table of the actual documents and how each is provided, from the Package tab. Nothing is called included here.
-        out = ["The table in this section lists the forms and documents for this offer and how each one reaches the agency."]
+        out = ["These are the forms and documents for this offer and how each one reaches the agency."]
         if amend: out.append(f"We acknowledge {'Amendments' if len(amend) > 1 else 'Amendment'} {_and([i['id'][6:] for i in amend])}." + ("" if (rv_old or {}).get("_acked") else " [[CONFIRM: you have read every amendment and acknowledged each one the way the solicitation requires]]"))
         return "\n\n".join(out), src
     return f"[[ADD: content for {title}, following the solicitation's instructions for this section]]", src

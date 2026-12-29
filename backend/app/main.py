@@ -1494,6 +1494,7 @@ User question: {req.question}"""
             else:
                 raise HTTPException(500,f"AI error: {r.status_code}")
     except HTTPException:raise
+    except INTEL.BudgetExceeded as e:raise HTTPException(503 if "turned off" in str(e) else 429,"The AI assistant is turned off." if "turned off" in str(e) else str(e))
     except Exception as e:raise HTTPException(500,f"AI error: {str(e)[:100]}")
 
 # Company
@@ -2421,7 +2422,9 @@ async def analyze_opp(oid:str,request:Request,force:Optional[bool]=False):
             comp=await INTEL.ensure_company_analysis(se,cd,o,pub,sc,force=bool(force)) if pub.status in("done","partial") else None
             se.commit()
         except INTEL.BudgetExceeded as e:
-            se.rollback();raise HTTPException(429,str(e))
+            se.rollback()
+            if "turned off" in str(e):p_=_intel_payload(o,None,None,cd);p_["ai_unavailable"]="off";return p_     # a setting, not a limit the contractor hit
+            raise HTTPException(429,str(e))
         except RuntimeError as e:
             se.rollback()
             # No AI on this environment: an expected state, not a server failure. Answer with the rule-based reading so the

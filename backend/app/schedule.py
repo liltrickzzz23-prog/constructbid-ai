@@ -54,7 +54,7 @@ def uncovered(A, sol_text=""):
     """Activities the solicitation names that the contractor's schedule answers never mention. No duration is suggested."""
     mine = " ".join(str(A.get(k) or "") for k in ("phases", "long_lead", "lead_plan", "before_work")); same = dict(STAGE)
     if not (A.get("phases") or "").strip(): return []
-    return [lab for k, p, lab in SOL_STAGES if re.search(p, sol_text or "", re.I) and not re.search(p + ("|" + same[k] if k in same else "") + ("|submittal" if k == "review" else ""), mine, re.I)]
+    return [lab for k, p, lab in SOL_STAGES if re.search(p, sol_text or "", re.I) and not re.search(p + ("|" + same[k] if k in same else "") + ("|submittal" if k == "review" else r"|\boutages?\b|shut-?down" if k == "outage" else ""), mine, re.I)]
 
 
 def analyze(A, sol_text=""):

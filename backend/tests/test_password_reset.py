@@ -1,11 +1,17 @@
 """Forgot password: a one-hour, one-time link, the same answer for unknown addresses, and the email switch respected."""
 import os, re, uuid
+import pytest
 os.environ["RESET_INLINE"] = "1"
 from fastapi.testclient import TestClient
 import app.main as m
 from app.database import init_db, SessionLocal, EmailLog, PasswordReset
 init_db()
 client = TestClient(m.app)
+
+@pytest.fixture(autouse=True)
+def reset_mail_on(monkeypatch):
+    """Reset mail is off unless switched on. These tests are about it being on, with a stand-in for the mail service."""
+    monkeypatch.setenv("RESET_EMAIL_WHEN_OFF", "1")
 
 def _signup():
     email = f"reset-{uuid.uuid4().hex[:6]}@example.test"

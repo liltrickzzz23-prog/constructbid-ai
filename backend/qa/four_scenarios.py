@@ -50,7 +50,16 @@ class S(UI):
             if x: left[t] = x
             self.reviewed()
         self.save(); return left
+    def eligibility(self):
+        """The contractor ticks what only it can confirm. These companies are fictional, so are the confirmations."""
+        self.tab("req"); n = 0
+        for _ in range(20):
+            b = self.pg.query_selector("[data-pelig]:not(:checked)")
+            if not b: break
+            b.check(); n += 1; self.pg.wait_for_timeout(900)
+        return n
     def finals(self, n, name):
+        RES.setdefault(n, {})["eligibility_ticked"] = self.eligibility(); RES[n]["eligibility"] = self.pg.evaluate("() => (PDX().eligibility||[]).map(e=>[e.label,e.state,e.text||e.say||''])"); self.shot(f"{n}-can-you-bid", True)
         st = self.state(); r = RES.setdefault(n, {}); r["readiness"] = st
         self.tab("export"); wip = self.download("docx", f"{n}-{name}-working-draft.docx"); r["draft_notes_in_draft"] = "Working draft" in doc_text(wip) or "WORKING DRAFT" in doc_text(wip)
         if st["ready"]:

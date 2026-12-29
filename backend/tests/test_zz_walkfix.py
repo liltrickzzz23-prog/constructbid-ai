@@ -36,7 +36,17 @@ def test_analyze_without_ai_is_not_a_server_error(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     h = _acct(); oid = _opp(h)
     r = client.post(f"/api/opportunities/{oid}/analyze", headers=h)
-    assert r.status_code == 200 and r.json()["ai_unavailable"] == "not_configured" and r.json()["rec"]
+    assert r.status_code == 200 and r.json()["ai_unavailable"] in ("not_configured", "off") and r.json()["rec"]
+
+
+def test_ai_switched_off_with_a_key_present_is_an_answer_and_not_an_error(monkeypatch):
+    """What production has on the day of a release: a key, and AI not switched on."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-present"); monkeypatch.delenv("AI_ENABLED", raising=False)
+    async def never(*a, **k): raise AssertionError("called the provider")
+    import httpx; monkeypatch.setattr(httpx.AsyncClient, "post", never)
+    h = _acct(); oid = _opp(h); r = client.post(f"/api/opportunities/{oid}/analyze", headers=h)
+    assert r.status_code == 200 and r.json()["ai_unavailable"] == "off" and r.json()["rec"]
+    r = client.post("/api/ask-ai", headers=h, json={"opportunity_id": oid, "question": "Is this for us?"}); assert r.status_code == 503 and "turned off" in r.json()["detail"]
 
 
 def test_empty_copy_is_judged_by_the_stored_notice_text():

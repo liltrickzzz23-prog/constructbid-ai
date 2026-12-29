@@ -422,6 +422,18 @@ def doc_state(prop, readiness):
     return "final" if readiness and readiness.get("ready") and not markers else "draft"
 
 
+_REQ = re.compile(r"^\s*[-*\u2022]\s+(.+): (see \u201c.*|see the table .*|instruction for .*|applies after award.*|the offeror('s)? .*|The offeror('s)? .*|Open to any .*|\[\[.*)$")
+def req_rows(body):
+    """(text outside the list, [[requirement, where]]) when every line of the requirements list can be read as a row; else None."""
+    rest, rows = [], []
+    for ln in (body or "").split("\n"):
+        if not re.match(r"^\s*[-*\u2022]\s+", ln): rest.append(ln); continue
+        m = _REQ.match(ln)
+        if not m: return None
+        w = m.group(2).strip(); rows.append([m.group(1).strip(), w[:1].upper() + w[1:].rstrip(".")])
+    return ("\n".join(rest), rows) if len(rows) >= 2 else None
+
+
 def docs_home(prop):
     """The one section that carries the table of forms and documents: the forms section, else the requirements list that points to it."""
     from app.propgen import base_key
@@ -506,7 +518,10 @@ def to_docx(prop, rv, cd, final=False, readiness=None, only=None, docs=None):
         if brk["on"]: p_.paragraph_format.page_break_before = True; brk["on"] = False
         return p_
     from app.propgen import base_key
-    if kind == "proposal":
+    letter_only = kind == "proposal" and only is not None and secs and secs[0]["key"] == "cover" and not any(x.get("origin") == "solicitation" for x in secs)      # a two-page letter needs no title page
+    if letter_only:
+        for sec in doc.sections: sec.different_first_page_header_footer = False
+    elif kind == "proposal":
         only_t = secs[0]["title"] if only is not None and secs else ""
         t = doc.add_paragraph(); t.alignment = WD_ALIGN_PARAGRAPH.CENTER; t.paragraph_format.space_before = Pt(110)
         r = t.add_run(rv.get("title") or prop.get("title") or "Proposal"); r.bold = True; r.font.size = Pt(22); r.font.color.rgb = NAVY
@@ -549,6 +564,8 @@ def to_docx(prop, rv, cd, final=False, readiness=None, only=None, docs=None):
         body = x.get("body") or ""
         if not body.strip(): body = "[[ADD: this section has not been written yet]]"
         if base == "pricing" and prop.get("price_lines"): _price_table(doc, prop["price_lines"], font, TS, NAVY, wide)
+        rq = req_rows(body) if base == "compliance" else None
+        if rq: body = rq[0]
         L_ = [z.rstrip() for z in body.split("\n")]; nn = [z for z in L_ if z.strip()]; idx = -1
         for raw in L_:
             line = raw.rstrip()
@@ -566,6 +583,7 @@ def to_docx(prop, rv, cd, final=False, readiness=None, only=None, docs=None):
             isli = bool(m_b or m_num); nli = bool(re.match(r"([-*\u2022]|\d+[.)])\s", nxt))
             if m_num and (idx == 0 or not re.match(r"\s*\d+[.)]\s", nn[idx - 1])): _restart_numbers(doc, p_)
             elif m_num: _same_numbers(doc, p_)
+            if isli and nxt and not nli: p_.paragraph_format.space_after = Pt(8)
             if (line.endswith(":") and nli) or (isli and nli and (block or idx == 1 or not re.match(r"([-*\u2022]|\d+[.)])\s", nn[idx - 1].strip()))): p_.paragraph_format.keep_with_next = True
             if letter and nxt and not re.match(r"(Subject:|Sincerely)", nxt) and len(line) < 90 and not line.endswith((".", ",", ":")) and not line.startswith("Subject:") and not re.match(r"[A-Z][a-z]+ \d{1,2}, \d{4}$", line): p_.paragraph_format.space_after = Pt(0)
             if letter and line.startswith("Sincerely"): p_.paragraph_format.space_after = Pt(26)
@@ -576,6 +594,7 @@ def to_docx(prop, rv, cd, final=False, readiness=None, only=None, docs=None):
                 rr = p_.add_run(mm.group(0)); rr.font.highlight_color = WD_COLOR_INDEX.YELLOW; rr.bold = True
                 pos = mm.end()
             if pos < len(content): p_.add_run(content[pos:])
+        if rq and rq[1]: _grid(doc, ["Requirement", "Where it is addressed"], rq[1], [wide * .6, wide * .4], TS, NAVY)
         if docs and x["key"] == docs_home(prop): _docs_table(doc, docs, font, TS, NAVY, wide)
     if not final:
         p_ = doc.add_paragraph(style=docfmt.NOTE_STYLE); p_.paragraph_format.space_before = Pt(18)
@@ -692,6 +711,12 @@ def to_print_html(prop, rv, cd, final=False, readiness=None, docs=None):
             elif line.strip(): out.append(f"<p{' class=lead' if line.endswith(':') else ''}>{esc}</p>")
         if lst: out.append(f"</{lst}>")
         return "".join(out)
+    def secbody(x, letter):
+        from app.propgen import base_key
+        b = x.get("body") or "[[ADD: this section has not been written yet]]"; rq = req_rows(b) if base_key(x["key"], x.get("title", "")) == "compliance" else None
+        if not rq: return body(b, letter)
+        mk = lambda t: MARK.sub(lambda m: "<mark>" + H.escape(m.group(0)) + "</mark>", H.escape(t))
+        return body(rq[0], letter) + "<table class=pt><thead><tr><th>Requirement</th><th>Where it is addressed</th></tr></thead><tbody>" + "".join(f"<tr><td>{mk(a)}</td><td>{mk(w)}</td></tr>" for a, w in rq[1]) + "</tbody></table>"
     def ptable():
         lines = prop.get("price_lines") or []
         if not lines: return ""
@@ -708,7 +733,7 @@ def to_print_html(prop, rv, cd, final=False, readiness=None, docs=None):
         letter = x["key"] in ("quote_letter", "cover")
         brk = " class=brk" if kind == "proposal" and (x.get("origin") == "solicitation" or letter or (i and secs[i - 1]["key"] == "cover")) and i else ""
         hd = "" if letter else (f"<h3 class=h3s>{H.escape(x['title'])}</h3>" if x.get("parent") else f"<h2>{H.escape(x['title'])}</h2>")
-        parts.append(f"<section{brk}>{hd}{ptable() if __import__('app.propgen', fromlist=['x']).base_key(x['key'], x.get('title', '')) == 'pricing' else ''}{body(x.get('body') or '[[ADD: this section has not been written yet]]', letter)}{dtable() if docs and x['key'] == docs_home(prop) else ''}</section>")
+        parts.append(f"<section{brk}>{hd}{ptable() if __import__('app.propgen', fromlist=['x']).base_key(x['key'], x.get('title', '')) == 'pricing' else ''}{secbody(x, letter)}{dtable() if docs and x['key'] == docs_home(prop) else ''}</section>")
     open_items = [it for g in (readiness or {}).get("groups") or [] if g["mandatory"] for it in g["items"]]
     draft_box = "" if final else (f"<div class=todo><b>Working draft: {len(open_items)} item(s) still to do before submission.</b><ul>{''.join('<li>' + H.escape(it['text'][:180]) + '</li>' for it in open_items[:12])}</ul></div>" if open_items else "<div class=todo><b>Working draft.</b></div>")
     name = H.escape(cd.get("name") or ""); sol = H.escape(rv.get("sol_number") or "")
