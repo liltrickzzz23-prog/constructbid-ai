@@ -1714,7 +1714,7 @@ document.addEventListener('click', e=>{
   if(d.auth){ S.auth=d.auth; render(); return; }
   if(d.themepick){ setTheme(d.themepick); return; }
   if('obnext' in d){ obNext(); return; }
-  if('obback' in d){ obCollect(); P.ob.step--; render(); return; }
+  if('obback' in d){ if(P.obBusy) return; obCollect(); P.ob.step--; render(); return; }
   if('obfinish' in d){ P.ob=null; P.company=null; S.loaded=false; S._loading=false; go('today'); return; }
   if(d.obstate){ obCollect(); const o=obState(); o.regions=o.regions.filter(r=>r!=='Nationwide'); const i=o.regions.indexOf(d.obstate); i>=0?o.regions.splice(i,1):o.regions.push(d.obstate); render(); return; }
   if('addopen' in d){ P.addOpen=true; render(); $('#addOpp input[name=title]')?.focus(); return; }
@@ -2125,7 +2125,7 @@ function viewOnboarding(){
     <div class="fld"><span class="fl">Do you hold a federal certification?</span>${obSeg('certMode',[['have','Yes'],['none','We do not hold any of these'],['unknown','I don’t know yet']],o.certMode)}</div>
     ${o.certMode==='have'?`<div class="checks">${CERTS.filter(([k])=>k!=='Small Business').map(([k,l])=>`<label class="chk2"><input type="checkbox" data-obcert="${esc(k)}" ${o.certs.includes(k)?'checked':''}> ${esc(l)}</label>`).join('')}</div><p class="muted" style="font-size:12.5px;margin:6px 0 0">Only ones you hold today.</p>`:o.certMode==='unknown'?`<p class="note" style="font-size:13px">We’ll keep these contracts visible and mark them “eligibility to confirm”.</p>`:''}`;
   if(o.step===5) body=obDone(o);
-  const nav = o.step<5? `<div class="obnav">${o.step>0?`<button class="btn" data-obback>Back</button>`:'<span></span>'}<span class="muted fmsg bad" id="obMsg" role="alert"></span><button class="btn primary" data-obnext>${o.step===4?'Save and find matches':'Continue'}</button></div>`:'';
+  const nav = o.step<5? `<div class="obnav">${o.step>0?`<button class="btn" data-obback>Back</button>`:'<span></span>'}<span class="muted fmsg bad" id="obMsg" role="alert"></span><button class="btn primary" data-obnext ${P.obBusy?'disabled':''}>${o.step===4?'Save and find matches':'Continue'}</button></div>`:'';
   return `<div class="obwrap"><div class="obhead"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div><b>Set up ConstructBid</b>${o.step<5?`<button class="linkbtn" data-go="today" style="margin-left:auto">Finish later</button>`:''}</div>${o.step<5?bar:''}<div class="card obcard">${body}${nav}</div></div>`;
 }
 function obDone(o){
@@ -2148,6 +2148,7 @@ document.addEventListener('click',e=>{ const t=e.target.closest('[data-obset],[d
   const f=d.obset?`[data-obset="${d.obset}"][data-v="${d.v}"]`:`[data-obtrade="${d.obtrade}"]`; const el=$(f); if(el) el.focus({preventScroll:true}); });
 document.addEventListener('input',e=>{ if(e.target.id==='obQ'){ obCollect(); obState().q=e.target.value; render(); } else if(S.view==='onboarding'&&P.company&&/^ob[A-Z]/.test(e.target.id)) obCollect(); });   // kept as it is typed: opportunities finishing loading redraws the step
 async function obNext(){
+  if(P.obBusy) return;                 // a second press while it saves must not skip a step
   obCollect(); const o=obState(); const msg=t=>{ const m=$('#obMsg'); if(m) m.textContent=t; }; const num=v=>+String(v).replace(/[^0-9.]/g,'')||0; let part={};
   if(o.step===0){ if(!o.name) return msg('Enter your company name'); part={name:o.name}; }
   if(o.step===1){ const bad=o.naics.filter(n=>!/^\d{6}$/.test(n)); if(bad.length) return msg('NAICS codes are 6 digits: '+bad.join(', ')); const codes=obCodes(o); if(!codes.length) return msg('Pick at least one trade, or add a NAICS code');
@@ -2158,10 +2159,10 @@ async function obNext(){
     part={...(P.obFromCheck?{business_zip:o.zip,max_travel_miles:+o.radius||0}:{}),role_pref:o.role,pref_min_value:num(o.min),pref_max_value:num(o.max),bonding_capacity:o.bondMode==='have'?num(o.bonding):0,aggregate_bonding:o.bondMode==='have'?num(o.agg):0,profile_notes:{...(P.obFromCheck?{zip:o.zip?'':'unknown'}:{}),bonding:['unknown','na'].includes(o.bondMode)?o.bondMode:''}}; }
   if(o.step===4){ if(o.certMode==='have'&&!o.certs.length) return msg('Tick the certifications you hold, or choose Not sure'); const c=o.certMode==='have'?o.certs:[];
     part={certifications:o.small==='yes'?[...c,'Small Business']:c,certs_confirmed:['have','none'].includes(o.certMode),profile_notes:{certs:o.certMode==='unknown'?'unknown':'',small:o.small==='unknown'?'unknown':''},...(o.small==='yes'?{small_business:true}:o.small==='no'?{small_business:false}:{clear_small_business:true})}; }
-  const b=$('[data-obnext]'); if(b) b.disabled=true;      // saved step by step, so setup can be finished later or on another device
+  const b=$('[data-obnext]'), at=o.step; P.obBusy=true; if(b) b.disabled=true;      // saved step by step, so setup can be finished later or on another device
   try{ const co=await api('/api/company',{method:'PUT',body:JSON.stringify(part)}); P.company.co={...P.company.co,...co}; if(S.me&&S.me.company) S.me.company={...S.me.company,name:co.name}; if(o.step===1) o.naics=[...co.naics]; }
-  catch(e){ if(b) b.disabled=false; return msg(e.message); }
-  o.step++; render(); window.scrollTo(0,0);
+  catch(e){ P.obBusy=false; const n=$('[data-obnext]'); if(n) n.disabled=false; return msg(e.message); }
+  P.obBusy=false; o.step=at+1; render(); window.scrollTo(0,0);
 }
 
 /* ---------- Manual add ---------- */

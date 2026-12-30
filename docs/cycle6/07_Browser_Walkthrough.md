@@ -40,7 +40,7 @@ A second program opened every section, pressed every button that doesn't delete,
 
 # What the first round found
 
-Eight real problems, all fixed. See document 06: "undefined" in empty lists, the compare bar over buttons, small calendar items, no ZIP question, "open matches" that weren't, **setup losing what was being typed**, bars hiding the last job's buttons on tablets and phones, and **Today saying nothing was due while strong matches closed in five days**. The last one passed every automatic check. I saw it by comparing two pictures.
+Nine real problems, all fixed. See document 06: "undefined" in empty lists, the compare bar over buttons, small calendar items, no ZIP question, "open matches" that weren't, **setup losing what was being typed**, **pressing Next twice skipping a setup step**, bars hiding the last job's buttons on tablets and phones, and **Today saying nothing was due while strong matches closed in five days**. The last one passed every automatic check. I saw it by comparing two pictures.
 
 # What wasn't tested live
 

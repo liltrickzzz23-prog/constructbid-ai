@@ -5,7 +5,7 @@ subtitle: "ConstructBid AI, December 30, 2026. Measured on the live staging site
 
 # In short
 
-A new contractor needs about **15 to 25 clicks and 7 typed boxes** to finish setup, then waits **10 to 75 seconds** for the first matches. Reading the first opportunity takes one more click. **A finished proposal is the big job: about 80 to 130 clicks and 600 to 700 words of the contractor's own writing.**
+A new contractor needs about **15 to 25 clicks and 7 typed boxes** to finish setup, then waits **10 to 100 seconds** for the first matches. Reading the first opportunity takes one more click. **A finished proposal is the big job: about 80 to 130 clicks and 600 to 700 words of the contractor's own writing.**
 
 No real contractor has done this yet. The clicks and machine times below are measured. **The "person" column is my estimate**, and the pilot's setup calls are where we'll learn the truth.
 
@@ -13,9 +13,9 @@ No real contractor has done this yet. The clicks and machine times below are mea
 
 | Step | Clicks so far | Machine time (6 contractors at once) | A person, estimated |
 |---|---|---|---|
-| Landing page to an honest market answer | 7 to 18 | 1 to 17 seconds | 1 to 2 minutes. **No account needed** |
+| Landing page to an honest market answer | 7 to 18 | 1 to 33 seconds | 1 to 2 minutes. **No account needed** |
 | Create an account and finish setup | 14 to 25 | 9 to 13 seconds | 3 to 6 minutes |
-| See the first matches | None | **9 to 74 seconds** | The same wait, with a progress message |
+| See the first matches | None | **6 to 100 seconds** | The same wait, with a progress message |
 | Understand one opportunity | 1 | Under 1 second to open | 1 to 3 minutes |
 | Check eligibility | 1 or 2 | Same page | 1 to 5 minutes. More if they must ask the buyer |
 | Start a proposal | 2 to 4 | 3 to 5 seconds | Under 1 minute |
@@ -31,6 +31,7 @@ The second proposal should be quicker, because projects, people and answers are 
 |---|---|---|
 | **Setup never asked where the business is** if the contractor came from the market check | Every such account on staging had no ZIP. Distance is the most common reason a match is wrong | The ZIP and travel distance are asked in setup, with the reason |
 | **Setup wiped what was being typed** if the matches finished loading at that moment | A ZIP code vanished on live staging | Kept, and the cursor stays put |
+| **Pressing Next twice while it saved skipped a step** | A walk on live staging ended on a blank page | A second press does nothing until it has saved |
 | "23 open matches" when all 23 were unsuitable | The limited-market contractor's Today page | "No strong fits among 23 open notices in your trade codes" |
 | An empty Submitted list said "undefined" | The audit, on live staging | Says what goes there and what to do next |
 | The compare bar covered Next and Save buttons | The audit, on live staging | Only appears on lists, with room below it |

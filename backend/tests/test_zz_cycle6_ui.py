@@ -16,3 +16,6 @@ def test_the_last_card_clears_the_floating_bars_on_phones_and_tablets():
 def test_a_good_job_about_to_close_is_never_under_nothing_is_waiting():
     i = S.index("const soon=all.filter"); b = S[i:i + 400]
     assert "bucket(x)==='review'" in b and "x.days<=7" in b and ":soonIt?'':`<div class=\"it\">" in S and "att.length+(soonIt?1:0)" in S and "No bids due within a week" not in S
+
+def test_pressing_next_twice_on_a_slow_line_cannot_skip_a_setup_step():
+    assert "if(P.obBusy) return;" in S and "o.step=at+1" in S and "o.step++" not in S[S.index("async function obNext"):S.index("async function obNext") + 4500]
