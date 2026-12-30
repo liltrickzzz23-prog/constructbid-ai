@@ -15,4 +15,6 @@ subtitle: "ConstructBid AI, December 30, 2026"
 
 **Already settled, no action needed:** $99 as the price to test, first pilot free, email forwarding deferred, DC off in production, eVA on hold.
 
+**Worth knowing:** the live site still advertises **$299 a month**. I left it alone, as you asked. Tell pilot contractors about the $99 test yourself, so the website doesn't surprise them.
+
 **Things only you can do, which I can't:** set a monthly spending limit in your Anthropic account, confirm the legal entity with your father, and choose which contractors to call.

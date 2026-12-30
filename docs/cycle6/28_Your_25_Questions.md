@@ -19,7 +19,7 @@ subtitle: "ConstructBid AI, December 30, 2026. Written before the 5:08 AM releas
 14. **Who to avoid?** Roofing, plumbing, concrete and environmental specialists in one region, single-trade firms in Richmond, one-state companies, and anyone who mainly wants state or local work.
 15. **Enough supply for subscriptions?** For that first segment, probably: 3 to 11 strong matches a month, as a historical estimate. For most others, no.
 16. **What's meaningfully different?** It says "don't bid, and here's why" in plain construction terms, and it never writes a claim the contractor didn't make. Whether anyone pays for that is unproven.
-17. **What would stop someone paying $99?** SAM.gov is free, HigherGov covers all 50 states for under half the price, and there are no local bids.
+17. **What would stop someone paying $99?** SAM.gov is free, HigherGov covers all 50 states for under half the price, and there are no local bids. The live site also still says $299.
 18. **Strongest reason to cancel?** A month or two with nothing worth bidding on.
 19. **Ready for an unpaid pilot?** The software nearly is. You still need a lawyer-approved agreement, a separate pilot site and contractors who say yes.
 20. **What prevents a paid pilot?** No confirmed legal entity, terms or insurance, no accuracy number, and nobody who has agreed to pay.
