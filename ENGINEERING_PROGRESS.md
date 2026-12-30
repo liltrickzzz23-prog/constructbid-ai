@@ -36,6 +36,10 @@ Assignment of Dec 29, 23:43 ET. Documents: `docs/cycle6/`. IDs X1 to X17. Frozen
 - **Proposals (X7):** `propgen.conditions`, `job_questions`, `plan_text`, `stronger`; answer ids `plan_*`, `why_us`, `risks`, `rel_<record id>`. New fixed sentences must be added to `qa/provenance.py`.
 - **Attachments (X8):** xlsx in `extract_worker.py`, `attach.MORE`, `attach.price_rows`; `qa/attachment_recall.py` holds two made-up files with planted requirements. Both have now been tuned on.
 - **Audit (X5):** `scripts/ui_audit.py` presses every control. ACCEPT_ONLY, ACCEPT_AUDIT, ACCEPT_PARALLEL choose contractors on staging.
+- **Setup (X9, X17):** `P.obBusy` stops a second press; `input` events keep typed values when a background load redraws the step. Today announces strong fits closing in 7 days.
+- **Forwarded email (X18):** `intake._deadline` takes the earliest date ahead, or the one marked new. `qa/email_samples.py`.
+- **Tests:** 474 passed, 1 skipped (Python 3.13, exact production libraries). Staging `d7df695` walked by all eleven contractors.
+- **Reading staging pictures:** they print as `[SWALKIMG]` log lines. The log service lags, so the walk waits 75 seconds before it ends.
 - **Security (X4, X16):** headers, 8-character passwords, SIGNUPS_PER_HOUR (20), no public API map on hosted sites, exact library versions.
 
 ## Dec 29, cycle 5: production stabilization, proposal integrity, market expansion, commercial readiness

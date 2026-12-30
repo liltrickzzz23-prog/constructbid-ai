@@ -5,7 +5,7 @@ subtitle: "ConstructBid AI, December 30, 2026"
 
 # What this was
 
-A real browser (Chromium) opened the **deployed staging site** and used it as eleven made-up contractors: landing page, market check, sign-up, setup, matches, one opportunity in detail, an imported bid, and for five of them a full proposal and a recorded result, one with an amendment. The scripts did the clicking. **@@TOT@@ checks passed and none failed.** No person's judgment is in the pass counts, but I looked at the screenshots.
+A real browser (Chromium) opened the **deployed staging site** and used it as eleven made-up contractors: landing page, market check, sign-up, setup, matches, one opportunity in detail, an imported bid, and for five of them a full proposal and a recorded result, one with an amendment. The scripts did the clicking. **485 checks passed and none failed.** No person's judgment is in the pass counts, but I looked at the screenshots.
 
 You didn't need to repeat anything.
 
@@ -18,7 +18,7 @@ You didn't need to repeat anything.
 | 3 | Experienced federal general contractor, several trades | Laptop | 48 | 0 |
 | 4 | Brand new, answers "I don't know" to everything | Small phone, dark | 45 | 0 |
 | 5 | Fencing, one state, almost no market | Laptop, dark | 44 | 0 |
-| 6 | HVAC and plumbing | Laptop | @@R6@@ | 0 |
+| 6 | HVAC and plumbing | Laptop | 50 | 0 |
 | 7 | Roofing | Desktop, dark | 42 | 0 |
 | 8 | $150,000 bonding | Tablet | 41 | 0 |
 | 9 | Three certifications | Tablet, dark | 41 | 0 |

@@ -22,7 +22,7 @@ subtitle: "ConstructBid AI, December 30, 2026. Written before the 5:08 AM releas
 | Proposals | Grammatical, but repeated the solicitation back | Answer each condition with the contractor's plan. Eight examples, seven files checked by a separate program |
 | Attachments | PDF and Word | Excel price schedules too. **Found 70% of what I planted in a file it hadn't seen** |
 | Security | Partly reviewed | 13 findings ranked. 459 tries at another company's records, none worked |
-| Product audit | Six contractors | **Eleven, on live staging**, plus a program that presses every control. 474 checks passed, none failed. Nine real problems found and fixed |
+| Product audit | Six contractors | **Eleven, on live staging**, plus a program that presses every control. 485 checks passed, none failed. Nine real problems found and fixed |
 | Setup | Never asked where the business was, if you came from the market check | Asks |
 | Email forwarding | Design | Tested on ten made-up emails. Found and fixed a wrong due date. Still off |
 

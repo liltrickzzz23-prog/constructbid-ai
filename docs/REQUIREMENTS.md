@@ -263,7 +263,7 @@ Evidence: `cy5-*` are tests/test_zz_cycle5_*.py; `att` is tests/test_zz_attachme
 | X15 | 1 | Benchmark integrity | Protected | 12 checks | VC | docs/cycle6/23 | Two runs still to come |
 | X16 | 1 | Exact library versions | Newest at each build | Pinned | VC on staging | requirements.txt | Production still takes the newest |
 | X18 | 2 | Email forwarding designed and tested on made-up emails | Prototype | 10 emails, 31 planted details; earlier of two dates used, cancelled marked, digests refused | VC (prototype), **deferred** | qa/email_samples.py; tests/test_zz_intake.py; docs/cycle6/09 | No real emails, no address, off |
-| X17 | 1 | Defects found by the audit are fixed | "undefined" in empty lists; compare bar over buttons; tiny calendar items on phones; ZIP never asked | Fixed | See docs/cycle6/06 | live staging walk | |
+| X17 | 1 | Defects found by the audit are fixed | Nine: "undefined" in empty lists, bars over buttons, tiny calendar items, ZIP never asked, typing lost in setup, a skipped step, closing jobs not announced, wrong wording | Fixed | VC | live staging walk on d7df695: 485 checks, 0 failed; docs/cycle6/06 | Bar fix for phones checked on a local copy |
 
 ## Counts, Dec 30 (Development Cycle 6)
 - Total requirements: 152 (135 earlier plus X1 to X18, with W1 and X1 counted once). Verified complete: 141 (124 earlier, W9, X3 to X18). Pending: 1 (X1).
