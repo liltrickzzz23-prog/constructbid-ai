@@ -109,6 +109,7 @@ def main():
     if os.environ.get("SUPPLY_RECHECK") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("supply_recheck.py", "RECHECK")   # aggregate only, stores nothing
     if os.environ.get("HOLDOUT_QUARANTINE") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("staging_quarantine.py", "QUAR")   # staging rows only, moved not deleted
     if os.environ.get("RELEASE_WATCH") and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("release_watch.py", "RELWATCH")   # production read only, plus the internal test company
+    if os.environ.get("REAL_DOCS") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("real_docs.py", "REALDOC")
     if os.environ.get("D2_VERIFY") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("d2_verify.py", "D2V")   # production read only, counts only
     if os.environ.get("SUPPLY_PROBE") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1": _run("supply_probe.py", "SUPPLY")
     if os.environ.get("BENCH_EXPORT") == "1" and os.environ.get("COPY_TARGET_IS_PREVIEW") == "1":
