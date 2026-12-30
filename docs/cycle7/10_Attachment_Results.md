@@ -14,15 +14,20 @@ For each test I wrote down what a bidder needs, with page numbers, **before** ru
 
 | Test | Documents | Items | Old reader | Improved reader |
 |---|---|---|---|---|
+| Used to improve it | 5 | 38 (35 critical) | 66% | 100% (says nothing) |
 | 1. First test set | 20 | 159 (131 critical) | 67% (critical 67%) | 87% (critical 88%) * |
 | 2. Fresh set | 7 | 88 (80 critical) | 60% (critical 59%) | **68% (critical 70%)** |
 | 3. Second fresh set | 4 | 57 (47 critical) | 61% (critical 64%) | **74% (critical 77%)** |
+
+Two more documents were scans with almost no text.
 
 \* Don't use this one. I hadn't tuned on these documents, but I had read them to write the answers, and the fresh sets show the figure was too kind.
 
 **Test 2 found the worst fault so far:** the reader missed the bid due date in five of seven documents. Formal invitations put it in one long sentence ("sealed bids … will be received by … until 11:00 AM on Monday, June 30") with an address in the middle. It also gave a schedule table's issue date as the due date. I fixed both. In test 3 it got the due date right in three of four, and I then fixed the fourth.
 
 With every fix in, tests 2 and 3 score 98% and 91%. Those documents are no longer unseen, so the honest estimate stays at about three quarters until another fresh set is run.
+
+The full list, with what each version found, is in "7 Real document study".
 
 ## Is what it shows useful?
 
@@ -32,7 +37,7 @@ I judged 267 findings by hand on the first test set. Useful ones rose from 51% t
 
 - Requests worded in an unusual way, or an instruction on a form ("fill in the attached sheet")
 - Dates in a table whose labels and dates come out of the PDF in a different order. It now leaves these out instead of guessing
-- Scanned pages. Three documents were almost all pictures; it says so and doesn't pretend to have read them
+- Scanned pages. Some documents were almost all pictures; it says so and doesn't pretend to have read them
 - Drawings
 
 ## It finds real mistakes in real documents

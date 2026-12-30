@@ -31,7 +31,7 @@ That is my judgment from automated walks with made-up companies. No real contrac
 | Daily SAM.gov matching | Recompetes | Ask AI | Several documents and amendments, on one real package | eVA |
 | Contract details and eligibility flags | Library of saved text | Customer email | Tablet and phone use by a real person | Forwarded email |
 | Pipeline and deadlines | Teammates | Live payments | Whether matches are the right ones (January 12 benchmark) | Field reports |
-| Requirements, proposal writer and price sheet | Calendar file | Home Screen style extras | | Insights page |
+| Requirements, proposal writer and price sheet | Calendar file | | | Insights page |
 | Consistency check and package export | Compare opportunities | | | Capability statement |
 | Upload solicitation documents, with a warning | | | | Anything new |
 | Password reset (by hand, email is off) | | | | |

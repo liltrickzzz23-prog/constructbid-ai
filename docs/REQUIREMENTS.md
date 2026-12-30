@@ -285,7 +285,7 @@ Evidence: `cy5-*` are tests/test_zz_cycle5_*.py; `att` is tests/test_zz_attachme
 | Y14 | 1 | Editable financial model and pricing test | None | xlsx, 15,316 formulas | VC | docs/cycle7/19 | Churn, support and cost to win are guesses |
 | Y15 | 1 | Pilot copy can be set up quickly | Plan only | PILOT_MODE refuses unsafe settings; pilot_admin adds, lists, resets, deletes | VC locally | app/pilot.py; tests/test_zz_cycle7_pilot.py | Nothing created |
 | Y16 | 1 | Minimum pilot product classified | None | Five classes, three obstacles, price recommendation | VC | docs/cycle7/20 | |
-| Y17 | 2 | Saved recompete list showed contracts that had ended | Wrong for up to 7 days | Dropped, days recounted | @@Y17@@ | live_checks | On staging only |
+| Y17 | 2 | Saved recompete list showed contracts that had ended | Wrong for up to 7 days | Dropped, days recounted | VC on staging | live_checks | On staging only |
 
 ## Counts, Dec 30 (Development Cycle 7)
 @@COUNTS@@
