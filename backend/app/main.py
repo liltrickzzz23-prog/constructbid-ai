@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,SavedSearch,Document,Partner,ContentSnippet,EntityCache,CompanySync,CompanyAccess,CompanySetting,PublicNotice,EmailLog,OutageCredit,SentItem
 from app import access as ACCESS
 from app import geo as GEO
+from app import signin as SIGNIN
 
 JWT_SECRET=os.environ.get("JWT_SECRET","constructbid-secret")
 STRIPE_SECRET=os.environ.get("STRIPE_SECRET_KEY","")
@@ -573,12 +574,15 @@ def signup(d:SignupReq,background_tasks:BackgroundTasks):
         return{"token":ct(uid,cid),"user":{"id":uid,"email":us.email,"name":us.name,"company_id":cid},"company":{"id":cid,"name":co.name,"plan_status":"trial","trial_days_left":TRIAL_DAYS},"is_new":True}
     finally:se.close()
 
+_NOBODY=hp(uuid.uuid4().hex)     # an unknown email takes as long to answer as a known one
+
 @app.post("/api/login")
-def login(d:LoginReq):
-    se=SessionLocal()
+def login(d:LoginReq,request:Request,response:_Resp):
+    em=d.email.lower().strip();ticket=SIGNIN.start(request,em);se=SessionLocal()    # refuses after too many wrong passwords
     try:
-        u=se.query(User).filter(User.email==d.email.lower().strip()).first()
-        if not u or not vp(d.password,u.password_hash):raise HTTPException(401,"Invalid credentials")
+        u=se.query(User).filter(User.email==em).first()
+        if not vp(d.password,u.password_hash if u else _NOBODY) or not u:raise HTTPException(401,"Invalid credentials")
+        SIGNIN.succeeded(ticket);SIGNIN.remember(request,response,em)
         co=se.query(Company).filter(Company.id==u.company_id).first()
         pi=plan_info(co)
         return{"token":ct(u.id,u.company_id),"user":{"id":u.id,"email":u.email,"name":u.name,"company_id":u.company_id},"company":{"id":co.id,"name":co.name,"theme":co.theme or"dark-blue",**pi} if co else None}
