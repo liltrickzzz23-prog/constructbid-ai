@@ -1,10 +1,12 @@
 # Development Cycle 7: summary
 
+**My advice: stop adding features. The next useful fact is whether one real contractor will use this, and no more building can tell us that.**
+
 *December 30, 2026. "Staging" is the private test site. "Production" is what the public sees.*
 
 ## Production
 
-- **Paid AI is off.** Removed at 2:33 AM and tested. Nothing else changed.
+- **Paid AI is off.** Removed at 2:33 AM and tested.
 - **Freeze fix:** released at 5:00 AM after every condition passed. 26 checks passed afterwards and nothing was lost. **It hasn't been through a real import yet.** The first is due at about 11:01 AM and I'll watch it.
 - **Second hotfix:** not released. Package B alone would have removed package A, so I built and tested the two together. That commit needs your approval.
 - **New risk found:** a person removed from a team keeps access for up to 30 days. The fix is ready for your approval.
@@ -29,9 +31,4 @@
 ## Business
 
 - **Costs about $18 a month today.** At $99 a month, 5 customers cover the costs once you charge, and 17 make $1,000. Churn, support time and the cost of winning a customer are guesses.
-- **25 companies researched, five picked, messages drafted.** Nobody has been contacted.
-- **Legal help:** start with the free SBDC near you.
-
-## My advice
-
-Stop adding features. The next useful fact is whether one real contractor will use this, and no more building can tell us that.
+- **25 companies researched, five picked, messages drafted.** Nobody has been contacted. For legal help, start with the free SBDC near you.
