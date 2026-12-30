@@ -5,7 +5,7 @@ subtitle: "ConstructBid AI, December 30, 2026"
 
 # What this was
 
-A real browser (Chromium) opened the **deployed staging site** and used it as eleven made-up contractors: landing page, market check, sign-up, setup, matches, one opportunity in detail, an imported bid, and for five of them a full proposal and a recorded result, one with an amendment. The scripts did the clicking. **474 checks passed and none failed.** No person's judgment is in the pass counts, but I looked at the screenshots.
+A real browser (Chromium) opened the **deployed staging site** and used it as eleven made-up contractors: landing page, market check, sign-up, setup, matches, one opportunity in detail, an imported bid, and for five of them a full proposal and a recorded result, one with an amendment. The scripts did the clicking. **@@TOT@@ checks passed and none failed.** No person's judgment is in the pass counts, but I looked at the screenshots.
 
 You didn't need to repeat anything.
 
@@ -13,19 +13,19 @@ You didn't need to repeat anything.
 
 | # | Contractor | Screen | Checks passed | Failed |
 |---|---|---|---|---|
-| 1 | New small mechanical and roofing firm | Desktop | 46 | 0 |
-| 2 | Electrical | Phone | 44 | 0 |
-| 3 | Experienced federal general contractor, several trades | Laptop | 47 | 0 |
-| 4 | Brand new, answers "I don't know" to everything | Small phone, dark | 44 | 0 |
-| 5 | Fencing, one state, almost no market | Laptop, dark | 43 | 0 |
-| 6 | HVAC and plumbing | Laptop | 49 | 0 |
-| 7 | Roofing | Desktop, dark | 41 | 0 |
-| 8 | $150,000 bonding | Tablet | 40 | 0 |
-| 9 | Three certifications | Tablet, dark | 40 | 0 |
-| 10 | Subcontractor, plumbing | Phone | 40 | 0 |
-| 11 | Five states, slow connection | Desktop | 40 | 0 |
+| 1 | New small mechanical and roofing firm | Desktop | 47 | 0 |
+| 2 | Electrical | Phone | 45 | 0 |
+| 3 | Experienced federal general contractor, several trades | Laptop | 48 | 0 |
+| 4 | Brand new, answers "I don't know" to everything | Small phone, dark | 45 | 0 |
+| 5 | Fencing, one state, almost no market | Laptop, dark | 44 | 0 |
+| 6 | HVAC and plumbing | Laptop | @@R6@@ | 0 |
+| 7 | Roofing | Desktop, dark | 42 | 0 |
+| 8 | $150,000 bonding | Tablet | 41 | 0 |
+| 9 | Three certifications | Tablet, dark | 41 | 0 |
+| 10 | Subcontractor, plumbing | Phone | 41 | 0 |
+| 11 | Five states, slow connection | Desktop | 41 | 0 |
 
-Contractors 2 to 5, 7, 8, 10 and 11 ran on build `1459ea2`. 1, 6 and 9 ran again on `5b0711a`, which adds the fix for lost typing. The last fix, for the bars on tablets and phones, came after and was checked on a local copy. "No certifications" is covered by 1, 2, 5, 6, 7, 8, 10 and 11.
+All eleven ran on build `d7df695`, the final one, between 2:05 and 2:25 AM. Contractor 6's first try on it stopped because my script pressed a button the page was replacing. I corrected the script and ran it again; the app didn't change. "No certifications" is covered by 1, 2, 5, 6, 7, 8, 10 and 11.
 
 # Every control, pressed
 

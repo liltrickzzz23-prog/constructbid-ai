@@ -169,7 +169,7 @@ def one(k, base, cookie):
                         for _ in range(12):
                             q = pg.query_selector("[data-chgok]")
                             if not q: break
-                            q.click(); pg.wait_for_timeout(1300)
+                            pg.click("[data-chgok]:not([disabled])"); pg.wait_for_timeout(1300)
                         final = export("6-after-amendment")
                 with T("record the submission and the result"):
                     pg.evaluate("i => { P.ptab='export'; go('proposal/'+i) }", pid); pg.wait_for_selector("#psubForm", timeout=30000); pg.fill("#psubForm input[name=at]", time.strftime("%Y-%m-%d", time.gmtime(time.time() - 6 * 3600))); pg.click("#psubForm button"); pg.wait_for_timeout(2200)

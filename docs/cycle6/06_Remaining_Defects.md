@@ -26,11 +26,11 @@ subtitle: "ConstructBid AI, December 30, 2026"
 
 | Problem | How it was found | Checked again |
 |---|---|---|
-| **Today said "Nothing is waiting on you. No bids due within a week" while strong matches were due in five days** | Comparing two live staging screenshots | Strong fits closing within a week now come first. @@V5@@ |
+| **Today said "Nothing is waiting on you. No bids due within a week" while strong matches were due in five days** | Comparing two live staging screenshots | Strong fits closing within a week now come first. Confirmed on live staging: "2 strong fits close within a week" |
 | Empty Submitted, Subcontract and Done lists said **"undefined"** | Audit on live staging | Audit run again on live staging: gone |
 | Setup never asked for the business ZIP after the market check | Walk on live staging | Walked again on live staging: ZIP asked and saved for all ten who gave one |
 | **Setup lost what you were typing** when your matches finished loading in the background | The second walk on live staging: a ZIP code vanished | Real browser: name, services, ZIP and job size all lost before, all kept now. Walked again on live staging |
-| **Pressing Next twice on a slow connection skipped a setup step**, and on the last one left a blank page | One of three final walks on live staging stopped there | Real browser with a slow line: blank page before, right step now. @@V6@@ |
+| **Pressing Next twice on a slow connection skipped a setup step**, and on the last one left a blank page | One of three final walks on live staging stopped there | Real browser with a slow line: blank page before, right step now. Walked again on live staging |
 | The compare bar covered Next and Save buttons | Audit on live staging | Audit run again on live staging: gone |
 | **On phones and tablets, the compare and "select several" bars hid the last job's buttons completely** | Audit of the local copy. My first fix only worked on desktops | Real browser at 390, 768 and 1440 wide: 4 buttons hidden before, none after |
 | Calendar items 18 pixels high on phones | Audit on live staging | Audit run again on live staging: gone |
