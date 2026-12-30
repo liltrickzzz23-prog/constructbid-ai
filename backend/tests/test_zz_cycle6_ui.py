@@ -9,3 +9,6 @@ def test_setup_keeps_what_is_typed_when_the_page_redraws_itself():
     """Matches finishing in the background redraw the step. On live staging that wiped a ZIP code as it was typed."""
     assert re.search(r"addEventListener\('input'.*?S\.view==='onboarding'&&P\.company&&/\^ob\[A-Z\]/\.test\(e\.target\.id\)\) obCollect\(\)", S)
     assert "obFromCheck?`<div class=\"igrid\">${field('Business ZIP'" in S and "business_zip:o.zip,max_travel_miles" in S
+
+def test_the_last_card_clears_the_floating_bars_on_phones_and_tablets():
+    assert "body:has(.cmpbar,.bulkbar) main{padding-bottom:calc(210px" in S and "html:has(.cmpbar,.bulkbar){scroll-padding-bottom:200px}" in S

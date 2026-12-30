@@ -1,0 +1,62 @@
+---
+title: "Browser walkthrough: eleven contractors on live staging"
+subtitle: "ConstructBid AI, December 30, 2026"
+---
+
+# What this was
+
+A real browser (Chromium) opened the **deployed staging site** and used it as eleven made-up contractors: landing page, market check, sign-up, setup, matches, one opportunity in detail, an imported bid, and for five of them a full proposal, an amendment and a recorded result. The scripts did the clicking. **474 checks passed and none failed.** No person's judgment is in the pass counts, but I looked at the screenshots.
+
+You didn't need to repeat anything.
+
+# Results on the final build
+
+| # | Contractor | Screen | Checks passed | Failed |
+|---|---|---|---|---|
+| 1 | New small mechanical and roofing firm | Desktop | 46 | 0 |
+| 2 | Electrical | Phone | 44 | 0 |
+| 3 | Experienced federal general contractor, several trades | Laptop | 47 | 0 |
+| 4 | Brand new, answers "I don't know" to everything | Small phone, dark | 44 | 0 |
+| 5 | Fencing, one state, almost no market | Laptop, dark | 43 | 0 |
+| 6 | HVAC and plumbing | Laptop | 49 | 0 |
+| 7 | Roofing | Desktop, dark | 41 | 0 |
+| 8 | $150,000 bonding | Tablet | 40 | 0 |
+| 9 | Three certifications | Tablet, dark | 40 | 0 |
+| 10 | Subcontractor, plumbing | Phone | 40 | 0 |
+| 11 | Five states, slow connection | Desktop | 40 | 0 |
+
+Contractors 2 to 5, 7, 8, 10 and 11 ran on build `1459ea2`. 1, 6 and 9 ran again on `5b0711a`, which adds the fix for lost typing. The last fix, for the bars on tablets and phones, came after and was checked on a local copy. "No certifications" is covered by 1, 2, 5, 6, 7, 8, 10 and 11.
+
+# Every control, pressed
+
+A second program opened every section, pressed every button that doesn't delete, pay, send or sign out, tried every menu and filter, and typed in every box. After each one it looked for errors, broken words, jumping, sections closing by themselves, lost typing, sideways scrolling and controls too small to tap. Then it reloaded, went back, and compared the numbers.
+
+| Where | Controls | Pages | Real problems |
+|---|---|---|---|
+| **Live staging**, contractors 1 and 10 | 228 and 232 | 24 each | None on the fixed build |
+| **Live staging**, contractor 9 | 266 | 24 | None |
+| Local copy, desktop, full demo company | 337 | 26 | None |
+| Local copy, tablet and phone, full demo company | 332 and 319 | 26 each | First run: the last job's buttons were hidden behind the compare bar. **Fixed.** Tablet run again: none |
+
+# What the first round found
+
+Seven real problems, all fixed. See document 06: "undefined" in empty lists, the compare bar over buttons, small calendar items, no ZIP question, "open matches" that weren't, **setup losing what was being typed**, and bars hiding the last job's buttons on tablets and phones.
+
+# What wasn't tested live
+
+| | Why |
+|---|---|
+| Paid AI | Off. I made no paid call |
+| Award history and recompete look-ups | The outside call was replaced with a stand-in on purpose |
+| Billing and real payments | Off |
+| Customer email | Off |
+| Safari, Firefox and real phones | Chromium at phone sizes isn't the same as an iPhone |
+
+# Where each picture came from
+
+| Folder | Source |
+|---|---|
+| `Live staging` | **Taken from the deployed staging site** |
+| `Local copy` | The same code on my test machine, with the demonstration company. Phone, tablet and desktop, light and dark |
+| `Before and after` | Local copy, old build beside new |
+| `Setup and four contractor types` | Local copy |

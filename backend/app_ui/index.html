@@ -393,7 +393,8 @@ body.panel-open main{padding-right:40px}
 @media (max-width:860px){.glance{grid-template-columns:1fr 1fr}.fit2{grid-template-columns:1fr}.rq{grid-template-columns:1fr auto}.rq .rqv{grid-column:1/-1;grid-row:2}.panel .scroll{padding:18px 16px 24px}.panel h2{font-size:21px}.panel .pf .acts{width:100%}.panel .pf .acts .btn{flex:1}}
 
 /* ============ Phase 4 ============ */
-body:has(.cmpbar) main{padding-bottom:90px}
+body:has(.cmpbar,.bulkbar) main{padding-bottom:90px}
+@media (max-width:860px){body:has(.cmpbar,.bulkbar) main{padding-bottom:calc(210px + env(safe-area-inset-bottom))}html:has(.cmpbar,.bulkbar){scroll-padding-bottom:200px}}
 .cmpbar{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;background:var(--text);color:var(--bg);padding:8px 8px 8px 16px;border-radius:10px;box-shadow:var(--shadow-pop);z-index:45;font-size:13.5px}
 .cmpbar .btn.quiet{color:var(--bg);opacity:.8}.cmpbar .btn.quiet:hover{background:transparent;opacity:1}
 body.panel-open .cmpbar{display:none}

@@ -13,24 +13,26 @@ subtitle: "ConstructBid AI, December 30, 2026"
 | 4 | **High** | Pages freeze about 30 seconds during the daily import | **Production** | A failed click, once a day | The freeze fix. See document 02 |
 | 5 | Medium | One company's matching fails for a day if two numbers clash | **Production** | Leads arrive a day late | Second hotfix, package A. **Your decision** |
 | 6 | Medium | The attachment reader misses things. 30% of what I planted in an unseen file | Staging | False comfort | It says "read the file yourself". Test on 20 real files |
-| 7 | Medium | Two uploaded files for one job are compared with the notice, not with each other | Staging | A contradiction between them is missed | Build it if a pilot user runs into it |
-| 8 | Medium | Sites run in Singapore. Each click travels about a quarter second further | All | Feels slow | Virginia move, after January 12 |
-| 9 | Medium | First matches can take over a minute when several people sign up at once | Staging | Someone gives up | Fine for five companies. Needs work before a public launch |
-| 10 | Medium | No two-step sign-in, virus scanning or outside security test | All | | Before the first charge |
-| 11 | Low | A proposal asks for 76 to 91 boxes | Staging | First-timers stop halfway | Do the first with them on a call |
-| 12 | Low | The picture library has a known weakness with no fix published | All | Not reachable that I can find | Check monthly |
-| 13 | Low | Production messages about AI use technical words | Production | Confusing | Replaced in the unreleased version |
+| 7 | Medium | **A contractor with $150,000 of bonding was shown a large military design-build job as a strong fit**, because the notice gave no value | Every version | Wasted reading. A small firm may doubt the rest | The matching engine is frozen until the benchmarks are done, so I recorded it and changed nothing. Decide after February 2 |
+| 8 | Medium | Two uploaded files for one job are compared with the notice, not with each other | Staging | A contradiction between them is missed | Build it if a pilot user runs into it |
+| 9 | Medium | Sites run in Singapore. Each click travels about a quarter second further | All | Feels slow | Virginia move, after January 12 |
+| 10 | Medium | First matches can take over a minute when several people sign up at once | Staging | Someone gives up | Fine for five companies. Needs work before a public launch |
+| 11 | Medium | No two-step sign-in, virus scanning or outside security test | All | | Before the first charge |
+| 12 | Low | A proposal asks for 76 to 91 boxes | Staging | First-timers stop halfway | Do the first with them on a call |
+| 13 | Low | The picture library has a known weakness with no fix published | All | Not reachable that I can find | Check monthly |
+| 14 | Low | Production messages about AI use technical words | Production | Confusing | Replaced in the unreleased version |
 
 # Found and fixed this cycle, on staging
 
 | Problem | How it was found | Checked again |
 |---|---|---|
-| Empty Submitted, Subcontract and Done lists said **"undefined"** | Audit on live staging | @@V1@@ |
-| Setup never asked for the business ZIP after the market check | Walk on live staging | @@V2@@ |
-| **Setup lost what you were typing** when your matches finished loading in the background | The second walk on live staging: a ZIP code vanished | Real browser: name, services, ZIP and job size all lost before, all kept now. @@V4@@ |
-| The compare bar covered Next and Save buttons | Audit on live staging | @@V3@@ |
-| Calendar items 18 pixels high on phones | Audit on live staging | @@V3@@ |
-| "23 open matches" that were all unsuitable | Screenshot from live staging | @@V2@@ |
+| Empty Submitted, Subcontract and Done lists said **"undefined"** | Audit on live staging | Audit run again on live staging: gone |
+| Setup never asked for the business ZIP after the market check | Walk on live staging | Walked again on live staging: ZIP asked and saved for all ten who gave one |
+| **Setup lost what you were typing** when your matches finished loading in the background | The second walk on live staging: a ZIP code vanished | Real browser: name, services, ZIP and job size all lost before, all kept now. Walked again on live staging |
+| The compare bar covered Next and Save buttons | Audit on live staging | Audit run again on live staging: gone |
+| **On phones and tablets, the compare and "select several" bars hid the last job's buttons completely** | Audit of the local copy. My first fix only worked on desktops | Real browser at 390, 768 and 1440 wide: 4 buttons hidden before, none after |
+| Calendar items 18 pixels high on phones | Audit on live staging | Audit run again on live staging: gone |
+| "23 open matches" that were all unsuitable | Screenshot from live staging | Walked again on live staging: ZIP asked and saved for all ten who gave one |
 | **A forwarded email with a deadline and a bid opening used the later date** | Ten made-up emails. Not switched on anywhere | Test |
 | 30 wrong passwords from a stranger could lock out a customer | Security review | Test |
 | A proposal's requirement table pointed to past projects for work still to be done | Reading the examples | Proposals made again and read |
