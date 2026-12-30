@@ -4,7 +4,7 @@ Persistent log for the Dec 22 improvement assignment (Mac's walkthrough). Update
 without repeating investigations.
 
 ## Baselines (do not change)
-- Production: `main` at 7da475e (checkout fix on top of 9faaae5).
+- Production: `main` at c2bd618 since Dec 30, 2026 (freeze fix on top of 7da475e).
 - Release candidate 1: branch `release-candidate-1` at be12212 (frozen, recoverable).
 - Staging deploys branch `redesign-phase1`. Improvement work happens on `improve-v2` and is pushed to `redesign-phase1`
   to deploy staging. RC1 stays untouched.
@@ -28,7 +28,7 @@ See sections below; newest first.
 ## Dec 30, cycle 7: paid AI off, freeze fix, proposal consistency, real documents, pilot copy
 
 Assignment of Dec 30, 02:30 ET. Documents: `docs/cycle7/`. IDs Y1 to Y17. Frozen files not edited; FROZEN-OK before the last push.
-- **Production (Y1, Y2):** AI key removed as deployment fc7bf37b (7da475e). **Never roll back to 5115efc8 or older: AI is on there.** @@PROG@@
+- **Production (Y1, Y2):** AI key removed as deployment fc7bf37b (7da475e). **Never roll back to 5115efc8 or older: AI is on there.** c2bd618 released Dec 30 10:00:53 UTC by fast-forwarding main (deployment b1880261); pre 11 of 11, post 26 of 26. First import about 16:01 UTC. Roll back only to fc7bf37b. Pushing main also rebuilds backup-nightly and backup-restore-test.
 - **Second hotfix (Y3):** A and B are siblings; B alone removes A. Use `hotfix-2-combined` ee6b185 after A.
 - **Hardening (Y4):** branch `hardening-1` d21a240 on top of ee6b185. HARDEN_*=0 switches each part off.
 - **Consistency (Y5, Y6):** `crosscheck.review()`; kinds in KINDS; `acks.reasons` needed for contradictions. Planted sets in `qa/consistency_cases.py`; all four have now been tuned on, write a fifth before quoting a new number.

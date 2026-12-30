@@ -5,7 +5,7 @@
 | Item | State |
 |---|---|
 | Paid AI | **Off** since 2:33 AM |
-| Freeze fix | @@FREEZE@@ |
+| Freeze fix | **Live** since 5:00 AM. First real import due about 11:01 AM. Not yet proven |
 | Second hotfix | Not deployed. Waiting on conditions, and on your approval of the combined commit |
 | Hardening release | Not deployed. Needs your approval |
 | Customer email | Off |
@@ -24,11 +24,38 @@
 
 **94 against 93 + 1 skipped.** Same 94 tests both times. One, which checks that old backups are kept correctly, needs a helper package missing from the machine that ran them the second time, so it was skipped. With the package installed: **94 passed, 0 skipped**. No code differed.
 
-@@RELEASE@@
+**Conditions checked before release, all passed:**
+
+| Condition | Result |
+|---|---|
+| Today's backup | Made at 3:22 AM. 19 tables, 83,613 rows |
+| Restore test | Passed at 4:47 AM. All 19 tables match, including 73,737 notices |
+| Exact code | `c2bd618`, straight after the live version. Three files changed, one of them a test |
+| Production quiet | No import or matching running, no waiting locks, no staged changes, one copy of the app |
+| Safety check | 11 of 11 passed |
+| Way back | The 2:34 AM copy, with AI off. No database step needed |
+
+**After release:** 26 of 26 checks passed.
+
+| | Before | After |
+|---|---|---|
+| Saved opportunities | 9,438 | 9,438, no status or note changed |
+| Accounts, companies, projects, documents | | Identical |
+| Notices, duplicates | 73,737, none | 73,737, none |
+| Home page, median | 25 ms | 13 ms |
+| Dashboard page, median | 31 ms | 23 ms |
+| Test company's opportunity list | 0.94 s | 0.58 s |
+| Customer email, paid AI | Off | Off, tested again |
+
+Small speed differences like these vary from minute to minute. They only show that nothing got slower.
+
+**Not known yet:** how the site behaves during a real import, which is the point of the fix. In my test with 75,000 notices, the old version stopped answering for up to 19 seconds. I'll measure start and finish, rows, new and updated notices, matching, duplicates, memory, connections, page times and any interrupted request.
+
+The release also rebuilt the nightly backup and restore services, because they follow the same branch. Their own code didn't change. Tomorrow's backup will confirm it.
 
 **Before the change, for comparison** (12:12 AM): home page 18 ms at the median, status page 11 ms, 4 database connections, last import 72,397 rows in 42 seconds.
 
-**I'm not calling it proven.** That takes the 24-hour and 72-hour checks, @@CHECKS@@.
+**I'm not calling it proven.** That takes the 24-hour and 72-hour checks, set for December 31 and January 2 at 12:30 PM.
 
 # 3. Second hotfix
 
