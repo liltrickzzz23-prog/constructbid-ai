@@ -56,7 +56,7 @@ def rows_for(procs, cd, text="full", judge=True):
             a = AS.assess({**o, "sam_notice_id": n["sam_notice_id"], "source": "sam.gov"}, cd, r, text=t, today=D(day))["assess"]; ch = a["checks"]
             row.update(value=(r.get("value") or {}).get("kind") not in (None, "unknown"), mag=bool(re.search(r"magnitude|estimated (?:cost|price|value|range)[^.]{0,60}\$|between \$[\d,]+", t, re.I)), bond=bool(AS.bonding_requirements(t)), visit=any(v.get("mandatory") for v in AS.site_visits(t, D(day))), distance=any(d["mandatory"] for d in AS.distance_limits(t)),
                        setaside=bool(n["set_aside"]) and n["set_aside"].lower() not in ("none", "full & open", "no set aside used"), open_q=sum(c["status"] in ("check", "unknown") for c in ch), elig=any(c["dim"] == "eligibility" and c["status"] in ("check", "blocker") for c in ch),
-                       toobig=any(c["dim"] == "size" and c["status"] == "blocker" for c in ch), size_unknown=not any(c["dim"] == "size" and c["status"] in ("ok", "blocker") for c in ch), prep=(D(n["due_date"]) - D(day)).days if n["due_date"] else None,
+                       toobig=any(c["dim"] == "size" and c["status"] == "blocker" for c in ch), dims=sorted({c["dim"] for c in ch if c["status"] == "blocker"}), unsure=sorted({c["dim"] for c in ch if c["status"] in ("check", "unknown")}), size_unknown=not any(c["dim"] == "size" and c["status"] in ("ok", "blocker") for c in ch), prep=(D(n["due_date"]) - D(day)).days if n["due_date"] else None,
                        miles=ZD.miles(cd["business_zip"], ZD.norm(n["pop_zip"])) if cd.get("business_zip") and n["pop_zip"] and ZD.norm(n["pop_zip"]) else None)
         rows.append(row)
     return rows
@@ -70,6 +70,17 @@ def stats(rows, cd):
     return {"strong": len(st), "strong_mo": m(len(st)), "close_mo": m(len(close)), "less_certain_mo": m(len(rv) - len(close)), "early_mo": m(sum(r["key"] == "watch" for r in rows)), "sub_mo": m(sum(r["key"] == "sub" for r in rows)), "worth_reviewing_mo": m(len(worth)),
             "median_gap": statistics.median(gaps) if gaps else None, "longest_gap": max(full), "value_pct": pct("value"), "magnitude_in_text_pct": pct("mag"), "bond_pct": pct("bond"), "visit_pct": pct("visit"), "distance_pct": pct("distance"), "setaside_pct": pct("setaside"), "elig_open_pct": pct("elig"), "size_unknown_pct": pct("size_unknown"),
             "too_big_pct": pct("toobig"), "open_questions": round(statistics.mean(r["open_q"] for r in use), 1) if use else None, "prep_days": statistics.median(pr) if pr else None, "blocked": sum(r["key"] == "blocker" for r in rows), "within_radius": len(near) if rad else None, "no_zip": len(nozip) if rad else None, "used": len(use)}
+
+
+def base(procs):
+    """The 54 regional companies as they are: strong matches in each of the three months, what blocks the rest, what needs checking, distance, and subcontract leads."""
+    cut = ["2026-10-22", "2026-11-22"]
+    for rg in REGIONS:
+        for tr in TRADES:
+            cd = company(rg, tr); rows = rows_for(procs, cd); s = stats(rows, cd); st = [r for r in rows if r["key"] == "strong"]; use = [r for r in rows if r["key"] in ("strong", "review")]; rad = cd["max_travel_miles"]
+            by = [sum(sum(r["day"] >= c for c in cut) == i for r in st) for i in range(3)]; near = lambda k: sum(1 for r in st if r.get("miles") is not None and r["miles"] <= rad * k)
+            P("BASE", rg, "|", tr, "|", json.dumps({"strong_by_month": by, "zero_months": by.count(0), "strong_mo": s["strong_mo"], "close_mo": s["close_mo"], "worth_mo": s["worth_reviewing_mo"], "less_certain_mo": s["less_certain_mo"], "sub_mo": s["sub_mo"], "early_mo": s["early_mo"], "elig_open_pct": s["elig_open_pct"],
+                "longest_gap": s["longest_gap"], "blocked": s["blocked"], "blockers": dict(collections.Counter(d for r in rows if r["key"] == "blocker" for d in r.get("dims", []))), "to_check": dict(collections.Counter(d for r in use for d in r.get("unsure", []))), "strong_near": [near(1), near(2), sum(r.get("miles") is None for r in st), len(st)]}))
 
 
 def load():
@@ -109,6 +120,7 @@ def run(notices, limit=1050):
     for tag, v in (("old", old_m), ("new", new_m)) if prof else (): P("MEDIAN", tag, json.dumps({"median": round(statistics.median(v), 2), "under1": sum(x < 1 for x in v), "under2": sum(x < 2 for x in v), "four_plus": sum(x >= 4 for x in v), "none": sum(x == 0 for x in v)}))
     for rg in REGIONS if prof else ():
         for tr in TRADES: cd = company(rg, tr); P("REG", rg, "|", tr, "|", json.dumps(stats(rows_for(procs, cd), cd)))
+    if start: base(procs)
     for rg, tr in todo:
             if time.time() - T0 > limit: P("time limit; variations stopped at", rg, tr); return
             out = {name: (lambda s: [s["strong_mo"], s["close_mo"], s["worth_reviewing_mo"], s["longest_gap"], s["within_radius"]])(stats(rows_for(procs, c), c)) for name, c in variations(rg, tr)}; P("VAR", rg, "|", tr, "|", json.dumps(out))
