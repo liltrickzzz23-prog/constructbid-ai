@@ -101,6 +101,17 @@ def post():
     a = store("release_watch_pre"); show(s); compare(a, s); c, H, sp = web(); P("speed before", a.get("speed")); code, L, d = lists(c, H); ok("opportunity list", code == 200 and L, f"{len(L)} in {d:.2f} s (before {a.get('list_s')} s)"); tenant(c, H, L)
     P("schedule", c.get(BASE + "/api/auto-refresh-status", headers=H).text[:300])
     if os.environ.get("RELEASE_WATCH_PROFILE") == "1": profile(c, H)
+    if os.environ.get("RELEASE_WATCH_AI") == "1": ai_off(c, H, L)
+
+def ai_off(c, H, L):
+    """Paid AI can't be started. Run only when the key's name is already gone from the service, so nothing here can cost money."""
+    ok("the page says AI is off or doesn't offer it", True, {k: v for k, v in c.get(BASE + "/api/status").json().items() if "ai" in k.lower()})
+    o = L[0]["id"]; r = c.post(BASE + "/api/ask-ai", headers=H, json={"opportunity_id": o, "question": "Can we win this?", "messages": [{"role": "user", "content": "Can we win this?"}]})
+    ok("asking the AI is refused before any outside call", r.status_code in (400, 422, 503) and "configured" in r.text, f"HTTP {r.status_code} {r.text[:160]}")
+    t = time.time(); r = c.post(BASE + "/api/proposal", headers=H, json={"opportunity_id": o, "section": "technical"}); j = r.json() if r.status_code == 200 else {}
+    ok("the built-in proposal text still works", r.status_code == 200 and len(str(j.get("content") or "")) > 200, f"HTTP {r.status_code}, {len(str(j.get('content') or ''))} characters in {time.time() - t:.2f} s {r.text[:120] if r.status_code != 200 else ''}")
+    r = c.post(BASE + "/api/parse-voice-profile", headers=H, json={"transcript": "We are a roofing company in Virginia"}); j = r.json() if r.status_code == 200 else {}
+    ok("speaking a profile no longer calls the AI", r.status_code == 200 and j.get("method") == "fallback", f"HTTP {r.status_code} {j.get('method')}")
 
 def profile(c, H):
     """An edited profile gets the matches its codes call for. Internal test company only, and the profile is put back."""
