@@ -90,6 +90,12 @@ MORE = [("attend", "Must attend to bid", "must", r"\bprerequisite (?:for|to|of) 
         ("fee", "Prices and rates to include", "must", r"\b(?:hourly|labor|billing) rates?\b[^.]{0,120}\b(?:must|shall|include|provide)|\b(?:include|provide|submit|state)\b[^.]{0,30}\b(?:hourly rates?|(?:\w+ )?fee (?:%|percent))|\bunit prices?\b[^.]{0,60}\b(?:must|shall|required)|\bpledge to\b[^.]{0,80}\bcompletion\b"),
         ("finish_by", "Finish date", "must", r"\b(?:substantial|final) completion\b[^.]{0,80}?(?:" + _DATE + r")|\bcomplet\w+ (?:by|before|no later than)\b[^.]{0,40}?(?:" + _DATE + r")"),
         ("name_people", "People to name", "must", r"\b(?:names? of|identify|name|resumes? (?:of|for))\b[^.]{0,40}\b(?:project manager|superintendent|key (?:personnel|individuals|staff))"),
+        ("limits", "Insurance", "must", r"\$\s?[\d,]{7,}\s*(?:per|each) (?:occurrence|accident|claim|person)|\$\s?[\d,]{7,}\s*(?:aggregate|combined single limit)"),
+        ("enclose", "Put this in with your offer", "must", r"^\W*(?:\d+\.\s*)?(?:please )?(?:attach|enclose|include|provide)\b (?:an? |the |your |at least )?[^.]{0,60}\b(?:cop(?:y|ies)|references|histor(?:y|ies)|plans|sheet|breakdown|certificat\w+|resumes?|licen[cs]e|proof|schedule|specs|list)\b|\bcertificat(?:e|ion)\b[^.]{0,60}\b(?:with (?:their|the|your) (?:bid|proposal|offer))|\b(?:non-?collusi\w+|divestment|debarment|e-?verify)\b[^.]{0,60}\bcertificat\w+"),
+        ("markup", "Limits on your prices", "must", r"\bmark-?up\b[^.]{0,60}\b(?:not (?:to )?exceed|maximum|limited|no more than)|\bnot[- ]to[- ]exceed\b[^.]{0,40}\b(?:price|cost|amount|total)"),
+        ("firm", "How long the price holds", "must", r"\bprices?\b[^.]{0,60}\b(?:considered firm|cannot be (?:altered|changed)|remain firm)"),
+        ("testing", "Rules for your workers", "must", r"\bdrug[- ]testing\b|\bdrug[- ]free workplace (?:program|policy)"),
+        ("respond", "How fast you must respond", "must", r"\b(?:respond|response|arrive|on[- ]site)\b[^.]{0,80}\bwithin\b[^.]{0,30}\bhours\b"),
         ("allowance", "Money to put in your price", "must", r"\b(?:allowance|placeholder|contingency)s?\b[^.]{0,80}\$\s?\d|\$\s?\d[\d,.]*[^.]{0,40}\ballowance\b"),
         ("intent", "Letter needed before bidding", "must", r"\b(?:letter of intent|intent to bid|notice of intent to (?:bid|propose)|pre[- ]?qualif\w+)\b"),
         ("how_to_send", "How to send it", "must", r"\b(?:e-?mailed?|faxed?|electronic\w*|digital|hard ?cop(?:y|ies)|paper|telephone|hand[- ]deliver\w*)\b[^.]{0,70}\b(?:not be (?:accepted|considered)|not (?:accepted|allowed|permitted|considered)|only|required|must|shall)|\bno (?:e-?mailed|faxed|paper|hard)\b[^.]{0,80}|\bsealed envelope|\b(?:one|two|three|four|\d)\s*\(?\d?\)?\s*(?:original|cop(?:y|ies)|paper)\b[^.]{0,80}|\bsubmitted (?:to|via|through|on|online|electronically|by e-?mail)\b|\bonly allow electronic\b|\bouter envelope\b|\bsingle (?:PDF|e-?mail)\b"),
@@ -122,7 +128,7 @@ NOISE = re.compile(r"\.{6,}|_{12,}|\(End of (?:clause|provision)\)|^\W*(?:Q\d+[.
 CLAUSE = re.compile(r"\b(?:FASCSA|WAWF|Buy American statute|solicitation provision|this clause|this provision|contracting officer may|commercial item|VECP|competitive range|subcontracts under this contract|electronic funds|payment request|covered (?:article|defense|telecom)\w*|convict labor|disputes?\b.{0,40}claim|non-Federal entity|mentor|invoices?|progress payments?|Wage and Hour|secondary site|public records act|protest|terminated for default|SAM exclusions|internal number|classification considered|profit, consideration|obtaining bonding|economically disadvantaged individuals)", re.I)
 CLAUSE_PAGE = re.compile(r"\b(?:52|852|252|1452)\.\d{3}-\d+\s+[A-Z]{2}|General Decision Number|Wage and Hour|\b2 CFR|Executive Order \d{5}|\(End of (?:clause|provision)\)")
 OWN = re.compile(r"\$\s?\d|\b\d{1,3}(?:\.\d+)?\s?(?:%|percent)|\b\d{1,4}\)?\s+(?:calendar |working |business )?days|\bscheduled for\b|\bnot required\b")   # a number of this job's own, inside a standard clause
-KEY = {"attend", "late", "contact", "get_documents", "ask_by", "no_extras", "affidavit", "fee", "finish_by", "name_people", "bonding", "time", "validity", "held", "insurance", "damages", "evaluation", "past_performance", "people", "hours", "permits", "allowance", "intent", "how_to_send", "acknowledge", "visit", "license", "safety_record", "goals", "season", "wages", "warranty", "submission", "forms", "format", "disqualifiers", "amendments", "small_business"}
+KEY = {"limits", "enclose", "markup", "firm", "testing", "respond", "attend", "late", "contact", "get_documents", "ask_by", "no_extras", "affidavit", "fee", "finish_by", "name_people", "bonding", "time", "validity", "held", "insurance", "damages", "evaluation", "past_performance", "people", "hours", "permits", "allowance", "intent", "how_to_send", "acknowledge", "visit", "license", "safety_record", "goals", "season", "wages", "warranty", "submission", "forms", "format", "disqualifiers", "amendments", "small_business"}
 
 
 def running_heads(pages):
@@ -263,6 +269,9 @@ def received_until(t):
         if not r or re.search(r"\bpre-?\s?(?:bid|proposal)|\bquestions?\b|\bsite visit|\bwithdraw|\bprior to the (?:date|time)", back[r[0].start():], re.I): continue
         tm = re.search(E.TPAT, w[:d.start()], re.I) or re.search(E.TPAT, w[d.end():d.end() + 25], re.I); zz = re.search(E.ZPAT, w, re.I)
         out.append((d.group(0), tm.group(0) if tm else "", zz.group(0) if zz else "", (back[r[0].start():] + z[m.start():m.end() + d.end() + 25])[-400:]))
+    for m in re.finditer(r"\bsealed (?:bids?|proposals?|offers?|quotes?)\b[^\n]{0,260}?\b(?:will|shall|must) be (?:received|accepted)\b(?P<w>.{0,160}?)\bon (?:\w+day,? )?(?P<d>" + E.DPAT + r"),? (?:at |by )?(?P<t>" + E.TPAT + r")", z, re.I):
+        if re.search(E.DPAT + r"|\bpre-?\s?(?:bid|proposal)|\bquestions?\b|\bopened\b", m.group("w"), re.I): continue
+        zz = re.search(E.ZPAT, z[m.end():m.end() + 25], re.I); out.append((m.group("d"), m.group("t"), zz.group(0) if zz else "", m.group(0)[-400:]))
     return out
 
 

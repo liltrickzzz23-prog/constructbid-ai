@@ -17,6 +17,13 @@ NEEDS_REASON = {"contradiction", "missing"}
 _FIL = {"beyond", "shows", "first", "week", "offer", "price", "prices", "priced", "pricing", "unit", "units", "rate", "rates", "include", "included", "includes", "listed", "shown", "provide", "provided", "give", "given", "already", "separate", "separately", "extra", "more", "than",
         "additional", "addition", "quantity", "quantities", "base", "found", "needed", "damaged", "damage", "replace", "replacement", "replacing", "remove", "removal", "install", "installation", "existing", "work", "project", "allowance", "alternate", "option", "optional", "complete", "drawings", "show",
         "proposal", "quote", "before", "after", "within", "during", "until", "where", "when", "with", "that", "this", "have", "will", "from", "area", "areas", "square", "foot", "feet", "linear", "each", "hidden", "our", "scan", "survey"}
+def _dl(d):
+    """2027-03-04 as Mar 4, 2027."""
+    import datetime
+    try: return datetime.date.fromisoformat(d).strftime("%b %-d, %Y")
+    except ValueError: return d
+
+
 def _stem(w): return re.sub(r"(ings?|ed|es|s)$", "", w)[:6]
 def stems(t, drop=()): return {_stem(w) for w in re.findall(r"[a-z]{3,}", (t or "").lower()) if w not in _FIL and len(w) > 3 or w in ("tpo", "mil", "pvc")} - set(drop)
 def _norm(t): return " ".join(re.sub(r"[^a-z0-9$.]+", " ", (t or "").lower()).split())
@@ -319,7 +326,7 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
     if "bid_deadline" in C and due:
         m = re.search(r"([A-Z][a-z]{2}) (\d{1,2}), (\d{4})", C["bid_deadline"]["value"]); from datetime import datetime as _dt
         d_ = _dt.strptime(m.group(0), "%b %d, %Y").date().isoformat() if m else ""
-        if d_ and d_ != due: add("confirm", "ctldue", (d_, due), f"{C['bid_deadline']['label']} says offers are due {C['bid_deadline']['value']}, and you said it controls. ConstructBid still shows {due}. Change the date on the opportunity so your reminders follow it.", (C["bid_deadline"]["label"], C["bid_deadline"]["value"]), ("Deadline shown", due), {"tab": "req", "opp_docs": True})
+        if d_ and d_ != due: add("confirm", "ctldue", (d_, due), f"{C['bid_deadline']['label']} says offers are due {C['bid_deadline']['value']}, and you said it controls. ConstructBid still shows {_dl(due)}. Change the date on the opportunity so your reminders follow it.", (C["bid_deadline"]["label"], C["bid_deadline"]["value"]), ("Deadline shown", due), {"tab": "req", "opp_docs": True})
 
     # ---- 15. worth a look, never blocks
     nd = {}

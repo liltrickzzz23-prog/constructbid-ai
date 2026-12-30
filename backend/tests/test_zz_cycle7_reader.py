@@ -43,3 +43,11 @@ def test_other_until_dates_are_not_the_due_date():
 def test_wording_a_bidder_is_thrown_out_over():
     f = {x["cat"] for x in A.findings(X(INVITE, "Change Orders will be denied if they are based upon tariffs or inflation, and the bidder shall include them in the bid.\nEach Bidder shall submit with the bid the Affidavit of Contractor Qualifications.\nProposers are strictly prohibited from communicating with any other employee about this request.\nProvide the names of the Project Manager and Superintendent for this work.\nSubstantial Completion: December 31, 2025."), O, "")}
     assert {"attend", "late", "no_extras", "affidavit", "contact", "name_people", "finish_by"} <= f
+
+def test_received_on_a_day_is_the_due_date():
+    d = D("Sealed bids for Contract No. 2-26-53, will be received by the Example School\nDistrict on April 6, 2026 at 11:00am at the Example Office, 1 Example Road, in the Conference Room, at which time they will be opened.")
+    assert ("bid_deadline", "2026-04-06", "11:00") in d
+
+def test_limits_and_enclosures_are_listed():
+    f = {x["cat"] for x in A.findings(X("Commercial General Liability Insurance\n$1,000,000 per occurrence/ $2,000,000 aggregate.\n\u2022 Attach at least three references.\nPercent mark-up SHALL NOT exceed 10% on any material.\nThe price proposed shall be considered firm and cannot be altered after receipt."), O, "")}
+    assert {"limits", "enclose", "markup", "firm"} <= f
