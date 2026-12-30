@@ -25,6 +25,20 @@ without repeating investigations.
 ## Status
 See sections below; newest first.
 
+## Dec 30, cycle 7: paid AI off, freeze fix, proposal consistency, real documents, pilot copy
+
+Assignment of Dec 30, 02:30 ET. Documents: `docs/cycle7/`. IDs Y1 to Y17. Frozen files not edited; FROZEN-OK before the last push.
+- **Production (Y1, Y2):** AI key removed as deployment fc7bf37b (7da475e). **Never roll back to 5115efc8 or older: AI is on there.** @@PROG@@
+- **Second hotfix (Y3):** A and B are siblings; B alone removes A. Use `hotfix-2-combined` ee6b185 after A.
+- **Hardening (Y4):** branch `hardening-1` d21a240 on top of ee6b185. HARDEN_*=0 switches each part off.
+- **Consistency (Y5, Y6):** `crosscheck.review()`; kinds in KINDS; `acks.reasons` needed for contradictions. Planted sets in `qa/consistency_cases.py`; all four have now been tuned on, write a fifth before quoting a new number.
+- **Attachment reader (Y7):** `attach.received_until`, `schedule_block`, `wrong_weekday`, MORE. Every document collected so far has been tuned on. Collect fresh ones with `scripts/real_docs.py` (REAL_DOCS=1) before quoting a new number, and write the answers first.
+- **Documents compared (Y8):** `app/docset.py`; decisions in OppDocument.detail.controls.
+- **Questions (Y9):** `app/inputs.py` classes need, extra, saved, elsewhere.
+- **Staging flags:** LIVE_CHECKS=1 runs `scripts/live_checks.py` (real USAspending and SAM.gov, no paid call).
+- **Pilot (Y15):** `app/pilot.py`, `scripts/pilot_admin.py`.
+- **Open production fault:** every platform SAM.gov key is refused as invalid. Mac must make a new one.
+
 ## Dec 30, cycle 6: production release of the freeze fix, security, proposals, supply, pilot preparation
 
 Assignment of Dec 29, 23:43 ET. Documents: `docs/cycle6/`. IDs X1 to X17. Frozen files not edited; FROZEN-OK before each push.

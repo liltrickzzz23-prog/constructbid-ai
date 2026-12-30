@@ -20,8 +20,10 @@ Opening the original today, the app stops it before export. It shows the sentenc
 | Electrical, technical and price | Notice for the outage given two ways | 21 days in both places |
 | Boilers | The label "How it compares" printed three times with nothing after it | An empty answer removes its label |
 | Small roof | Unit price promised without a line; "no change orders" said alongside a price for extra work | States what the base price includes; the claim is narrowed |
-| Renovation | Superintendent "on site at all times" but also on an evening shift elsewhere in the plan | One statement |
+| Renovation | A superintendent "on site at all times" with a day shift and an evening shift. The letter said a job was finished in 2024; its record ends in January 2025 | Two named superintendents, one per shift. The letter gives the right date |
 | Simple quote | Clean, apart from a claim about past outages with no record behind it | Contractor confirms it with a reason |
+
+**The renovation mistakes got past my new checker too.** I found them by reading all the corrected files from start to finish. The checker had a rule for the first one that never fired. Both are now caught, with a test for each.
 
 ## What the app checks now
 
@@ -49,6 +51,8 @@ I planted mistakes in finished proposals and also ran unchanged ones to count fa
 | **4, unseen, the figure to use** | **21 of 28 (75%)** | **0 of 24** |
 
 After I added rules for what set 4 missed, it catches 27 of 28. That isn't evidence of how it does on new mistakes. **Expect it to miss about one contradiction in four.** The planted mistakes are also mine; real contractors will make others.
+
+The Word files and packages of all eight examples were opened outside the app and checked: prices multiply and add up, names and numbers agree, every enclosed form is there. 126 checks, 0 failed.
 
 Two planted cases in set 2 and two in set 3 turned out not to be mistakes and were left out of the count.
 

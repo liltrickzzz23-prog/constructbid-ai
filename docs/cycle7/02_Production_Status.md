@@ -1,0 +1,67 @@
+# What is live, and what isn't
+
+*Times are Eastern. December 30, 2026.*
+
+| Item | State |
+|---|---|
+| Paid AI | **Off** since 2:33 AM |
+| Freeze fix | @@FREEZE@@ |
+| Second hotfix | Not deployed. Waiting on conditions, and on your approval of the combined commit |
+| Hardening release | Not deployed. Needs your approval |
+| Customer email | Off |
+| Billing, Stripe, DNS, hosting | Not touched |
+
+# 1. Paid AI is off: written confirmation
+
+- I removed one production setting, `ANTHROPIC_API_KEY`, and changed nothing else. Production went from 23 settings to 22.
+- The new copy was live at 2:34 AM on the same code as before. The key's value was not shown, copied or saved.
+- **Test:** the live AI question feature now answers "AI not configured". The built-in proposal text, which uses no AI, still works.
+- **Nothing else moved:** 9,438 saved opportunities and 73,737 notices unchanged, no duplicates, email still off. 25 checks passed. One was explained: a routine weekly summary was logged as "suppressed" before the change; nothing was sent.
+- **Rollback rule:** the older production copy still has AI switched on. I won't roll back to it. Any rollback uses the copy from 2:34 AM or later.
+- The key still exists in your Anthropic account. **Delete it there if you want certainty that nothing can use it.**
+
+# 2. Freeze fix, commit c2bd618
+
+**94 against 93 + 1 skipped.** Same 94 tests both times. One, which checks that old backups are kept correctly, needs a helper package missing from the machine that ran them the second time, so it was skipped. With the package installed: **94 passed, 0 skipped**. No code differed.
+
+@@RELEASE@@
+
+**Before the change, for comparison** (12:12 AM): home page 18 ms at the median, status page 11 ms, 4 database connections, last import 72,397 rows in 42 seconds.
+
+**I'm not calling it proven.** That takes the 24-hour and 72-hour checks, @@CHECKS@@.
+
+# 3. Second hotfix
+
+**Package B on its own would have removed package A.** Both start from the same earlier commit. I built the combined version and tested it: 112 passed, 0 skipped.
+
+**Combined commit for your approval:** `ee6b18516dcf2d36b9a548b614b46381dcb2a4b2`
+
+| | |
+|---|---|
+| Changes against the freeze fix | `main.py` 14 lines, new `signin.py` 64 lines, `sync.py` 1 line, two test files. Exact diff in "6 Code for approval" |
+| Database change | None |
+| Unrelated features | None |
+| Copies of the app running | One, one worker. The sign-in limit relies on that |
+| Order | A (`17067fb`), wait 24 hours and one good import, then the combined commit. Not `6e1d01c` |
+
+**Still to happen before A:** 72 quiet hours after the freeze fix, successful daily imports, a current backup and restore, then a fresh check that nothing critical is running and that AI and email are off.
+
+**Package A, number collisions.** A now stops with an error if two saved records ever get the same number. I recommend a small later patch: undo and try once more with new numbers. With 12-character numbers a collision is extremely unlikely, so it shouldn't hold up A.
+
+**Package B, sign-in limits.**
+
+| Checked | Result |
+|---|---|
+| Normal sign-in | Works. A right password clears that browser's earlier mistakes |
+| Too many wrong passwords | Refused after 8 for one email from one connection, 30 for one email from everywhere, or 60 from one connection, in any 15 minutes |
+| People already signed in | Not affected |
+| An office sharing one connection | Everyone can sign in. 60 wrong tries from the whole office in 15 minutes would block new sign-ins there |
+| A browser that has signed in before | Has its own count, so a stranger's guessing can't lock the owner out of it |
+| Coming back after the wait | Works with the right password. Trying during the wait doesn't make it longer |
+| Account recovery | Production has no "forgot password". Someone who forgot needs you |
+
+**Limits of B:** counts live in memory. They reset on every deploy, and would be per copy if you ever ran two. It slows a guesser down; it doesn't stop one who uses many connections.
+
+# 4. A production fault I found: SAM.gov keys have expired
+
+Every platform SAM.gov key is refused as invalid. The daily import doesn't use them, so contracts still arrive. Filling in a company from its UEI doesn't work. Only you can make a new key.

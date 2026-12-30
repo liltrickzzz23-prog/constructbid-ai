@@ -1815,7 +1815,8 @@ const moneyL = v => { v=+v||0; if(v>=999500&&v<1e6) v=1e6; return v>=1e9?'$'+(v/
 const csvList = s => String(s||'').split(/[,\n;]/).map(x=>x.trim()).filter(Boolean);
 const field = (label, input, help='') => `<label class="fld"><span class="fl">${label}</span>${input}${help?`<span class="fh">${help}</span>`:''}</label>`;
 const pageLoading = () => `<div class="rows">${skeletonRows(3)}</div>`;
-async function pageLoad(key, fn){ if(P[key+'_busy']) return; P[key+'_busy']=true; try{ P[key]=await fn(); P[key+'_err']=null; }catch(e){ P[key+'_err']=e.message; } P[key+'_busy']=false; render(); }
+async function pageLoad(key, fn){ if(P[key+'_busy']) return; P[key+'_busy']=true; const one=()=>fn().catch(async e=>{ if(/sign in|not logged/i.test(e.message)) throw e; await new Promise(r=>setTimeout(r,1500)); return fn(); });   /* one quiet second try before an error is shown */
+  try{ P[key]=await one(); P[key+'_err']=null; }catch(e){ P[key+'_err']=e.message; } P[key+'_busy']=false; render(); }
 function pageErr(key){ return P[key+'_err']?`<div class="banner">${ic('alert')}${esc(P[key+'_err'])} <button class="linkbtn" data-pagereload="${key}">Try again</button></div>`:''; }
 
 /* ---------- Company (settings) ---------- */

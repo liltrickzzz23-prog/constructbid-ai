@@ -265,6 +265,31 @@ Evidence: `cy5-*` are tests/test_zz_cycle5_*.py; `att` is tests/test_zz_attachme
 | X18 | 2 | Email forwarding designed and tested on made-up emails | Prototype | 10 emails, 31 planted details; earlier of two dates used, cancelled marked, digests refused | VC (prototype), **deferred** | qa/email_samples.py; tests/test_zz_intake.py; docs/cycle6/09 | No real emails, no address, off |
 | X17 | 1 | Defects found by the audit are fixed | Nine: "undefined" in empty lists, bars over buttons, tiny calendar items, ZIP never asked, typing lost in setup, a skipped step, closing jobs not announced, wrong wording | Fixed | VC | live staging walk on d7df695: 485 checks, 0 failed; docs/cycle6/06 | Bar fix for phones checked on a local copy |
 
+## Development Cycle 7 (assignment of Dec 30, 2026, 02:30 ET)
+
+| ID | Pr | Requirement | Before | Now | Status | Evidence | Limits |
+|---|---|---|---|---|---|---|---|
+| Y1 | 1 | Paid AI off in production | On, no limit | ANTHROPIC_API_KEY removed 2:33 AM ET; 22 variables; AI answers "not configured" | VC | docs/cycle7/02; release_watch post | Key still exists in Mac's Anthropic account |
+| Y2 | 1 | Freeze fix c2bd618 released under the original conditions (X1) | Pending | @@Y2@@ | @@Y2S@@ | docs/cycle7/02 | First import, 24 h and 72 h checks |
+| Y3 | 1 | Second hotfix, combined so B can't remove A (X2) | Two sibling branches | hotfix-2-combined ee6b185, 112 tests | **Awaiting approval and the 72 h condition** | docs/cycle7/02; diff in the package | Not deployed |
+| Y4 | 1 | Production hardening package | None | hardening-1 d21a240: sessions, sign-ups, uploads, passwords, headers, /docs, pinned versions; 129 tests | Ready, **awaiting approval** | docs/cycle7/06 | Not deployed |
+| Y5 | 1 | Roofing inconsistency explained and prevented | Missed by app and by me | Promise is compared with price lines, blocked until fixed | VC on staging | docs/cycle7/07; tests/test_zz_cycle7_consistency.py | |
+| Y6 | 1 | Consistency review, five kinds, sources, fix, reason | Partial | 21 of 28 unseen mistakes, 0 of 24 false alarms | VC on staging, **misses about 1 in 4** | qa/consistency_eval.py | Mistakes were planted by me |
+| Y7 | 1 | Real solicitations, answers written first, dev apart from unseen | None | 38 documents, 33 solicitations. Unseen: 74% of items, 77% of critical | Evaluated. **Not accurate enough to rely on** | docs/cycle7/10; c7 dataset | Small sample, one judge |
+| Y8 | 1 | Several documents and amendments compared | One at a time | Six points lined up, contractor chooses, amendments block until read | VC on made-up documents | app/docset.py; tests/test_zz_cycle7_documents.py | **No real solicitation with its real amendments tested** |
+| Y9 | 1 | Fewer questions per proposal | 10 to 51 shown | 5 to 14 first time, 3 to 12 next time | VC on staging | app/inputs.py; docs/cycle7/12 | Price lines, files and confirmations unchanged; not timed with a person |
+| Y10 | 1 | Connections tested for real on staging | Stubbed | Award history, recompetes, SAM.gov links, calendar, exports, sessions | VC | scripts/live_checks.py; docs/cycle7/14 | Calendar apps, real phones, keyed SAM.gov look-ups |
+| Y11 | 1 | Affordable legal routes | General | Five ranked, entity questions listed | VC | docs/cycle7/15 | Nobody contacted |
+| Y12 | 1 | Montgomery County inquiry and four-way data rights table | Draft | Exact text and official form | VC, **not sent** | docs/cycle7/15 | |
+| Y13 | 1 | 25 companies, top ten, first five, drafts | None | Done from public records | VC | docs/cycle7/16, 18 | Nobody contacted |
+| Y14 | 1 | Editable financial model and pricing test | None | xlsx, 15,316 formulas | VC | docs/cycle7/19 | Churn, support and cost to win are guesses |
+| Y15 | 1 | Pilot copy can be set up quickly | Plan only | PILOT_MODE refuses unsafe settings; pilot_admin adds, lists, resets, deletes | VC locally | app/pilot.py; tests/test_zz_cycle7_pilot.py | Nothing created |
+| Y16 | 1 | Minimum pilot product classified | None | Five classes, three obstacles, price recommendation | VC | docs/cycle7/20 | |
+| Y17 | 2 | Saved recompete list showed contracts that had ended | Wrong for up to 7 days | Dropped, days recounted | @@Y17@@ | live_checks | On staging only |
+
+## Counts, Dec 30 (Development Cycle 7)
+@@COUNTS@@
+
 ## Counts, Dec 30 (Development Cycle 6)
 - Total requirements: 152 (135 earlier plus X1 to X18, with W1 and X1 counted once). Verified complete: 141 (124 earlier, W9, X3 to X18). Pending: 1 (X1).
   Awaiting approval: 1 (X2). Verification outstanding: 4 (B4, B5, B6, B8 benchmark runs). Partially implemented: 2 (S1, B10). Blocked: 1 (R8). Deferred: 2 (R10, S3).
