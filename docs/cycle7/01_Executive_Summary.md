@@ -24,11 +24,11 @@
 
 ## What didn't go well
 
-- **The attachment reader isn't good enough to rely on.** On the first fresh set it missed the bid due date in five of seven documents. I fixed the cause, but about a quarter of what matters still gets past it.
-- **My own corrected renovation proposal still had two mistakes** that the new checker missed. I found them by reading it, then added checks.
+- **The attachment reader isn't good enough to rely on.** On the first fresh set it missed the bid due date in five of seven documents. That cause is fixed; about a quarter of what matters still gets past it.
+- **My own corrected renovation proposal still had two mistakes** that the new checker missed. Both are now caught.
 - **Not finished:** a real solicitation with its real amendments, the 24-hour and 72-hour freeze checks, and any test by a real contractor.
 
 ## Business
 
-- **Costs about $18 a month today.** At $99 a month, 5 customers cover the costs once you charge, and 17 make $1,000. Churn, support time and the cost of winning a customer are guesses.
+- **Costs about $18 a month today.** At $99 a month, 5 customers cover the costs once you charge, and 17 make $1,000. Several inputs are guesses.
 - **25 companies researched, five picked, messages drafted.** Nobody has been contacted. For legal help, start with the free SBDC near you.
