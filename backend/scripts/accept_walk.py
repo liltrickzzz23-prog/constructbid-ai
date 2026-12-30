@@ -93,7 +93,7 @@ def one(k, base, cookie):
                         k == "4" and snap("4-setup-unknown")
                     pg.click("[data-obnext]"); pg.wait_for_timeout(1300)
                 pg.wait_for_selector("[data-obfinish]", timeout=30000); pg.click("[data-obfinish]"); pg.wait_for_function("() => S.loaded", timeout=60000)
-            mark("setup finished"); co = api("GET", "/api/company").json(); ok("setup saved", co["name"] == c["n"] and co["regions"] == c["st"], co["name"])
+            mark("setup finished"); co = api("GET", "/api/company").json(); ok("business ZIP asked and saved", not c["zip"] or co.get("business_zip") == c["zip"], co.get("business_zip")); ok("setup saved", co["name"] == c["n"] and co["regions"] == c["st"], co["name"])
             if k == "4": ok("unknown answers kept as unknown", (co.get("profile_notes") or {}).get("bonding") == "unknown" and co.get("small_business") is None and not co.get("certs_confirmed"), co.get("profile_notes"))
             with T("first matches appear"):
                 n = 0

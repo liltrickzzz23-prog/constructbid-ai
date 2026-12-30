@@ -336,7 +336,7 @@ button.pl:hover b{color:var(--brand)}
 .arow{display:flex;gap:12px;padding:10px 0;border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left;color:inherit}
 .bar2{width:3px;border-radius:2px;background:var(--muted);flex:0 0 3px}.bar2.urgent{background:var(--urgent)}.bar2.brand{background:var(--brand)}
 @media (max-width:1100px){.row .g{grid-template-columns:minmax(0,1fr) 120px 140px}.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:860px){.board{grid-template-columns:1fr}.cell{min-height:64px}.cev{font-size:10.5px}.calg .cev{padding:2px 3px}}
+@media (max-width:860px){.board{grid-template-columns:1fr}.cell{min-height:64px}.cev{font-size:10.5px}.calg .cev{padding:5px 3px;min-height:24px}}
 
 /* ============ Opportunity brief (detail) ============ */
 .panel{width:min(860px,100vw)}
@@ -392,6 +392,7 @@ body.panel-open main{padding-right:40px}
 @media (max-width:860px){.glance{grid-template-columns:1fr 1fr}.fit2{grid-template-columns:1fr}.rq{grid-template-columns:1fr auto}.rq .rqv{grid-column:1/-1;grid-row:2}.panel .scroll{padding:18px 16px 24px}.panel h2{font-size:21px}.panel .pf .acts{width:100%}.panel .pf .acts .btn{flex:1}}
 
 /* ============ Phase 4 ============ */
+body:has(.cmpbar) main{padding-bottom:90px}
 .cmpbar{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;background:var(--text);color:var(--bg);padding:8px 8px 8px 16px;border-radius:10px;box-shadow:var(--shadow-pop);z-index:45;font-size:13.5px}
 .cmpbar .btn.quiet{color:var(--bg);opacity:.8}.cmpbar .btn.quiet:hover{background:transparent;opacity:1}
 body.panel-open .cmpbar{display:none}
@@ -1090,7 +1091,7 @@ function noStrong(all,c){
   if(sub) alt.push(`<li>${sub} subcontracting ${sub===1?'lead':'leads'} where your trade is part of a larger job. <button class="linkbtn" data-tab="sub">See them</button></li>`);
   if(watch) alt.push(`<li>${watch} coming solicitations to watch. <button class="linkbtn" data-tab="review" data-rf="watch">See them</button></li>`);
   alt.push(`<li>If you work in more states or trades than your profile shows, <button class="linkbtn" data-go="company">update your company profile</button>. Recommendations update right away.</li>`);
-  return `<div class="nostrong"><h3>No strong fits among ${plural(open.length,'open match','open matches')} today</h3><div class="muted" style="font-size:13.5px">${why.length?'Of those, '+why.join('; ')+'.':''}</div><ul>${alt.join('')}</ul></div>`;
+  return `<div class="nostrong"><h3>No strong fits among ${plural(open.length,'open notice','open notices')} in your trade codes today</h3><div class="muted" style="font-size:13.5px">${why.length?'Of those, '+why.join('; ')+'.':''}</div><ul>${alt.join('')}</ul></div>`;
 }
 function emptyMatches(){
   return `<div class="empty"><h3>No strong matches to review right now</h3><p style="margin:0 0 14px">${S.opps.length? 'Everything open is decided, outside your area, or a weaker match. New notices arrive after the next daily SAM.gov update.' : 'We haven’t found opportunities for your company yet. Check that your NAICS codes are set in your company profile.'}</p>
@@ -1204,7 +1205,7 @@ function viewOpps(){
     <div class="rows">${!S.loaded? skeletonRows(4) : list.length? shown.map(oppRow).join('') + (list.length>shown.length?`<button class="btn" data-more style="align-self:center">Show more (${list.length-shown.length} left)</button>`:'') :
       hiddenByFilters? `<div class="empty"><h3>No contracts match these filters</h3><p style="margin:0 0 14px">${filterCount(all,S.tab)} in this tab are hidden by your filters.</p><button class="btn" data-clear>Clear filters</button></div>` :
       S.tab==='review'? emptyMatches() :
-      `<div class="empty"><h3>${{saved:'Nothing saved yet',pursuing:'Nothing in your pipeline yet',passed:'Nothing passed',closed:'Nothing closed',notfit:'Nothing set aside',checkloc:'Nothing here',all:'No opportunities yet'}[S.tab]}</h3><p style="margin:0">${{saved:'Save an opportunity to come back to it later.',pursuing:'When you decide to pursue a contract it shows up here.',passed:'Contracts you pass on stay here in case you change your mind.',closed:'Notices past their deadline or cancelled show here.',notfit:'Opportunities outside your area or eligibility appear here.',checkloc:'Matches whose notice doesn\'t say where the work is appear here.',all:'Check SAM.gov to find matches.'}[S.tab]}</p></div>`}</div>`;
+      `<div class="empty"><h3>${{saved:'Nothing saved yet',pursuing:'Nothing in your pipeline yet',passed:'Nothing passed',closed:'Nothing closed',notfit:'Nothing set aside',checkloc:'Nothing here',all:'No opportunities yet',submitted:'Nothing submitted yet',done:'No results recorded yet',sub:'No subcontracting leads right now'}[S.tab]||'Nothing here yet'}</h3><p style="margin:0">${{saved:'Save an opportunity to come back to it later.',pursuing:'When you decide to pursue a contract it shows up here.',passed:'Contracts you pass on stay here in case you change your mind.',closed:'Notices past their deadline or cancelled show here.',notfit:'Opportunities outside your area or eligibility appear here.',checkloc:'Matches whose notice doesn\'t say where the work is appear here.',all:'Check SAM.gov to find matches.',submitted:'After you send a bid, mark it submitted and it waits here for the result.',done:'Bids you mark won or lost appear here.',sub:'Larger jobs that include your trade appear here.'}[S.tab]||''}</p></div>`}</div>`;
 }
 
 /* ---------- Pipeline ---------- */
@@ -2017,6 +2018,7 @@ function toggleCmp(id){
 }
 function cmpBar(){
   if(!S.cmp.length || S.view==='compare') return '';
+  if(!['opps','today'].includes(S.view)) return '';           // elsewhere it sat on top of the page's own buttons
   return `<div class="cmpbar" role="region" aria-label="Compare"><span><b>${S.cmp.length}</b> selected to compare</span><button class="btn sm primary" data-go="compare" ${S.cmp.length<2?'disabled':''}>${ic('cmp')}Compare${S.cmp.length<2?' (pick 2+)':''}</button><button class="btn sm quiet" data-cmpclear>Clear</button></div>`;
 }
 function viewCompare(){
@@ -2109,6 +2111,7 @@ function viewOnboarding(){
     <div class="igrid" style="margin-top:14px">${field('Business ZIP (optional)',`<input id="obZip" inputmode="numeric" maxlength="5" value="${esc(o.zip)}" placeholder="22801">`,'Lets us show roughly how far each job is.')}
     ${field('How far will you travel? (optional)',`<select class="sel" id="obRadius" style="width:100%">${[['','Any distance in my states'],['50','Up to 50 miles'],['100','Up to 100 miles'],['150','Up to 150 miles'],['250','Up to 250 miles'],['500','Up to 500 miles']].map(([v,l])=>`<option value="${v}" ${String(o.radius||'')===v?'selected':''}>${l}</option>`).join('')}${o.radius&&!['50','100','150','250','500'].includes(String(o.radius))?`<option selected value="${o.radius}">Up to ${o.radius} miles</option>`:''}</select>`,'Straight-line distance. It never hides a contract.')}</div>`;
   if(o.step===3) body+=`<h2>What jobs do you want?</h2>${obWhy('Everything here is optional. We use it to put jobs you can carry first. If you skip something, we show it as unknown, never as a no.')}
+    ${P.obFromCheck?`<div class="igrid">${field('Business ZIP',`<input id="obZip" inputmode="numeric" maxlength="5" value="${esc(o.zip)}" placeholder="22801">`,'Distance is the most common reason a match turns out wrong. With your ZIP, each job shows roughly how far it is.')}${field('How far will you travel?',`<select class="sel" id="obRadius" style="width:100%">${[['','Any distance in my states'],['50','Up to 50 miles'],['100','Up to 100 miles'],['150','Up to 150 miles'],['250','Up to 250 miles'],['500','Up to 500 miles']].map(([v,l])=>`<option value="${v}" ${String(o.radius||'')===v?'selected':''}>${l}</option>`).join('')}</select>`)}</div>`:''}
     <div class="fld"><span class="fl">How do you want to work?</span>${obSeg('role',[['prime','Prime contractor'],['sub','Subcontractor'],['both','Both']],o.role)}<span class="fh">Choose Subcontractor or Both and we’ll point out larger jobs where your trade is one part.</span></div>
     <div class="igrid">${field('Smallest job worth your time',`<input id="obMin" inputmode="numeric" value="${esc(o.min)}" placeholder="50,000">`)}${field('Largest job you’d take on',`<input id="obMax" inputmode="numeric" value="${esc(o.max)}" placeholder="2,000,000">`)}</div>
     <div class="fld"><span class="fl">Bonding for one project</span>${obSeg('bondMode',[['have','We know our limit'],['unknown','I don’t know yet'],['na','We do not currently have bonding']],o.bondMode)}<span class="fh">Larger federal construction jobs usually need bonds. With your limit, we flag jobs above it.</span></div>
@@ -2133,7 +2136,7 @@ function obCollect(){
   if(o.step===0) o.name=v('#obName')||'';
   if(o.step===1){ const x=v('#obNaicsOther'); if(x!==undefined) o.naics=csvList(x); o.services=v('#obServices')||''; }
   if(o.step===2){ o.zip=v('#obZip')||''; o.radius=v('#obRadius')||''; }
-  if(o.step===3){ o.min=v('#obMin')||''; o.max=v('#obMax')||''; if(o.bondMode==='have'&&$('#obBond')){ o.bonding=v('#obBond')||''; o.agg=v('#obAgg')||''; } }
+  if(o.step===3){ if($('#obZip')){ o.zip=v('#obZip')||''; o.radius=v('#obRadius')||''; } o.min=v('#obMin')||''; o.max=v('#obMax')||''; if(o.bondMode==='have'&&$('#obBond')){ o.bonding=v('#obBond')||''; o.agg=v('#obAgg')||''; } }
 }
 document.addEventListener('click',e=>{ const t=e.target.closest('[data-obset],[data-obtrade],[data-obback2]'); if(!t||S.view!=='onboarding') return; const o=obState(); const d=t.dataset;
   if(d.obback2){ o.step=+d.obback2; render(); window.scrollTo(0,0); return; } obCollect();
@@ -2146,9 +2149,9 @@ async function obNext(){
   if(o.step===1){ const bad=o.naics.filter(n=>!/^\d{6}$/.test(n)); if(bad.length) return msg('NAICS codes are 6 digits: '+bad.join(', ')); const codes=obCodes(o); if(!codes.length) return msg('Pick at least one trade, or add a NAICS code');
     part={naics:codes,services:[...new Set([...(COV.opts.trades||[]).filter(t=>o.trades.includes(t.key)).map(t=>t.label),...csvList(o.services)])]}; }
   if(o.step===2){ if(!o.regions.length) return msg('Pick at least one state, or Nationwide'); if(o.zip&&!/^\d{5}$/.test(o.zip)) return msg('A ZIP code is 5 digits'); part={regions:o.regions,business_zip:o.zip,max_travel_miles:+o.radius||0,profile_notes:{zip:o.zip?'':'unknown'}}; }
-  if(o.step===3){ if(o.min&&o.max&&num(o.min)>num(o.max)) return msg('The smallest job is larger than the largest'); if(o.bondMode==='have'&&!num(o.bonding)) return msg('Enter your limit, or choose I don’t know');
+  if(o.step===3){ if(P.obFromCheck&&o.zip&&!/^\d{5}$/.test(o.zip)) return msg('A ZIP code is 5 digits'); if(o.min&&o.max&&num(o.min)>num(o.max)) return msg('The smallest job is larger than the largest'); if(o.bondMode==='have'&&!num(o.bonding)) return msg('Enter your limit, or choose I don’t know');
     if(o.bondMode==='have'&&num(o.agg)&&num(o.agg)<num(o.bonding)) return msg('The total is usually at least your single project limit');
-    part={role_pref:o.role,pref_min_value:num(o.min),pref_max_value:num(o.max),bonding_capacity:o.bondMode==='have'?num(o.bonding):0,aggregate_bonding:o.bondMode==='have'?num(o.agg):0,profile_notes:{bonding:['unknown','na'].includes(o.bondMode)?o.bondMode:''}}; }
+    part={...(P.obFromCheck?{business_zip:o.zip,max_travel_miles:+o.radius||0}:{}),role_pref:o.role,pref_min_value:num(o.min),pref_max_value:num(o.max),bonding_capacity:o.bondMode==='have'?num(o.bonding):0,aggregate_bonding:o.bondMode==='have'?num(o.agg):0,profile_notes:{...(P.obFromCheck?{zip:o.zip?'':'unknown'}:{}),bonding:['unknown','na'].includes(o.bondMode)?o.bondMode:''}}; }
   if(o.step===4){ if(o.certMode==='have'&&!o.certs.length) return msg('Tick the certifications you hold, or choose Not sure'); const c=o.certMode==='have'?o.certs:[];
     part={certifications:o.small==='yes'?[...c,'Small Business']:c,certs_confirmed:['have','none'].includes(o.certMode),profile_notes:{certs:o.certMode==='unknown'?'unknown':'',small:o.small==='unknown'?'unknown':''},...(o.small==='yes'?{small_business:true}:o.small==='no'?{small_business:false}:{clear_small_business:true})}; }
   const b=$('[data-obnext]'); if(b) b.disabled=true;      // saved step by step, so setup can be finished later or on another device

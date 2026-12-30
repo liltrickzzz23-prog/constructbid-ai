@@ -150,7 +150,7 @@ def _mandatory(ctx):
     return None
 
 
-OFFER_DUE = ("bid_deadline", r"\b(?:offers?|proposals?|quotes?|quotations?|bids?|responses?|submissions?)\s+(?:\w+\s+){0,3}?(?:due|received|submitted|accepted|close[sd]?)\b|(?:closing|due|response|bid opening) date\b|receipt of (?:offers?|proposals?|quotes?|quotations?|bids?)\b|bid opening\b")
+OFFER_DUE = ("bid_deadline", r"\b(?:offers?|proposals?|quotes?|quotations?|bids?|responses?|submissions?)\s+(?:\w+\s+){0,3}?(?:due|received|submitted|accepted|close[sd]?|reach|arrive|delivered|uploaded|emailed)\b|\b(?:send|submit|deliver|upload|email)\s+(?:your\s+|all\s+|one\s+|the\s+)?(?:\w+\s+)?(?:offers?|proposals?|quotes?|quotations?|bids?)\b|(?:closing|due|response|bid opening) date\b|receipt of (?:offers?|proposals?|quotes?|quotations?|bids?)\b|bid opening\b")
 
 
 def from_text(text, state="", today=None, offers=False):

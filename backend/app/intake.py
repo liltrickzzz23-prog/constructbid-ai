@@ -33,6 +33,8 @@ BLOCKED_ATTACH = re.compile(r"\.(exe|bat|cmd|com|scr|js|jse|vbs|vbe|ps1|msi|jar|
 LABEL_DEADLINE = r"(?:closing|close|due|response|bid|proposal|submission|opening)\s*(?:date|deadline|by|time)?(?:\s*(?:and|&)\s*time)?"
 MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec"
 
+NOT_THE_DUE_DATE = re.compile(r"(?i)\b(questions?|inquir\w+|rfis?|clarification\w*|pre-?bid|pre-?proposal|site visit|walk-?through|rsvp|registration)\b")
+
 class Rejected(Exception):
     pass
 
@@ -86,6 +88,11 @@ def _parse_date(s):
         mo, d, y = map(int, m.groups())
         try: return date(y, mo, d)
         except ValueError: return None
+    m = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{2})\b(?!/)", s)
+    if m:
+        mo, d, y = map(int, m.groups())
+        try: return date(2000 + y, mo, d)
+        except ValueError: return None
     m = re.search(rf"(?i)\b({MONTHS})\.?\s+(\d{{1,2}}),?\s+(\d{{4}})\b", s)
     if m:
         try: return datetime.strptime(f"{m.group(1)[:3]} {m.group(2)} {m.group(3)}", "%b %d %Y").date()
@@ -97,15 +104,22 @@ def _parse_date(s):
     return None
 
 def _deadline(text, received):
-    found = []
+    found = []; moved = []
     for m in re.finditer(rf"(?im)\b{LABEL_DEADLINE}\s*[:\-]\s*([^\n]{{0,60}})", text):
+        line = text[text.rfind("\n", 0, m.start()) + 1:m.end()]
+        if NOT_THE_DUE_DATE.search(line[:line.rfind(m.group(1)) if m.group(1) else None]): continue
         d = _parse_date(m.group(1))
-        if d: found.append((d, m.group(0).strip()[:80]))
+        if not d: continue
+        if re.search(r"(?i)\b(old|original|previous|former|was)\b", line): continue
+        found.append(d)
+        if re.search(r"(?i)\b(new|revised|extended|changed|updated)\b", line): moved.append(d)
+    for m in re.finditer(r"(?i)\b(?:received|submitted|delivered|due)\b[^\n:]{0,40}?\b(?:no later than|not later than|on or before|by|before)\b\s*:?\s*([^\n]{0,40})", text):
+        line = text[text.rfind("\n", 0, m.start()) + 1:m.start(1)]; d = _parse_date(m.group(1))
+        if d and not NOT_THE_DUE_DATE.search(line): found.append(d)
     if not found: return None, "No deadline with a full date was found. Check the notice."
-    dates = sorted({d for d, _ in found})
-    d = dates[-1] if len(dates) > 1 else dates[0]
-    note = ""
-    if len(dates) > 1: note = f"Several dates were labelled as deadlines ({', '.join(x.isoformat() for x in dates)}). The latest is used. Check the notice."
+    dates = sorted(set(moved or found)); ahead = [x for x in dates if not received or x >= received]
+    d = (ahead or dates)[0]; note = ""          # the earliest: being early costs nothing, being late costs the bid
+    if len(set(found)) > 1: note = f"Several dates were labelled as deadlines ({', '.join(x.isoformat() for x in sorted(set(found)))}). {'The one marked as new' if moved and len(dates) == 1 else 'The earliest one ahead'} is used. Check the notice."
     if received and d < received: note = "This deadline is before the email arrived. Check the notice."
     return d, note
 
@@ -138,19 +152,24 @@ def parse(raw, received=None):
         except Exception: received = date.today()
     links, dropped = _links(text)
     title = _field(text, ["solicitation title", "project title", "bid title", "title", "project name", "description of work"]) or subject
-    sol = _field(text, ["solicitation (?:id|number|no\\.?|#)", "bid (?:number|no\\.?|#)", "ifb (?:number|no\\.?|#)", "rfp (?:number|no\\.?|#)", "project (?:number|no\\.?)", "event id", "reference (?:number|no\\.?)"], 80)
+    sol = _field(text, ["solicitation (?:id|number|no\\.?|#)", "bid (?:number|no\\.?|#)", "ifb (?:number|no\\.?|#)", "rfp (?:number|no\\.?|#)", "project (?:number|no\\.?)", "event id", "ref(?:erence)?\\.? ?(?:number|no\\.?|#)"], 80)
     if not sol:
         m = re.search(r"\b((?:IFB|RFP|RFQ|ITB|ITN)[\s#:\-]*[A-Z0-9][A-Z0-9\-]{3,30})\b", subject + "\n" + text)
         if m: sol = m.group(1).strip()
+        else:
+            m = re.search(r"(?im)^\s*ref(?:erence)?\.?\s*(?:no|number)\.?\s+([A-Z0-9][A-Z0-9\-/]{3,30})\s*$", text)
+            if m: sol = m.group(1)
     agency = _field(text, ["agency(?:/texas smartbuy member name)?", "issuing agency", "issued by", "entity", "owner", "department", "buyer organization", "organization"], 160)
     where = _field(text, ["location", "project location", "place of performance", "work location", "site", "address"], 200)
     d, dnote = _deadline(text, received)
     amendment = bool(re.search(r"(?i)\b(addendum|amendment|amended|revised|revision|change notice)\b", subject))
+    cancelled = bool(re.search(r"(?i)\bcancel+(?:ed|ation)\b|\bwithdrawn\b", subject) or re.search(r"(?im)^\s*status\s*:\s*(?:cancel|withdrawn)", text))
+    several = len(re.findall(r"(?im)^\s*(?:\d{1,2}[.)]|[-*\u2022])\s+.{8,}\b(?:due|clos\w+|deadline)\b.*\d", text)) >= 2 or len(re.findall(r"(?im)^\s*(?:solicitation|bid|project) (?:title|name)\s*:", text)) >= 2
     desc = _field(text, ["description", "scope of work", "scope", "summary", "project description"], 2000)
     return {"title": title, "agency": agency, "solicitation_number": sol, "description": desc or text[:2000], "location": where,
             "deadline": d.isoformat() if d else "", "deadline_note": dnote, "value": _money(text), "eligibility": _eligibility(text),
             "source_link": next((l["url"] for l in links if l["official"]), ""), "links": links[:20], "links_dropped": dropped,
-            "attachments": attachments[:20], "amendment": amendment, "subject": subject, "received": received.isoformat(), "text": text}
+            "attachments": attachments[:20], "amendment": amendment, "cancelled": cancelled, "several": several, "subject": subject, "received": received.isoformat(), "text": text}
 
 def sender_ok(from_addr, auth_results, allowed):
     """The forwarder must be one of the company's users, and the inbound provider must report SPF or DKIM pass for them."""
@@ -182,6 +201,7 @@ def store(se, company_id, f):
     from app.database import Opportunity
     from app import recommend as REC, trades as TR
     key = dedupe_key(company_id, f)
+    if f.get("cancelled"): f = {**f, "title": "CANCELLED: " + re.sub(r"(?i)^\s*cancel+ed\s*:\s*", "", f["title"])}
     st = state_of(f["location"]) or state_of(f["agency"])
     if not st:
         st, foreign, _, _ = REC.locate({"title": f["title"], "pop_state": "", "agency": f["agency"]}, (f["location"] + "\n" + f["description"])[:3000])
@@ -193,6 +213,7 @@ def store(se, company_id, f):
         versions = list(row.versions or [])
         if any(v.get("subject") == entry["subject"] and v.get("deadline") == entry["deadline"] for v in versions): return key, "duplicate"
         versions.append(entry); row.versions = versions
+        if f.get("cancelled") and not (row.title or "").startswith("CANCELLED"): row.title = ("CANCELLED: " + (row.title or ""))[:300]
         if f["deadline"]: row.due_date = f["deadline"]
         if f["description"] and f["amendment"]: row.description_text = ((row.description_text or "") + "\n\n--- " + f["subject"][:120] + " ---\n" + f["description"])[:MAX_TEXT]
         row.last_changed_at = datetime.utcnow(); se.commit()

@@ -25,6 +25,19 @@ without repeating investigations.
 ## Status
 See sections below; newest first.
 
+## Dec 30, cycle 6: production release of the freeze fix, security, proposals, supply, pilot preparation
+
+Assignment of Dec 29, 23:43 ET. Documents: `docs/cycle6/`. IDs X1 to X17. Frozen files not edited; FROZEN-OK before each push.
+- **Release (X1):** `scripts/release_watch.py` (staging flag RELEASE_WATCH=pre|post|import, RELEASE_WATCH_PROFILE=1) reads production read-only, signs in only as co-verify-a, and
+  compares before and after. `pre` passed 11 of 11 on Dec 30 05:12 UTC. The release itself waits for the 09:51 UTC restore test. Rollback: redeploy 5115efc8 (7da475e).
+  The hotfix has no pinned libraries, so its build takes the newest. Its tests and the Postgres rehearsal were rerun on the versions staging built with on Dec 30 (93 passed, 1 skipped; 54 of 54).
+- **Second hotfix (X2):** two branches off c2bd618. `app/signin.py`: a browser that signed in before has its own limit, so nobody else's guessing locks the owner out. Uses X-Real-IP.
+- **Paid AI (X3):** production has ANTHROPIC_API_KEY, open sign-up and no cap. Fix is to remove the variable. Mac decides.
+- **Proposals (X7):** `propgen.conditions`, `job_questions`, `plan_text`, `stronger`; answer ids `plan_*`, `why_us`, `risks`, `rel_<record id>`. New fixed sentences must be added to `qa/provenance.py`.
+- **Attachments (X8):** xlsx in `extract_worker.py`, `attach.MORE`, `attach.price_rows`; `qa/attachment_recall.py` holds two made-up files with planted requirements. Both have now been tuned on.
+- **Audit (X5):** `scripts/ui_audit.py` presses every control. ACCEPT_ONLY, ACCEPT_AUDIT, ACCEPT_PARALLEL choose contractors on staging.
+- **Security (X4, X16):** headers, 8-character passwords, SIGNUPS_PER_HOUR (20), no public API map on hosted sites, exact library versions.
+
 ## Dec 29, cycle 5: production stabilization, proposal integrity, market expansion, commercial readiness
 
 Assignment of Dec 29, 15:21 ET, ten phases. Production `main` 7da475e untouched, no production setting changed. Frozen files not edited; FROZEN-OK.

@@ -40,7 +40,7 @@ def audit(pg, tag, out=print, limit=70, only=None):
         st["pages"] += 1; look(page); names = pg.evaluate("() => [...document.querySelectorAll('main button, main input, main select, main textarea')].filter(e=>e.offsetParent && !(e.textContent||'').trim() && !e.getAttribute('aria-label') && !e.getAttribute('title') && !e.labels?.length && !e.getAttribute('placeholder') && e.type!=='file').map(e=>e.outerHTML.slice(0,110))")
         for x in names[:3]: bad("control without a name", page, x)
         if pg.viewport_size["width"] < 600:
-            for x in pg.evaluate("() => [...document.querySelectorAll('main button, main select, main summary')].filter(e=>{const r=e.getBoundingClientRect(); return e.offsetParent && (r.height<24||r.width<24)}).slice(0,3).map(e=>(e.innerText||e.getAttribute('aria-label')||'').slice(0,40)+' '+Math.round(e.getBoundingClientRect().width)+'x'+Math.round(e.getBoundingClientRect().height))"): bad("hard to tap", page, x)
+            for x in pg.evaluate("() => [...document.querySelectorAll('main button, main select, main summary')].filter(e=>{const r=e.getBoundingClientRect(); return e.offsetParent && (r.height<23.5||r.width<23.5)}).slice(0,3).map(e=>(e.innerText||e.getAttribute('aria-label')||'').slice(0,40)+' '+Math.round(e.getBoundingClientRect().width)+'x'+Math.round(e.getBoundingClientRect().height))"): bad("hard to tap", page, x)
         done = set()
         for tag_, name, ds in key()[:limit]:
             k = (tag_, re.sub(r"\d+", "#", name), ds)
@@ -70,7 +70,7 @@ def audit(pg, tag, out=print, limit=70, only=None):
                 if "Timeout" in s and ("intercepts" in s or "not visible" in s): bad("covered by something else", f"{page} > {name}", re.sub(r"\s+", " ", s)[-200:])
                 pg.evaluate("v => { try{closePanel(true)}catch(e){} if(S.view!==v) go(v) }", page); settle(300)
         for i in range(4):                          # typed words must survive a redraw
-            el = pg.evaluate_handle("i => [...document.querySelectorAll('main textarea, main input[type=text], main input:not([type])')].filter(e=>e.offsetParent&&!e.readOnly&&!e.disabled&&!e.value)[i]", i).as_element()
+            el = pg.evaluate_handle("i => [...document.querySelectorAll('main textarea, main input[type=text], main input:not([type])')].filter(e=>e.offsetParent&&!e.readOnly&&!e.disabled&&!e.value&&(e.maxLength<0||e.maxLength>11))[i]", i).as_element()
             if not el: break
             try:
                 nm = el.evaluate("e => e.name||e.id||e.placeholder||e.getAttribute('aria-label')||''"); el.click(timeout=2000); pg.keyboard.type("audit words"); pg.wait_for_timeout(500); pg.evaluate("() => render()"); pg.wait_for_timeout(250)

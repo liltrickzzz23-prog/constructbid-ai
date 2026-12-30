@@ -76,10 +76,39 @@ def status_of(x, bad):
 def _norm(t): return re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).strip()
 
 
+# Requirements that usually live in the documents and not in the notice. Fixed patterns, one label each. Only used on attached files.
+MORE = [("bonding", "Bonds", "must", r"\b(?:payment|performance|bid) (?:and \w+ )?bonds?\b|bid guarantee"),
+        ("time", "Time allowed", "must", r"\b\d{1,4}\)?\s+(?:calendar |working |business )?days\b[^.]{0,50}(?:notice to proceed|\bNTP\b|award)"),
+        ("validity", "How long the price holds", "must", r"\b(?:price|offer|quote|bid|proposal)s?\b[^.]{0,50}\b(?:hold|valid|firm|good|remain)\b[^.]{0,40}\bdays\b"),
+        ("insurance", "Insurance", "must", r"\b(?:liability|automobile|builder'?s risk|umbrella)\b[^.]{0,80}\binsurance\b|\binsurance\b[^.]{0,80}(?:\$|per occurrence|liability)|workers'? compensation|certificates? of insurance"),
+        ("damages", "Liquidated damages", "must", r"liquidated damages[^.]{0,120}\$|\$[\d,.]+[^.]{0,60}(?:per|each) (?:calendar )?day[^.]{0,80}(?:late|delay|liquidated)"),
+        ("evaluation", "How offers are judged", "info", r"\b(?:factors?|criteria)\b[^.]{0,120}\b(?:important|equal|weight|descending|order of)|(?:more|less|equally|equal in) important|(?:equal to|than) (?:cost or )?price\b|lowest[- ]priced? technically|\baward\b[^.]{0,60}\b(?:lowest|best|highest)\b|best[- ]value|tradeoff|\bpass/fail\b|\(?\d{1,3} points\)?"),
+        ("past_performance", "Past projects asked for", "must", r"\b(?:one|two|three|four|five|six|\d+)\b\)?\s+(?:\w+\s+){0,3}(?:projects?|contracts?|references|jobs)\b[^.]{0,90}\b(?:past|last|previous|within|completed|similar|since|finished|like this)"),
+        ("people", "People and qualifications", "must", r"\b(?:superintendent|project manager|foreman|designer|engineer|inspector|safety officer|quality control manager|electrician|technician|installer|welder|personnel)\b[^.]{0,120}\b(?:shall|must|required to)\b[^.]{0,120}\b(?:hold|have|possess|be (?:a )?(?:licensed|certified|registered)|certif|licen[cs]e|years|OSHA)|\b(?:minimum|at least)\b[^.]{0,20}\byears\b[^.]{0,60}experience"),
+        ("hours", "Working hours", "must", r"\b[0-2]\d[0-5]\d\s*(?:to|through|until|and|-|\u2013)\s*[0-2]\d[0-5]\d\b(?! ?(?:sq|feet))|(?:duty|working|work|business) hours\b[^.]{0,80}\d|\b(?:nights?|weekends?|federal holidays)\b[^.]{0,60}\b(?:work|only|prohibited|permitted|not)"),
+        ("permits", "Permits and approvals", "must", r"\b(?:permits?|licenses?)\b[^.]{0,80}\b(?:obtain|responsib|required|shall|must)|\b(?:obtain|secure)\b[^.]{0,60}\bpermits?\b"),
+        ("closeout", "Close-out", "must", r"as[- ]built|record drawings|operation and maintenance manuals?|O&M manuals?|final cleaning|training of (?:government|owner|agency)|guaranteed? for|warrant(?:y|ed|ies)[^.]{0,60}(?:year|month)"),
+        ("reporting", "Reports and payroll", "must", r"certified payrolls?|daily reports?|progress (?:schedule|reports?|photographs?)|weekly (?:meetings?|reports?)"),
+        ("restrictions", "Materials and security", "must", r"Buy American|Trade Agreements Act|\bBABA\b|background (?:check|investigation)|badg(?:e|ing)|escort|photograph(?:y|s) (?:is|are) (?:not|prohibited)|asbestos|lead[- ]based"),
+        ("small_business", "Subcontracting rules", "must", r"limitations? on subcontracting|self[- ]perform|subcontracting plan|perform at least \d+")]
+
+
+def more(t):
+    """[(cat, label, level, sentence)] from the patterns above."""
+    from app import propgen as G
+    out = []
+    for s in G._sentences(t):
+        s = " ".join(s.split())
+        if not 20 <= len(s) <= 700: continue
+        for cat, lab, lv, pat in MORE:
+            if re.search(pat, s, re.I): out.append((cat, lab, "required" if lv == "must" and G.MUST.search(s) else "confirm", s)); break
+    return out
+
+
 def findings(x, o, notice):
     """Possible requirements, each with its page and words, and whether the notice text already says it."""
     from app import propgen as G
-    out = []; nt = _norm(notice); seen = set(); badp = {n for n, w in coverage(x) if "blank" not in w}
+    out = []; nt = _norm(notice); seen = set(); said = set(); badp = {n for n, w in coverage(x) if "blank" not in w}
     for p in x.get("pages") or []:
         t = re.sub(r"(?<![.:;|])\n(?=[a-z(])", " ", p["text"])
         if words(t) < 12: continue
@@ -88,7 +117,12 @@ def findings(x, o, notice):
             if i["source"] == "missing" or not q or i["cat"] in ("format", "signatures", "attachments", "deadline", "questions", "site_visit") and not i["id"].startswith("duty_"): continue
             k = (_norm(q)[:140], i["cat"]);
             if k in seen: continue
-            seen.add(k); out.append({"cat": i["cat"], "label": i["cat_label"], "text": i["text"], "level": i["level"], "quote": q[:500], "page": p["n"], "new": _norm(q)[:90] not in nt, "from_drawing": p["n"] in badp})
+            seen.add(k); said.add(_norm(q)[:90]); out.append({"cat": i["cat"], "label": i["cat_label"], "text": i["text"], "level": i["level"], "quote": q[:500], "page": p["n"], "new": _norm(q)[:90] not in nt, "from_drawing": p["n"] in badp})
+            if len(out) >= 250: return out
+        for cat, lab, lv, q in more(t):
+            k = _norm(q)[:90]
+            if k in said: continue
+            said.add(k); out.append({"cat": cat, "label": lab, "text": lab + ".", "level": lv, "quote": q[:500], "page": p["n"], "new": k not in nt, "from_drawing": p["n"] in badp})
             if len(out) >= 250: return out
     return out
 

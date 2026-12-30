@@ -27,8 +27,12 @@ class S(UI):
     def sections(self): return self.pg.evaluate("() => P.pdraft.sections.filter(s=>s.included!==false).map(s=>[s.key,s.title])")
     def fill(self, ans, price, pp=True):
         self.tab("req")
-        for cb in self.pg.query_selector_all("[data-pack],[data-patt]"):
-            if not cb.is_checked(): cb.check(); self.pg.wait_for_timeout(60)
+        for _ in range(60):                                   # looked up again each time: ticking one can redraw the page
+            cb = self.pg.locator("[data-pack]:not(:checked),[data-patt]:not(:checked)")
+            if not cb.count(): break
+            try: cb.first.check(timeout=5000)
+            except Exception: pass
+            self.pg.wait_for_timeout(80)
         self.save(); self.tab("work")
         for k, t in self.sections():
             self.section(k); self.answer(ans)

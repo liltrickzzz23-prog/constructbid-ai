@@ -103,3 +103,7 @@ def test_hostile_excel_files():
     o.close(); d = up(h, oid, "x.xlsx", b.getvalue()).json(); assert d["status"] == "not_read" and "root:" not in str(d)
     b = io.BytesIO(); o = zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED); o.writestr("xl/workbook.xml", b"0" * (70 << 20)); o.close(); assert "unpacks" in up(h, oid, "bomb.xlsx", b.getvalue()).json()["detail"]["why"]
     assert up(h, oid, "m.xlsm", book(ROWS)).status_code == 415
+
+def test_planted_requirements_are_found_with_their_page(capsys):
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "qa")); import attachment_recall as Q
+    assert Q.main(Q.P) == [] and Q.main(Q.P2) in ([], ["Deliveries"]) and '"wrong page": []' in capsys.readouterr().out

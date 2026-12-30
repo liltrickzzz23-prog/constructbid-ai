@@ -242,6 +242,33 @@ Evidence: `cy5-*` are tests/test_zz_cycle5_*.py; `att` is tests/test_zz_attachme
 | W22 | 2 | Calendar limits and schedules with no slack are raised | Missed | Done | VC | `quality` | Common wording only |
 | W23 | 1 | Archived notices and the benchmark | Unknown | 3 of the 122 fall in the first window, none in the second | VC | counts only | See ENGINEERING_PROGRESS |
 
+## Development Cycle 6 (assignment of Dec 29, 2026, 23:43 ET)
+
+| ID | Pr | Requirement | Before | Now | Status | Evidence | Limits |
+|---|---|---|---|---|---|---|---|
+| X1 | 1 | Release exactly c2bd618 after every condition passes (W1) | Awaiting approval | Approved. Preflight passed except the Dec 30 backup, due 4:51 AM ET. Scheduled 5:08 AM ET | **Pending** | scripts/release_watch.py; docs/cycle6/02 | First import after release, 24 h and 72 h still to come |
+| X2 | 1 | Second hotfix: sign-in protection, longer numbers | On staging only | Two branches off c2bd618: hotfix-opportunity-ids 17067fb, hotfix-signin-limit 6e1d01c | Ready, **awaiting Mac's approval** | 97, 109, 112 tests; upgrade and rollback on Postgres | Not deployed |
+| X3 | 1 | Paid AI verified read-only | Assumed | On in production for 3 features, no limit or record; off on staging | VC, decision open | code read; 7 days of logs | Spend before Dec 23 unknown here |
+| X4 | 1 | Defensive security review | Partial | 13 findings ranked, 9 fixed on staging | VC on staging | tests/test_zz_security.py; docs/cycle6/05 | No outside tester |
+| X5 | 1 | Ten-contractor browser audit of deployed staging | Six contractors, scripted path | 11 contractors plus a program that presses every control | VC | scripts/accept_walk.py, scripts/ui_audit.py | AI, award look-ups, email, billing not exercised |
+| X6 | 1 | Supply for all 54, all variations | 31 of 54 | 54 of 54, ranked table | VC | docs/cycle6/10 | Historical estimates. Closes W9 |
+| X7 | 1 | Proposals more persuasive, never invented | Plain | Condition by condition plans, reasons, risks, comparisons, advice, contradictions caught | VC | tests/test_zz_cycle6_proposals.py; 8 examples | No evaluator has read them |
+| X8 | 1 | Attachments prototype | PDF, Word | Excel schedules, 14 more patterns; 14 of 20 on an unseen file before fixes | VC (prototype) | qa/attachment_recall.py | No scans or drawings |
+| X9 | 1 | Onboarding measured and improved | Not measured | Actions and times by step; ZIP asked after the market check | VC | docs/cycle6/15 | Times for a person are estimates |
+| X10 | 1 | Attorney briefing | Drafts only | docs/cycle6/16 | VC | | Nobody contacted |
+| X11 | 1 | Permission drafts corrected | Unsupported statements | Three rewritten, eVA on hold | VC | docs/cycle6/17 | Not sent |
+| X12 | 1 | Pilot site, backup rehearsal and Virginia plans | Partial | docs/cycle6/18, 19, 20 | VC (plans) | | Nothing created |
+| X13 | 1 | Pilot package | Kit | docs/cycle6/21 | VC | | Nobody contacted |
+| X14 | 2 | Competitors with GovWin | Not covered | docs/cycle6/22 | VC | public pages | Products not seen from inside |
+| X15 | 1 | Benchmark integrity | Protected | 12 checks | VC | docs/cycle6/23 | Two runs still to come |
+| X16 | 1 | Exact library versions | Newest at each build | Pinned | VC on staging | requirements.txt | Production still takes the newest |
+| X17 | 1 | Defects found by the audit are fixed | "undefined" in empty lists; compare bar over buttons; tiny calendar items on phones; ZIP never asked | Fixed | See docs/cycle6/06 | live staging walk | |
+
+## Counts, Dec 30 (Development Cycle 6)
+- Total requirements: 152 (135 earlier plus X1 to X17). Verified complete: 139 (124 earlier, plus W9, plus 14 new). Pending: 1 (X1, which replaces W1).
+  Awaiting approval: 1 (X2). Verification outstanding: 4 (B4, B5, B6, B8 benchmark runs). Partially implemented: 2 (S1, B10). Blocked: 1 (R8). Deferred: 2 (R10, S3).
+  X17 counts as complete once the second live walk confirms it. W1 and X1 are the same work, counted once as pending.
+
 ## Counts, Dec 29 (after Development Cycle 5)
 - Total requirements: 135 (112 earlier plus W1 to W23). Verified complete: 124. Awaiting approval: 1 (W1). Verification outstanding: 4 (B4, B5, B6, B8
   benchmark runs). Partially implemented: 3 (S1, B10, W9). Blocked: 1 (R8). Deferred: 2 (R10, S3). Not implemented: 0. V24 is completed by W14.

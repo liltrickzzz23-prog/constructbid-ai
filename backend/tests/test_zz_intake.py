@@ -89,3 +89,19 @@ def test_links_attachments_and_deadlines_are_handled_safely():
     html = "<p>Bid Title: Roof Repair</p><script>steal()</script><a href='https://eva.virginia.gov/x'>link</a>"
     f4 = INT.parse(base64.b64decode(_mail("Fwd: Roof", "see html", html=html)))
     assert "steal" not in f4["text"] and any(l["official"] for l in f4["links"])
+
+def test_the_made_up_emails_give_the_right_answers_and_never_a_wrong_date():
+    from qa import email_samples as S
+    for s, r, note in S.run():
+        for k, (ok, want, got) in r.items(): assert ok, (s, k, want, got)
+
+def test_with_two_dates_the_earlier_one_is_used_and_flagged():
+    d, n = INT._deadline("Submission deadline: 01/20/2027\nClosing date: 01/28/2027", date(2027, 1, 4)); assert d == date(2027, 1, 20) and "earliest" in n
+    d, n = INT._deadline("Questions due: 01/10/2027\nClosing date: 01/28/2027", date(2027, 1, 4)); assert d == date(2027, 1, 28) and not n
+
+def test_a_digest_is_refused_and_a_cancelled_bid_is_marked():
+    email, h, addr = _signup("digest")
+    r = _send(addr, email, _mail("Fwd: Daily digest", "1) Gym floor, Example High, due 01/25/2027\n2) Painting, Sample Courthouse, due 01/27/2027")); assert r.status_code == 422 and "several bids" in r.json()["reason"]
+    body = f"Solicitation Title: Paving\nSolicitation Number: IFB 27-020\nIssuing Agency: Example County\nLocation: Exampleville, VA\nClosing Date: {FUT}"
+    i = _send(addr, email, _mail("Fwd: Paving", body)).json()["opportunity_id"]; r = _send(addr, email, _mail("Fwd: Cancelled: IFB 27-020", body + "\nStatus: Cancelled")); assert r.json()["result"] == "amended"
+    se = D.SessionLocal(); assert se.get(D.Opportunity, i).title.startswith("CANCELLED"); se.close()

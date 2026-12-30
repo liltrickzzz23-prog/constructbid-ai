@@ -1102,6 +1102,7 @@ async def intake_inbound(request:Request):
         except Exception:raise HTTPException(400,"Bad email")
         try:f=INT.parse(raw)
         except INT.Rejected as e:return JSONResponse({"accepted":False,"reason":str(e)},status_code=422)
+        if f.get("several"):return JSONResponse({"accepted":False,"reason":"This email lists several bids. Open the one you want and forward its own notice, so the dates can't be mixed up"},status_code=422)
         oid,what=INT.store(se,row.company_id,f)
         return{"accepted":True,"result":what,"opportunity_id":oid,"title":f["title"],"deadline":f["deadline"],"deadline_note":f["deadline_note"],
                "solicitation_number":f["solicitation_number"],"source_link":f["source_link"],"links_dropped":f["links_dropped"],"eligibility":f["eligibility"]}

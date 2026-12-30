@@ -24,6 +24,9 @@ A test exports real Word, print and ZIP files and fails if any sentence in them 
 | Registration numbers | Registration: UEI ABC123DEF456, CAGE code 1AB23. | Contractor profile | The UEI and CAGE the contractor entered. Doesn't say the registration is active |
 | Scope | The Example Agency needs a contractor to: | Official solicitation | The solicitation's own scope sentences, shortened |
 | Conditions | These conditions shape how we plan the work: | Official solicitation | Quoted from the notice |
+| Conditions and plan | These conditions shape the work, and this is how we will meet them: | Official solicitation; Contractor's answers | Only when the contractor answered at least one condition. 'Our plan' is followed by their words |
+| Reasons | Why this offer fits the project: | Contractor's answers | Only when the contractor gave reasons. The list is their words, at most three |
+| Risks | The risks we see, and our answer to each: | Contractor's answers | Only when the contractor named risks |
 | Site visit | Our team attended the site visit. | Contractor's answers; Needs confirmation | Only if the contractor answered yes, with a CONFIRM marker |
 | List leads | We will carry out the work in this order: | General wording | Introduces what the contractor wrote. Makes no claim of its own |
 | Material and subcontractor status | We have requested supplier quotes for these materials. | Contractor's answers | Says exactly the status the contractor chose. 'Written confirmation' adds a CONFIRM marker |
