@@ -14,6 +14,7 @@ from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,S
 from app import access as ACCESS
 from app import geo as GEO
 from app import signin as SIGNIN
+from app import harden as HARDEN
 
 JWT_SECRET=os.environ.get("JWT_SECRET","constructbid-secret")
 STRIPE_SECRET=os.environ.get("STRIPE_SECRET_KEY","")
@@ -78,13 +79,14 @@ def env(n):
     return""
 def hp(p):return bcrypt.hashpw(p.encode(),bcrypt.gensalt()).decode()
 def vp(p,h):return bcrypt.checkpw(p.encode(),h.encode())
-def ct(u,c):return jwt.encode({"user_id":u,"company_id":c,"exp":datetime.utcnow()+timedelta(days=30)},JWT_SECRET,algorithm="HS256")
+def ct(u,c,h=None):return jwt.encode({"user_id":u,"company_id":c,**({"pw":HARDEN.mark(h)} if h else {}),"exp":datetime.utcnow()+timedelta(days=30)},JWT_SECRET,algorithm="HS256")
 def gu(r):
     a=r.headers.get("Authorization","")
     if not a.startswith("Bearer "):raise HTTPException(401,"Not logged in")
-    try:p=jwt.decode(a[7:],JWT_SECRET,algorithms=["HS256"]);return{"user_id":p["user_id"],"company_id":p["company_id"]}
+    try:p=jwt.decode(a[7:],JWT_SECRET,algorithms=["HS256"]);v={"user_id":p["user_id"],"company_id":p["company_id"]}
     except jwt.ExpiredSignatureError:raise HTTPException(401,"Session expired")
     except:raise HTTPException(401,"Invalid token")
+    HARDEN.session(p);return v
 def check_sub(c):
     """Active access: paid plan, unexpired trial, or admin-granted complimentary access."""
     return ACCESS.has_access(c)
@@ -450,7 +452,9 @@ async def lifespan(app):
         print("[BG] Background jobs disabled for this environment");yield;return
     task=asyncio.create_task(ar_loop());yield;task.cancel()
 
-app=FastAPI(title="ConstructBid AI",version="8.0.0",lifespan=lifespan)
+app=FastAPI(title="ConstructBid AI",version="8.0.0",lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)   # no public list of every address
+app.add_middleware(HARDEN.BodyLimit)
+app.middleware("http")(HARDEN.headers)
 app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_methods=["*"],allow_headers=["*"])
 
 @app.middleware("http")
@@ -560,8 +564,8 @@ def dashboard():
 
 # Auth
 @app.post("/api/signup")
-def signup(d:SignupReq,background_tasks:BackgroundTasks):
-    if len(d.password)<6:raise HTTPException(400,"Password 6+ chars")
+def signup(d:SignupReq,background_tasks:BackgroundTasks,request:Request):
+    HARDEN.password(d.password,d.email,d.company_name or "");HARDEN.signup(request)
     se=SessionLocal()
     try:
         if se.query(User).filter(User.email==d.email.lower().strip()).first():raise HTTPException(400,"Email taken")
@@ -571,7 +575,7 @@ def signup(d:SignupReq,background_tasks:BackgroundTasks):
         us=User(id=uid,email=d.email.lower().strip(),password_hash=hp(d.password),name=d.name or"",company_id=cid)
         se.add(co);se.add(us);se.commit()
         background_tasks.add_task(send_onboarding,co.name,us.name or "",us.email,cid)   # gated by CUSTOMER_EMAIL_MODE
-        return{"token":ct(uid,cid),"user":{"id":uid,"email":us.email,"name":us.name,"company_id":cid},"company":{"id":cid,"name":co.name,"plan_status":"trial","trial_days_left":TRIAL_DAYS},"is_new":True}
+        return{"token":ct(uid,cid,us.password_hash),"user":{"id":uid,"email":us.email,"name":us.name,"company_id":cid},"company":{"id":cid,"name":co.name,"plan_status":"trial","trial_days_left":TRIAL_DAYS},"is_new":True}
     finally:se.close()
 
 _NOBODY=hp(uuid.uuid4().hex)     # an unknown email takes as long to answer as a known one
@@ -585,7 +589,7 @@ def login(d:LoginReq,request:Request,response:_Resp):
         SIGNIN.succeeded(ticket);SIGNIN.remember(request,response,em)
         co=se.query(Company).filter(Company.id==u.company_id).first()
         pi=plan_info(co)
-        return{"token":ct(u.id,u.company_id),"user":{"id":u.id,"email":u.email,"name":u.name,"company_id":u.company_id},"company":{"id":co.id,"name":co.name,"theme":co.theme or"dark-blue",**pi} if co else None}
+        return{"token":ct(u.id,u.company_id,u.password_hash),"user":{"id":u.id,"email":u.email,"name":u.name,"company_id":u.company_id},"company":{"id":co.id,"name":co.name,"theme":co.theme or"dark-blue",**pi} if co else None}
     finally:se.close()
 
 @app.get("/api/me")
@@ -1467,7 +1471,7 @@ async def invite_member(request: Request):
         name=d.get("name","")
         password=d.get("password","")
         if not email or not password:raise HTTPException(400,"Email and password required")
-        if len(password)<6:raise HTTPException(400,"Password must be 6+ characters")
+        HARDEN.password(password,email)
         existing=se.query(User).filter(User.email==email).first()
         if existing:raise HTTPException(400,"Email already in use")
         import uuid as uu
@@ -1504,10 +1508,10 @@ async def update_account(request: Request):
             if existing and existing.id!=user.id:raise HTTPException(400,"Email already in use")
             user.email=d["email"]
         if d.get("password"):
-            if len(d["password"])<6:raise HTTPException(400,"Password must be 6+ characters")
+            HARDEN.password(d["password"],user.email)
             user.password_hash=bcrypt.hashpw(d["password"].encode(),bcrypt.gensalt()).decode()
         se.commit()
-        return{"ok":True}
+        return{"ok":True,"token":ct(user.id,user.company_id,user.password_hash)}   # this browser stays signed in; the others don't
     finally:se.close()
 
 @app.get("/api/capability-statement")
@@ -1647,7 +1651,7 @@ async def get_documents(request: Request):
 async def add_document(request: Request):
     u=gu(request);se=SessionLocal()
     try:
-        d=await request.json()
+        d=await request.json();HARDEN.room_for_document(se,u["company_id"],len(d.get("file_data") or ""))
         import uuid as uu
         did=uu.uuid4().hex[:12]
         doc=Document(id=did,company_id=u["company_id"],name=d.get("name","Untitled"),category=d.get("category","other"),notes=d.get("notes",""),file_data=d.get("file_data",""),file_type=d.get("file_type",""))
