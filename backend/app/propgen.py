@@ -393,7 +393,7 @@ def plan(req, rv_old=None):
         out.append(sec("capability", bool(tech), "The notice evaluates technical acceptability." if tech else "Short description of what you will provide. Include it if the solicitation asks for one.", bool(tech)))
         pp = has("past_performance")
         out.append(sec("past_performance", pp, "The notice evaluates past performance." if pp else "Include only if the solicitation asks for it.", pp))
-        out.append(sec("acknowledgments", has("forms") or has("amendments"), "The notice names forms or amendments to return with the quote." if (has("forms") or has("amendments")) else "Forms and acknowledgments, if any.", True))
+        out.append(sec("acknowledgments", has("forms") or has("amendments"), "The notice names forms or amendments to return with the quote." if (has("forms") or has("amendments")) else "Forms and acknowledgments, if any. The notice names none.", has("forms") or has("amendments")))
         return out
     if kind == "sealed_bid":
         out.append(sec("pricing", True, "A sealed bid is the completed bid form and price schedule. Price decides among responsive bids."))
@@ -429,7 +429,7 @@ def plan(req, rv_old=None):
     want("safety", False, "Often required on federal sites; include if the solicitation asks.", bool(any(i["cat"] == "technical" and "Safety plan" in i["text"] for i in items)))
     want("subcontracting", False, "Include if the solicitation asks.", False)
     want("pricing", True, "Every offer needs a price in the format the solicitation requires.", True)
-    want("acknowledgments", has("forms") or has("amendments"), "Forms, representations and amendment acknowledgments named in the notice.", True)
+    want("acknowledgments", has("forms") or has("amendments"), "Forms, representations and amendment acknowledgments named in the notice." if has("forms") or has("amendments") else "The notice text names no forms. Turn this on if the full solicitation does.", has("forms") or has("amendments"))
     want("compliance", False, "Helps an evaluator find each answer. Not asked for in the notice text, and it may count toward a page limit.", False)
     if any(x["origin"] == "solicitation" for x in out):
         # the solicitation's volumes keep their order; the cover letter goes first and narrative sections sit inside the technical volume
@@ -439,8 +439,9 @@ def plan(req, rv_old=None):
         rest = [x for x in std if x not in cover and x not in inner]
         for x in inner:
             if tech: x["parent"] = tech["key"]
-        order = cover[:]
+        order = cover[:]; proof = [x for x in rest if x["key"] == "past_performance"]
         for v in vol:
+            if proof and base_key(v["key"], v["title"]) == "pricing": order += proof; rest = [x for x in rest if x not in proof]; proof = []      # what we have done is read before what it costs
             order.append(v)
             if v is tech: order += inner
         if not tech: order += inner
@@ -458,15 +459,94 @@ def base_key(key, title=""):
     return "technical"
 
 
+PLAN_COND = {"Work in an occupied or operating facility": ("occupied", "How will you keep the building working and its people safe while you're there?"), "Limits on working hours": ("hours", "How will you work within these hours?"),
+             "Site access and security requirements": ("access", "How will you get your crew and deliveries through?"), "Phasing or sequencing": ("phasing", "How will you sequence the work to meet this?"),
+             "Hazardous materials": ("hazmat", "Who handles it, and what happens before other work starts?"), "Submittals": ("submittals", "How will you keep submittals from holding up the job?"),
+             "Warranty requirements": ("warranty", "Who answers a warranty call, and how fast?"), "Safety plan requirements (EM 385-1-1 or similar)": ("safetyplan", "Who writes the plan, and when will it be ready?")}
+
+
+PLAN_VERBS = r"(agree|answer|arrange|ask|badge|bring|build|check|clean|close|coordinate|cover|deliver|do|escort|feed|fence|finish|give|hand|hold|isolate|keep|limit|load|meet|move|notify|order|park|plan|post|protect|put|register|replace|run|schedule|send|sequence|set|shut|start|stop|submit|survey|sweep|tell|test|train|use|visit|walk|work)"
+
+
+def plan_text(notes):
+    """A contractor's plan for one condition, as sentences. A note that starts with an action says who does it."""
+    return " ".join(_cap(("We will " + t[0].lower() + t[1:]) if k == "verb" or re.match(PLAN_VERBS + r"\b(?! is\b| are\b)", t, re.I) and k != "own" else t) + "." for k, t in _kinds(notes))
+
+
+def conditions(req):
+    """The solicitation's own conditions that a contractor can answer with a plan: [(answer id, label, quote, question)]. One per quote."""
+    out, seen = [], set()
+    for i in req["items"]:
+        c = PLAN_COND.get(i["text"].rstrip("."))
+        if not (i["id"].startswith("constraint_") and c) or i["quote"] in seen: continue
+        seen.add(i["quote"]); out.append(("plan_" + c[0], COND.get(i["text"].rstrip("."), i["text"].rstrip(".")), " ".join(i["quote"].split()), c[1]))
+    return out
+
+
+def job_questions(base, req, picks=None):
+    """Questions written from this solicitation and the records chosen for it."""
+    if base in ("cover", "quote_letter"):
+        ev = next((" ".join(i["quote"].split()) for i in req["items"] if i["cat"] == "evaluation" and i["source"] != "missing" and i["quote"]), "")
+        return [Q("why_us", "Why should they choose you for this job? Up to three reasons, one per line.", False, "proposal", "Give the fact that proves each one. Example: we replaced two switchgears in occupied buildings in the last three years." + (f" The solicitation says: \u201c{_shorten(ev, 160)}\u201d" if ev else ""))]
+    if base == "understanding":
+        return [Q(a, f"{lab}. The solicitation says: \u201c{_shorten(q, 170)}\u201d {ask}", False, "proposal", "Your answer goes next to this condition in the proposal.") for a, lab, q, ask in conditions(req)] + \
+               [Q("risks", "What could go wrong on this job, and what will you do about it? One per line.", False, "proposal", "Example: hidden wet insulation: infrared scan in week one, and a unit price for replacing it.")]
+    if base == "past_performance":
+        scope = _stems(" ".join(i["quote"] or "" for i in req["items"] if i["cat"] == "technical")); out = []
+        for r in (picks or {}).get("past_performance") or []:
+            both = sorted({w.lower() for w in re.findall(r"[A-Za-z]{4,}", f"{r.get('scope') or ''} {r.get('work_performed') or ''}") if w.lower()[:6] in scope and w.lower() not in _COMMON})[:8]
+            out.append(Q(rel_id(r), f"How is \u201c{r.get('project_name') or 'this project'}\u201d like this job?", False, "proposal", ("Words in both: " + ", ".join(both) + "." if both else "Its record and this scope share almost no words. Is it the best one to use?") + " Say what is the same: the work, the size, the occupied building."))
+        return out
+    return []
+
+
+def rel_id(r): return "rel_" + re.sub(r"[^a-z0-9]", "", str(r.get("id") or r.get("project_name") or "").lower())[:30]
+
+
+def stronger(base, req, answers, picks=None):
+    """What would make this section more convincing. Each line names a gap in what the contractor wrote; nothing is written for them."""
+    A = {k: str(v or "").strip() for k, v in (answers or {}).items()}; out = []
+    if base in ("cover", "quote_letter") and not A.get("why_us"): out.append("Say why they should choose you. The letter gives no reason yet.")
+    if A.get("why_us") and base in ("cover", "quote_letter"):
+        for x in [x.strip() for x in re.split(r"[\n;]", A["why_us"]) if x.strip()]:
+            if not re.search(r"\d|[A-Z][a-z]+ [A-Z]|\b(two|three|four|five|six|seven|eight|nine|ten|dozen|no change orders|every|never)\b", x[1:]): out.append(f"Add the fact that proves \u201c{_shorten(x, 70)}\u201d: a number, a project or a name.")
+    if base == "understanding":
+        no = [lab.lower() for a, lab, _, _ in conditions(req) if not A.get(a)]
+        if no: out.append(f"Say what you'll do about {_and(no)}. Right now the proposal only repeats what the solicitation says.")
+        if not A.get("risks"): out.append("Name one or two real risks and your answer to each. Evaluators look for it.")
+    if base in ("technical", "capability") and A.get("approach"):
+        st = [t for _, t in _kinds(A["approach"])]; bare = [t for t in st if len(t.split()) <= 4]
+        if len(st) < 5 and base == "technical": out.append(f"You gave {len(st)} step{'s' if len(st) != 1 else ''}. Add what happens before, between and after them.")
+        if bare: out.append(f"Say how, with what or how you'll know it's right for: {'; '.join(_shorten(t, 50) for t in bare[:4])}.")
+        qty = [q for q in re.findall(r"\b\d[\d,]*(?:\.\d+)?[ -](?:square feet|square foot|SF|linear feet|LF|tons?|ton|units?|amps?|volts?|each|EA|doors?|windows?|fixtures?|squares)\b", " ".join(i["quote"] or "" for i in req["items"] if i["cat"] == "technical"), re.I)]
+        miss = [q for q in dict.fromkeys(qty) if re.sub(r"\D", "", q) not in re.sub(r"[^\d ]", "", " ".join(A.values()))]
+        if miss: out.append(f"The scope gives sizes you don't mention: {', '.join(miss[:4])}. Using them shows you read it.")
+    if base == "past_performance":
+        for r in (picks or {}).get("past_performance") or []:
+            nm = r.get("project_name") or "This project"
+            if not A.get(rel_id(r)): out.append(f"{nm}: say how it's like this job.")
+            if r.get("outcome") and not re.search(r"\d|no |zero|none|early|ahead|on (?:time|schedule|budget)|within", r["outcome"], re.I): out.append(f"{nm}: give a result someone could check, such as days early or change orders.")
+    if base == "staffing" and (A.get("pm_name") or A.get("super_name")):
+        for q, w in (("pm_name", "project manager"), ("super_name", "superintendent")):
+            if A.get(q) and not re.search(r"\d", A[q]): out.append(f"Give the {w}'s years and similar jobs.")
+    if base == "safety" and A.get("hazards"):
+        bare = [t for _, t in _kinds(A["hazards"]) if not re.search(r"control|with|by|under|before|plan|guard|lock|permit|train|using", t, re.I)]
+        if bare: out.append(f"Say how you control: {'; '.join(_shorten(t, 50) for t in bare[:3])}.")
+    if base == "quality" and A.get("qc") and not A.get("qc_points"): out.append("Name the points where work stops until someone checks it.")
+    if base == "schedule" and A.get("duration") and not A.get("phases"): out.append("Break the schedule into phases. One total number doesn't show a plan.")
+    return out
+
+
 def guidance(key, req, cd, answers, picks, lib, title="", sections=None):
     """What belongs, why, what's known, what's missing, what can be reused, what to verify."""
     base = base_key(key, title)
     base = base if base in GUIDE else "documents"
     what, why, _ = GUIDE.get(base, GUIDE["documents"])
-    qs = QUESTIONS.get(base, [])
+    jq = job_questions(base, req, picks); qs = QUESTIONS.get(base, []) + jq
     have, missing, reuse, verify = [], [], [], []
     for q in qs:
         v = (answers or {}).get(q["id"])
+        if q in jq and v in (None, "", []): continue                  # listed under "make this stronger"
         (have if (v not in (None, "", [])) else missing).append(q["q"] + (" (needed)" if q["required"] else ""))
     if base in ("overview", "cover", "quote_letter"):
         for lab, v in (("Company name", cd.get("name")), ("UEI", cd.get("uei")), ("CAGE", cd.get("cage_code")), ("Services", ", ".join(cd.get("services") or [])),
@@ -499,7 +579,7 @@ def guidance(key, req, cd, answers, picks, lib, title="", sections=None):
         have.append(f"{len(rows) - len(op)} of {len(rows)} stated requirements have an answer or a form to go with them")
         missing += [_shorten(x[0], 110) for x in op][:8]; verify.append("Requirements that are only in the attachments are added by you")
     answers_for = [{"text": i["text"], "quote": i["quote"], "level": i["level"], "id": i["id"]} for i in req["items"] if i["source"] != "missing" and (target(i, sections or []) or {}).get("section") == key]
-    return {"answers_for": answers_for, "what": what, "why": why, "have": have, "missing": missing, "reuse": [r for r in reuse if r], "verify": verify, "questions": qs}
+    return {"answers_for": answers_for, "what": what, "why": why, "have": have, "missing": missing, "reuse": [r for r in reuse if r], "verify": verify, "questions": qs, "stronger": stronger(base, req, answers, picks)}
 
 
 # ================================================================== notes to prose
@@ -509,7 +589,7 @@ ABBR = [(r"\bw/o\b", "without"), (r"\bw/(?=\s|\w)", "with "), (r"\binsul\.?(?=\s
         (r"\bb/c\b", "because"), (r"\bbldg\.?\b", "building"), (r"\bsq\.? ?ft\.?\b", "square feet"), (r"\bLF\b", "linear feet"),
         (r"\bpm\b(?![:\d])", "project manager"), (r"\bsupt\.?\b", "superintendent"), (r"\bmgr\b", "manager"), (r"\bdept\.?\b", "department"),
         (r"\bgovt\b", "government"), (r"\bntp\b", "notice to proceed"), (r"\bqc\b", "quality control"), (r"\bppe\b", "PPE")]
-VERBS = ("remove", "install", "replace", "provide", "protect", "coordinate", "demolish", "dispose", "haul", "inspect", "test", "repair", "flash", "seal",
+VERBS = ("probe", "walk", "send", "agree", "survey", "tell", "keep", "remove", "install", "replace", "provide", "protect", "coordinate", "demolish", "dispose", "haul", "inspect", "test", "repair", "flash", "seal",
          "prime", "paint", "patch", "clean", "set", "furnish", "mobilize", "demobilize", "submit", "schedule", "verify", "survey", "tear", "strip",
          "pour", "form", "excavate", "backfill", "compact", "frame", "hang", "tape", "finish", "wire", "pull", "terminate", "commission", "balance",
          "start", "train", "document", "photograph", "restore", "patch", "erect", "maintain", "monitor", "stage", "secure", "fence", "cover",
@@ -741,7 +821,7 @@ def matrix(req, sections, elig=None):
         if not t: out.append((label, i["quote"], "", "check")); continue
         if t["tab"] == "work" and (i["id"].startswith("duty_") or i["cat"] == "technical") and not i["id"].startswith("constraint_"):
             # the section that says the most about it, so the reader is sent to the answer and not to a likely heading
-            q = _stems(i["quote"]); cand = [s for s in sections if s.get("included", True) and base_key(s["key"], s.get("title", "")) not in ("compliance", "understanding", "cover", "quote_letter", "pricing", "acknowledgments", "documents", "overview")]
+            q = _stems(i["quote"]); cand = [s for s in sections if s.get("included", True) and base_key(s["key"], s.get("title", "")) not in ("compliance", "understanding", "cover", "quote_letter", "pricing", "acknowledgments", "documents", "overview") and (base_key(s["key"], s.get("title", "")) != "past_performance" or re.search(r"experience|reference|past performance|similar", i["quote"] or "", re.I))]      # work to be done is never answered by work already done
             hit = lambda s: len(q & _stems(MARK.sub(" ", s.get("body") or ""))); cur = next((s for s in sections if s["key"] == t["section"]), None); best = max(cand, key=hit, default=None)
             if best and hit(best) > (hit(cur) if cur else 0): t = {"tab": "work", "section": best["key"], "title": best["title"]}
         if t["tab"] == "work":
@@ -768,6 +848,8 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         src += ["company profile", "your answers", "solicitation (number, title, amendments)"]
         tot, _ = price_total(price_lines)
         body = [f"{name} submits this {'quotation' if base == 'quote_letter' else 'offer'} for the solicitation named above."]
+        why = [t for _, t in _kinds(A.get("why_us", ""))][:3]
+        if why: body.append(("Our reason for this offer:\n" if len(why) == 1 else "Why this offer fits the project:\n") + "\n".join("- " + _cap(t) + "." for t in why))
         if base == "quote_letter":
             body.append(f"Our total quoted price is {price_str(tot)}." if tot else "Our quoted price is itemized in the price schedule. [[ADD: total price]]")
         if amend: body.append(f"We acknowledge amendment{'s' if len(amend) > 1 else ''} {_and([i['id'][6:] for i in amend])}." + ("" if (rv_old or {}).get("_acked") else " [[CONFIRM: every amendment is acknowledged the way the solicitation requires]]"))
@@ -807,15 +889,18 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         if re.match(r"U\.S\.|Department|National|Naval|Defense", ag): ag = "The " + ag
         lines = [f"{ag} needs a contractor to:"] + (["- " + _scope_line(i["quote"]) for i in scope[:6]] if scope else ["- [[ADD: the work described in the statement of work]]"])
         if cons:
-            seen, cl = set(), []
+            seen, cl = set(), []; plans = {q: (lab, A.get(a, "")) for a, lab, q, _ in conditions(req)}; done = sum(bool(v) for _, v in plans.values())
             for i in cons[:8]:
                 if i["quote"] in seen: continue
-                seen.add(i["quote"]); cl.append(f"- {COND.get(i['text'].rstrip('.'), i['text'].rstrip('.'))}: {_clause(_cap(re.sub(r'^the period of performance (is|shall be) ', '', ' '.join(i['quote'].split()), flags=re.I)), 150)}")
-            lines += ["", "These conditions shape how we plan the work:"] + cl
+                seen.add(i["quote"]); mine = plans.get(" ".join(i["quote"].split()), ("", ""))[1]
+                ans = plan_text(mine)
+                cl.append(f"- {COND.get(i['text'].rstrip('.'), i['text'].rstrip('.'))}: {_clause(_cap(re.sub(r'^the period of performance (is|shall be) ', '', ' '.join(i['quote'].split()), flags=re.I)), 150).rstrip('.')}." + (f" Our plan: {ans}" if ans else ""))
+            lines += ["", "These conditions shape the work, and this is how we will meet them:" if done else "These conditions shape how we plan the work:"] + cl
         site = _kinds(A.get("site_known", ""))
         if site: lines += ["", "What we know about the site:"] + ["- " + _cap(t) + "." for _, t in site]
         if A.get("site_visit_done", "").lower() in ("yes", "y", "true"): lines += ["", "Our team attended the site visit. [[CONFIRM: who attended and when]]"]
-        lines += ["", "[[ADD: optional: in two or three sentences, the risks you see on this job and how your approach addresses them]]"]
+        rk = [t for _, t in _kinds(A.get("risks", ""))]
+        lines += [""] + (["The risks we see, and our answer to each:"] + ["- " + _cap(t) + "." for t in rk] if rk else ["[[ADD: optional: in two or three sentences, the risks you see on this job and how your approach addresses them]]"])
         return "\n".join(lines), src
     if base in ("technical", "capability"):
         src += ["your answers"]
@@ -869,7 +954,7 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         if A.get("long_lead"):
             from app import schedule as SC
             out += ["", "Long-lead materials and what they depend on:"] + SC.prose(A, " ".join(i["quote"] for i in items if i.get("quote")))
-        if A.get("lead_plan"): out += compose(A["lead_plan"], "How the schedule allows for them")
+        if A.get("lead_plan"): out.append(plan_text(A["lead_plan"]))
         return "\n".join(out), src
     if base == "quality":
         src += ["your answers"]
@@ -909,7 +994,9 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         src += ["Library past performance records"]
         if not pps: return "[[ADD: select comparable projects from your Library. Only real projects.]]", src
         from app.proposal import pp_block
-        return "\n\n".join(pp_block(p) for p in pps), src
+        def rel(r):
+            ks = _kinds(A.get(rel_id(r), "")); return "- How it compares with this project: " + " ".join(_cap(t) + "." for _, t in ks) if ks else ""
+        return "\n\n".join((lambda b, x: b.split("\n", 1)[0] + ("\n" + x if x else "") + "\n" + b.split("\n", 1)[1])(pp_block(p), rel(p)) for p in pps), src
     if base == "pricing":
         src += ["your price lines"]
         tot, ok = price_total(price_lines)
@@ -1027,7 +1114,8 @@ def claim_check(text, cd, support_text="", answers=None, acks=None, notice_text=
                 elif kind == "schedule":
                     n = _num_tokens(frag); ok = bool(n) and n <= _num_tokens(A.get("duration", "") + " " + A.get("phases", ""))
                     if frag.lower() in ("on time", "ahead of schedule"): ok = False
-                    why = "It matches your schedule answers." if ok else "Your schedule answers don't say this."
+                    if not ok and re.search(r"\b(we|they|both|crew|team|all|it) (?:[a-z]+ly )?(finished|completed|restored|delivered|replaced|handed)|\b(finished|completed|restored|delivered)\b", s, re.I) and " ".join(re.sub(r"^\s*[-*\u2022]\s*", "", s).lower().split()).rstrip(".") in " ".join(sup.split()): ok = True      # a past result, in the contractor's own words
+                    why = "You wrote it, or it matches your schedule answers." if ok else "Your schedule answers don't say this."
                 elif kind == "site_visit":
                     ok = A.get("site_visit_done", "").lower() in ("yes", "y", "true"); why = "You said you attended." if ok else "You haven't said you attended the site visit."
                 elif kind == "acknowledgment":

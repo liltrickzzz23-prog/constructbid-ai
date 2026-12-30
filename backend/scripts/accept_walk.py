@@ -15,14 +15,19 @@ C = {"1": dict(n="Atlantic Mechanical and Roofing (accept test)", t=["HVAC", "Ro
      "3": dict(n="Chesapeake Federal Builders (accept test)", t=["General construction", "Renovation and alterations", "HVAC", "Roofing"], svc="design-build", st=["VA", "MD", "DC", "PA", "DE"], bond="15000000", agg="40000000", small="yes", cert="HUBZone", zip="21201", radius="", role="prime", w=1366),
      "4": dict(n="Dominion Start Construction (accept test)", t=["General construction"], svc="", st=["VA"], bond=None, agg="", small="unknown", cert="unknown", zip="", radius="", role="", w=375),
      "5": dict(n="Old Line Fencing (accept test)", t=["Fencing"], svc="chain link fence, gates", st=["DE"], bond="300000", agg="", small="yes", cert="none", zip="19901", radius="100", role="prime", w=1280),
-     "6": dict(n="Bayline Mechanical (accept test)", t=["HVAC", "Plumbing"], svc="boiler replacement", st=["VA", "NC"], bond="3000000", agg="8000000", small="yes", cert="none", zip="23510", radius="200", role="prime", w=1280)}
+     "6": dict(n="Bayline Mechanical (accept test)", t=["HVAC", "Plumbing"], svc="boiler replacement", st=["VA", "NC"], bond="3000000", agg="8000000", small="yes", cert="none", zip="23510", radius="200", role="prime", w=1280),
+     "7": dict(n="Tidewater Roof Works (accept test)", t=["Roofing"], svc="low-slope roofing, TPO", st=["VA", "NC"], bond="1000000", agg="2000000", small="yes", cert="none", zip="23510", radius="150", role="prime", w=1440, dark=True),
+     "8": dict(n="Small Bond Builders (accept test)", t=["General construction"], svc="small renovations", st=["VA", "MD"], bond="150000", agg="", small="yes", cert="none", zip="23220", radius="100", role="prime", w=820),
+     "9": dict(n="Three Certs Construction (accept test)", t=["General construction", "Electrical"], svc="", st=["VA", "MD", "DC"], bond="5000000", agg="12000000", small="yes", cert="HUBZone", certs=["HUBZone", "SDVOSB", "WOSB"], zip="20001", radius="50", role="prime", w=820, dark=True),
+     "10": dict(n="Second Tier Plumbing (accept test)", t=["Plumbing"], svc="subcontract plumbing", st=["VA"], bond="500000", agg="", small="yes", cert="none", zip="23219", radius="50", role="sub", w=390),
+     "11": dict(n="Five State Mechanical (accept test)", t=["HVAC"], svc="chillers, boilers", st=["VA", "TX", "FL", "GA", "NC"], bond="8000000", agg="20000000", small="yes", cert="none", zip="30303", radius="", role="prime", w=1440, slow=True)}
 
 
 def one(k, base, cookie):
     import httpx
     from playwright.sync_api import sync_playwright
     import demo_proposals as DP, four_scenarios as FS
-    from fixtures_solicitations import ROOF_RFP, ROOF_RFP_TEXT, HVAC_RFQ, HVAC_RFQ_TEXT, ELEC_RFP, ELEC_RFP_TEXT, BOILER_RFP, BOILER_RFP_TEXT, BOILER_AMENDMENT
+    from fixtures_solicitations import ROOF_RFP, ROOF_RFP_TEXT, HVAC_RFQ, HVAC_RFQ_TEXT, ELEC_RFP, ELEC_RFP_TEXT, BOILER_RFP, BOILER_RFP_TEXT, BOILER_AMENDMENT, SROOF_RFP, SROOF_RFP_TEXT, RENO_RFP, RENO_RFP_TEXT
     import fixtures_attachments as FA
     DP.log = lambda *a: None; FS.log = lambda *a: None
     c = C[k]; out = tempfile.mkdtemp(); FS.OUT = out; R = {"pass": 0, "fail": [], "t": {}, "unverified": set()}; host = base.split("//")[1].split("/")[0].split(":")[0]; shots = []
@@ -35,9 +40,16 @@ def one(k, base, cookie):
         def __exit__(s, *e): R["t"][s.n] = round(time.time() - s.a, 1)
     with sync_playwright() as pw:
         ui = FS.S.__new__(FS.S); ui.b = pw.chromium.launch(executable_path=DP.CHROME, args=["--no-sandbox"]); ui.base = base; ui.out = out; ui.errs = []; ui.eff = DP.Effort()
-        phone = c["w"] < 600; cx = ui.b.new_context(viewport={"width": c["w"], "height": 844 if phone else 900}, accept_downloads=True, has_touch=phone, color_scheme="dark" if k in ("4", "5") else "light")
+        phone = c["w"] < 600; cx = ui.b.new_context(viewport={"width": c["w"], "height": 844 if phone else 900}, accept_downloads=True, has_touch=phone, color_scheme="dark" if k in ("4", "5") or c.get("dark") else "light")
+        cx.add_init_script("""(()=>{ const g=()=>JSON.parse(sessionStorage.getItem('_eff')||'{"clicks":0,"keys":0,"fields":0}'); const p=o=>sessionStorage.setItem('_eff',JSON.stringify(o));
+          addEventListener('click',e=>{ if(!e.isTrusted) return; const o=g(); o.clicks++; p(o); },true); let last=null; addEventListener('input',e=>{ const t=e.target; if(!('value' in t)||t.type==='checkbox'||t.type==='radio') return; const o=g(); if(t!==last){ o.fields++; last=t; } o.keys=(o.keys||0)+Math.max(1,(t.value||'').length-(t._l||0)); t._l=(t.value||'').length; p(o); },true); })()""")
         if cookie: cx.add_cookies([{"name": "cb_preview", "value": cookie, "domain": host, "path": "/", "secure": base.startswith("https"), "httpOnly": True}])
-        pg = ui.pg = cx.new_page(); bad = []
+        pg = ui.pg = cx.new_page(); bad = []; EFF = {}
+        def mark(n):
+            try: e = pg.evaluate("() => JSON.parse(sessionStorage.getItem('_eff')||'{}')"); EFF[n] = {**e, "seconds": round(time.time() - BEGIN, 1)}
+            except Exception: pass
+        BEGIN = time.time()
+        if c.get("slow"): cdp = cx.new_cdp_session(pg); cdp.send("Network.enable"); cdp.send("Network.emulateNetworkConditions", {"offline": False, "latency": 300, "downloadThroughput": 200000, "uploadThroughput": 90000})
         pg.on("pageerror", lambda e: ui.errs.append("script: " + str(e)[:200])); pg.on("dialog", lambda d: d.accept()); pg.on("response", lambda r: r.status >= 500 and bad.append(f"{r.status} {r.url.split('?')[0][-70:]}"))
         off = '{"rec":null,"public":null,"company":null,"ai_unavailable":"walk"}'
         pg.route("**/analyze*", lambda r: r.fulfill(status=200, content_type="application/json", body=off)); pg.route("**/ask-ai*", lambda r: r.fulfill(status=503, content_type="application/json", body='{"detail":"AI is off"}'))
@@ -59,9 +71,9 @@ def one(k, base, cookie):
                 pg.click("#covForm .btn.primary"); pg.wait_for_selector("[data-covstate]")
                 for s in c["st"]: pg.click(f"[data-covstate={s}]")
                 pg.click("#covForm .btn.primary"); pg.wait_for_selector("#covBond"); c["bond"] and pg.fill("#covBond", c["bond"])
-                if c["cert"] == "HUBZone": pg.check("[data-covcert='HUBZone']")
+                for x in c.get("certs") or ([c["cert"]] if c["cert"] == "HUBZone" else []): pg.check(f"[data-covcert='{x}']")
                 pg.click("#covForm .btn.primary"); pg.wait_for_selector("#covRes", timeout=90000)
-            v = re.sub(r"\s+", " ", pg.inner_text("#covRes")); P(k, "market answer:", v[:420]); wide("market check"); snap(f"{k}-market")
+            v = re.sub(r"\s+", " ", pg.inner_text("#covRes")); P(k, "market answer:", v[:420]); wide("market check"); snap(f"{k}-market"); mark("market answer")
             with T("account and setup"):
                 pg.click("#covRes [data-auth=signup]"); pg.wait_for_selector("#signupForm"); em = f"accept-{k}-{uuid.uuid4().hex[:6]}@constructbid.invalid"
                 pg.fill("input[name=name]", "Test Person"); pg.fill("input[name=company]", c["n"]); pg.fill("input[name=email]", em); pg.fill("#suPw", "Accept-" + uuid.uuid4().hex[:12]); pg.click("#signupForm button.btn.primary"); pg.wait_for_selector(".obwrap h2", timeout=60000); pg.wait_for_timeout(800)
@@ -81,7 +93,7 @@ def one(k, base, cookie):
                         k == "4" and snap("4-setup-unknown")
                     pg.click("[data-obnext]"); pg.wait_for_timeout(1300)
                 pg.wait_for_selector("[data-obfinish]", timeout=30000); pg.click("[data-obfinish]"); pg.wait_for_function("() => S.loaded", timeout=60000)
-            co = api("GET", "/api/company").json(); ok("setup saved", co["name"] == c["n"] and co["regions"] == c["st"], co["name"])
+            mark("setup finished"); co = api("GET", "/api/company").json(); ok("setup saved", co["name"] == c["n"] and co["regions"] == c["st"], co["name"])
             if k == "4": ok("unknown answers kept as unknown", (co.get("profile_notes") or {}).get("bonding") == "unknown" and co.get("small_business") is None and not co.get("certs_confirmed"), co.get("profile_notes"))
             with T("first matches appear"):
                 n = 0
@@ -89,6 +101,7 @@ def one(k, base, cookie):
                     n = len(api("GET", "/api/opportunities").json())
                     if n: break
                     pg.wait_for_timeout(3000)
+            mark("first matches")
             # ---- today, list, detail
             pg.evaluate("() => { S.loaded=false; S._loading=false; render() }"); pg.wait_for_function("() => S.loaded", timeout=60000); view("today"); snap(f"{k}-today"); t = pg.inner_text("main"); ok("today starts with what needs action", t.index("Needs you now") < (t.index("Worth") if "Worth" in t else 1e9))
             view("opps"); snap(f"{k}-opps"); cnt = pg.evaluate("() => counts(OPPS())"); P(k, "matches", n, json.dumps(cnt)); ok("no unexplained trade score in the list", not re.search(r"\b100\b\s*(?:%|/)", pg.inner_text("main")))
@@ -98,7 +111,7 @@ def one(k, base, cookie):
             if ids:
                 with T("read one opportunity's summary"):
                     pg.evaluate("i => openOpp(i)", ids[0]); pg.wait_for_selector("#panel .decision", timeout=30000); pg.wait_for_function("i => S.intel[i] && !S.intel[i].loading && S.notice[i] && !S.notice[i].loading", arg=ids[0], timeout=60000)
-                d = pg.inner_text("#panel .decision"); ok("eight answers on real data", all(q in d for q in ("What is the work?", "Where is it?", "due", "Can we qualify?", "Can we handle it?", "What could stop us?", "What don’t we know?", "Do this next")), d[:200]); snap(f"{k}-detail")
+                mark("first opportunity read"); d = pg.inner_text("#panel .decision"); ok("eight answers on real data", all(q in d for q in ("What is the work?", "Where is it?", "due", "Can we qualify?", "Can we handle it?", "What could stop us?", "What don’t we know?", "Do this next")), d[:200]); snap(f"{k}-detail")
                 pg.click("#panel .psnav [data-psec=dates]"); pg.wait_for_timeout(500); ok("section navigation", pg.evaluate("S.psec") == "dates", pg.evaluate("S.psec")); ov = pg.evaluate("() => { const s=document.querySelector('#panel .scroll'); return s.scrollWidth-s.clientWidth }"); ok("detail fits the screen", ov <= 0, ov)
                 pg.evaluate("i => { save(i) }", ids[0]); pg.wait_for_timeout(700); pg.evaluate("() => closePanel()")
                 if len(ids) > 1:
@@ -107,7 +120,7 @@ def one(k, base, cookie):
                     pg.evaluate("i => setStatus(i,'passed')", ids[1]); pg.wait_for_timeout(900); ok("pass recorded", next(o for o in api("GET", "/api/opportunities").json() if o["id"] == ids[1])["status"] == "passed")
             # ---- proposals
             agency = "Example Agency (fictional solicitation)"; H = {"Authorization": "Bearer " + pg.evaluate("() => localStorage.getItem('cb_token')")}
-            JOB = {"1": (HVAC_RFQ, HVAC_RFQ_TEXT), "2": (ELEC_RFP, ELEC_RFP_TEXT), "3": (ROOF_RFP, ROOF_RFP_TEXT), "4": (HVAC_RFQ, HVAC_RFQ_TEXT), "5": (HVAC_RFQ, HVAC_RFQ_TEXT), "6": (BOILER_RFP, BOILER_RFP_TEXT)}[k]
+            JOB = {"1": (HVAC_RFQ, HVAC_RFQ_TEXT), "2": (ELEC_RFP, ELEC_RFP_TEXT), "3": (ROOF_RFP, ROOF_RFP_TEXT), "4": (HVAC_RFQ, HVAC_RFQ_TEXT), "5": (HVAC_RFQ, HVAC_RFQ_TEXT), "6": (BOILER_RFP, BOILER_RFP_TEXT), "7": (SROOF_RFP, SROOF_RFP_TEXT), "8": (RENO_RFP, RENO_RFP_TEXT), "9": (RENO_RFP, RENO_RFP_TEXT)}.get(k, (HVAC_RFQ, HVAC_RFQ_TEXT))
             view("opps"); pg.click("[data-addopen]"); pg.click("[data-impopen]"); import csv
             b = io.StringIO(); w = csv.writer(b); w.writerow(["Title", "Agency", "Solicitation", "Due date", "Location", "NAICS", "Set-aside", "Description"]); w.writerow([JOB[0]["title"], agency, JOB[0]["sam_sol_number"], JOB[0]["due_date"], JOB[0]["pop_state"], JOB[0]["naics"], JOB[0]["set_aside"], JOB[1]])
             with T("import a solicitation"):
@@ -123,9 +136,9 @@ def one(k, base, cookie):
                 st = ui.state(); ok(f"{nm}: ready", st["ready"], st["open"][:6])
                 if not st["ready"]: return None
                 ui.tab("export"); f = ui.download("docx-final", nm + ".docx"); ui.tab("pack"); z = ui.package(True, nm + ".zip"); names = zipfile.ZipFile(z).namelist(); tx = FS.doc_text(f); ok(f"{nm}: final has no drafting marks", "[[" not in tx and "WORKING DRAFT" not in tx.upper(), tx[:100]); ok(f"{nm}: package has a contents list", any("Read first" in x for x in names), names); P(k, "package", names); return f
-            if k in ("1", "2", "3", "6"):
-                ui.add_pp(DP.PP if k != "2" else FS.ELEC_PP); A = {"1": DP.QUOTE_ANSWERS, "2": FS.ELEC_ANS, "3": {**DP.ROOF_ANSWERS, "materials_status": "quoted", "site_visit_done": "", "before_work": "installation access for the crew"}, "6": FS.BOIL_ANS}[k]
-                A = {**A, "uei": "TESTACCEPT12", "cage": "0TST1", "pm_name": "Test Manager (fictional), 12 years in federal work", "super_name": "Test Super (fictional), 9 years"}; PR_ = {"1": DP.QUOTE_PRICE, "2": [{"clin": "0001", "description": "Replace main switchgear, complete", "qty": "1", "unit": "LS", "unit_price": "548700"}], "3": DP.ROOF_PRICE, "6": [{"clin": "0001", "description": "Boiler plant replacement, lump sum", "qty": "1", "unit": "LS", "unit_price": "684000"}]}[k]
+            if k in ("1", "2", "3", "6", "7"):
+                ui.add_pp({"2": FS.ELEC_PP, "7": FS.TIDE_PP}.get(k, DP.PP)); A = {"7": {**FS.SROOF_ANS, "signer": "Test Person, Owner"}, "1": DP.QUOTE_ANSWERS, "2": FS.ELEC_ANS, "3": {**DP.ROOF_ANSWERS, "materials_status": "quoted", "site_visit_done": "", "before_work": "installation access for the crew"}, "6": FS.BOIL_ANS}[k]
+                A = {**A, "uei": "TESTACCEPT12", "cage": "0TST1", "pm_name": "Test Manager (fictional), 12 years in federal work", "super_name": "Test Super (fictional), 9 years"}; PR_ = {"7": FS.SROOF_PRICE, "1": DP.QUOTE_PRICE, "2": [{"clin": "0001", "description": "Replace main switchgear, complete", "qty": "1", "unit": "LS", "unit_price": "548700"}], "3": DP.ROOF_PRICE, "6": [{"clin": "0001", "description": "Boiler plant replacement, lump sum", "qty": "1", "unit": "LS", "unit_price": "684000"}]}[k]
                 with T("proposal: start to final files (scripted answers)"):
                     pid = ui.start_proposal(oid); wide("proposal requirements"); snap(f"{k}-proposal-req"); ui.tab("work"); k in ("2", "3") and ui.include("staffing", "subcontracting", "quality"); ui.save(); ui.fill(A, PR_); left = ui.finish_sections(); left and P(k, "left to resolve", left); wide("proposal writing"); snap(f"{k}-proposal-write"); sign()
                     if k == "3": pg.query_selector('[data-pkmode="volumes"]') and pg.check('[data-pkmode="volumes"]'); pg.wait_for_timeout(1500)
@@ -165,6 +178,7 @@ def one(k, base, cookie):
                 pid = ui.start_proposal(oid); ui.tab("review"); st = ui.state(); ok("an unfinished proposal is not called ready", not st["ready"] and len(st["open"]) > 2, st["open"][:3]); ok("the server refuses final files too", api("GET", f"/api/proposals/{pid}/package.zip?final=1").status_code == 409); wide("proposal readiness"); snap(f"{k}-proposal-not-ready")
                 pg.evaluate("i => openOpp(i)", oid); pg.wait_for_selector("#panel [data-clstate]", timeout=20000); pg.evaluate("() => jumpPsec('prep')"); pg.click("#panel [data-clstate='0']"); pg.wait_for_timeout(700); pg.fill("#panel form[data-cladd2] input[name=text]", "Call the supplier"); pg.click("#panel form[data-cladd2] button"); pg.wait_for_timeout(900); cl = api("GET", f"/api/opportunities/{oid}/checklist").json()["items"]; ok("checklist tick and own task saved", any(i.get("custom") for i in cl) and any((i.get("state") or "") == "done" or i.get("done") for i in cl), cl[:2]); pg.evaluate("() => closePanel()")
             # ---- calendar, notifications and the rest
+            mark("proposal")
             view("cal"); pg.wait_for_timeout(1200); snap(f"{k}-calendar")
             r = api("POST", "/api/calendar.ics", json={"ids": pg.evaluate("() => calIds()")}); ok("calendar file", r.status_code == 200 and "BEGIN:VCALENDAR" in r.text, r.text[:80]); n_ev = r.text.count("BEGIN:VEVENT")
             try:
@@ -175,13 +189,15 @@ def one(k, base, cookie):
             if k in ("1", "4"):
                 view("field"); pg.wait_for_selector("#frNew textarea", timeout=20000); pg.fill("#frNew textarea", "Crew of 5 on site 7 to 3:30. Set new unit on curb. No incidents."); q = pg.query_selector("#frNew input[name=project_name]"); q and q.fill("Clinic RTU (fictional)"); b_ = pg.query_selector("button:has-text('Start from a blank template')"); b_ and b_.click(); pg.wait_for_timeout(1500); ok("field report starts without AI", "No incidents" in pg.inner_text("main") or "Clinic RTU" in pg.inner_text("main") or pg.query_selector("main textarea") is not None); snap(f"{k}-field")
             r = api("GET", "/api/account/export"); ok("full data export", r.status_code == 200 and len(r.content) > 500, r.status_code)
+            if (os.environ.get("ACCEPT_AUDIT") or "") and k in os.environ["ACCEPT_AUDIT"].split(","):
+                import ui_audit; pg.remove_listener if False else None; F_, st_ = ui_audit.audit(pg, k, P); R["audit"] = st_; R["audit_findings"] = len(F_)
             pg.reload()
             try: pg.wait_for_function("() => typeof S !== 'undefined' && S.loaded", timeout=60000)
             except Exception: P(k, "after refresh:", pg.evaluate("() => [S.view, S.loaded, S._loading, S.err, !!S.token]")); raise; ok("still signed in after a refresh", pg.query_selector("nav.side, nav.tabbar") is not None)
         except Exception as e:
             R["fail"].append(f"walk stopped: {type(e).__name__}: {str(e)[:260]}"); P(k, "STOPPED", type(e).__name__, str(e)[:500], "|", " < ".join(f"{f.lineno}" for f in traceback.extract_tb(e.__traceback__) if "accept_walk" in f.filename)); snap(f"{k}-stopped")
         ok("no script errors", not ui.errs, ui.errs[:4]); bad = [x for x in bad if not re.search("recompetes|past-winners|ask-ai", x)]; ok("no server errors", not bad, bad[:6]); ui.b.close()
-    P("RESULT", k, c["n"], json.dumps({"width": c["w"], "pass": R["pass"], "fail": R["fail"], "seconds_automated": R["t"], "not_verified": sorted(R["unverified"])}))
+    P("RESULT", k, c["n"], json.dumps({"width": c["w"], "pass": R["pass"], "fail": R["fail"], "seconds_automated": R["t"], "effort": EFF, "audit": [R.get("audit"), R.get("audit_findings")], "not_verified": sorted(R["unverified"])}))
     if os.environ.get("ACCEPT_SHOTS") == "1":
         want = set((os.environ.get("ACCEPT_SHOT_NAMES") or "").split(",")) - {""}
         for n_, f in shots:

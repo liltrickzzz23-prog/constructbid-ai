@@ -640,7 +640,8 @@ async def lifespan(app):
         print("[BG] Background jobs disabled for this environment");yield;return
     task=asyncio.create_task(ar_loop());yield;task.cancel()
 
-app=FastAPI(title="ConstructBid AI",version="8.0.0",lifespan=lifespan)
+_docs=os.environ.get("API_DOCS")=="1" or not os.environ.get("RAILWAY_ENVIRONMENT_NAME")      # the hosted sites don't publish a map of every address
+app=FastAPI(title="ConstructBid AI",version="8.0.0",lifespan=lifespan,openapi_url="/openapi.json" if _docs else None)
 from starlette.middleware.gzip import GZipMiddleware
 app.add_middleware(GZipMiddleware,minimum_size=2000,compresslevel=5)   # the contract list is megabytes of repetitive JSON; phones wait for it
 app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_methods=["*"],allow_headers=["*"])
@@ -682,6 +683,16 @@ async def preview_gate(request,call_next):
         resp.set_cookie("cb_preview",_hash_pw(pw),httponly=True,secure=(request.headers.get("x-forwarded-proto",request.url.scheme)=="https"),samesite="lax",max_age=7*86400)
         return resp
     return await call_next(request)
+SEC_HEADERS={"X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"strict-origin-when-cross-origin","Permissions-Policy":"camera=(), geolocation=(), payment=()",
+    "Content-Security-Policy":"frame-ancestors 'none'; base-uri 'self'; object-src 'none'"}
+@app.middleware("http")
+async def security_headers(request,call_next):
+    """No other site can put these pages in a frame, browsers don't guess file types, and links to other sites don't carry private addresses."""
+    r=await call_next(request)
+    for k,v in SEC_HEADERS.items():
+        if k not in r.headers:r.headers[k]=v
+    if request.headers.get("x-forwarded-proto")=="https":r.headers.setdefault("Strict-Transport-Security","max-age=15552000")
+    return r
 PREVIEW_DEMO_USER="usr-verify-a"   # the internal verification user of co-verify-a; staging copy only, holds no customer data
 def preview_link_ok(t):
     """Staging only. A preview link is '<expiry unix>.<sha256 hmac>' signed with PREVIEW_LINK_SECRET. Valid for at most 14 days;
@@ -868,8 +879,9 @@ def app_ui_v3():
     with open(p) as f:return _R(f.read(),media_type="application/javascript",headers={"Cache-Control":"no-cache"})
 
 @app.post("/api/signup")
-def signup(d:SignupReq,background_tasks:BackgroundTasks):
-    if len(d.password)<6:raise HTTPException(400,"Password 6+ chars")
+def signup(d:SignupReq,background_tasks:BackgroundTasks,request:Request):
+    if len(d.password)<8:raise HTTPException(400,"Use at least 8 characters for the password")
+    if not _cov_ok(_ip(request),limit=int(os.environ.get("SIGNUPS_PER_HOUR","20")),kind="signup"):raise HTTPException(429,"Too many new accounts from this connection. Try again in an hour.")
     se=SessionLocal()
     try:
         if se.query(User).filter(User.email==d.email.lower().strip()).first():raise HTTPException(400,"Email taken")

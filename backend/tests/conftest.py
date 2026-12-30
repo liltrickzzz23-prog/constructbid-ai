@@ -8,6 +8,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 import time_machine
 
+os.environ.setdefault("SIGNUPS_PER_HOUR", "1000000")
 ET = ZoneInfo("America/New_York"); _real = time.time()
 _start = os.environ.get("CB_TEST_START")
 _t0 = datetime.fromisoformat(_start).replace(tzinfo=ET) if _start else datetime.now(ET).replace(hour=12, minute=0, second=0, microsecond=0)

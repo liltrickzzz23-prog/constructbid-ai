@@ -5,10 +5,10 @@
 1 simple construction quote, 2 technical and price proposal, 3 multi-volume solicitation, 4 a finished proposal whose
 solicitation is then amended (new deadline, form, page limit, pricing and scope). Each scenario downloads the working and
 final Word file(s) and ZIP, and results.json records what the app said at each point. Everything is fictional."""
-import os, sys, json, time, zipfile
+import os, re, sys, json, time, zipfile
 from demo_proposals import *
-from fixtures_solicitations import ELEC_RFP, ELEC_RFP_TEXT, BOILER_RFP, BOILER_RFP_TEXT, BOILER_AMENDMENT
-OUT = sys.argv[2]; ONLY = set((sys.argv[3] if len(sys.argv) > 3 else "1,2,3,4").split(",")); RES = {}
+from fixtures_solicitations import ELEC_RFP, ELEC_RFP_TEXT, BOILER_RFP, BOILER_RFP_TEXT, BOILER_AMENDMENT, SROOF_RFP, SROOF_RFP_TEXT, RENO_RFP, RENO_RFP_TEXT, CONFLICT_RFP, CONFLICT_RFP_TEXT
+OUT = sys.argv[2]; ONLY = set((sys.argv[3] if len(sys.argv) > 3 else "1,2,3,4,5,6,7,8").split(",")); RES = {}
 FORM = lambda t: tiny_pdf(t, ["Signature block: fictional"])
 
 
@@ -35,12 +35,23 @@ class S(UI):
             if self.pg.query_selector("[data-pladd]") and not self.pg.query_selector("[data-pl]"): self.price(price)
             if pp and ("past_performance" in k):
                 for i in self.pg.eval_on_selector_all("[data-ppadd]", "e => e.map(x => x.dataset.ppadd)")[:getattr(self, "maxpp", 9)]: self.pg.click(f'[data-ppadd="{i}"]'); self.pg.wait_for_timeout(600)
+                self.relevance(k, ans)
         self.save()
         if self.pg.query_selector("[data-pdraftall]"): self.draft_all()
         else:
             for k, t in self.sections():
                 self.section(k)
                 if not self.pg.input_value("#pedit").strip(): self.draft()
+    def relevance(self, key, ans):
+        """Say how each chosen project is like this one, in the app's own question for it, then draft the section again."""
+        self.save(); self.pg.reload(); self.pg.wait_for_selector("nav.steps", timeout=30000); self.pg.wait_for_timeout(900); self.tab("work"); self.section(key)
+        n = {re.sub(r"[^a-z0-9]", "", v.lower()): i for i, v in self.pg.evaluate("() => PDX().library.past_performance.map(p=>[p.id,p.project_name])")}; a = {}
+        for k, v in ans.items():
+            if k.startswith("REL__"):
+                for nm, i in n.items():
+                    if nm.startswith(k[5:]): a["rel_" + re.sub(r"[^a-z0-9]", "", i.lower())[:30]] = v
+        if self.answer(a): self.pg.fill("#pedit", ""); self.draft("draft")
+        RES.setdefault("relevance_answers", []).append([key, len(a)])
     def finish_sections(self):
         left = {}
         for k, t in sorted(self.sections(), key=lambda x: x[0] == "compliance"):
@@ -142,6 +153,24 @@ def go(base):
             ui.tab("pack")
             for i, n in ui.pg.evaluate("() => PDX().pack.rows.map(r=>[r.id,r.name])"): ui.attach(i, f"{n.split(' (')[0]} signed - FICTIONAL.pdf", FORM(n + " stand-in")); ui.status(i, "signed")
             ui.tab("review"); ui.shot("2-readiness", True); ui.finals("2", "technical-and-price"); RES["errors_volt"] = ui.errs; ui.b.close()
+        MORE = {"5": ("small-roofing", TIDE, SROOF_RFP, SROOF_RFP_TEXT, "Department of the Army, Camp Example (fictional)", SROOF_ANS, SROOF_PRICE, TIDE_PP, ("quality", "safety", "staffing", "compliance")),
+                "6": ("renovation", ATLANTIC, RENO_RFP, RENO_RFP_TEXT, "GSA Example Region (fictional)", RENO_ANS, RENO_PRICE, RENO_PP, ("staffing", "management", "quality", "safety", "subcontracting", "compliance")),
+                "7": ("incomplete-company", ATLANTIC, RENO_RFP, RENO_RFP_TEXT, "GSA Example Region (fictional)", RENO_THIN, [], [], ()),
+                "8": ("conflicting-solicitation", ATLANTIC, CONFLICT_RFP, CONFLICT_RFP_TEXT, "National Institutes of Example (fictional)", CONF_ANS, CONF_PRICE, [], ("compliance",))}
+        for n, (nm, co, o, text, ag, ans, price, pps, inc) in MORE.items():
+            if n not in ONLY: continue
+            co = {k: v for k, v in co.items() if not (n == "7" and k in ("uei", "cage_code", "bonding_capacity", "aggregate_bonding"))}; e, p_, h = account(base, co, nm); i = import_opps(base, h, [(o, text, ag)])
+            httpx.put(f"{base}/api/opportunities/{i[o['title']]}/details", headers=h, json={"due_date": o["due_date"], "due_time": o["response_deadline_raw"][11:16], "due_zone": "ET"}).raise_for_status()
+            ui = S(pw, base, OUT); ui.login(e, p_)
+            if pps: ui.add_pp(pps)
+            ui.start_proposal(i[o["title"]]); ui.tab("work"); ui.include(*inc); ui.save(); ui.fill(ans, price)
+            if n == "7": r = RES.setdefault("7", {}); ui.tab("review"); ui.shot("7-readiness", True); r["readiness"] = ui.state(); ui.tab("export"); ui.shot("7-export", True); pid = ui.pg.evaluate("() => S.viewArg"); r["final_blocked"] = httpx.get(f"{base}/api/proposals/{pid}/export.docx?final=1", headers=h).status_code; ui.download("docx", "7-incomplete-company-working-draft.docx")
+            else:
+                RES.setdefault(n, {})["left"] = ui.finish_sections(); ui.tab("pack")
+                for a, b in ui.pg.evaluate("() => PDX().pack.rows.map(r=>[r.id,r.name])"): ui.attach(a, f"{b.split(' (')[0]} signed - FICTIONAL.pdf", FORM(b + " stand-in")); ui.status(a, "signed")
+                if n == "8": ui.tab("review"); ui.shot("8-readiness", True); RES[n]["before_answer"] = ui.state(); RES[n]["conflicts_shown"] = ui.pg.evaluate("() => PDX().readiness.groups.find(g=>g.id==='consistency').items.map(i=>i.text)")
+                ui.finals(n, nm)
+            RES[n]["errors"] = ui.errs; ui.b.close()
     json.dump(RES, open(os.path.join(OUT, "results.json"), "w"), indent=1)
 
 

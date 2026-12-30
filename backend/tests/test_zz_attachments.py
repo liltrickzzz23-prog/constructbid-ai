@@ -50,7 +50,7 @@ def test_scans_drawings_and_locked_files_are_never_called_read():
     g = up(h, oid, "A-101 drawings.pdf", F.drawing_pdf()).json(); assert g["kind"] == "drawing" and g["status"] != "read" and any("Drawings need a person" in n for n in g["detail"]["notes"])
     l = up(h, oid, "locked.pdf", F.locked_pdf()).json(); assert l["status"] == "not_read" and "password" in l["detail"]["why"]
 
-@pytest.mark.parametrize("name,data,code", [("x.exe", b"MZ" + b"0" * 50, 415), ("fake.pdf", b"<html><script>alert(1)</script>", 415), ("a.xlsx", b"PK\x03\x04" + b"0" * 60, 415), ("m.docm", F.amendment_docx(True), 415), ("photo.jpg", b"\xff\xd8\xff\xe0" + b"0" * 60, 415), ("old.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"0" * 60, 415), ("empty.pdf", b"", 400)])
+@pytest.mark.parametrize("name,data,code", [("x.exe", b"MZ" + b"0" * 50, 415), ("fake.pdf", b"<html><script>alert(1)</script>", 415), ("a.pptx", b"PK\x03\x04" + b"0" * 60, 415), ("m.docm", F.amendment_docx(True), 415), ("photo.jpg", b"\xff\xd8\xff\xe0" + b"0" * 60, 415), ("old.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"0" * 60, 415), ("empty.pdf", b"", 400)])
 def test_unsupported_files_are_refused_with_a_reason(name, data, code):
     h, c = acct(); r = up(h, opp(c), name, data); assert r.status_code == code and len(r.json()["detail"]) > 10
 
@@ -78,3 +78,28 @@ def test_another_company_can_do_nothing_with_a_document():
 
 def test_off_by_default(monkeypatch):
     h, c = acct(); oid = opp(c); monkeypatch.delenv("ATTACHMENTS_PROTOTYPE"); assert up(h, oid, "a.pdf", F.sow_pdf()).status_code == 404 and client.get("/api/public-config").json()["attachments"] is False
+
+
+def book(rows, hidden=None, macro=False):
+    import io, openpyxl
+    w = openpyxl.Workbook(); s = w.active; s.title = "Bid Schedule"
+    for r in rows: s.append(r)
+    if hidden: h = w.create_sheet("Notes"); h.append([hidden]); h.sheet_state = "hidden"
+    b = io.BytesIO(); w.save(b); return b.getvalue()
+ROWS = [["Bid schedule, Building 70 (fictional)"], [], ["CLIN", "Description", "Quantity", "Unit", "Unit Price", "Amount"], ["0001", "Replace roof, Building 70, complete", 1, "LS", None, None], ["0002", "Replace wet insulation (unit price)", 2000, "SF", 9.99, None], ["", "Total", "", "", "", "=SUM(F4:F5)"],
+        ["Offerors shall complete every line. The Contractor shall provide a payment bond of 100 percent of the contract price."]]
+
+def test_an_excel_bid_schedule_gives_lines_without_prices():
+    h, c = acct(); oid = opp(c); pid = client.post("/api/proposals", headers=h, json={"opportunity_id": oid}).json()["id"]; d = up(h, oid, "Bid Schedule.xlsx", book(ROWS, "The Contractor shall include disposal fees in every price line of this schedule.")).json()
+    assert d["kind"] == "pricing" and d["status"] == "read" and d["detail"]["ref"] == "sheet", d["detail"]
+    L = d["detail"]["price_lines"]; assert [(x["clin"], x["qty"], x["unit"]) for x in L] == [("0001", "1", "LS"), ("0002", "2000", "SF")] and "9.99" not in str(L)
+    n = " ".join(d["detail"]["notes"]); assert "Hidden sheet also read: Notes" in n and "no saved value" in n and any(f["page"] == 2 and "disposal fees" in f["quote"] for f in d["findings"])
+    assert client.get(f"/api/proposals/{pid}", headers=h).json()["price_sheets"][0]["lines"] == L
+
+def test_hostile_excel_files():
+    import io, zipfile
+    h, c = acct(); oid = opp(c); z = zipfile.ZipFile(io.BytesIO(book(ROWS))); b = io.BytesIO(); o = zipfile.ZipFile(b, "w")
+    for i in z.infolist(): o.writestr(i, z.read(i).replace(b"<worksheet", b'<!DOCTYPE x [<!ENTITY a SYSTEM "file:///etc/passwd">]><worksheet', 1) if "sheet1" in i.filename else z.read(i))
+    o.close(); d = up(h, oid, "x.xlsx", b.getvalue()).json(); assert d["status"] == "not_read" and "root:" not in str(d)
+    b = io.BytesIO(); o = zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED); o.writestr("xl/workbook.xml", b"0" * (70 << 20)); o.close(); assert "unpacks" in up(h, oid, "bomb.xlsx", b.getvalue()).json()["detail"]["why"]
+    assert up(h, oid, "m.xlsm", book(ROWS)).status_code == 415

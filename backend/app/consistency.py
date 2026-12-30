@@ -30,6 +30,24 @@ LEADREF = re.compile(r"after (submittal|approval)|submittal approval", re.I)
 def _id(kind, *vals): return kind + "_" + hashlib.sha256("|".join(str(v) for v in vals).encode()).hexdigest()[:8]
 
 
+def notice_conflicts(notice):
+    """Places where one solicitation gives two different numbers for the same thing: [(what, first sentence, second sentence)]."""
+    from app.attach import _facts, FACTS
+    out = []; f = _facts(notice)
+    for k, lab, _, _ in FACTS:
+        v = list((f.get(k) or {}).items())
+        if k == "projects" or len(v) < 2: continue
+        (n1, a), (n2, b) = v[:2]
+        if a == b: continue
+        if k == "page_limit":                                          # a limit each for the technical and price volumes is normal
+            part = lambda t: {w for w in ("technical", "price", "past performance", "cover", "quality", "safety", "management") if w in t.lower()}
+            if part(a) != part(b): continue
+        if k == "pop" and re.search(r"\b(phase|option|clin|item|building)\s*(no\.?\s*)?[\dIVX]", a + " " + b, re.I): continue
+        cut = lambda t: t.rstrip(". ") if len(t) <= 150 else t[:148].rsplit(" ", 1)[0] + "\u2026"
+        out.append((lab.lower(), cut(a), cut(b)))
+    return out
+
+
 def checks(prop, req, cd, total=None, pps=None):
     """[{id, text, go}] for details that disagree or can't be reconciled without the contractor."""
     A = {k: str(v or "").strip() for k, v in (prop.get("answers") or {}).items()}; out = []
@@ -64,8 +82,10 @@ def checks(prop, req, cd, total=None, pps=None):
                 v = float(m.group(1).replace(",", ""))
                 if abs(v - total) > .005: out.append({"id": _id("price", v, total, s["key"]), "text": f"\u201c{s['title']}\u201d gives a total of {price_str(v)}, but your price lines add up to {price_str(total)}.", "go": {"tab": "work", "section": s["key"]}})
     if dur:
+        nt = " ".join((prop.get("_notice") or "").lower().split())
         for s in secs:
             for m in re.finditer(r"\b(?:complete|finish)\w*\b[^.\n]{0,50}\b(?:within|in)\s+(\d+)\s+(?:calendar )?days", s.get("body") or "", re.I):
+                if " ".join(m.group(0).lower().split()) in nt: continue            # the solicitation's own sentence, restated
                 if int(m.group(1)) != dur: out.append({"id": _id("dur", m.group(1), dur, s["key"]), "text": f"\u201c{s['title']}\u201d says {m.group(1)} days, but your schedule answer is {dur}.", "go": {"tab": "work", "section": s["key"]}})
     need = next((i for i in req.get("items") or [] if i["cat"] == "past_performance" and i.get("quote")), None)
     if need:
@@ -74,6 +94,8 @@ def checks(prop, req, cd, total=None, pps=None):
         k = at("past_performance"); body = next((s.get("body") or "" for s in secs if s["key"] == k), "")
         got = len(re.findall(r"^##\s", body, re.M))
         if n and k and body.strip() and got < n: out.append({"id": _id("pp", n, got), "text": f"The solicitation asks for {n} projects and this section has {got}.", "go": {"tab": "work", "section": k}})
+    for lab, a, b in notice_conflicts(prop.get("_notice") or ""):
+        out.append({"id": _id("notice", lab, a, b), "text": f"The solicitation contradicts itself on the {lab}: \u201c{a}\u201d and \u201c{b}\u201d. Ask the contracting officer in writing before the question deadline, and follow the answer you get.", "go": {"tab": "req"}})
     ok = set((prop.get("acks") or {}).get("checked") or [])
     return [c for c in out if c["id"] not in ok]
 

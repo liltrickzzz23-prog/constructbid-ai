@@ -136,6 +136,14 @@ def _picks_ctx(se, company_id, picks):
     return {"past_performance": pps, "snippets": sn}
 
 
+def _price_sheets(se, p, company_id):
+    """Price lines found in Excel files attached to this opportunity (attachments prototype)."""
+    from app import attach as AT
+    from app.database import OppDocument
+    if not AT.on(): return []
+    return [{"id": i, "name": n, "lines": d["price_lines"]} for i, n, d in se.query(OppDocument.id, OppDocument.name, OppDocument.detail).filter(OppDocument.company_id == company_id, OppDocument.opportunity_id == p.opportunity_id) if (d or {}).get("price_lines")]
+
+
 def _price_facts(p):
     lines = (p.get("price_lines") if isinstance(p, dict) else getattr(p, "price_lines", None)) or []
     tot, _ = G.price_total(lines)
@@ -309,8 +317,9 @@ def prop_get(pid: str, request: Request):
         lib = {"past_performance": [pp2d(x) for x in se.query(PastPerformance).filter(PastPerformance.company_id == u["company_id"]).all()],
                "snippets": [{"id": s.id, "title": s.title, "category": s.category} for s in se.query(ContentSnippet).filter(ContentSnippet.company_id == u["company_id"]).all()]}
         out["req"] = rv["req"]
-        out["guidance"] = {s_["key"]: G.guidance(s_["key"], rv["req"], cd, out["answers"], out["picks"], lib, s_.get("title", ""), out["sections"]) for s_ in out["sections"]}
+        out["guidance"] = {s_["key"]: G.guidance(s_["key"], rv["req"], cd, out["answers"], _picks_ctx(se, u["company_id"], p.picks), lib, s_.get("title", ""), out["sections"]) for s_ in out["sections"]}
         out["targets"] = {i["id"]: t for i in rv["req"]["items"] for t in [G.target(i, out["sections"])] if t}
+        out["price_sheets"] = _price_sheets(se, p, u["company_id"])
         out["prior"] = _prior_answers(se, p, u["company_id"])
         out["standing"] = {"status": G.STANDING, "staffstatus": G.STAFF_STANDING}
         out["eligibility"] = _elig(se, rv, p.acks, u["company_id"]); rv.pop("_elig_in", None)
@@ -612,7 +621,8 @@ def prop_insert(pid: str, d: InsertReq, request: Request):
         if d.kind == "past_performance":
             x = se.query(PastPerformance).filter(PastPerformance.id == d.id, PastPerformance.company_id == u["company_id"]).first()
             if not x: raise HTTPException(404)
-            return {"text": PR.pp_block(pp2d(x)), "confidential": bool(x.confidential)}
+            t = PR.pp_block(pp2d(x)); h, rest = t.split("\n", 1)
+            return {"text": f"{h}\n- How it compares with this project: [[ADD: optional: what is the same: the work, the size, the occupied building]]\n{rest}", "confidential": bool(x.confidential)}
         if d.kind == "snippet":
             x = se.query(ContentSnippet).filter(ContentSnippet.id == d.id, ContentSnippet.company_id == u["company_id"]).first()
             if not x: raise HTTPException(404)

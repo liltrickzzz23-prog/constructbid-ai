@@ -12,21 +12,23 @@ GATE = threading.BoundedSemaphore(2)
 def on(): return os.environ.get("ATTACHMENTS_PROTOTYPE") == "1"
 
 KINDS = {"solicitation": "Solicitation", "sow": "Statement of work", "specification": "Specification", "amendment": "Amendment", "wage": "Wage determination", "form": "Bid form", "pricing": "Pricing schedule", "drawing": "Drawing", "other": "Other document"}
-WHY = {"password": "It is password protected. Save an unlocked copy and attach that.", "too_large_inside": "It unpacks to far more than its size suggests, so it was not opened.", "not_word": "It is not a Word document inside.", "memory": "It needed more memory than allowed.", "unreadable": "The file is damaged or built in a way that can't be read.", "timeout": "It took too long to read."}
+WHY = {"password": "It is password protected. Save an unlocked copy and attach that.", "too_large_inside": "It unpacks to far more than its size suggests, so it was not opened.", "not_word": "It is not a Word document inside.", "not_excel": "It is not an Excel workbook inside.", "memory": "It needed more memory than allowed.", "unreadable": "The file is damaged or built in a way that can't be read.", "timeout": "It took too long to read."}
 
 
 def sniff(name, data):
-    """('pdf'|'docx', '') or ('', why not). By content first; the name is only a hint."""
+    """('pdf'|'docx'|'xlsx', '') or ('', why not). By content first; the name is only a hint."""
     ext = (re.search(r"\.([a-z0-9]{1,5})$", (name or "").lower()) or [None, ""])[1]
     if data[:1024].lstrip()[:5] == b"%PDF-": return "pdf", ""
     if data[:4] == b"PK\x03\x04":
         if ext == "docm": return "", "Word files with macros are not accepted. Save it as .docx."
-        if ext in ("docx", ""): return "docx", ""
-        return "", {"xlsx": "Excel files aren't read yet. Open it yourself, or save it as a PDF.", "zip": "ZIP files aren't opened. Attach the documents inside one at a time."}.get(ext, "This kind of file isn't supported. Attach a PDF or Word (.docx) file.")
-    if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1": return "", "This is an older Office format. Save it as .docx or PDF."
+        if ext == "xlsm": return "", "Excel files with macros are not accepted. Save it as .xlsx."
+        if ext in ("docx", "xlsx"): return ext, ""
+        if not ext: return ("xlsx" if b"xl/workbook.xml" in data else "docx"), ""
+        return "", {"zip": "ZIP files aren't opened. Attach the documents inside one at a time."}.get(ext, "This kind of file isn't supported. Attach a PDF, Word (.docx) or Excel (.xlsx) file.")
+    if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1": return "", "This is an older Office format. Save it as .docx, .xlsx or PDF."
     if data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n" or data[:4] in (b"II*\x00", b"MM\x00*"): return "", "This is a picture. ConstructBid can't read pictures or scans."
     if data[:4] == b"AC10": return "", "This is a CAD drawing. ConstructBid can't read drawings."
-    return "", "This kind of file isn't supported. Attach a PDF or Word (.docx) file."
+    return "", "This kind of file isn't supported. Attach a PDF, Word (.docx) or Excel (.xlsx) file."
 
 
 def extract(kind, data):
@@ -151,20 +153,44 @@ def conflicts(x, o, notice, evs, keep=()):
     return out[:40]
 
 
+PRICE_HEAD = {"clin": r"^(clin|item( ?(no|number|#))?\.?|line( item)?|no\.?|bid item)$", "description": r"descript|supplies|services|scope|work item", "qty": r"^(est(imated)?\.? )?(qty|quantity)", "unit": r"^(unit|u/?m|uom|unit of (issue|measure))$", "unit_price": r"unit (price|cost)", "amount": r"^(total|extended|amount|price|total (price|amount))"}
+
+
+def price_rows(x):
+    """Bid schedule lines from an Excel sheet: item, description, quantity and unit exactly as written. Prices already typed in are not taken."""
+    out = []
+    for p in x.get("pages") or []:
+        cols = None
+        for g in p.get("grid") or []:
+            h = {k: next((c for c, v in g.items() if re.search(pat, v.strip(), re.I)), None) for k, pat in PRICE_HEAD.items()}
+            if h["description"] and (h["qty"] or h["unit"]) and (h["unit_price"] or h["amount"]): cols = h; continue
+            if not cols: continue
+            d = (g.get(cols["description"]) or "").strip(); q = (g.get(cols["qty"]) or "").replace(",", "") if cols["qty"] else ""; it = (g.get(cols["clin"]) or "").strip() if cols["clin"] else ""
+            if not d or re.match(r"(sub)?-?total\b|grand total", d, re.I) or not (it or q): continue
+            if q and not re.fullmatch(r"\d+(\.\d+)?", q): q = ""
+            out.append({"clin": it[:20], "description": d[:400], "qty": re.sub(r"\.0+$", "", q), "unit": (g.get(cols["unit"]) or "")[:12] if cols["unit"] else "", "sheet": p.get("head") or str(p["n"])})
+    return out[:200]
+
+
 def analyze(name, kind, data, o, notice, keep=()):
     x = extract(kind, data); bad = coverage(x); st = status_of(x, bad); dk = classify(name, x.get("pages") or [])
     if st != "not_read" and dk == "other" and x["pages"] and sum(p.get("big") for p in x["pages"]) > len(x["pages"]) / 2: dk = "drawing"
     if dk == "drawing" and st == "read": st = "partly_read"
-    ref = "page" if x.get("paged") else "part"; F = findings(x, o, notice) if st != "not_read" else []; E_ = dates(x, o) if st != "not_read" else []
+    PR_ = price_rows(x) if kind == "xlsx" else []
+    if PR_ and dk == "other": dk = "pricing"
+    ref = "page" if x.get("paged") else "sheet" if x.get("sheets") else "part"; F = findings(x, o, notice) if st != "not_read" else []; E_ = dates(x, o) if st != "not_read" else []
     why = WHY.get(x.get("error") or "", "") or ("No page has readable text. It is probably a scan. ConstructBid can't read scans, so read it yourself." if st == "not_read" else "")
     total = x.get("total_pages") or len(x.get("pages") or [])
     notes = []
     if total > len(x.get("pages") or []) and x.get("pages"): notes.append(f"Only the first {len(x['pages'])} of {total} pages were read.")
-    if x.get("images"): notes.append(f"{x['images']} picture{'s' if x['images'] != 1 else ''} in the Word file {'were' if x['images'] != 1 else 'was'} not read.")
+    if x.get("images"): notes.append(f"{x['images']} picture{'s' if x['images'] != 1 else ''} in the {'Excel' if kind == 'xlsx' else 'Word'} file {'were' if x['images'] != 1 else 'was'} not read.")
     if x.get("macros"): notes.append("The file contains macros. They were not run.")
     if dk == "drawing": notes.append("Drawings need a person. Only printed text was found, not dimensions, details or notes in the artwork.")
     if dk == "wage": notes.append("Rates in wage determinations are not checked against your price.")
-    if not x.get("paged") and x.get("pages"): notes.append("Word files don't store page numbers, so references are to parts of the document, split at headings.")
+    if x.get("hidden"): notes.append(f"Hidden sheet{'s' if len(x['hidden']) != 1 else ''} also read: {', '.join(x['hidden'][:5])}.")
+    if x.get("uncalculated"): notes.append(f"{x['uncalculated']} formula cell{'s have' if x['uncalculated'] != 1 else ' has'} no saved value and could not be read.")
+    if PR_: notes.append(f"{len(PR_)} price line{'s' if len(PR_) != 1 else ''} found. You can copy the item numbers, descriptions and quantities into your proposal's price schedule. Prices are never filled in, and you still complete the agency's own file.")
+    if not x.get("paged") and not x.get("sheets") and x.get("pages"): notes.append("Word files don't store page numbers, so references are to parts of the document, split at headings.")
     unread = [{"n": n, "why": w} for n, w in bad if "blank" not in w]
     return {"kind": dk, "status": st, "pages": [{k: p[k] for k in ("n", "text") } | ({"head": p["head"]} if p.get("head") else {}) for p in x.get("pages") or []], "findings": F, "events": E_, "conflicts": conflicts(x, o, notice, E_, keep) if st != "not_read" else [],
-            "detail": {"ref": ref, "total": total, "read": len(x.get("pages") or []) - len(bad), "blank": len(bad) - len(unread), "unread": unread[:200], "why": why, "notes": notes, "busy": x.get("error") == "busy"}}
+            "detail": {"ref": ref, "total": total, "read": len(x.get("pages") or []) - len(bad), "blank": len(bad) - len(unread), "unread": unread[:200], "why": why, "notes": notes, "busy": x.get("error") == "busy", **({"price_lines": PR_} if PR_ else {})}}
