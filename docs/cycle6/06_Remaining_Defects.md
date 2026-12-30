@@ -1,0 +1,43 @@
+---
+title: "What's still wrong, worst first"
+subtitle: "ConstructBid AI, December 30, 2026"
+---
+
+# Still open
+
+| # | Severity | Problem | Where | What it could do | Way out |
+|---|---|---|---|---|---|
+| 1 | **High** | Paid AI is open to anyone who signs up, with no spending limit | **Production** | Spend your money | Remove one setting. **Your decision** |
+| 2 | **High** | Passwords can be guessed without limit | **Production** | Someone gets into an account | Second hotfix, package B. **Your decision** |
+| 3 | **High** | Requirements in scans, drawings and SAM.gov attachments aren't read | Every version | A missed requirement or deadline | Warnings are shown. The contractor must open every file |
+| 4 | **High** | Pages freeze about 30 seconds during the daily import | **Production** | A failed click, once a day | The freeze fix. See document 02 |
+| 5 | Medium | One company's matching fails for a day if two numbers clash | **Production** | Leads arrive a day late | Second hotfix, package A. **Your decision** |
+| 6 | Medium | The attachment reader misses things. 30% of what I planted in an unseen file | Staging | False comfort | It says "read the file yourself". Test on 20 real files |
+| 7 | Medium | Two uploaded files for one job are compared with the notice, not with each other | Staging | A contradiction between them is missed | Build it if a pilot user runs into it |
+| 8 | Medium | Sites run in Singapore. Each click travels about a quarter second further | All | Feels slow | Virginia move, after January 12 |
+| 9 | Medium | First matches can take over a minute when several people sign up at once | Staging | Someone gives up | Fine for five companies. Needs work before a public launch |
+| 10 | Medium | No two-step sign-in, virus scanning or outside security test | All | | Before the first charge |
+| 11 | Low | A proposal asks for 76 to 91 boxes | Staging | First-timers stop halfway | Do the first with them on a call |
+| 12 | Low | The picture library has a known weakness with no fix published | All | Not reachable that I can find | Check monthly |
+| 13 | Low | Production messages about AI use technical words | Production | Confusing | Replaced in the unreleased version |
+
+# Found and fixed this cycle, on staging
+
+| Problem | How it was found | Checked again |
+|---|---|---|
+| Empty Submitted, Subcontract and Done lists said **"undefined"** | Audit on live staging | @@V1@@ |
+| Setup never asked for the business ZIP after the market check | Walk on live staging | @@V2@@ |
+| The compare bar covered Next and Save buttons | Audit on live staging | @@V3@@ |
+| Calendar items 18 pixels high on phones | Audit on live staging | @@V3@@ |
+| "23 open matches" that were all unsuitable | Screenshot from live staging | @@V2@@ |
+| **A forwarded email with a deadline and a bid opening used the later date** | Ten made-up emails. Not switched on anywhere | Test |
+| 30 wrong passwords from a stranger could lock out a customer | Security review | Test |
+| A proposal's requirement table pointed to past projects for work still to be done | Reading the examples | Proposals made again and read |
+| A solicitation that contradicts itself wasn't noticed | Example 8 | Test. The final file stays locked |
+| Contractor's plans, risks and reasons had nowhere to go | Reading as an evaluator | Eight examples |
+| Uploads of any size, six-character passwords, a public list of addresses, no protection against being framed by another site | Security review | Test and scan |
+
+# Not defects, but things the audit reported
+
+- **"Failed" award-history look-ups and slow recompetes** came from my test blocking the outside call on purpose. Those two features weren't checked live this time.
+- **"Typed words lost"** in the ZIP and CAGE boxes: those boxes only accept 5 characters, and the test typed more.

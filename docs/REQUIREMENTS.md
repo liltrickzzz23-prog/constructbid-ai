@@ -262,12 +262,12 @@ Evidence: `cy5-*` are tests/test_zz_cycle5_*.py; `att` is tests/test_zz_attachme
 | X14 | 2 | Competitors with GovWin | Not covered | docs/cycle6/22 | VC | public pages | Products not seen from inside |
 | X15 | 1 | Benchmark integrity | Protected | 12 checks | VC | docs/cycle6/23 | Two runs still to come |
 | X16 | 1 | Exact library versions | Newest at each build | Pinned | VC on staging | requirements.txt | Production still takes the newest |
+| X18 | 2 | Email forwarding designed and tested on made-up emails | Prototype | 10 emails, 31 planted details; earlier of two dates used, cancelled marked, digests refused | VC (prototype), **deferred** | qa/email_samples.py; tests/test_zz_intake.py; docs/cycle6/09 | No real emails, no address, off |
 | X17 | 1 | Defects found by the audit are fixed | "undefined" in empty lists; compare bar over buttons; tiny calendar items on phones; ZIP never asked | Fixed | See docs/cycle6/06 | live staging walk | |
 
 ## Counts, Dec 30 (Development Cycle 6)
-- Total requirements: 152 (135 earlier plus X1 to X17). Verified complete: 139 (124 earlier, plus W9, plus 14 new). Pending: 1 (X1, which replaces W1).
+- Total requirements: 152 (135 earlier plus X1 to X18, with W1 and X1 counted once). Verified complete: 141 (124 earlier, W9, X3 to X18). Pending: 1 (X1).
   Awaiting approval: 1 (X2). Verification outstanding: 4 (B4, B5, B6, B8 benchmark runs). Partially implemented: 2 (S1, B10). Blocked: 1 (R8). Deferred: 2 (R10, S3).
-  X17 counts as complete once the second live walk confirms it. W1 and X1 are the same work, counted once as pending.
 
 ## Counts, Dec 29 (after Development Cycle 5)
 - Total requirements: 135 (112 earlier plus W1 to W23). Verified complete: 124. Awaiting approval: 1 (W1). Verification outstanding: 4 (B4, B5, B6, B8

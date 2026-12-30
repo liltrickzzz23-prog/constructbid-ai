@@ -203,7 +203,7 @@ def one(k, base, cookie):
         for n_, f in shots:
             if want and n_ not in want: continue
             s = base64.b64encode(open(f, "rb").read()).decode(); m = (len(s) + 3499) // 3500
-            for i in range(m): print(f"[SWALKIMG] {n_} {i + 1}/{m} {s[i * 3500:(i + 1) * 3500]}", flush=True)
+            for i in range(m): print(f"[SWALKIMG] {n_} {i + 1}/{m} {s[i * 3500:(i + 1) * 3500]}", flush=True); time.sleep(.05)
     if os.environ.get("ACCEPT_KEEP"): os.makedirs(os.environ["ACCEPT_KEEP"], exist_ok=True); [__import__("shutil").copy(f, os.environ["ACCEPT_KEEP"]) for f in [os.path.join(out, x) for x in os.listdir(out)] if os.path.isfile(f)]
 
 
@@ -248,6 +248,7 @@ def main():
         run = [p for p in run if p.poll() is None]; time.sleep(1)
     if not local: clean()
     P("done")
+    if not local: time.sleep(30)          # the log service drops the last lines of a container that stops at once
 
 
 if __name__ == "__main__":
