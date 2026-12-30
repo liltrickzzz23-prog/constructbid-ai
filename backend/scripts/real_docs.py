@@ -35,7 +35,8 @@ def main():
             seen.add(b); l = o["resource_links"]; l = json.loads(l) if isinstance(l, str) else l
             meta = {"source": "SAM.gov", "trade": trade, "notice": o["sam_notice_id"], "number": o["sam_sol_number"], "title": o["title"], "agency": o["agency"], "posted": o["sam_posted_date"], "due": o["due_date"], "type": o["sam_type"], "link": o["sam_link"], "set_aside": o["set_aside"]}
             got += send(c, meta, (l or [])[:9], st, A, I)
-    for w in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "real_docs_web.json"))): send(c, {k: v for k, v in w.items() if k != "urls"}, w["urls"], st, A, I)
+    for w in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "real_docs_web.json"))):
+        if not w.get("collected"): send(c, {k: v for k, v in w.items() if k != "urls"}, w["urls"], st, A, I)
     P("DONE", st["docs"], "documents read"); time.sleep(75)
 
 def send(c, meta, urls, st, A, I):
@@ -48,7 +49,7 @@ def send(c, meta, urls, st, A, I):
         kind, why = A.sniff(nm, f.content)
         if kind not in ("pdf", "docx", "xlsx"): m["status"] = f"not supported: {why}"; files.append(m); continue
         x = A.extract(kind, f.content); tx = sum(len(p.get("text") or "") for p in x.get("pages") or []); m.update(kind=kind, total_pages=x.get("total_pages") or len(x.get("pages") or []), error=x.get("error"), chars=tx)
-        if tx > 300000 or st["chars"] > 5500000: m["status"] = "not used: too long for this study"; files.append(m); continue
+        if tx > 600000 or st["chars"] > 9000000: m["status"] = "not used: too long for this study"; files.append(m); continue
         m["status"] = "read"; m["x"] = x; files.append(m); st["chars"] += tx
     if not any(f.get("status") == "read" and f.get("chars", 0) > 1500 for f in files): P("PASSED OVER", meta.get("trade"), meta.get("notice"), [f.get("status") for f in files]); return 0
     meta["files"] = files; st["docs"] += sum(f.get("status") == "read" for f in files); s = base64.b64encode(gzip.compress(json.dumps(meta).encode(), 9)).decode(); n = (len(s) + 3499) // 3500; P("NOTICE", meta["trade"], meta["notice"], [(f.get("name", "")[:40], f.get("status", "")[:30], f.get("total_pages")) for f in files], n, "lines")

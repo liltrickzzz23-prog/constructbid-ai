@@ -1,65 +1,421 @@
 [
  {
   "source": "agency website",
-  "notice": "web-henderson",
+  "notice": "fed-addis-roof",
   "trade": "roofing",
-  "agency": "Henderson County, NC",
-  "title": "HCPS roof replacements at FRMS and EHHS",
+  "agency": "U.S. Embassy Addis Ababa",
+  "title": "Roof removal and renovation, 19ET1025Q0002",
+  "posted": "2025-05-19",
+  "urls": [
+   "https://et.usembassy.gov/wp-content/uploads/sites/190/2025/05/Solicitation-Number-19ET1025Q0002-DCMR-Roof-Replacement.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "fed-abuja-roof",
+  "trade": "roofing",
+  "agency": "U.S. Embassy Abuja",
+  "title": "South CAC roof repairs",
+  "posted": "2025-08-11",
+  "urls": [
+   "https://ng.usembassy.gov/wp-content/uploads/sites/43/2025/08/South-CAC-Roof-Repairs_Solicitation.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "fed-nairobi-cover",
+  "trade": "general",
+  "agency": "U.S. Embassy Nairobi",
+  "title": "Amphitheatre cover replacement, 19KE5025Q0057",
+  "posted": "2025-06-15",
+  "urls": [
+   "https://ke.usembassy.gov/wp-content/uploads/sites/5/2025/06/SOLICITATION-DOCUMENT.pdf"
+  ],
+  "use": "development",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "fed-nairobi-sf1442",
+  "trade": "general",
+  "agency": "U.S. Embassy Nairobi",
+  "title": "Construction request for quotes, May 2025",
+  "posted": "2025-05-06",
+  "urls": [
+   "https://ke.usembassy.gov/wp-content/uploads/sites/5/2025/05/SF-1442-003.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "federal solicitation, copy on a contractor's website",
+  "notice": "fed-va-r0012",
+  "trade": "renovation",
+  "agency": "Department of Veterans Affairs",
+  "title": "36C25626R0012",
+  "posted": "2025-12-01",
+  "urls": [
+   "https://dominguezdesign-build.com/wp-content/uploads/2025/12/36C25626R0012-SOLICITATION-PC-BLUE.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "federal solicitation, copy on a contractor's website",
+  "notice": "fed-va-r0071",
+  "trade": "renovation",
+  "agency": "Department of Veterans Affairs",
+  "title": "36C24725R0071",
+  "posted": "2025-03-01",
+  "urls": [
+   "https://dominguezdesign-build.com/wp-content/uploads/2025/03/36C24725R0071-Solicitation.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "federal solicitation, copy on a contractor's website",
+  "notice": "fed-va-b0011",
+  "trade": "general",
+  "agency": "Department of Veterans Affairs",
+  "title": "36C26325B0011",
+  "posted": "2025-04-15",
+  "urls": [
+   "http://www.mdm-construction.com/wp-content/uploads/S0236C26325B0011.pdf"
+  ],
+  "use": "development",
+  "collected": false
+ },
+ {
+  "source": "federal solicitation, copy on a contractor's website",
+  "notice": "fed-af-b0002",
+  "trade": "general",
+  "agency": "Department of the Air Force",
+  "title": "FA481925B0002",
+  "posted": "2025-08-15",
+  "urls": [
+   "https://dominguezdesign-build.com/wp-content/uploads/2025/09/Solicitation___FA481925B0002.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "federal solicitation, copy on a contractor's website",
+  "notice": "fed-nps-libo",
+  "trade": "roofing",
+  "agency": "National Park Service",
+  "title": "Visitor center EPDM roof, 140P6219Q0057",
+  "posted": "2019-08-01",
+  "urls": [
+   "https://imlive.s3.amazonaws.com/Federal%20Government/ID280100027781881879215526625596770395454/Sol_140P6219Q0057.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-mobile-hvac",
+  "trade": "hvac",
+  "agency": "City of Mobile, AL",
+  "title": "Police headquarters HVAC, PD-041-25",
+  "posted": "2025-05-07",
+  "urls": [
+   "https://www.cityofmobile.org/bids_files/PD-041-25_PD-041-25MPDHQHVACREPLACEMENTRFP.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-tacoma-hvac",
+  "trade": "hvac",
+  "agency": "City of Tacoma, WA",
+  "title": "Parking services HVAC, PW25-0178F",
+  "posted": "2025-09-10",
+  "urls": [
+   "https://cms.tacoma.gov/purchasing/formalbids/PW25-0178F.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-raleigh-chiller",
+  "trade": "hvac",
+  "agency": "City of Raleigh, NC",
+  "title": "Water plant chiller",
   "posted": "2025-09-16",
   "urls": [
-   "https://www.hendersoncountync.gov/sites/default/files/fileattachments/henderson_county/page/138463/25004_hcps_rfs_ifb.pdf",
-   "https://www.hendersoncountync.gov/sites/default/files/fileattachments/henderson_county/page/138463/25004_hcps_rfs_pm.pdf"
+   "https://evp.nc.gov/_entity/annotation/c40971a9-c693-f011-b4cc-001dd8084fd9/api"
   ],
-  "use": "test"
+  "use": "development",
+  "collected": false
  },
  {
   "source": "agency website",
-  "notice": "web-wcs1384",
-  "trade": "roofing",
-  "agency": "Williamson County Schools, TN",
-  "title": "Maintenance Office and Textbook Facility roof",
-  "posted": "2025-10-06",
+  "notice": "web-rsu-hvac",
+  "trade": "hvac",
+  "agency": "Rogers State University, OK",
+  "title": "Health Sciences HVAC, RFB 2425-16",
+  "posted": "2025-01-20",
   "urls": [
-   "https://docs.wcs.edu/pdf/purchasing/RFB-1384.pdf",
-   "https://docs.wcs.edu/pdf/purchasing/RFB-1384-Project-Manual.pdf"
+   "https://rsu.edu/wp-content/uploads/2025/01/RFB-2425-16-HS-HVAC-Replacement.pdf"
   ],
-  "use": "test"
+  "use": "test",
+  "collected": false
  },
  {
   "source": "agency website",
-  "notice": "web-wcs1369",
-  "trade": "roofing",
-  "agency": "Williamson County Schools, TN",
-  "title": "Roof replacements at portions of five schools",
-  "posted": "2025-04-03",
+  "notice": "web-sanantonio-chiller",
+  "trade": "hvac",
+  "agency": "City of San Antonio, TX",
+  "title": "Public Safety Tech Center chiller, IFB 5839",
+  "posted": "2025-05-09",
   "urls": [
-   "https://docs.wcs.edu/pdf/purchasing/RFB-1369.pdf"
+   "https://webapp1.sanantonio.gov/RFPFiles/IFB_5839_202505090116150.pdf"
   ],
-  "use": "development"
+  "use": "test",
+  "collected": false
  },
  {
   "source": "agency website",
-  "notice": "web-burnet",
-  "trade": "roofing",
-  "agency": "Burnet County, TX",
-  "title": "AgriLife and library roofs",
-  "posted": "2025-06-20",
+  "notice": "web-osu-crac",
+  "trade": "hvac",
+  "agency": "Oregon State University",
+  "title": "Burt Hall CRAC system, RFP 2025-017637",
+  "posted": "2025-01-10",
   "urls": [
-   "https://www.burnetcountytexas.org/upload/page/0077/25-5100-01%20AGRILIFE%20-%20HBL%20ROOF%20-%20FINAL.pdf"
+   "https://bid.oregonstate.edu/opportunity/viewFile/49225/Burt%20Hall%20CRC%20System%20Replacement%20CMGC-%20RFP%202025-017637%20Final.pdf"
   ],
-  "use": "development"
+  "use": "test",
+  "collected": false
  },
  {
   "source": "agency website",
-  "notice": "web-fcps004",
-  "trade": "roofing",
-  "agency": "Fairfax County Public Schools, VA",
-  "title": "Whitman Middle School roof",
-  "posted": "2026-07-01",
+  "notice": "web-osu-skoro",
+  "trade": "renovation",
+  "agency": "Oregon State University",
+  "title": "Skoro House improvements, ITB 2025-016603",
+  "posted": "2024-09-20",
   "urls": [
-   "https://www.fcps.edu/sites/default/files/media/pdf/OFM-MMB-004-27.pdf"
+   "https://bid.oregonstate.edu/opportunity/viewFile/49108/ITB%202025-016603%20Skoro%20House%20Imps%20Construction%20Srvcs.pdf",
+   "https://bid.oregonstate.edu/opportunity/viewFile/49117/ITB%202025-016603%20Skoro%20House%20Improvements%20Const%20Srvcs%20Add%201.pdf"
   ],
-  "use": "test"
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-osu-restroom",
+  "trade": "renovation",
+  "agency": "Oregon State University",
+  "title": "Memorial Union restroom addenda, RFP 2026-019779",
+  "posted": "2025-11-25",
+  "urls": [
+   "https://bid.oregonstate.edu/opportunity/viewFile/49553/RFP%202026-019779%20MU%20Lanes%20and%20Games%20Restroom%20Rnwl%20Add%201.pdf",
+   "https://bid.oregonstate.edu/opportunity/viewFile/49555/RFP%202026-019779%20MU%20Lanes%20and%20Games%20Restroom%20Rnwl%20Add%202.pdf"
+  ],
+  "use": "development",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-chemeketa",
+  "trade": "renovation",
+  "agency": "Chemeketa Community College, OR",
+  "title": "Building 7 renovation, RFP 2510 and addendum 1",
+  "posted": "2025-10-29",
+  "urls": [
+   "https://ol-portal-10.chemeketa.edu/media/content-assets/documents/pdf/community-and-partners/procurement/bids/2510-CMGC-Building-7-Renovation-Add-1---Combined.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-kckcc",
+  "trade": "renovation",
+  "agency": "Kansas City Kansas Community College",
+  "title": "Restroom remodel, RFP 25-012",
+  "posted": "2025-11-10",
+  "urls": [
+   "https://www.kckcc.edu/files/docs/financial-services/rfp/2025/kckcc-rfp-25-012-admin-office-restroom-remodel.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-uky",
+  "trade": "renovation",
+  "agency": "University of Kentucky",
+  "title": "Patterson Tower addendum 4, CCK-2590.50-1-25",
+  "posted": "2025-05-02",
+  "urls": [
+   "https://purchasing.uky.edu/sites/default/files/2025-05/cck-2590.50-1-25add4_0.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-columbus-roof",
+  "trade": "roofing",
+  "agency": "Columbus Metropolitan Library, OH",
+  "title": "South High roof, CML 25-004",
+  "posted": "2025-02-17",
+  "urls": [
+   "https://columbuslibrary.org/wp-content/uploads/2025/02/CML-25-004-South-High-Branch-Roof-Replacement-ITB-FINAL.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-winnebago-roof",
+  "trade": "roofing",
+  "agency": "Winnebago County, IL",
+  "title": "Juvenile Justice Center roof, 25B-2450",
+  "posted": "2025-11-20",
+  "urls": [
+   "https://wincoil.gov/images/25B-2450_JJC_Upper_Roof_Replacment.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-mendocino-roof",
+  "trade": "roofing",
+  "agency": "Mendocino County, CA",
+  "title": "Willits Library roof, 020-25",
+  "posted": "2025-06-24",
+  "urls": [
+   "https://www.mendocinocounty.gov/home/showpublisheddocument/72217/638864335075200000"
+  ],
+  "use": "development",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-iowa-bldg9",
+  "trade": "roofing",
+  "agency": "State of Iowa",
+  "title": "ICIW Building 9 roof, RFB945400-01",
+  "posted": "2025-02-05",
+  "urls": [
+   "https://bidopportunities.iowa.gov/Home/GetBidOpportunityDocument/93030d63-42d7-404d-ab8a-7e780fcaf75b"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-delaware-roof",
+  "trade": "roofing",
+  "agency": "State of Delaware",
+  "title": "Haslet Armory roof, MC1002000963",
+  "posted": "2025-04-28",
+  "urls": [
+   "https://bidcondocs.delaware.gov/OMB/OMB-MC1002000963-specs.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-missouri-chapel",
+  "trade": "general",
+  "agency": "State of Missouri",
+  "title": "Chapel Building, X2405-01",
+  "posted": "2025-10-10",
+  "urls": [
+   "https://oa.mo.gov/sites/default/files/bid-opportunities/_X2405-01%20Final%20Bid%20Specs.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-missouri-elec",
+  "trade": "electrical",
+  "agency": "State of Missouri",
+  "title": "Electrical upgrade, C2402-01",
+  "posted": "2025-04-16",
+  "urls": [
+   "https://oa.mo.gov/sites/default/files/bid-opportunities/_C2402-01%20Final%20Bid%20Specs.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-delaware-gen",
+  "trade": "electrical",
+  "agency": "State of Delaware",
+  "title": "Generator and switchgear, MC3804000140",
+  "posted": "2024-12-15",
+  "urls": [
+   "https://bidcondocs.delaware.gov/OMB/OMB-MC3804000140-rfp.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-wiltonmanors-hagen",
+  "trade": "electrical",
+  "agency": "City of Wilton Manors, FL",
+  "title": "Hagen Park generator, ITB 2026-02",
+  "posted": "2025-11-20",
+  "urls": [
+   "https://wiltonmanors.gov/DocumentCenter/View/9548"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-leontx-elec",
+  "trade": "electrical",
+  "agency": "Leon County, TX",
+  "title": "Electrical installation, IFB 2025-329",
+  "posted": "2025-06-01",
+  "urls": [
+   "https://newtools.cira.state.tx.us/upload/page/10053/IFB 2025-329 ELECTRICAL INSTALLATION.pdf"
+  ],
+  "use": "development",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-mobile-gen",
+  "trade": "electrical",
+  "agency": "City of Mobile, AL",
+  "title": "Traffic safety generator addendum 2, PD-003-25",
+  "posted": "2025-05-27",
+  "urls": [
+   "https://www.cityofmobile.gov/bids_files/PD-003-25_PD-003-25ADDENDUMNO.2.pdf"
+  ],
+  "use": "test",
+  "collected": false
+ },
+ {
+  "source": "agency website",
+  "notice": "web-hebron-gen",
+  "trade": "electrical",
+  "agency": "Town of Hebron, CT",
+  "title": "Emergency generator, bid 2025-10",
+  "posted": "2025-10-01",
+  "urls": [
+   "https://hebronct.com/bids/bid-2025-10-final"
+  ],
+  "use": "test",
+  "collected": false
  },
  {
   "source": "agency website",
@@ -71,31 +427,8 @@
   "urls": [
    "https://newtools.cira.state.tx.us/upload/page/0857/2025%20Bids%20and%20Proposals/Washington%20County%20Roof%20Project%20-%20ITB%20WC25-111025%20-%20Bid%20Packet.pdf"
   ],
-  "use": "development"
- },
- {
-  "source": "agency website",
-  "notice": "web-roanoke",
-  "trade": "roofing",
-  "agency": "Roanoke City Public Schools, VA",
-  "title": "On-call roof repair, IFB 3173",
-  "posted": "2025-04-01",
-  "urls": [
-   "https://www.rcps.info/cms/lib/VA50010994/Centricity/Domain/84/IFB%203173%20On-Call%20Roof%20Repair%20Final.pdf"
-  ],
-  "use": "test"
- },
- {
-  "source": "agency website",
-  "notice": "web-alaska",
-  "trade": "hvac",
-  "agency": "State of Alaska, Military and Veterans Affairs",
-  "title": "HVAC replacement, IFQ 09-009-25",
-  "posted": "2025-01-01",
-  "urls": [
-   "https://aws.state.ak.us/OnlinePublicNotices/Notices/Attachment.aspx?id=155407"
-  ],
-  "use": "test"
+  "use": "development",
+  "collected": true
  },
  {
   "source": "agency website",
@@ -108,7 +441,8 @@
    "https://www.miamidade.gov/Apps/ISD/StratProc/ProcurementNAS/pdf_Files/MCC7360RPQNoI190058/PIOD_ITB_I190058.pdf",
    "https://www.miamidade.gov/Apps/ISD/StratProc/ProcurementNAS/pdf_Files/MCC7360RPQNoI190058/I190058_AddendumNo1_w_Attachment.pdf"
   ],
-  "use": "test"
+  "use": "test",
+  "collected": true
  },
  {
   "source": "agency website",
@@ -122,46 +456,8 @@
    "https://www.miamidade.gov/Apps/ISD/StratProc/ProcurementNAS/pdf_Files/W230030C/W230030C_AddendumNo_3.pdf",
    "https://www.miamidade.gov/Apps/ISD/StratProc/ProcurementNAS/pdf_Files/W230030C/W230030C_AddendumNo_4.pdf"
   ],
-  "use": "test"
- },
- {
-  "source": "agency website",
-  "notice": "web-loudoun-blueseal",
-  "trade": "renovation",
-  "agency": "Loudoun County, VA",
-  "title": "Renovation of 101 Blue Seal Drive, RFQ 683929",
-  "posted": "2025-11-25",
-  "urls": [
-   "https://www.loudoun.gov/DocumentCenter/View/217992",
-   "https://www.loudoun.gov/DocumentCenter/View/218201"
-  ],
-  "use": "test"
- },
- {
-  "source": "agency website",
-  "notice": "web-loudoun-office",
-  "trade": "general",
-  "agency": "Loudoun County, VA",
-  "title": "General Government Office Building phase I, RFQ 683898",
-  "posted": "2025-09-10",
-  "urls": [
-   "https://www.loudoun.gov/DocumentCenter/View/216775"
-  ],
-  "use": "test"
- },
- {
-  "source": "agency website",
-  "notice": "web-aps-hvac",
-  "trade": "hvac",
-  "agency": "Arlington Public Schools, VA",
-  "title": "Hoffman Boston HVAC and renovation, 73FY25",
-  "posted": "2025-05-21",
-  "urls": [
-   "https://www.apsva.us/wp-content/uploads/sites/57/2025/07/ITB-73FY25-Addendum-No.-3.pdf",
-   "https://www.apsva.us/wp-content/uploads/sites/57/2025/07/ITB-73FY25-Addendum-No.4_FINAL.pdf",
-   "https://www.apsva.us/wp-content/uploads/sites/57/2025/08/ITB-73FY25-Addendum-No.5_FINAL-1.pdf"
-  ],
-  "use": "development"
+  "use": "test",
+  "collected": true
  },
  {
   "source": "agency website",
@@ -173,43 +469,8 @@
   "urls": [
    "https://www.kentcountyde.gov/files/sharedassets/public/v/1/grants-rfp-bids_web/rfp-bids-rfq/public-safety/kent-county-911-public-safety-bldg-generator-upgrade-addendum-1.pdf"
   ],
-  "use": "test"
- },
- {
-  "source": "agency website",
-  "notice": "web-leesburg-hvac",
-  "trade": "hvac",
-  "agency": "Town of Leesburg, VA",
-  "title": "Town shop and fleet building HVAC, 100315-FY25-31",
-  "posted": "2024-11-21",
-  "urls": [
-   "https://leesburgva.gov/home/showpublisheddocument/42470/638677914743830000"
-  ],
-  "use": "development"
- },
- {
-  "source": "agency website",
-  "notice": "web-roanokeco-boiler",
-  "trade": "hvac",
-  "agency": "Roanoke County, VA",
-  "title": "William Byrd Middle School boilers, 2023-095",
-  "posted": "2023-04-17",
-  "urls": [
-   "https://roanokecountyva.gov/DocumentCenter/View/26191"
-  ],
-  "use": "development"
- },
- {
-  "source": "agency website",
-  "notice": "web-newportnews-hvac",
-  "trade": "hvac",
-  "agency": "Newport News Public Schools, VA",
-  "title": "Heritage High media center HVAC, IFB005-0-2026",
-  "posted": "2025-10-10",
-  "urls": [
-   "https://sbo.nn.k12.va.us/procurement/solicitations/IFB005-0-2026HMHHSHVAC-Addendum1.pdf"
-  ],
-  "use": "test"
+  "use": "test",
+  "collected": true
  },
  {
   "source": "agency website",
@@ -221,7 +482,8 @@
   "urls": [
    "https://www.harriscountyga.gov/wp-content/uploads/2025/10/00100-Invitation-to-Bid.pdf"
   ],
-  "use": "development"
+  "use": "development",
+  "collected": true
  },
  {
   "source": "agency website",
@@ -233,7 +495,8 @@
   "urls": [
    "https://www.dallascounty.org/Assets/uploads/docs/purchasing/Annual-Quotes-Bids-RFPs/IFB-RFP-RFQ/2025/Bid%20Packet%202025-051-7076.pdf"
   ],
-  "use": "test"
+  "use": "test",
+  "collected": false
  },
  {
   "source": "agency website",
@@ -245,7 +508,8 @@
   "urls": [
    "https://www.clevelandohio.gov/sites/clevelandohio/files/fin/dps/bid/140-25_Addendum1.pdf"
   ],
-  "use": "test"
+  "use": "test",
+  "collected": false
  },
  {
   "source": "agency website",
@@ -257,7 +521,8 @@
   "urls": [
    "https://www.ogdencity.gov/DocumentCenter/View/34871/Addendum-1"
   ],
-  "use": "development"
+  "use": "development",
+  "collected": false
  },
  {
   "source": "agency website",
@@ -269,7 +534,8 @@
   "urls": [
    "https://webapp1.sanantonio.gov/RFPFiles/IFB_5921_202507250419460.pdf"
   ],
-  "use": "test"
+  "use": "test",
+  "collected": false
  },
  {
   "source": "agency website",
@@ -281,7 +547,8 @@
   "urls": [
    "https://www.nelsoncounty-va.gov/wp-content/uploads/2025/09/Attachment-A-Bid-Form-1.pdf"
   ],
-  "use": "development"
+  "use": "development",
+  "collected": false
  },
  {
   "source": "agency website",
@@ -293,6 +560,7 @@
   "urls": [
    "https://willcounty.gov/County-Offices/Administration/Purchasing/Current-Bids/FileId/108788"
   ],
-  "use": "development"
+  "use": "development",
+  "collected": false
  }
 ]

@@ -1,0 +1,176 @@
+[
+ {
+  "source": "agency website",
+  "notice": "web-henderson",
+  "trade": "roofing",
+  "agency": "Henderson County, NC",
+  "title": "HCPS roof replacements at FRMS and EHHS",
+  "posted": "2025-09-16",
+  "urls": [
+   "https://www.hendersoncountync.gov/sites/default/files/fileattachments/henderson_county/page/138463/25004_hcps_rfs_ifb.pdf",
+   "https://www.hendersoncountync.gov/sites/default/files/fileattachments/henderson_county/page/138463/25004_hcps_rfs_pm.pdf"
+  ],
+  "use": "test",
+  "why": "HTTP 403"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-wcs1384",
+  "trade": "roofing",
+  "agency": "Williamson County Schools, TN",
+  "title": "Maintenance Office and Textbook Facility roof",
+  "posted": "2025-10-06",
+  "urls": [
+   "https://docs.wcs.edu/pdf/purchasing/RFB-1384.pdf",
+   "https://docs.wcs.edu/pdf/purchasing/RFB-1384-Project-Manual.pdf"
+  ],
+  "use": "test",
+  "why": "no connection"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-wcs1369",
+  "trade": "roofing",
+  "agency": "Williamson County Schools, TN",
+  "title": "Roof replacements at portions of five schools",
+  "posted": "2025-04-03",
+  "urls": [
+   "https://docs.wcs.edu/pdf/purchasing/RFB-1369.pdf"
+  ],
+  "use": "development",
+  "why": "no connection"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-burnet",
+  "trade": "roofing",
+  "agency": "Burnet County, TX",
+  "title": "AgriLife and library roofs",
+  "posted": "2025-06-20",
+  "urls": [
+   "https://www.burnetcountytexas.org/upload/page/0077/25-5100-01%20AGRILIFE%20-%20HBL%20ROOF%20-%20FINAL.pdf"
+  ],
+  "use": "development",
+  "why": "HTTP 403"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-fcps004",
+  "trade": "roofing",
+  "agency": "Fairfax County Public Schools, VA",
+  "title": "Whitman Middle School roof",
+  "posted": "2026-07-01",
+  "urls": [
+   "https://www.fcps.edu/sites/default/files/media/pdf/OFM-MMB-004-27.pdf"
+  ],
+  "use": "test",
+  "why": "HTTP 403"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-roanoke",
+  "trade": "roofing",
+  "agency": "Roanoke City Public Schools, VA",
+  "title": "On-call roof repair, IFB 3173",
+  "posted": "2025-04-01",
+  "urls": [
+   "https://www.rcps.info/cms/lib/VA50010994/Centricity/Domain/84/IFB%203173%20On-Call%20Roof%20Repair%20Final.pdf"
+  ],
+  "use": "test",
+  "why": "HTTP 404"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-alaska",
+  "trade": "hvac",
+  "agency": "State of Alaska, Military and Veterans Affairs",
+  "title": "HVAC replacement, IFQ 09-009-25",
+  "posted": "2025-01-01",
+  "urls": [
+   "https://aws.state.ak.us/OnlinePublicNotices/Notices/Attachment.aspx?id=155407"
+  ],
+  "use": "test",
+  "why": "no connection"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-loudoun-blueseal",
+  "trade": "renovation",
+  "agency": "Loudoun County, VA",
+  "title": "Renovation of 101 Blue Seal Drive, RFQ 683929",
+  "posted": "2025-11-25",
+  "urls": [
+   "https://www.loudoun.gov/DocumentCenter/View/217992",
+   "https://www.loudoun.gov/DocumentCenter/View/218201"
+  ],
+  "use": "test",
+  "why": "HTTP 403"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-loudoun-office",
+  "trade": "general",
+  "agency": "Loudoun County, VA",
+  "title": "General Government Office Building phase I, RFQ 683898",
+  "posted": "2025-09-10",
+  "urls": [
+   "https://www.loudoun.gov/DocumentCenter/View/216775"
+  ],
+  "use": "test",
+  "why": "HTTP 403"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-aps-hvac",
+  "trade": "hvac",
+  "agency": "Arlington Public Schools, VA",
+  "title": "Hoffman Boston HVAC and renovation, 73FY25",
+  "posted": "2025-05-21",
+  "urls": [
+   "https://www.apsva.us/wp-content/uploads/sites/57/2025/07/ITB-73FY25-Addendum-No.-3.pdf",
+   "https://www.apsva.us/wp-content/uploads/sites/57/2025/07/ITB-73FY25-Addendum-No.4_FINAL.pdf",
+   "https://www.apsva.us/wp-content/uploads/sites/57/2025/08/ITB-73FY25-Addendum-No.5_FINAL-1.pdf"
+  ],
+  "use": "development",
+  "why": "HTTP 403"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-leesburg-hvac",
+  "trade": "hvac",
+  "agency": "Town of Leesburg, VA",
+  "title": "Town shop and fleet building HVAC, 100315-FY25-31",
+  "posted": "2024-11-21",
+  "urls": [
+   "https://leesburgva.gov/home/showpublisheddocument/42470/638677914743830000"
+  ],
+  "use": "development",
+  "why": "HTTP 403"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-roanokeco-boiler",
+  "trade": "hvac",
+  "agency": "Roanoke County, VA",
+  "title": "William Byrd Middle School boilers, 2023-095",
+  "posted": "2023-04-17",
+  "urls": [
+   "https://roanokecountyva.gov/DocumentCenter/View/26191"
+  ],
+  "use": "development",
+  "why": "HTTP 404"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-newportnews-hvac",
+  "trade": "hvac",
+  "agency": "Newport News Public Schools, VA",
+  "title": "Heritage High media center HVAC, IFB005-0-2026",
+  "posted": "2025-10-10",
+  "urls": [
+   "https://sbo.nn.k12.va.us/procurement/solicitations/IFB005-0-2026HMHHSHVAC-Addendum1.pdf"
+  ],
+  "use": "test",
+  "why": "not a PDF when opened"
+ }
+]
