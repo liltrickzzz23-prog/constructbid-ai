@@ -45,6 +45,8 @@ def place(guid, sections, req, answers, saved=()):
             if first and first[0] != s["key"] and s.get("included", True): q["place"] = "elsewhere"; q["at"] = {"key": first[0], "title": first[1]}
             elif i in A and i in saved and i not in KEEP_ASKING: q["place"] = "saved"
             else: q["place"] = "need" if _need(q, base, s, req, ev) else "extra"
+        g = guid.get(s["key"]) or {}; skip = {q["q"] for q in g.get("questions") or [] if q["place"] != "need"}
+        if g.get("missing"): g["missing"] = [m for m in g["missing"] if m.replace(" (needed)", "") not in skip]     # "still needed" lists only what is needed
     return guid
 
 
