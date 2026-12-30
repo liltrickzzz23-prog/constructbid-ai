@@ -167,9 +167,19 @@ def watch():
     with e.connect() as db: b = snap(db)
     show(b); compare(a, b); code, L, d = lists(c, H); tenant(c, H, L)
 
+def emails():
+    """What was written to the email log lately: kind, outcome and time. No addresses, names or wording."""
+    from sqlalchemy import text as T
+    with engine().connect() as c:
+        cols = [r[0] for r in c.execute(T("SELECT column_name FROM information_schema.columns WHERE table_name='email_log'"))]; P("columns", cols)
+        tcol = "created_at" if "created_at" in cols else "sent_at"; keep = [x for x in cols if x in ("kind", "status", "mode", "reason", "template", "event", "created_at", "sent_at", "error", "provider_id")]
+        for r in c.execute(T(f"SELECT {','.join(keep)}, CASE WHEN company_id LIKE 'co-verify-%' THEN 'internal test' ELSE 'other' END FROM email_log ORDER BY {tcol} DESC LIMIT 12")): P("email", dict(zip(keep + ["account"], [str(v)[:90] for v in r])))
+        cols = [r[0] for r in c.execute(T("SELECT column_name FROM information_schema.columns WHERE table_name='sent_items'"))]; P("sent_items columns", cols)
+        t2 = "created_at" if "created_at" in cols else "sent_at"; P("sent_items by day", [[str(a)[:10], n] for a, n in c.execute(T(f"SELECT date({t2}), count(*) FROM sent_items GROUP BY 1 ORDER BY 1 DESC LIMIT 6"))])
+
 def main():
-    if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1" or MODE not in ("pre", "post", "import"): return
-    try: {"pre": pre, "post": post, "import": watch}[MODE]()
+    if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1" or MODE not in ("pre", "post", "import", "emails"): return
+    try: {"pre": pre, "post": post, "import": watch, "emails": emails}[MODE]()
     except Exception as x: ok("the check ran to the end", False, f"{type(x).__name__}: {str(x)[:300]}")
     P("DONE", sum(a for a, _ in R), "passed,", sum(not a for a, _ in R), "failed", [n for a, n in R if not a])
 
