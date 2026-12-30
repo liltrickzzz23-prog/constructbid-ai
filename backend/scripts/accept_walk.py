@@ -15,7 +15,7 @@ C = {"1": dict(n="Atlantic Mechanical and Roofing (accept test)", t=["HVAC", "Ro
      "3": dict(n="Chesapeake Federal Builders (accept test)", t=["General construction", "Renovation and alterations", "HVAC", "Roofing"], svc="design-build", st=["VA", "MD", "DC", "PA", "DE"], bond="15000000", agg="40000000", small="yes", cert="HUBZone", zip="21201", radius="", role="prime", w=1366),
      "4": dict(n="Dominion Start Construction (accept test)", t=["General construction"], svc="", st=["VA"], bond=None, agg="", small="unknown", cert="unknown", zip="", radius="", role="", w=375),
      "5": dict(n="Old Line Fencing (accept test)", t=["Fencing"], svc="chain link fence, gates", st=["DE"], bond="300000", agg="", small="yes", cert="none", zip="19901", radius="100", role="prime", w=1280),
-     "6": dict(n="Bayline Mechanical (accept test)", t=["HVAC", "Plumbing"], svc="boiler replacement", st=["VA", "NC"], bond="3000000", agg="8000000", small="yes", cert="none", zip="23510", radius="200", role="prime", w=1280),
+     "6": dict(n="Bayline Mechanical (accept test)", t=["HVAC", "Plumbing"], svc="boiler replacement", st=["VA", "NC"], bond="3000000", agg="8000000", small="yes", cert="none", zip="23510", radius="250", role="prime", w=1280),
      "7": dict(n="Tidewater Roof Works (accept test)", t=["Roofing"], svc="low-slope roofing, TPO", st=["VA", "NC"], bond="1000000", agg="2000000", small="yes", cert="none", zip="23510", radius="150", role="prime", w=1440, dark=True),
      "8": dict(n="Small Bond Builders (accept test)", t=["General construction"], svc="small renovations", st=["VA", "MD"], bond="150000", agg="", small="yes", cert="none", zip="23220", radius="100", role="prime", w=820),
      "9": dict(n="Three Certs Construction (accept test)", t=["General construction", "Electrical"], svc="", st=["VA", "MD", "DC"], bond="5000000", agg="12000000", small="yes", cert="HUBZone", certs=["HUBZone", "SDVOSB", "WOSB"], zip="20001", radius="50", role="prime", w=820, dark=True),
@@ -203,7 +203,7 @@ def one(k, base, cookie):
         for n_, f in shots:
             if want and n_ not in want: continue
             s = base64.b64encode(open(f, "rb").read()).decode(); m = (len(s) + 3499) // 3500
-            for i in range(m): print(f"[SWALKIMG] {n_} {i + 1}/{m} {s[i * 3500:(i + 1) * 3500]}", flush=True); time.sleep(.05)
+            for i in range(m): print(f"[SWALKIMG] {n_} {i + 1}/{m} {s[i * 3500:(i + 1) * 3500]}", flush=True); time.sleep(.25)
     if os.environ.get("ACCEPT_KEEP"): os.makedirs(os.environ["ACCEPT_KEEP"], exist_ok=True); [__import__("shutil").copy(f, os.environ["ACCEPT_KEEP"]) for f in [os.path.join(out, x) for x in os.listdir(out)] if os.path.isfile(f)]
 
 
@@ -248,7 +248,7 @@ def main():
         run = [p for p in run if p.poll() is None]; time.sleep(1)
     if not local: clean()
     P("done")
-    if not local: time.sleep(30)          # the log service drops the last lines of a container that stops at once
+    if not local: time.sleep(75)          # the log service drops the last lines of a container that stops at once
 
 
 if __name__ == "__main__":

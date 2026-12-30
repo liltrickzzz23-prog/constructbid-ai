@@ -30,6 +30,7 @@ The second proposal should be quicker, because projects, people and answers are 
 | Problem | Evidence | Now |
 |---|---|---|
 | **Setup never asked where the business is** if the contractor came from the market check | Every such account on staging had no ZIP. Distance is the most common reason a match is wrong | The ZIP and travel distance are asked in setup, with the reason |
+| **Setup wiped what was being typed** if the matches finished loading at that moment | A ZIP code vanished on live staging | Kept, and the cursor stays put |
 | "23 open matches" when all 23 were unsuitable | The limited-market contractor's Today page | "No strong fits among 23 open notices in your trade codes" |
 | An empty Submitted list said "undefined" | The audit, on live staging | Says what goes there and what to do next |
 | The compare bar covered Next and Save buttons | The audit, on live staging | Only appears on lists, with room below it |

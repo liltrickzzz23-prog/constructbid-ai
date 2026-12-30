@@ -27,6 +27,7 @@ subtitle: "ConstructBid AI, December 30, 2026"
 |---|---|---|
 | Empty Submitted, Subcontract and Done lists said **"undefined"** | Audit on live staging | @@V1@@ |
 | Setup never asked for the business ZIP after the market check | Walk on live staging | @@V2@@ |
+| **Setup lost what you were typing** when your matches finished loading in the background | The second walk on live staging: a ZIP code vanished | Real browser: name, services, ZIP and job size all lost before, all kept now. @@V4@@ |
 | The compare bar covered Next and Save buttons | Audit on live staging | @@V3@@ |
 | Calendar items 18 pixels high on phones | Audit on live staging | @@V3@@ |
 | "23 open matches" that were all unsuitable | Screenshot from live staging | @@V2@@ |

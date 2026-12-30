@@ -4,3 +4,8 @@ S = open(os.path.join(os.path.dirname(__file__), "..", "app_ui", "index.html")).
 def test_every_tab_has_an_empty_message():
     tabs = set(re.findall(r"data-tab=\"([a-z]+)\"", S)) | set(re.findall(r"S\.tab===?'([a-z]+)'", S)); block = S[S.index("Nothing saved yet") - 200:S.index("Check SAM.gov to find matches.") + 600]
     assert "submitted:" in block and "||'Nothing here yet'" in block and len(tabs) >= 5
+
+def test_setup_keeps_what_is_typed_when_the_page_redraws_itself():
+    """Matches finishing in the background redraw the step. On live staging that wiped a ZIP code as it was typed."""
+    assert re.search(r"addEventListener\('input'.*?S\.view==='onboarding'&&P\.company&&/\^ob\[A-Z\]/\.test\(e\.target\.id\)\) obCollect\(\)", S)
+    assert "obFromCheck?`<div class=\"igrid\">${field('Business ZIP'" in S and "business_zip:o.zip,max_travel_miles" in S

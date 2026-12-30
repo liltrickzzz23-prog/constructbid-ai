@@ -69,6 +69,7 @@ main{flex:1;min-width:0;padding:32px 40px 64px}
 .top h1{font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em}
 .top .sub{color:var(--muted);margin-top:4px}
 .top .acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+html{scroll-padding-bottom:88px}      /* a control reached with the keyboard isn't left behind the bar at the bottom */
 .tabbar{display:none}
 
 /* ============ Components ============ */
@@ -1689,7 +1690,7 @@ function render(){
   if(!S.token||S.auth==='check'){ if(S.auth==='check'){ root.innerHTML=viewCheck(); return; } root.innerHTML=S.auth==='signup'?viewSignup():S.auth==='forgot'?viewForgot():S.auth==='reset'?viewReset():viewLogin(); return; }
   if(!S.loaded && !S._loading){ S._loading=true; load(); }
   const views={opps:viewOpps,more:viewMore,today:viewToday,pipe:viewPipeline,cal:viewCalendar,company:viewCompany,recomp:viewRecompetes,field:viewField,insights:viewInsights,library:viewLibrary,compare:viewCompare,settings:viewSettings};
-  if(S.view==='onboarding'){ root.innerHTML=viewOnboarding(); return; }
+  if(S.view==='onboarding'){ const f=document.activeElement, id=f&&/^ob[A-Z]/.test(f.id)?f.id:'', at=id&&f.selectionStart; root.innerHTML=viewOnboarding(); if(id&&$('#'+id)){ const n=$('#'+id); n.focus({preventScroll:true}); try{ n.setSelectionRange(at,at); }catch{} } return; }
   const vk=(S.view||'').split('/')[0]; S.viewArg=(S.view||'').split('/')[1]||''; Object.assign(views, window.V3VIEWS||{});
   const v = views[vk] ? views[vk]() : viewClassic({recomp:'Recompetes',field:'Field Reports',insights:'Insights',library:'Library',company:'Company'}[S.view]||'This page');
   const fid = document.activeElement?.dataset?.keepfocus || (document.activeElement?.id==='q'?'q':''); const focusQ = !!fid; const pos = focusQ? document.activeElement.selectionStart : 0;
@@ -2142,7 +2143,7 @@ document.addEventListener('click',e=>{ const t=e.target.closest('[data-obset],[d
   if(d.obback2){ o.step=+d.obback2; render(); window.scrollTo(0,0); return; } obCollect();
   if(d.obset) o[d.obset]=o[d.obset]===d.v?'':d.v; else { const i=o.trades.indexOf(d.obtrade); i>=0?o.trades.splice(i,1):o.trades.push(d.obtrade); } render();
   const f=d.obset?`[data-obset="${d.obset}"][data-v="${d.v}"]`:`[data-obtrade="${d.obtrade}"]`; const el=$(f); if(el) el.focus({preventScroll:true}); });
-document.addEventListener('input',e=>{ if(e.target.id==='obQ'){ obCollect(); obState().q=e.target.value; render(); } });
+document.addEventListener('input',e=>{ if(e.target.id==='obQ'){ obCollect(); obState().q=e.target.value; render(); } else if(S.view==='onboarding'&&P.company&&/^ob[A-Z]/.test(e.target.id)) obCollect(); });   // kept as it is typed: opportunities finishing loading redraws the step
 async function obNext(){
   obCollect(); const o=obState(); const msg=t=>{ const m=$('#obMsg'); if(m) m.textContent=t; }; const num=v=>+String(v).replace(/[^0-9.]/g,'')||0; let part={};
   if(o.step===0){ if(!o.name) return msg('Enter your company name'); part={name:o.name}; }
