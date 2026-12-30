@@ -882,7 +882,7 @@ def list_opps(request:Request):
 def create_opp(data:OppCreate,request:Request):
     u=gu(request);se=SessionLocal()
     try:
-        o=Opportunity(id=f"opp-{uuid.uuid4().hex[:8]}",company_id=u["company_id"],**data.dict(),source="manual")
+        o=Opportunity(id=f"opp-{uuid.uuid4().hex[:16]}",company_id=u["company_id"],**data.dict(),source="manual")
         se.add(o);se.commit()
         c=se.query(Company).filter(Company.id==u["company_id"]).first()
         return{**o2d(o),**score(o2d(o),c2d(c) if c else{})}

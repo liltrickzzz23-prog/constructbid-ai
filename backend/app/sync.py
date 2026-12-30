@@ -611,7 +611,7 @@ def match_company(se, cd, score, min_score=40, since=None):
         row["location"] = row["location"] or ""
         sc = score(row, cd)
         if sc["score"] < min_score: continue
-        o = Opportunity(id=f"sam-{uuid.uuid4().hex[:8]}", company_id=cd["id"], **row); se.add(o)
+        o = Opportunity(id=f"sam-{uuid.uuid4().hex[:16]}", company_id=cd["id"], **row); se.add(o)
         seen_keys.setdefault(key, set()).add(sol); added += 1; by_nid.setdefault(n["sam_notice_id"], []).append(o)
         if sol: by_proc.setdefault((_agency_top(o.agency), _sol_base(sol)), []).append(o)
         nfy.append({**row, **sc, "pop_country": n.get("pop_country") or "", "pop_state": n.get("pop_state") or ""})
