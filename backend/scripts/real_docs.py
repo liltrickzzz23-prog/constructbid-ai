@@ -14,7 +14,14 @@ def main():
     if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1" or os.environ.get("REAL_DOCS") != "1": return
     import httpx
     from app import attach as A, intel as I
-    key = os.environ.get("SAM_PROBE_KEY") or os.environ.get("SAM_ENTITY_API_KEY") or ""; c = httpx.Client(timeout=60, follow_redirects=True); rnd = random.Random(20261230); n_doc = 0; chars = 0
+    c0 = httpx.Client(timeout=40); key = ""
+    for slot in ("SAM_ENTITY_API_KEY", "PROD_SAM_KEY", "SAM_PROBE_KEY"):               # the platform's own keys only, never a customer's
+        v = os.environ.get(slot) or ""
+        if not v: P("KEY", slot, "empty"); continue
+        r = c0.get("https://api.sam.gov/opportunities/v2/search", params={"api_key": v, "limit": 1, "postedFrom": FIRST, "postedTo": LAST, "ptype": "o"}); P("KEY", slot, "accepted" if r.status_code == 200 else f"refused, HTTP {r.status_code}", re.sub(r"<[^>]+>", " ", r.text)[:60] if r.status_code != 200 else "")
+        if r.status_code == 200: key = v; break
+    if not key: P("DONE no working key"); time.sleep(20); return
+    c = httpx.Client(timeout=60, follow_redirects=True); rnd = random.Random(20261230); n_doc = 0; chars = 0
     scrub = lambda s: re.sub(r"api_key=[^&\s]+", "api_key=…", str(s))
     for code, trade, want in WANT:
         r = c.get("https://api.sam.gov/opportunities/v2/search", params={"api_key": key, "limit": 400, "postedFrom": FIRST, "postedTo": LAST, "ncode": code, "ptype": "o,k"})
