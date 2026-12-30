@@ -103,7 +103,7 @@ def one(k, base, cookie):
                     pg.wait_for_timeout(3000)
             mark("first matches")
             # ---- today, list, detail
-            pg.evaluate("() => { S.loaded=false; S._loading=false; render() }"); pg.wait_for_function("() => S.loaded", timeout=60000); view("today"); snap(f"{k}-today"); t = pg.inner_text("main"); ok("today starts with what needs action", t.index("Needs you now") < (t.index("Worth") if "Worth" in t else 1e9))
+            pg.evaluate("() => { S.loaded=false; S._loading=false; render() }"); pg.wait_for_function("() => S.loaded", timeout=60000); view("today"); snap(f"{k}-today"); t = pg.inner_text("main"); soon = pg.evaluate("() => OPPS().filter(x=>bucket(x)==='review'&&x.rec.key==='strong'&&x.days!==null&&x.days>=0&&x.days<=7).length"); ok("strong fits closing this week are announced", ("within a week" in t and "Nothing is waiting" not in t) if soon else True, soon); ok("today starts with what needs action", t.index("Needs you now") < (t.index("Worth") if "Worth" in t else 1e9))
             view("opps"); snap(f"{k}-opps"); cnt = pg.evaluate("() => counts(OPPS())"); P(k, "matches", n, json.dumps(cnt)); ok("no unexplained trade score in the list", not re.search(r"\b100\b\s*(?:%|/)", pg.inner_text("main")))
             if k == "4" and cnt["review"] >= 12: ok("short starting list with a reason", pg.wait_for_selector(".sstart", timeout=15000) is not None, cnt); snap("4-short-list")
             if k == "5": ok("few or no strong matches is said plainly", cnt["strong"] < 5, cnt); view("today"); P(k, "today with little supply:", re.sub(r"\s+", " ", pg.inner_text("main"))[:700]); snap("5-limited-supply"); view("opps")

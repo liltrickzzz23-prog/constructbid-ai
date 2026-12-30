@@ -12,3 +12,7 @@ def test_setup_keeps_what_is_typed_when_the_page_redraws_itself():
 
 def test_the_last_card_clears_the_floating_bars_on_phones_and_tablets():
     assert "body:has(.cmpbar,.bulkbar) main{padding-bottom:calc(210px" in S and "html:has(.cmpbar,.bulkbar){scroll-padding-bottom:200px}" in S
+
+def test_a_good_job_about_to_close_is_never_under_nothing_is_waiting():
+    i = S.index("const soon=all.filter"); b = S[i:i + 400]
+    assert "bucket(x)==='review'" in b and "x.days<=7" in b and ":soonIt?'':`<div class=\"it\">" in S and "att.length+(soonIt?1:0)" in S and "No bids due within a week" not in S

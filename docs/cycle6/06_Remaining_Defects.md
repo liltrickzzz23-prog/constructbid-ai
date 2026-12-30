@@ -26,6 +26,7 @@ subtitle: "ConstructBid AI, December 30, 2026"
 
 | Problem | How it was found | Checked again |
 |---|---|---|
+| **Today said "Nothing is waiting on you. No bids due within a week" while strong matches were due in five days** | Comparing two live staging screenshots | Strong fits closing within a week now come first. @@V5@@ |
 | Empty Submitted, Subcontract and Done lists said **"undefined"** | Audit on live staging | Audit run again on live staging: gone |
 | Setup never asked for the business ZIP after the market check | Walk on live staging | Walked again on live staging: ZIP asked and saved for all ten who gave one |
 | **Setup lost what you were typing** when your matches finished loading in the background | The second walk on live staging: a ZIP code vanished | Real browser: name, services, ZIP and job size all lost before, all kept now. Walked again on live staging |

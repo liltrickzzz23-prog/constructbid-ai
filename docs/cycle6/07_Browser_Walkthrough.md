@@ -5,7 +5,7 @@ subtitle: "ConstructBid AI, December 30, 2026"
 
 # What this was
 
-A real browser (Chromium) opened the **deployed staging site** and used it as eleven made-up contractors: landing page, market check, sign-up, setup, matches, one opportunity in detail, an imported bid, and for five of them a full proposal, an amendment and a recorded result. The scripts did the clicking. **474 checks passed and none failed.** No person's judgment is in the pass counts, but I looked at the screenshots.
+A real browser (Chromium) opened the **deployed staging site** and used it as eleven made-up contractors: landing page, market check, sign-up, setup, matches, one opportunity in detail, an imported bid, and for five of them a full proposal and a recorded result, one with an amendment. The scripts did the clicking. **474 checks passed and none failed.** No person's judgment is in the pass counts, but I looked at the screenshots.
 
 You didn't need to repeat anything.
 
@@ -36,11 +36,11 @@ A second program opened every section, pressed every button that doesn't delete,
 | **Live staging**, contractors 1 and 10 | 228 and 232 | 24 each | None on the fixed build |
 | **Live staging**, contractor 9 | 266 | 24 | None |
 | Local copy, desktop, full demo company | 337 | 26 | None |
-| Local copy, tablet and phone, full demo company | 332 and 319 | 26 each | First run: the last job's buttons were hidden behind the compare bar. **Fixed.** Tablet run again: none |
+| Local copy, tablet and phone, full demo company | 328 and 353 | 26 each | First run: the last job's buttons were hidden behind the compare bar. **Fixed.** Both run again: none |
 
 # What the first round found
 
-Seven real problems, all fixed. See document 06: "undefined" in empty lists, the compare bar over buttons, small calendar items, no ZIP question, "open matches" that weren't, **setup losing what was being typed**, and bars hiding the last job's buttons on tablets and phones.
+Eight real problems, all fixed. See document 06: "undefined" in empty lists, the compare bar over buttons, small calendar items, no ZIP question, "open matches" that weren't, **setup losing what was being typed**, bars hiding the last job's buttons on tablets and phones, and **Today saying nothing was due while strong matches closed in five days**. The last one passed every automatic check. I saw it by comparing two pictures.
 
 # What wasn't tested live
 
