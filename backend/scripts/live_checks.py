@@ -25,7 +25,7 @@ def main():
         for o in sam[:3]:
             t = time.time(); r = c.get(f"/api/opportunities/{o['id']}/past-winners", headers=h); d = r.json(); w = d.get("winners") or []
             ok("award history", r.status_code == 200 and (w or d.get("note") or "scanned" in json.dumps(d)), f"{r.status_code} in {time.time() - t:.1f}s, {len(w)} firms, {o['naics']} {o.get('pop_state')}; {str(d.get('note') or d.get('basis') or '')[:120]}")
-        links = [g.get("example") for g in w if g.get("example")][:2] if sam else []
+        links = [g.get("example_url") for g in w if g.get("example_url")][:2] if sam else []
         for u in links:
             m = re.search(r"award/([^/]+)$", u); r = httpx.get(f"https://api.usaspending.gov/api/v2/awards/{m.group(1)}/", timeout=60); ok("award link leads to a real award", r.status_code == 200 and r.json().get("generated_unique_award_id") == m.group(1), r.status_code)
         # ---- recompetes
@@ -75,9 +75,10 @@ def screens(base, ck, em, pw):
             oid = pg.evaluate("() => (S.opps||[]).find(x=>x.source==='sam.gov'&&/^\\d{6}$/.test(x.naics||''))?.id")
             if oid:
                 pg.evaluate("i => openOpp(i)", oid); pg.wait_for_timeout(1200); pg.evaluate("() => jumpPsec(psecOrder((S.opps||[]).find(x=>x.id===S.sel)).find(z=>z[1]==='Award history')[0])"); 
-                try: pg.wait_for_function("() => !document.querySelector('#panel .skel')", timeout=60000)
+                btn = pg.query_selector("#ps-award summary[data-firms]"); btn and btn.click()
+                try: pg.wait_for_function("() => /total ·|No federal|unavailable/i.test(document.querySelector('#ps-award').innerText) && !document.querySelector('#ps-award .skel')", timeout=60000)
                 except Exception: pass
-                t = pg.inner_text("#panel"); ok(f"award history shows in the panel at {w}", bool(re.search(r"USAspending", t)), re.sub(r"\s+", " ", t[t.find("Award history"):][:160]))
+                t = pg.inner_text("#ps-award"); ok(f"award history shows in the panel at {w}", bool(re.search(r"USAspending", t)), re.sub(r"\s+", " ", t[:240]))
                 a = pg.evaluate("() => [...document.querySelectorAll('#panel a[href*=\"sam.gov\"]')].map(a=>[a.href,a.target,a.rel])"); ok(f"SAM.gov link opens in its own tab at {w}", bool(a) and all(x[1] == "_blank" for x in a), a[:1])
                 pg.evaluate("() => closePanel(true)")
             pg.evaluate("() => go('recomp')"); pg.wait_for_timeout(1500)

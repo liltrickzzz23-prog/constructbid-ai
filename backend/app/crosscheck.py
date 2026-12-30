@@ -309,6 +309,11 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
         if base[k] not in ("cover", "quote_letter"): continue
         for s in S[k]:
             if not re.search(r"\b(?:replaced|renovated|completed|finished|installed|repaired|built|restored|both|every|all|each)\b", s, re.I): continue
+            # "renovated 7,400 square feet in 2024 and finished two weeks early", when the record for that job ends in January 2025
+            for y in re.finditer(r"\bin (20\d\d) and (?:finished|completed|closed)\b", s, re.I):
+                nums = set(re.findall(r"\b\d{1,3}(?:,\d{3})+\b|\b\d{4,}\b", s)) - {y.group(1)}
+                job = next((p for p in pps or [] if nums & set(re.findall(r"\b\d{1,3}(?:,\d{3})+\b|\b\d{4,}\b", p.get("scope") or ""))), None); end = str((job or {}).get("end_date") or "")[:7]
+                if job and re.match(r"20\d\d", end) and end[:4] != y.group(1): add("contradiction", "jobyear", (s, end), f"Your letter says this job finished in {y.group(1)}. Its project record ends in {end[:4]}.", (title[k], s), (job.get("project_name") or "Project record", f"Ends {end}"), work(k))
             many = bool(re.search(r"\b(?:both|all|every|each|always|never)\b", s, re.I)); hit = [(c.search(s).group(0), p) for c, p in ((re.compile(c, re.I), p) for c, p in CLAIM) if c.search(s)]
             for q, p in hit:
                 n = sum(bool(re.search(p, x, re.I)) for x in one)
@@ -336,7 +341,7 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
     if len(nd) > 1:
         lo, hi = min(nd), max(nd); add("advisory", "notice", (lo, hi), f"One place gives {lo} days' notice and another gives {hi}. Pick one.", nd[lo][:2], nd[hi][:2], work(nd[lo][2]), work(nd[hi][2]))
     st = next(((title[k], s, k) for k in own for s in S[k] if re.search(r"superintendent[^.]{0,40}on site at all times", s, re.I)), None); sh = next(((title[k], s) for k in own for s in S[k] if re.search(r"\b(?:evening|night|second|two) shifts?\b", s, re.I)), None)
-    if st and sh and not re.search(r"\band\b|;|,", A.get("super_name", "")): add("advisory", "shift", (sh[1],), "You promise a superintendent on site at all times and also plan a second shift. Say who covers it.", st[:2], sh, work(st[2]))
+    if st and sh and not re.search(r"\bshifts?\b|\bevenings?\b|\bnights?\b|\balternate\b|\bassistant\b", A.get("super_name", ""), re.I): add("confirm", "shift", (sh[1],), "You promise a superintendent on site at all times and also plan a second shift. Say who covers it.", st[:2], sh, work(st[2]))
     ok = set((prop.get("acks") or {}).get("checked") or []); why = (prop.get("acks") or {}).get("reasons") or {}
     for f in out: f["reason"] = why.get(f["id"]) or ""; f["answered"] = f["id"] in ok and (f["kind"] not in NEEDS_REASON or len(f["reason"].strip()) >= 8)
     return out

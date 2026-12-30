@@ -137,3 +137,5 @@ def corrected():
     SROOF_ANS["why_us"] = SROOF_ANS["why_us"].replace("both finished early or on the promised date with no change orders", "one finished six days early and the other before school opened, with no change orders on the school job")
     ROOF_FINAL.update(duration="110", phases="submittals, material order and mobilization, 50 days; east wing roof, 25 days; west wing roof, 25 days; closeout, 10 days")
     ELEC_ANS["protection"] = ELEC_ANS["protection"].replace("14 days written notice before every outage", "21 days written notice before every outage")
+    RENO_ANS["why_us"] = RENO_ANS["why_us"].replace("in 2024 and finished two weeks early", "in a job that ended in January 2025, two weeks early").replace("so four trades answer to one superintendent", "so four trades answer to our own superintendents")
+    RENO_ANS["super_name"] = "Terry Blake, 19 years as a superintendent, on the county building listed here (fictional), day shift; Nia Brooks, 11 years as a superintendent (fictional), evening shift"

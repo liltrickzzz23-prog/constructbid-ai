@@ -629,6 +629,7 @@ async def maybe_send_weekly_report(se,comp,cd):
 async def lifespan(app):
     _p=staging_protection_problem()
     if _p:raise RuntimeError(f"Refusing to start: {_p}. Staging holds a copy of production data and must stay password-protected.")
+    PILOT.check_start()     # an invitation-only pilot copy won't start with paid AI, payments or customer email configured
     init_db()
     try:await EMAIL.ensure_webhook()   # registers this environment's Resend delivery webhook once; secret fetched at runtime, never logged
     except Exception as e:print(f"[EMAIL] webhook setup: {type(e).__name__}")
@@ -642,6 +643,7 @@ async def lifespan(app):
 
 _docs=os.environ.get("API_DOCS")=="1" or not os.environ.get("RAILWAY_ENVIRONMENT_NAME")      # the hosted sites don't publish a map of every address
 app=FastAPI(title="ConstructBid AI",version="8.0.0",lifespan=lifespan,openapi_url="/openapi.json" if _docs else None)
+from app import pilot as PILOT
 from starlette.middleware.gzip import GZipMiddleware
 app.add_middleware(GZipMiddleware,minimum_size=2000,compresslevel=5)   # the contract list is megabytes of repetitive JSON; phones wait for it
 app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_methods=["*"],allow_headers=["*"])
@@ -869,7 +871,7 @@ def check_page():
 def app_ui():
     p=os.path.join(os.path.dirname(__file__),"..","app_ui","index.html")
     if os.path.exists(p):
-        with open(p) as f:return HTMLResponse(f.read(),headers={"Cache-Control":"no-cache"})
+        with open(p) as f:return HTMLResponse(PILOT.banner(f.read()),headers={"Cache-Control":"no-cache"})
     return HTMLResponse("<h1>App not found</h1>",status_code=404)
 
 @app.get("/app/v3.js")
@@ -880,6 +882,7 @@ def app_ui_v3():
 
 @app.post("/api/signup")
 def signup(d:SignupReq,background_tasks:BackgroundTasks,request:Request):
+    PILOT.no_signup()
     if len(d.password)<8:raise HTTPException(400,"Use at least 8 characters for the password")
     if not _cov_ok(_ip(request),limit=int(os.environ.get("SIGNUPS_PER_HOUR","20")),kind="signup"):raise HTTPException(429,"Too many new accounts from this connection. Try again in an hour.")
     se=SessionLocal()
@@ -1377,6 +1380,15 @@ def rc_watch_del(award_id:str,request:Request):
         return{"ok":True}
     finally:se.close()
 
+def still_ending(rows,today=None):
+    """A saved list is kept up to 7 days: contracts that ended meanwhile drop out and the days left are counted from today."""
+    t=today or datetime.utcnow().date();out=[]
+    for x in rows or []:
+        try:n=(datetime.strptime(x["end_date"][:10],"%Y-%m-%d").date()-t).days
+        except(KeyError,TypeError,ValueError):continue
+        if n>=0:out.append({**x,"days_out":n,"months_out":round(n/30.4,1)})
+    return out
+
 @app.get("/api/recompetes")
 async def recompetes(request:Request,size:Optional[str]="fit",where:Optional[str]=None,max_value:Optional[float]=None,min_value:Optional[float]=None,refresh:Optional[bool]=False):
     """size: 'fit' (default, up to 3x bonding), 'custom' (min_value/max_value) or 'any' (no limit, for teaming or subcontracting)."""
@@ -1403,7 +1415,7 @@ async def recompetes(request:Request,size:Optional[str]="fit",where:Optional[str
         ck="recompete4|"+"|".join(sorted(naics_used))+f"|{int(lo)}-{'inf' if hi is None else int(hi)}|"+",".join(states)
         cached=se.query(EntityCache).filter(EntityCache.cache_key==ck).first()
         if cached and not refresh and cached.fetched_at and (datetime.utcnow()-cached.fetched_at).days<7 and isinstance(cached.payload,dict):
-            return{**cached.payload,"cached":True,"fetched_at":cached.fetched_at.isoformat()}
+            return{**cached.payload,"recompetes":still_ending(cached.payload.get("recompetes")),"cached":True,"fetched_at":cached.fetched_at.isoformat()}
         today=datetime.utcnow().date();horizon=today+timedelta(days=365)
         async with httpx.AsyncClient(timeout=25) as c:
             bands=await asyncio.gather(*[_fetch_band(c,naics_used,today,a,b,states) for a,b in recompete_bands(lo,hi)])
@@ -2874,7 +2886,7 @@ async def remove_member(request: Request):
         if mid==u["user_id"]:raise HTTPException(400,"Cannot remove yourself")
         member=se.query(User).filter(User.id==mid,User.company_id==u["company_id"]).first()
         if not member:raise HTTPException(404,"Member not found")
-        se.delete(member);se.commit()
+        se.delete(member);se.commit();_SV.pop(mid,None)      # their session ends now, not at the next 10-second check
         return{"ok":True}
     finally:se.close()
 

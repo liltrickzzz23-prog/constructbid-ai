@@ -27,3 +27,10 @@ def test_every_finding_says_where_and_how_to_fix_it():
     for n in E.KEY:
         p, req, c, pps, docs = E.build(n)
         for x in X.review(p, req, c["company"], c["text"], [], pps): assert x["a"] and x["a"]["where"] and x["go"] and x["kind"] in {k for k, _, _ in X.KINDS}, x
+
+
+def test_superintendent_and_job_year_from_the_final_read_through():
+    """Two mistakes the first corrected renovation proposal still had, found by reading it from start to finish."""
+    p, req, c, pps, docs = E.build([k for k in E.KEY if "reno" in k][0]); f = X.review(p, req, c["company"], c["text"], [], pps); t = [(x["kind"], x["text"]) for x in f]
+    assert any(k == "contradiction" and "finished in 2024" in s and "2025" in s for k, s in t), t
+    assert any(k == "confirm" and "second shift" in s for k, s in t), t

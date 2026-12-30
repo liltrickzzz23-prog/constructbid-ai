@@ -922,7 +922,7 @@ def draft(key, title, req, cd, answers, picks, rv_old=None, price_lines=None, ag
         if A.get("pm_name"): out.append(f"Project manager: {_clean_line(A['pm_name'])}.")
         if A.get("super_name"): out.append(f"Site superintendent: {_clean_line(A['super_name'])}.")
         need_full = any(re.search(r"full[- ]?time[^.]{0,40}superintendent|superintendent[^.]{0,80}(?:full[- ]?time|at all times)", i["quote"] or "", re.I) for i in items)
-        full = "The superintendent will be on site at all times while work is in progress." if A.get("super_full", "").lower() in ("yes", "y", "true") else "[[CONFIRM: a superintendent will be on site full time, as the solicitation requires. Answer the question above]]" if need_full and out else ""
+        full = ("A" if re.search(r"\bshifts?\b", A.get("super_name") or "", re.I) else "The") + " superintendent will be on site at all times while work is in progress." if A.get("super_full", "").lower() in ("yes", "y", "true") else "[[CONFIRM: a superintendent will be on site full time, as the solicitation requires. Answer the question above]]" if need_full and out else ""
         st = A.get("staff_status")
         if out and st == "proposed": out = [re.sub(r"^(Project manager|Site superintendent):", r"Proposed \1:", x).replace("Proposed Project", "Proposed project").replace("Proposed Site", "Proposed site") for x in out] + ["These people are proposed. They have not yet agreed to the assignment."]
         elif out and st == "agreed": out.append("They do not work for the company today. They have agreed in writing to work on this project. [[CONFIRM: you hold their signed commitment]]")

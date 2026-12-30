@@ -51,3 +51,10 @@ def test_received_on_a_day_is_the_due_date():
 def test_limits_and_enclosures_are_listed():
     f = {x["cat"] for x in A.findings(X("Commercial General Liability Insurance\n$1,000,000 per occurrence/ $2,000,000 aggregate.\n\u2022 Attach at least three references.\nPercent mark-up SHALL NOT exceed 10% on any material.\nThe price proposed shall be considered firm and cannot be altered after receipt."), O, "")}
     assert {"limits", "enclose", "markup", "firm"} <= f
+
+
+def test_a_saved_recompete_list_drops_contracts_that_have_ended():
+    from datetime import date
+    from app.main import still_ending
+    r = still_ending([{"end_date": "2026-12-28", "days_out": 3}, {"end_date": "2027-01-09", "days_out": 15}, {"end_date": None}], date(2026, 12, 30))
+    assert [(x["end_date"], x["days_out"]) for x in r] == [("2027-01-09", 10)]
