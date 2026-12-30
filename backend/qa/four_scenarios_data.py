@@ -129,3 +129,11 @@ CASES = {"quote": {"company": ATLANTIC, "opp": HVAC_RFQ, "text": HVAC_RFQ_TEXT, 
          "small_roof": {"company": TIDE, "opp": SROOF_RFP, "text": SROOF_RFP_TEXT, "answers": SROOF_ANS, "price": SROOF_PRICE, "pp": TIDE_PP},
          "renovation": {"company": ATLANTIC, "opp": RENO_RFP, "text": RENO_RFP_TEXT, "answers": RENO_ANS, "price": RENO_PRICE, "pp": RENO_PP},
          "conflict": {"company": ATLANTIC, "opp": CONFLICT_RFP, "text": CONFLICT_RFP_TEXT, "answers": CONF_ANS, "price": CONF_PRICE, "pp": []}}
+
+
+def corrected():
+    """What each fictional contractor changed after the consistency check showed it (Cycle 7). The originals above are kept for the before and after."""
+    SROOF_ANS["risks"] = SROOF_ANS["risks"].replace("moisture scan in the first week and a unit price in our offer", "moisture scan in the first week; our price includes replacing up to 600 square feet, and we stop and tell the contracting officer before going past it")
+    SROOF_ANS["why_us"] = SROOF_ANS["why_us"].replace("both finished early or on the promised date with no change orders", "one finished six days early and the other before school opened, with no change orders on the school job")
+    ROOF_FINAL.update(duration="110", phases="submittals, material order and mobilization, 50 days; east wing roof, 25 days; west wing roof, 25 days; closeout, 10 days")
+    ELEC_ANS["protection"] = ELEC_ANS["protection"].replace("14 days written notice before every outage", "21 days written notice before every outage")

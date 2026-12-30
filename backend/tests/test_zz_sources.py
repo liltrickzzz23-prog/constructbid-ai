@@ -180,7 +180,7 @@ def test_old_wording_that_claims_forms_are_included_is_flagged():
 def test_volumes_can_be_separate_files_and_stages_stay_distinct():
     h = acct(); pid = _prop(h, ROOF_RFP, ROOF_RFP_TEXT); g = put(h, pid, package={"_docs": {"mode": "volumes"}})
     n = _names(client.get(f"/api/proposals/{pid}/package.zip", headers=h).content); assert sum("Volume" in x for x in n) == 3 and any("Cover letter" in x for x in n)
-    st = {x["id"]: x["done"] for x in g["pack"]["stages"]}; assert list(st) == ["document", "package", "external", "ready", "submitted", "delivered"] and not any(st.values())
+    st = {x["id"]: x["done"] for x in g["pack"]["stages"]}; assert list(st) == ["document", "package", "review", "ready", "submitted", "delivered"] and not any(st.values())
     client.post(f"/api/proposals/{pid}/submitted", headers=h, json={"submitted_at": T.isoformat(), "acknowledge_open": True}); st = {x["id"]: x["done"] for x in get(h, pid)["pack"]["stages"]}
     assert st["submitted"] and not st["package"] and not st["ready"] and not st["delivered"]                                                                                   # recorded, but still not described as a complete package
 

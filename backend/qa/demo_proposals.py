@@ -97,11 +97,12 @@ class UI:
         pg = self.pg
         if not pg.is_visible(".pwlist") and pg.is_visible("[data-psecsel]"): pg.select_option("[data-psecsel]", key)
         else: pg.click(f'.pwlist [data-psec="{key}"]')
-        pg.wait_for_timeout(250)
+        pg.wait_for_timeout(250); pg.evaluate("() => document.querySelectorAll('details.qx').forEach(d => d.open = true)")
     def answer(self, answers):
-        pg = self.pg; n = 0
+        pg = self.pg; n = 0; pg.evaluate("() => document.querySelectorAll('details.qx').forEach(d => d.open = true)")
         for qid in pg.eval_on_selector_all("[data-pans]", "e => e.map(x => x.dataset.pans)"):        # looked up again each time: a save can redraw the form
             el = pg.locator(f'[data-pans="{qid}"]').first
+            if not el.is_visible(): continue                              # waits for another answer, such as a lead time
             if qid in answers and not (el.input_value() or "").strip():
                 if el.evaluate("e => e.tagName") == "SELECT": el.select_option(str(answers[qid]))
                 else: el.fill(str(answers[qid]))

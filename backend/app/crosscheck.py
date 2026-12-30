@@ -41,13 +41,13 @@ def sentences(body, notice_n=""):
 
 
 # ---------------------------------------------------------------- what counts as a promise
-PRICE_WORD = r"unit[- ]pric\w*|unit rates?|per[- ](?:square[- ]foot|sf|linear[- ]foot|lf|each|ton|yard) (?:prices?|rates?)|allowances?|(?:add|deduct|bid|price) alternates?|(?:priced|quoted) separately|separate(?:ly)? pric\w+|(?:priced|quoted) as an? (?:option|alternate|separate)"
-PRICE_HERE = r"\b(?:our|this|the) (?:offer|price|proposal|quote|quotation|bid)\b|\bincluded?s?\b|\blisted\b|\bshown\b|\bwe (?:give|provide|offer|quote|price|include|carry|have)\b|\balready\b|\bcarr(?:y|ied)\b|\bpriced\b"
+PRICE_WORD = r"unit[- ]pric\w*|(?:priced|quoted|charged|billed) (?:per|by the) (?:square foot|linear foot|sf|lf|foot|yard|ton|each|unit)|unit rates?|per[- ](?:square[- ]foot|sf|linear[- ]foot|lf|each|ton|yard) (?:prices?|rates?)|allowances?|(?:add|deduct|bid|price) alternates?|(?:priced|quoted) separately|separate(?:ly)? pric\w+|(?:priced|quoted) as an? (?:option|alternate|separate)"
+PRICE_HERE = r"\b(?:our|this|the) (?:offer|price|proposal|quote|quotation|bid|(?:unit|hourly|daily) (?:price|rate))s?\b|\bincluded?s?\b|\blisted\b|\bshown\b|\bwe (?:also |will |can )?(?:give|provide|offer|quote|price|include|carry|have)\b|\balready\b|\bcarr(?:y|ied)\b|\bpriced\b"
 NOT = r"\b(?:no|not|without|isn't|aren't|won't|don't|doesn't|never|instead of|rather than)\b"
-DOCS = [(r"resum\w+|r\u00e9sum\w+", "resumes", r"resum|r\u00e9sum|\bcv\b"), (r"certificates? of insurance|insurance certificates?|proof of insurance", "certificate of insurance", r"insur"), (r"(?:surety|bonding|bondability) letters?|letters? from our surety", "surety letter", r"suret|bond"),
+DOCS = [(r"resum\w+|r\u00e9sum\w+", "resumes", r"resum|r\u00e9sum|\bcv\b"), (r"certificates? of insurance|insurance certificates?|proof of insurance", "certificate of insurance", r"insur"), (r"(?:surety|bonding|bondability) letters?|letters? from our surety", "surety letter", r"suret|(?:bond\w*|capacity).{0,20}letter|letter.{0,20}bond"),
         (r"letters? of (?:commitment|intent)|commitment letters?|teaming agreements?|subcontract(?:or)? agreements?", "commitment letter", r"commit|intent|teaming|agreement"), (r"(?:product )?data sheets?|cut ?sheets?|product data|catalog\w*", "product data", r"data|cut ?sheet|catalog|product|spec"),
         (r"(?:site )?safety plan|accident prevention plan", "safety plan", r"safety|accident|\bapp\b"), (r"quality control plan|QC plan", "quality control plan", r"quality|\bqc"), (r"(?:gantt|bar|schedule) chart|(?:detailed |project |cpm )?schedule", "schedule", r"sched|gantt|cpm"),
-        (r"cop(?:y|ies) of (?:our |the )?[\w' ]{0,30}licen[cs]es?|licen[cs]e cop(?:y|ies)", "license", r"licen"), (r"photos?|photographs?", "photos", r"photo|picture|image"), (r"reference (?:list|sheet|letters?)", "reference list", r"refer"), (r"organi[sz]ation(?:al)? chart|org chart", "organization chart", r"org"),
+        (r"cop(?:y|ies) of (?:our |the )?[\w' ]{0,30}licen[cs]es?|licen[cs]e cop(?:y|ies)", "license", r"licen"), (r"photos?|photographs?", "photos", r"photo|picture|image"), (r"reference letters?|letters? of (?:reference|recommendation)", "reference letters", r"refer\w* letter|letter\w* of re|recommend"), (r"reference (?:list|sheet)", "reference list", r"refer"), (r"organi[sz]ation(?:al)? chart|org chart", "organization chart", r"org"),
         (r"warrant(?:y|ies) (?:sample|form|certificate)s?|sample warrant(?:y|ies)", "warranty", r"warrant"), (r"(?:shop )?drawings?|sketch\w*|floor plan", "drawings", r"draw|sketch|plan"), (r"price (?:breakdown|backup|worksheet)", "price breakdown", r"price|cost|estimat"),
         (r"certifications?(?: letters?)?|certificates?", "certificate", r"certif|sdvosb|hubzone|wosb|8\(?a")]
 ATTACH = re.compile(r"\b(?:(?:is|are|see|we(?: have)?|find|please find)\s+(?:the |our |an? )?(?:attach\w*|enclos\w*)|(?:attached|enclosed)\b(?! to| with (?:screws|fasteners|adhesive)|ly)|as (?:attached|enclosed)|included (?:with|in) (?:this|our|the) (?:offer|proposal|quote|package|submission)|see (?:attachment|appendix|exhibit|tab)\b|in (?:appendix|attachment|exhibit|tab) [A-Z0-9])", re.I)
@@ -109,7 +109,7 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
     for k in own:
         for s in S[k]:
             t = MECH.sub(" ", s)
-            if ATTACH.search(t) and not re.search(NOT + r"[^.]{0,30}\b(?:attach|enclos|includ)", t, re.I) and not re.search(r"\btable\b|\bitemized\b|\bschedule (?:above|below)\b|wage determination", t, re.I):
+            if ATTACH.search(t) and not re.search(NOT + r"[^.]{0,30}\b(?:attach|enclos|includ)", t, re.I) and not re.search(r"\btable\b|\bitemized\b|\bschedule (?:above|below)\b|wage determination|(?:attached|enclosed)(?: to| with| in)? (?:the )?(?:solicitation|notice)|attached (?:inside|on|at|near|above|below|after)\b", t, re.I):
                 for pat, nm, look in DOCS:
                     m = re.search(r"\b(?:" + pat + r")", t, re.I)
                     if not m: continue
@@ -117,8 +117,11 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
                     if not re.search(look, there, re.I) and not (nm in ("reference list",) and key_of("past_performance")) :
                         add("missing", "file", (k, nm), f"This says the {nm} {'are' if nm.endswith('s') else 'is'} with the offer, but no such file is in the package. Add the file on the Package tab, or change the sentence.", (title[k], s), ("Package", ", ".join(r["name"].split(" (")[0] for r in R if r.get("in_package")) or "no files yet"), {"tab": "pack"}, work(k))
                     break
-            m = re.search(r"\b(?:signed|executed|countersigned)\b\s+(?:\w+\s+){0,4}?(bond|guarantee|offer|form|SF[\s-]?\d+|letter|agreement|commitment|certificate|acknowledg\w+)", s, re.I) or re.search(r"\b(bond|guarantee|SF[\s-]?\d+|letter|agreement|commitment|acknowledg\w+)s?\b[^.;]{0,30}\b(?:is|are|has been|have been) (?:signed|executed)", s, re.I)
-            if m and not re.search(r"\bwill\b|\bto be\b|\bonce\b|\bwhen\b|\bbefore\b|\bafter\b|" + NOT, s, re.I):
+                else:                                                                       # any other named paper: "a letter from our bank is attached"
+                    m = re.search(r"\b(?:our|an?|the)\s+((?:[\w'-]+\s+){0,4}?(?:plan|letter|list|form|report|statement|certificate|chart|sample|quote|brochure))\b[^.;]{0,30}\b(?:is|are) (?:attached|enclosed)\b", t, re.I); w = {x for x in re.findall(r"[a-z]{4,}", (m.group(0) if m else "").lower())} - {"attached", "enclosed", "from", "this", "with", "plan", "letter", "list", "form", "report", "statement"}
+                    if m and w and not any(x[:6] in there.lower() for x in w): add("missing", "file", (k, m.group(1).lower()), f"This says the {m.group(1).lower()} is with the offer, but no such file is in the package. Add the file on the Package tab, or change the sentence.", (title[k], s), ("Package", ", ".join(r["name"].split(" (")[0] for r in R if r.get("in_package")) or "no files yet"), {"tab": "pack"}, work(k))
+            m = re.search(r"\b(?:signed|executed|countersigned)\b\s+(?:\w+\s+){0,4}?(bond|guarantee|offer|form|SF[\s-]?\d+|letter|agreement|commitment|certificate|subcontract|contract|lease|acknowledg\w+)", s, re.I) or re.search(r"\b(bond|guarantee|SF[\s-]?\d+|letter|agreement|commitment|acknowledg\w+)s?\b[^.;]{0,30}\b(?:is|are|has been|have been) (?:signed|executed)", s, re.I)
+            if m and not re.search(r"\bwill\b|\bto be\b|\bonce\b|\bwhen\b|\bbefore\b|\bafter\b|\bsince\b|master service|" + NOT, s, re.I):
                 w = m.group(1).lower(); r = next((r for r in R if w[:6] in r["name"].lower()), None)
                 if r and r.get("signed"): continue
                 add("contradiction" if r else "confirm", "signed", (k, w), f"This says the {w} is signed, but " + ("you haven't marked it signed on the Package tab." if r else "nothing here records a signature. Confirm that you hold the signed copy."), (title[k], s), ("Package", r.get("label") or "not marked signed") if r else None, {"tab": "pack"} if r else work(k), work(k))
@@ -129,8 +132,9 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
         for k in own:
             for s in S[k]:
                 m = re.search(r"\b(?:complete|finish|deliver|done|duration)\w*\b[^.\n]{0,45}?\b(?:within|in|of|is|takes?)\s+((?:\d+|" + "|".join(W) + r")\s+(?:calendar )?(week|month)s?)\b", s, re.I)
+                m = m or re.search(r"\b(?:whole|entire|total|overall|full|all)\s+(?:the )?(?:job|project|work|contract|duration|schedule|time)\b[^.\n]{0,30}?\b(?:takes?|lasts?|runs?|is|in|within|requires?|needs?)\s+(?:about )?((?:\d+|" + "|".join(W) + r")\s+(?:calendar )?(week|month|day)s?)\b", s, re.I)
                 if not m or re.search(r"\b(?:early|ahead|review|outage|section|phase|half|wing|floor|roof area)\b", s, re.I): continue
-                d = _days(m.group(1)); slack = 3 if m.group(2).lower() == "week" else 0
+                d = _days(m.group(1)); slack = 3 if m.group(2).lower() == "week" else 0; d = int(re.match(r"\d+", m.group(1)).group(0)) if m.group(2).lower() == "day" and m.group(1)[0].isdigit() else d
                 hi = (d / 30) * 31 if m.group(2).lower() == "month" else d
                 if d and not (d - slack <= dur <= hi + slack): add("contradiction", "dur", (k, d, dur), f"This says {m.group(1)}, but your schedule says {dur} calendar days.", (title[k], s), ("Schedule answer", f"{dur} calendar days"), work(k), work("schedule", "duration"))
 
@@ -143,7 +147,9 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
 
     # ---- 6. warranty shorter than required, and 7. sizes or grades the solicitation gives differently
     KW = r"(manufacturer|workmanship|labor|installer|contractor|material|roof(?:ing)? system|parts|compressor)"
-    def warr(t): return {((re.search(KW, m.group(0), re.I) or [""])[0].lower(), W.get(m.group(1).lower()) or int(m.group(1))): m.group(0) for m in re.finditer(r"\b(\d{1,2}|" + "|".join(W) + r")[- ]?(?:\(\d+\)[- ]?)?years?\b[^.;]{0,45}?\bwarrant\w+", t, re.I) if m.group(1).isdigit() or m.group(1).lower() in W}
+    def warr(t):
+        t = re.sub(r"\b(12|24|36|60)[- ]months?\b", lambda m: f"{int(m.group(1)) // 12}-year", t, flags=re.I)
+        t = re.sub(r"\b((?:\w+['\u2019]?s? )?warrant\w+)\s+(?:lasts?|runs?|is|of|for)\s+(?:for )?(\w+[- ]years?)\b", r"\2 \1", t, flags=re.I); return {((re.search(KW, m.group(0), re.I) or [""])[0].lower(), W.get(m.group(1).lower()) or int(m.group(1))): m.group(0) for m in re.finditer(r"\b(\d{1,2}|" + "|".join(W) + r")[- ]?(?:\(\d+\)[- ]?)?years?\b[^.;]{0,45}?\bwarrant\w+", t, re.I) if m.group(1).isdigit() or m.group(1).lower() in W}
     nw = warr(notice)
     for k in own:
         for s in S[k]:
@@ -158,14 +164,44 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
                 if w.lower() in SKIP or w.lower() in _FIL or w.lower() in ("and", "the", "with", "for"): continue
                 o.setdefault((m.group(2).lower().replace("ampere", "amp").replace("ga", "gauge") if m.group(2).lower() in ("ga", "ampere") else m.group(2).lower(), _stem(w.lower())), {}).setdefault(float(m.group(1).replace(",", "")), m.group(0).strip())
         return o
-    ns = sizes(notice)
+    ns = sizes(notice); done = set(); alone = {}                                        # a size the solicitation gives only one value for
+    for m in re.finditer(r"(\d[\d,]*(?:\.\d+)?)[- ]?(mil|gauge|amp|volt|ton)s?\b", notice, re.I): alone.setdefault(m.group(2).lower(), {}).setdefault(float(m.group(1).replace(",", "")), m.group(0))
     for k in own:
-        if base[k] in ("cover", "quote_letter", "overview"): continue                     # these describe the company and its earlier jobs
+        if base[k] in ("cover", "overview") or (base[k] == "quote_letter" and key_of("technical")): continue   # these describe the company and its earlier jobs
         for s in S[k]:
+            if re.search(r"\b(?:we|crew|company)\b[^.]{0,25}\b(?:replaced|installed|completed|finished|renovated|have (?:done|installed|replaced))\b", s, re.I): continue   # an earlier job
             for (u, noun), vals in sizes(s).items():
                 for v, q in vals.items():
                     want = ns.get((u, noun))
-                    if want and v not in want: add("confirm", "size", (u, noun, v), f"You say \u201c{q}\u201d. The solicitation says \u201c{next(iter(want.values()))}\u201d. Fix one, or confirm that this is something different.", (title[k], s), ("Solicitation", next(iter(want.values()))), work(k))
+                    if want and v not in want: done.add((s, u)); add("confirm", "size", (u, noun, v), f"You say \u201c{q}\u201d. The solicitation says \u201c{next(iter(want.values()))}\u201d. Fix one, or confirm that this is something different.", (title[k], s), ("Solicitation", next(iter(want.values()))), work(k))
+            for m in re.finditer(r"(\d[\d,]*(?:\.\d+)?)[- ]?(mil|gauge|amp|volt|ton)s?\b", s, re.I):
+                u, v = m.group(2).lower(), float(m.group(1).replace(",", "")); w = alone.get(u) or {}
+                if len(w) == 1 and v not in w and (s, u) not in done and re.search(r"\bnew\b|replacement|furnish|install|provide", s, re.I) and not re.search(r"temporar|existing|crane|rent|\bold\b|remov|generator|hoist|jack|truck|dumpster|feeder|control|refrigerant|receptacle|outlet|disconnect|circuit|meter|panelboard|lighting", s, re.I):
+                    q = next(iter(w.values())); add("confirm", "size1", (u, v, s[:40]), f"You say \u201c{m.group(0)}\u201d. The only size of that kind in the solicitation is \u201c{q}\u201d. Fix one, or confirm that this is something different.", (title[k], s), ("Solicitation", q), work(k))
+    MEM = r"\b(TPO|PVC|EPDM|modified bitumen|built-up|standing seam)\b"; nm_ = {x.lower() for x in re.findall(MEM, notice, re.I)}
+    NUM = lambda x: int(x.replace(",", "")) if x[0].isdigit() else W.get(x.lower()); CNT = r"\b(\d[\d,]*|" + "|".join(W) + r")\s+(?:new |existing |interior |exterior |roof |hollow metal |wood |replacement )?(doors|drains|windows|units|boilers|pumps|pads|panels|fixtures|curbs|hatches|offices|restrooms|square feet)\b"
+    nc = {}
+    for m in re.finditer(CNT, notice, re.I):
+        if NUM(m.group(1)): nc.setdefault(m.group(2).lower(), {}).setdefault(NUM(m.group(1)), m.group(0))
+    for k in own:
+        if base[k] in ("cover", "overview") or (base[k] == "quote_letter" and key_of("technical")): continue
+        for s in S[k]:
+            if not re.search(r"\bnew\b|install|hang|replace|remove|furnish|provide|demolish|renovate", s, re.I): continue
+            for x in re.findall(MEM, s, re.I):
+                if nm_ and x.lower() not in nm_ and re.search(r"\bnew\b|install|membrane is|furnish", s, re.I): add("confirm", "mem", (x.lower(),), f"You say {x}. The solicitation names {', '.join(sorted({m_ for m_ in re.findall(MEM, notice, re.I)}))}. Fix it, or confirm that the buyer allows it.", (title[k], s), ("Solicitation", next((q for q in re.split(r"(?<=[.])\s+", notice) if re.search(MEM, q, re.I)), "")), work(k))
+            if re.search(r"\b(?:each|every|per|about|sections?|a day|daily|at a time|first|phase|half|wing|earlier|same day|test)\b", s, re.I): continue
+            for m in re.finditer(CNT, s, re.I):
+                v, w = NUM(m.group(1)), nc.get(m.group(2).lower()) or {}
+                if v and len(w) == 1 and v not in w: q = next(iter(w.values())); add("confirm", "count", (m.group(2).lower(), v), f"You say \u201c{m.group(0)}\u201d. The solicitation says \u201c{q}\u201d. Fix one, or confirm that this is something different.", (title[k], s), ("Solicitation", q), work(k))
+
+    # ---- 7b. people: who runs the site, and how many work for you
+    sup, emp = A.get("super_name", ""), re.sub(r"\D", "", A.get("employees", "")[:6])
+    for k in own:
+        for s in S[k]:
+            m = re.search(r"\b(?:[Ss]uperintendent|[Pp]roject [Mm]anager),?\s+(?:is |will be )?([A-Z][a-z]+ [A-Z][a-z]+)\b", s); who = sup if m and m.group(0)[0] in "sS" else A.get("pm_name", "")
+            if m and who and _norm(m.group(1)) not in _norm(who): add("contradiction", "who", (m.group(1),), f"This names {m.group(1)}. Your answer names {_cut(who, 50)}.", (title[k], s), ("Your answer", who), work(k), work("staffing", "super_name" if m.group(0)[0] in "sS" else "pm_name"))
+            m = re.search(r"\b(\d{1,4})\b[^.]{0,20}\b(?:our (?:own )?(?:employees|people|workers)|of our)\b|\bour (\d{1,4}) (?:employees|people|workers)", s, re.I)
+            if m and emp and int(m.group(1) or m.group(2)) > int(emp): add("confirm", "emp", (m.group(0),), f"This counts {m.group(1) or m.group(2)} of your own people. Your answer says you employ {emp}.", (title[k], s), ("Your answer", f"{emp} employees"), work(k), work("overview", "employees"))
 
     # ---- 8. price lines on their own, and against the schedule the solicitation gives
     items = {}
@@ -175,6 +211,8 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
         elif l["price"] < 0 and not re.search(r"credit|deduct|alternate", l["desc"], re.I): add("confirm", "neg", (l["n"], l["price"]), f"{lab} is a negative price. Confirm it's a credit.", ("Price lines", l["desc"]), None, PRICE_GO)
         if l["qty"] == 0: add("contradiction", "qty0", (l["n"], l["desc"]), f"{lab} has a quantity of zero, so it adds nothing to the total.", ("Price lines", l["desc"]), None, PRICE_GO)
         if l["unit"] in ("LS", "LOT", "JOB", "L.S.", "LUMP SUM") and l["qty"] not in (None, 1.0) and l["qty"]: add("confirm", "lsqty", (l["n"], l["qty"]), f"{lab} is a lump sum with a quantity of {l['qty']:g}, so the price is multiplied. Confirm that's what you mean.", ("Price lines", f"{l['qty']:g} {l['unit']} x {price_str(l['price'] or 0)}"), None, PRICE_GO)
+        dn = _norm(l["desc"])
+        if dn and any(_norm(x["desc"]) == dn and x["n"] < l["n"] for x in L): add("confirm", "same", (dn[:60],), f"{lab} has the same description as an earlier line. Confirm it isn't priced twice.", ("Price lines", l["desc"]), None, PRICE_GO)
         if l["item"]:
             if l["item"] in items: add("contradiction", "dup", (l["item"],), f"Item number {l['item']} is used twice in your price lines.", ("Price lines", items[l["item"]]), ("Price lines", l["desc"]), PRICE_GO)
             items.setdefault(l["item"], l["desc"])
@@ -199,12 +237,12 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
     uei, cage = str(cd.get("uei") or "").upper(), str(cd.get("cage") or cd.get("cage_code") or "").upper(); sol = re.sub(r"\W", "", str(prop.get("_sol") or "")).upper(); co = " ".join(str(cd.get("name") or "").split())
     for s_ in secs:
         k = s_["key"]; b = MARK.sub(" ", s_.get("body") or "")
-        for m in re.finditer(r"\bUEI:?\s+([A-Z0-9]{12})\b", b):
+        for m in re.finditer(r"\bUEI(?: number)?:?\s+(?:is\s+)?([A-Z0-9]{12})\b", b):
             if uei and m.group(1) != uei: add("contradiction", "uei", (m.group(1),), f"This gives UEI {m.group(1)}. Your company profile has {uei}.", (title[k], m.group(0)), ("Company profile", uei), work(k), {"view": "company"})
-        for m in re.finditer(r"\bCAGE(?: code)?:?\s+([A-Z0-9]{5})\b", b):
+        for m in re.finditer(r"\bCAGE(?: [Cc]ode)?:?\s+(?:is\s+)?([A-Z0-9]{5})\b", b):
             if cage and m.group(1) != cage: add("contradiction", "cage", (m.group(1),), f"This gives CAGE code {m.group(1)}. Your company profile has {cage}.", (title[k], m.group(0)), ("Company profile", cage), work(k), {"view": "company"})
         if base[k] == "past_performance" or not sol: continue
-        for m in re.finditer(r"\b(?:solicitation|IFB|RFP|RFQ|notice)\s*(?:no\.?|number|#)?\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{6,24})\b", b):
+        for m in re.finditer(r"\b(?:[Ss]olicitation|SOLICITATION|IFB|RFP|RFQ|[Nn]otice)\s*(?:[Nn][Oo]\.?|[Nn]umber|#)?\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{6,24})\b", b):
             n = re.sub(r"\W", "", m.group(1)).upper()
             if re.search(r"\d", n) and n != sol and n not in re.sub(r"\W", "", notice).upper(): add("contradiction", "sol", (n,), f"This names solicitation {m.group(1)}, but this proposal is for {prop.get('_sol')}. It may be left over from another offer.", (title[k], m.group(0)), ("Solicitation", str(prop.get("_sol"))), work(k))
     if co:
@@ -223,12 +261,18 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
                 m = re.search(off, s, re.I)
                 if m and not re.search(NOT, s, re.I) and not re.search(r"watertight|dry|secure|clean|lock|barricad|storm|weather|rain", s, re.I): add("confirm", "hours", (s,), f"You plan work outside the hours the solicitation gives ({m.group(0).lower()}). Confirm the buyer allows it, or change the plan.", (title[k], s), ("Solicitation", lim.group(0).strip()), work(k))
 
+    # ---- 10b. a condition of the contractor's own, which can get an offer rejected
+    for k in own:
+        for s in S[k]:
+            m = re.search(r"\b(?:do(?:es)? not|don't|cannot|can't|won't|will not) (?:accept|agree to)\b[^.;]{0,60}|\b(?:take|takes|taking) exceptions?\b[^.;]{0,60}|\b(?:price|offer|quote|bid|proposal) (?:excludes?|does not include|doesn't include)\b[^.;]{0,60}|\brequires? (?:an? )?(?:\d+\s?(?:%|percent) )?(?:deposit|down payment|payment up front|advance payment)\b[^.;]{0,40}|\b(?:subject to|conditioned on|contingent (?:up)?on)\b[^.;]{0,60}", s, re.I)
+            if m and not re.search(r"\b(?:no|without|zero) (?:exceptions?|exclusions?)\b|substitut|deliver", s, re.I): add("confirm", "cond", (m.group(0)[:40],), f"\u201c{_cut(m.group(0), 80)}\u201d puts a condition on your offer. Some buyers reject an offer that changes their terms. Ask before the question deadline, take it out, or confirm that you mean it.", (title[k], s), None, work(k))
+
     # ---- 11. a date or an approval the plan can't rest on
     due = str(prop.get("due_date") or "")[:10]
     from datetime import date
     for k in own:
         for s in S[k]:
-            m = re.search(r"\b(?:start|begin|mobilize|commence)\w*\b[^.]{0,30}?\b(?:on|by|the week of)\s+(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2}),?\s+(\d{4})", s, re.I)
+            m = re.search(r"\b(?:start|begin|mobilize|commence)\w*\b[^.]{0,30}?\b(?:(?:on|by|the week of)\s+)?(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2}),?\s+(\d{4})", s, re.I)
             if m and due:
                 try: d = date(int(m.group(3)), "january february march april may june july august september october november december".split().index(m.group(1).lower()) + 1, int(m.group(2))).isoformat()
                 except ValueError: d = ""
@@ -261,11 +305,21 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
             many = bool(re.search(r"\b(?:both|all|every|each|always|never)\b", s, re.I)); hit = [(c.search(s).group(0), p) for c, p in ((re.compile(c, re.I), p) for c, p in CLAIM) if c.search(s)]
             for q, p in hit:
                 n = sum(bool(re.search(p, x, re.I)) for x in one)
-                if (many and one and n < min(len(one), 2)) or (not many and n == 0): add("confirm", "record", (s, q), f"Your letter says \u201c{q}\u201d" + (f" about more than one job, but {'only one of' if n else 'none of'} the project records you chose says{'s' if False else ''} so." if many and one else ", but no project record in this proposal says so.") + " Confirm it's true and you can back it up, or change it.", (title[k], s), ("Past projects", "; ".join(_cut(p_.get("outcome") or "no outcome recorded", 90) for p_ in (pps or [])[:3]) or "no project records chosen"), work(k, "why_us"), work("past_performance") if key_of("past_performance") else {"view": "library"})
+                if (many and one and n < (len(one) if re.search(r"\b(?:all|every|each|always|never)\b", s, re.I) else min(len(one), 2))) or (not many and n == 0): add("confirm", "record", (s, q), f"Your letter says \u201c{q}\u201d" + (f" about more than one job, but {'only ' + str(n) + ' of' if n else 'none of'} the project records you chose says{'s' if False else ''} so." if many and one else ", but no project record in this proposal says so.") + " Confirm it's true and you can back it up, or change it.", (title[k], s), ("Past projects", "; ".join(_cut(p_.get("outcome") or "no outcome recorded", 90) for p_ in (pps or [])[:3]) or "no project records chosen"), work(k, "why_us"), work("past_performance") if key_of("past_performance") else {"view": "library"})
 
     # ---- 14. price against the bonding the proposal states
     cap = float(cd.get("bonding_capacity") or 0)
     if total and cap and total > cap and re.search(r"\b(?:bid|performance|payment) (?:bond|guarantee)", notice, re.I): add("contradiction", "bond", (total, cap), f"Your price is {price_str(total)}, but your profile says you can bond {price_str(cap)} on one project.", ("Price Proposal", price_str(total)), ("Company profile", price_str(cap)), PRICE_GO, {"view": "company"})
+
+    # ---- 14b. the answers against what the contractor said controls among the buyer's documents
+    C = prop.get("_controls") or {}; ival = lambda k: int(re.match(r"\d+", C[k]["value"]).group(0)) if k in C and re.match(r"\d+", C[k]["value"]) else None
+    p_, v_ = ival("pop"), ival("validity")
+    if p_ and dur and dur > p_: add("contradiction", "ctlpop", (dur, p_), f"Your schedule takes {dur} calendar days. {C['pop']['label']} allows {p_}, and you said it controls.", ("Schedule answer", f"{dur} calendar days"), (C["pop"]["label"], C["pop"]["value"]), work("schedule", "duration"))
+    if v_ and A.get("validity_days", "").isdigit() and int(A["validity_days"]) < v_: add("contradiction", "ctlval", (A["validity_days"], v_), f"Your offer is good for {A['validity_days']} days. {C['validity']['label']} asks for {v_}, and you said it controls.", ("Your answer", f"{A['validity_days']} days"), (C["validity"]["label"], C["validity"]["value"]), work("cover" if key_of("cover") else "quote_letter", "validity_days"))
+    if "bid_deadline" in C and due:
+        m = re.search(r"([A-Z][a-z]{2}) (\d{1,2}), (\d{4})", C["bid_deadline"]["value"]); from datetime import datetime as _dt
+        d_ = _dt.strptime(m.group(0), "%b %d, %Y").date().isoformat() if m else ""
+        if d_ and d_ != due: add("confirm", "ctldue", (d_, due), f"{C['bid_deadline']['label']} says offers are due {C['bid_deadline']['value']}, and you said it controls. ConstructBid still shows {due}. Change the date on the opportunity so your reminders follow it.", (C["bid_deadline"]["label"], C["bid_deadline"]["value"]), ("Deadline shown", due), {"tab": "req", "opp_docs": True})
 
     # ---- 15. worth a look, never blocks
     nd = {}
@@ -276,9 +330,9 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
         lo, hi = min(nd), max(nd); add("advisory", "notice", (lo, hi), f"One place gives {lo} days' notice and another gives {hi}. Pick one.", nd[lo][:2], nd[hi][:2], work(nd[lo][2]), work(nd[hi][2]))
     st = next(((title[k], s, k) for k in own for s in S[k] if re.search(r"superintendent[^.]{0,40}on site at all times", s, re.I)), None); sh = next(((title[k], s) for k in own for s in S[k] if re.search(r"\b(?:evening|night|second|two) shifts?\b", s, re.I)), None)
     if st and sh and not re.search(r"\band\b|;|,", A.get("super_name", "")): add("advisory", "shift", (sh[1],), "You promise a superintendent on site at all times and also plan a second shift. Say who covers it.", st[:2], sh, work(st[2]))
-    for i in ("signature", "pages"): pass
-    ok = set((prop.get("acks") or {}).get("checked") or [])
-    return [f for f in out if f["id"] not in ok]
+    ok = set((prop.get("acks") or {}).get("checked") or []); why = (prop.get("acks") or {}).get("reasons") or {}
+    for f in out: f["reason"] = why.get(f["id"]) or ""; f["answered"] = f["id"] in ok and (f["kind"] not in NEEDS_REASON or len(f["reason"].strip()) >= 8)
+    return out
 
 
 def cannot_check(rows=(), docs=()):

@@ -1,5 +1,6 @@
 """Dec 24 development cycle: proposals, past performance, field reports and projects, notifications.
 Every route is scoped to the signed-in company; nothing reads or writes another company's rows."""
+from types import SimpleNamespace
 import re, uuid, json, hashlib
 from datetime import datetime, date
 from typing import Optional
@@ -180,7 +181,7 @@ def _tracked(se, p, o, rv):
 def _readiness(se, pd, req, cd, o, company_id, changes=None, elig=None):
     from app import routes_attach as RA
     cf, unread = RA.open_conflicts(se, company_id, o.id)
-    pd = {**pd, "due_date": o.due_date, "_docs": _doc_meta(se, company_id), "_changes": changes or [], "_doc_conflicts": cf, "_doc_unread": unread, "_elig": elig}
+    pd = {**pd, "due_date": o.due_date, "_docs": _doc_meta(se, company_id), "_changes": changes or [], "_doc_conflicts": cf, "_doc_unread": unread, "_elig": elig, "_sol": o.sam_sol_number or "", "_pps": _picks_ctx(se, company_id, pd.get("picks"))["past_performance"], "_sheets": _price_sheets(se, SimpleNamespace(opportunity_id=o.id), company_id), "_controls": RA.controls(se, company_id, o.id)}
     return G.readiness(pd, req, cd, _facts_text(se, company_id) + " " + _price_facts(pd), notice_text=o.description_text or o.scope or "")
 
 
@@ -318,6 +319,10 @@ def prop_get(pid: str, request: Request):
                "snippets": [{"id": s.id, "title": s.title, "category": s.category} for s in se.query(ContentSnippet).filter(ContentSnippet.company_id == u["company_id"]).all()]}
         out["req"] = rv["req"]
         out["guidance"] = {s_["key"]: G.guidance(s_["key"], rv["req"], cd, out["answers"], _picks_ctx(se, u["company_id"], p.picks), lib, s_.get("title", ""), out["sections"]) for s_ in out["sections"]}
+        from app import inputs as IN
+        from app.database import CompanySetting
+        cs_ = se.query(CompanySetting).filter(CompanySetting.company_id == u["company_id"]).first()
+        IN.place(out["guidance"], out["sections"], rv["req"], out["answers"], {**((cs_.proposal_defaults if cs_ else None) or {}), **({"uei": 1} if cd.get("uei") else {}), **({"cage": 1} if cd.get("cage_code") else {})}); out["boxes"] = IN.counts(out["guidance"], out["sections"], out["answers"])
         out["targets"] = {i["id"]: t for i in rv["req"]["items"] for t in [G.target(i, out["sections"])] if t}
         out["price_sheets"] = _price_sheets(se, p, u["company_id"])
         out["prior"] = _prior_answers(se, p, u["company_id"])
@@ -430,7 +435,7 @@ def prop_save(pid: str, d: PropSave, request: Request):
         if d.title is not None: p.title = _clip(d.title, 200) or p.title
         if d.forms is not None: p.forms = [{"name": _clip(f.get("name"), 200), "have": bool(f.get("have")), "note": _clip(f.get("note"), 300)} for f in d.forms[:40] if f.get("name")]
         if d.acks is not None: p.acks = {"amendments": [_clip(a, 6) for a in (d.acks.get("amendments") or [])][:40], "attachments_read": bool(d.acks.get("attachments_read")),
-                                            "checked": [_clip(a, 40) for a in (d.acks.get("checked") or [])][:60], "eligibility": _elig_acks(d.acks.get("eligibility"), (p.acks or {}).get("eligibility") or {})}
+                                            "checked": [_clip(a, 40) for a in (d.acks.get("checked") or [])][:60], "reasons": {_clip(k, 40): _clip(v, 200) for k, v in list((d.acks.get("reasons") or {}).items())[:60] if str(v or "").strip()}, "eligibility": _elig_acks(d.acks.get("eligibility"), (p.acks or {}).get("eligibility") or {})}
         if d.picks is not None: p.picks = {"past_performance": [_clip(a, 20) for a in (d.picks.get("past_performance") or [])][:20], "snippets": [_clip(a, 20) for a in (d.picks.get("snippets") or [])][:40]}
         if d.answers is not None:
             p.answers = {re.sub(r"[^a-z0-9_]", "", str(k))[:40]: _clip(v, 6000) for k, v in list(d.answers.items())[:80] if str(k).strip()}

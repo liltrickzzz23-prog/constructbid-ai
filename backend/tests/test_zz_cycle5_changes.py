@@ -99,7 +99,7 @@ def test_planned_delivery_is_never_reported_as_sent():
     R = lambda g: next(r for r in g["pack"]["rows"] if r["id"] == bg); man = lambda: zipfile.ZipFile(io.BytesIO(client.get(f"/api/proposals/{pid}/package.zip", headers=h).content)).read("Read first - package contents.txt").decode()
     g = put(h, pid, package={bg: {"status": "separate"}}); assert not R(g)["planned"] and R(g)["next"] == ["Say how and when you will send it"]
     g = put(h, pid, package={bg: {"status": "separate", "method": "courier", "by": (T + timedelta(days=5)).isoformat()}}); r = R(g)
-    assert r["planned"] and not r["settled"] and not r["facts"]["delivered"] and len(grp(g, "deliveries")) == 1 and next(s for s in g["pack"]["stages"] if s["id"] == "external")["done"] is False
+    assert r["planned"] and not r["settled"] and not r["facts"]["delivered"] and len(grp(g, "deliveries")) == 1 and next(s for s in g["pack"]["stages"] if s["id"] == "ready")["done"] is False
     t = man(); assert "PLANNED TO GO SEPARATELY, NOT CONFIRMED AS SENT" in t and "SENT SEPARATELY" not in t
     g = put(h, pid, package={bg: {"status": "delivered", "method": "courier", "sent_on": (T + timedelta(days=2)).isoformat()}}); assert R(g)["state"] == "separate"                       # a future date isn't a delivery
     g = put(h, pid, package={bg: {"status": "delivered", "method": "courier", "sent_on": T.isoformat(), "ref": "1Z999"}}); assert R(g)["settled"] and R(g)["standing"] == "dispatched" and not R(g)["facts"]["delivered"] and "1Z999" in man() and "Receipt is not confirmed" in man() and len(grp(g, "deliveries")) == 1

@@ -10,7 +10,7 @@
    "https://et.usembassy.gov/wp-content/uploads/sites/190/2025/05/Solicitation-Number-19ET1025Q0002-DCMR-Roof-Replacement.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -23,7 +23,7 @@
    "https://ng.usembassy.gov/wp-content/uploads/sites/43/2025/08/South-CAC-Roof-Repairs_Solicitation.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -36,7 +36,7 @@
    "https://ke.usembassy.gov/wp-content/uploads/sites/5/2025/06/SOLICITATION-DOCUMENT.pdf"
   ],
   "use": "development",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -49,7 +49,7 @@
    "https://ke.usembassy.gov/wp-content/uploads/sites/5/2025/05/SF-1442-003.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "federal solicitation, copy on a contractor's website",
@@ -62,7 +62,7 @@
    "https://dominguezdesign-build.com/wp-content/uploads/2025/12/36C25626R0012-SOLICITATION-PC-BLUE.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "federal solicitation, copy on a contractor's website",
@@ -75,7 +75,7 @@
    "https://dominguezdesign-build.com/wp-content/uploads/2025/03/36C24725R0071-Solicitation.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "federal solicitation, copy on a contractor's website",
@@ -88,7 +88,7 @@
    "http://www.mdm-construction.com/wp-content/uploads/S0236C26325B0011.pdf"
   ],
   "use": "development",
-  "collected": false
+  "collected": true
  },
  {
   "source": "federal solicitation, copy on a contractor's website",
@@ -101,7 +101,7 @@
    "https://dominguezdesign-build.com/wp-content/uploads/2025/09/Solicitation___FA481925B0002.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "federal solicitation, copy on a contractor's website",
@@ -114,7 +114,7 @@
    "https://imlive.s3.amazonaws.com/Federal%20Government/ID280100027781881879215526625596770395454/Sol_140P6219Q0057.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -127,7 +127,7 @@
    "https://www.cityofmobile.org/bids_files/PD-041-25_PD-041-25MPDHQHVACREPLACEMENTRFP.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -140,7 +140,7 @@
    "https://cms.tacoma.gov/purchasing/formalbids/PW25-0178F.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -153,7 +153,7 @@
    "https://evp.nc.gov/_entity/annotation/c40971a9-c693-f011-b4cc-001dd8084fd9/api"
   ],
   "use": "development",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -166,7 +166,7 @@
    "https://rsu.edu/wp-content/uploads/2025/01/RFB-2425-16-HS-HVAC-Replacement.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -179,7 +179,7 @@
    "https://webapp1.sanantonio.gov/RFPFiles/IFB_5839_202505090116150.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -192,7 +192,7 @@
    "https://bid.oregonstate.edu/opportunity/viewFile/49225/Burt%20Hall%20CRC%20System%20Replacement%20CMGC-%20RFP%202025-017637%20Final.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -206,7 +206,7 @@
    "https://bid.oregonstate.edu/opportunity/viewFile/49117/ITB%202025-016603%20Skoro%20House%20Improvements%20Const%20Srvcs%20Add%201.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -220,7 +220,7 @@
    "https://bid.oregonstate.edu/opportunity/viewFile/49555/RFP%202026-019779%20MU%20Lanes%20and%20Games%20Restroom%20Rnwl%20Add%202.pdf"
   ],
   "use": "development",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -233,7 +233,7 @@
    "https://ol-portal-10.chemeketa.edu/media/content-assets/documents/pdf/community-and-partners/procurement/bids/2510-CMGC-Building-7-Renovation-Add-1---Combined.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -246,7 +246,7 @@
    "https://www.kckcc.edu/files/docs/financial-services/rfp/2025/kckcc-rfp-25-012-admin-office-restroom-remodel.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -259,7 +259,7 @@
    "https://purchasing.uky.edu/sites/default/files/2025-05/cck-2590.50-1-25add4_0.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -272,7 +272,7 @@
    "https://columbuslibrary.org/wp-content/uploads/2025/02/CML-25-004-South-High-Branch-Roof-Replacement-ITB-FINAL.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -285,7 +285,7 @@
    "https://wincoil.gov/images/25B-2450_JJC_Upper_Roof_Replacment.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -298,7 +298,7 @@
    "https://www.mendocinocounty.gov/home/showpublisheddocument/72217/638864335075200000"
   ],
   "use": "development",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -311,7 +311,7 @@
    "https://bidopportunities.iowa.gov/Home/GetBidOpportunityDocument/93030d63-42d7-404d-ab8a-7e780fcaf75b"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -324,7 +324,7 @@
    "https://bidcondocs.delaware.gov/OMB/OMB-MC1002000963-specs.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -337,7 +337,7 @@
    "https://oa.mo.gov/sites/default/files/bid-opportunities/_X2405-01%20Final%20Bid%20Specs.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -350,7 +350,7 @@
    "https://oa.mo.gov/sites/default/files/bid-opportunities/_C2402-01%20Final%20Bid%20Specs.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -363,7 +363,7 @@
    "https://bidcondocs.delaware.gov/OMB/OMB-MC3804000140-rfp.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -376,7 +376,7 @@
    "https://wiltonmanors.gov/DocumentCenter/View/9548"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -389,7 +389,7 @@
    "https://newtools.cira.state.tx.us/upload/page/10053/IFB 2025-329 ELECTRICAL INSTALLATION.pdf"
   ],
   "use": "development",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -402,7 +402,7 @@
    "https://www.cityofmobile.gov/bids_files/PD-003-25_PD-003-25ADDENDUMNO.2.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -415,7 +415,7 @@
    "https://hebronct.com/bids/bid-2025-10-final"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -496,7 +496,7 @@
    "https://www.dallascounty.org/Assets/uploads/docs/purchasing/Annual-Quotes-Bids-RFPs/IFB-RFP-RFQ/2025/Bid%20Packet%202025-051-7076.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -509,7 +509,7 @@
    "https://www.clevelandohio.gov/sites/clevelandohio/files/fin/dps/bid/140-25_Addendum1.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -522,7 +522,7 @@
    "https://www.ogdencity.gov/DocumentCenter/View/34871/Addendum-1"
   ],
   "use": "development",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -535,7 +535,7 @@
    "https://webapp1.sanantonio.gov/RFPFiles/IFB_5921_202507250419460.pdf"
   ],
   "use": "test",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -548,7 +548,7 @@
    "https://www.nelsoncounty-va.gov/wp-content/uploads/2025/09/Attachment-A-Bid-Form-1.pdf"
   ],
   "use": "development",
-  "collected": false
+  "collected": true
  },
  {
   "source": "agency website",
@@ -561,6 +561,162 @@
    "https://willcounty.gov/County-Offices/Administration/Purchasing/Current-Bids/FileId/108788"
   ],
   "use": "development",
-  "collected": false
+  "collected": true
+ },
+ {
+  "source": "agency website",
+  "notice": "fresh-iowa-gym",
+  "trade": "roofing",
+  "agency": "State of Iowa",
+  "title": "ISD high school gym roof, RFB945700-01",
+  "posted": "2025-03-26",
+  "urls": [
+   "https://bidopportunities.iowa.gov/Home/GetBidOpportunityDocument/500718ec-82d7-400f-a97d-f03ec6d186f0"
+  ],
+  "use": "fresh test, collected after the reader was improved"
+ },
+ {
+  "source": "agency website",
+  "notice": "fresh-iowa-terrace",
+  "trade": "roofing",
+  "agency": "State of Iowa",
+  "title": "Terrace Hill carriage house roof",
+  "posted": "2025-02-13",
+  "urls": [
+   "https://bidopportunities.iowa.gov/Home/GetBidOpportunityDocument/a6465b0e-2879-4134-aaa2-b96c813a1b67"
+  ],
+  "use": "fresh test, collected after the reader was improved"
+ },
+ {
+  "source": "agency website",
+  "notice": "fresh-osu-weatherford",
+  "trade": "renovation",
+  "agency": "Oregon State University",
+  "title": "Weatherford Hall exterior, RFP 2025-016345",
+  "posted": "2024-08-27",
+  "urls": [
+   "https://bid.oregonstate.edu/opportunity/viewFile/49096/RFP%202025-0016345%20Weatherford%20CMGC%20RFP%20Final.pdf"
+  ],
+  "use": "fresh test, collected after the reader was improved"
+ },
+ {
+  "source": "agency website",
+  "notice": "fresh-osu-lot",
+  "trade": "general",
+  "agency": "Oregon State University",
+  "title": "Jefferson Avenue parking lot, RFP 2026-021254",
+  "posted": "2026-03-01",
+  "urls": [
+   "https://bid.oregonstate.edu/opportunity/viewFile/49651/RFP%202026-021254%20Jefferson%20Ave%20N%20Parking%20Lot%20Imps.pdf"
+  ],
+  "use": "fresh test, collected after the reader was improved"
+ },
+ {
+  "source": "agency website",
+  "notice": "fresh-erie-roof",
+  "trade": "roofing",
+  "agency": "Erie County, NY",
+  "title": "Library roof, notice to bidders",
+  "posted": "2025-11-01",
+  "urls": [
+   "https://www3.erie.gov/dpw/sites/www3.erie.gov.dpw/files/2025-11/2023-812-02-03-notice-to-bidders_updated.pdf"
+  ],
+  "use": "fresh test, collected after the reader was improved"
+ },
+ {
+  "source": "agency website",
+  "notice": "fresh-indy-sealant",
+  "trade": "roofing",
+  "agency": "Indianapolis Public Library",
+  "title": "Atrium sealant, notice to bidders",
+  "posted": "2025-10-20",
+  "urls": [
+   "https://www.indypl.org/uploads/blog/pdfs/2025-Atrium-Sealant_Section-000020-Notice-to-Bidders_2025-10-20_1413.pdf"
+  ],
+  "use": "fresh test, collected after the reader was improved"
+ },
+ {
+  "source": "agency website",
+  "notice": "fresh-delaware-973",
+  "trade": "electrical",
+  "agency": "State of Delaware",
+  "title": "MC1002000973 invitation",
+  "posted": "2025-06-01",
+  "urls": [
+   "https://bidcondocs.delaware.gov/OMB/OMB-MC1002000973-rfp.pdf"
+  ],
+  "use": "fresh test, collected after the reader was improved"
+ },
+ {
+  "source": "agency website",
+  "notice": "fresh-delaware-carvel",
+  "trade": "roofing",
+  "agency": "State of Delaware",
+  "title": "Carvel Building roof, MC3501000111A",
+  "posted": "2026-08-26",
+  "urls": [
+   "https://bidcondocs.delaware.gov/OMB/OMB-MC350100111A- specs.pdf"
+  ],
+  "use": "fresh test, collected after the reader was improved"
+ },
+ {
+  "source": "agency website",
+  "notice": "fresh-stjohns-hvac",
+  "trade": "hvac",
+  "agency": "St. Johns River State College, FL",
+  "title": "HVAC services, ITB-SJR-05-2025R",
+  "posted": "2025-10-01",
+  "urls": [
+   "https://www.sjrstate.edu/bids2025/ITB-SJR-05-2025R.pdf"
+  ],
+  "use": "fresh test, collected after the reader was improved"
+ },
+ {
+  "source": "agency website",
+  "notice": "fresh-oakton-gen",
+  "trade": "electrical",
+  "agency": "Oakton College, IL",
+  "title": "Backup generator addendum 1, 0414-25-08",
+  "posted": "2025-04-25",
+  "urls": [
+   "https://cdp.oakton.edu/_pdfs/procurement/addendum1_-_skokie_backup_power_generator.pdf"
+  ],
+  "use": "fresh test, collected after the reader was improved"
+ },
+ {
+  "source": "agency website",
+  "notice": "fresh-collin-gen",
+  "trade": "electrical",
+  "agency": "Collin County, TX",
+  "title": "Generator replacements, IFB 2025-081",
+  "posted": "2025-05-15",
+  "urls": [
+   "https://eagenda.collincountytx.gov/docs/2025/CC/20250721_3109/58325%5FUpdated%20Pricing%20Table%20Section%2Epdf"
+  ],
+  "use": "fresh test, collected after the reader was improved"
+ },
+ {
+  "source": "agency website",
+  "notice": "fresh-alports-gen",
+  "trade": "electrical",
+  "agency": "Alabama Port Authority",
+  "title": "ITC generator, project 11210",
+  "posted": "2025-02-01",
+  "urls": [
+   "https://www.alports.com/wp-content/uploads/2025/02/11210.5-Specifications-combined.pdf"
+  ],
+  "use": "fresh test, collected after the reader was improved"
+ },
+ {
+  "source": "agency website",
+  "notice": "fresh-stlucie-hvac",
+  "trade": "hvac",
+  "agency": "St. Lucie County Schools, FL",
+  "title": "HVAC mechanical contract, RFP 25-05",
+  "posted": "2025-01-15",
+  "urls": [
+   "https://www.stlucie.k12.fl.us/pdf/open-contracts/HVAC%20Mechanical%20Contract%20-%20RFP%2025-05/RFP%2025-05%20HVAC%20Mechanical.pdf"
+  ],
+  "use": "fresh test, collected after the reader was improved"
  }
 ]

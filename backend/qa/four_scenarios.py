@@ -9,6 +9,8 @@ import os, re, sys, json, time, zipfile
 from demo_proposals import *
 from fixtures_solicitations import ELEC_RFP, ELEC_RFP_TEXT, BOILER_RFP, BOILER_RFP_TEXT, BOILER_AMENDMENT, SROOF_RFP, SROOF_RFP_TEXT, RENO_RFP, RENO_RFP_TEXT, CONFLICT_RFP, CONFLICT_RFP_TEXT
 OUT = sys.argv[2]; ONLY = set((sys.argv[3] if len(sys.argv) > 3 else "1,2,3,4,5,6,7,8").split(",")); RES = {}
+import four_scenarios_data as DATA
+if os.environ.get("ORIGINAL") != "1": DATA.corrected()
 FORM = lambda t: tiny_pdf(t, ["Signature block: fictional"])
 
 
@@ -75,6 +77,11 @@ class S(UI):
         return n
     def finals(self, n, name):
         RES.setdefault(n, {})["eligibility_ticked"] = self.eligibility(); RES[n]["eligibility"] = self.pg.evaluate("() => (PDX().eligibility||[]).map(e=>[e.label,e.state,e.text||e.say||''])"); self.shot(f"{n}-can-you-bid", True)
+        self.tab("review"); self.shot(f"{n}-readiness", True); RES[n]["review_found"] = self.pg.evaluate("() => PDX().readiness.groups.flatMap(g=>g.items.filter(i=>i.kind).map(i=>[i.kind,i.text,i.a&&i.a.quote,i.b&&i.b.quote]))"); RES[n]["contractor_confirmed"] = []
+        for _ in range(8):
+            b = self.pg.query_selector(".xf [data-pconfirm]")
+            if not b: break
+            RES[n]["contractor_confirmed"].append(b.evaluate("e => e.closest('.xf').querySelector('b').textContent")); b.click(); self.pg.wait_for_timeout(1300)
         st = self.state(); r = RES.setdefault(n, {}); r["readiness"] = st
         self.tab("export"); wip = self.download("docx", f"{n}-{name}-working-draft.docx"); r["draft_notes_in_draft"] = "Working draft" in doc_text(wip) or "WORKING DRAFT" in doc_text(wip)
         if st["ready"]:

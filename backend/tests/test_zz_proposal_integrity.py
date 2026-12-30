@@ -37,7 +37,7 @@ def test_every_combination_of_file_signature_inclusion_and_delivery_tells_the_tr
         if not (sent and k in ("dispatched", "delivered")): assert not re.search(r"\b(sent separately|received|delivered|provided)\b", say, re.I), (c, say)
         if r["standing"] in PK.OPEN_STANDS: assert "[[" in say, (c, say)                                                # can't reach a final file
         st = {s["id"]: s for s in PK.stages({**prop, "status": "submitted", "submission_ref": "ABC", "submitted_at": "2027-03-01"}, {"groups": []}, rs)}
-        if r["standing"] in ("planned", "completed", "signed", *PK.OPEN_STANDS): assert not st["external"]["done"] and not st["ready"]["done"], c
+        if r["standing"] in ("planned", "completed", "signed", *PK.OPEN_STANDS): assert not st["ready"]["done"], c
         if r["standing"] in ("planned", "dispatched"): assert not st["delivered"]["done"] and st["package"]["done"], c
     assert seen == set(PK.STAND) - {"acknowledged"}, set(PK.STAND) - seen                                              # every status was reached
 
@@ -72,7 +72,7 @@ def test_wording_saved_by_older_versions_is_flagged_not_silently_kept():
 def test_a_final_export_is_allowed_with_a_planned_delivery_but_the_submission_is_not_called_ready():
     h, c = acct(); oid, pid = ready(h, c); g = get(h, pid); st = {s["id"]: s for s in g["pack"]["stages"]}; assert g["readiness"]["ready"] and st["document"]["done"] and not st["ready"]["done"]      # eligibility isn't confirmed
     row = g["pack"]["rows"][0]; g = put(h, pid, package={row["id"]: {"status": "separate", "method": "Courier", "by": "2027-03-02"}}, acks={**g["acks"], "eligibility": {k: True for k in ("setaside", "size", "sam", "reps")}}); st = {s["id"]: s for s in g["pack"]["stages"]}
-    assert g["readiness"]["ready"] and not st["ready"]["done"] and "not sent yet" in st["external"]["text"]; w = _word(client.get(f"/api/proposals/{pid}/export.docx?final=1", headers=h).content); assert "[[" not in w
+    assert g["readiness"]["ready"] and not st["ready"]["done"] and "not sent yet" in st["ready"]["text"]; w = _word(client.get(f"/api/proposals/{pid}/export.docx?final=1", headers=h).content); assert "[[" not in w
     r = client.post(f"/api/proposals/{pid}/submitted", headers=h, json={"submitted_at": T.isoformat()}); assert r.status_code == 409 and any("Planned for separate delivery" in x for x in r.json()["detail"]["items"])
 
 # ---------------------------------------------------------------- 2B: eligibility

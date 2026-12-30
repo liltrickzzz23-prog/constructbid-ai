@@ -77,13 +77,25 @@ def _norm(t): return re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).strip()
 
 
 # Requirements that usually live in the documents and not in the notice. Fixed patterns, one label each. Only used on attached files.
-MORE = [("bonding", "Bonds", "must", r"\b(?:payment|performance|bid) (?:and \w+ )?bonds?\b|bid guarantee"),
-        ("time", "Time allowed", "must", r"\b\d{1,4}\)?\s+(?:calendar |working |business )?days\b[^.]{0,50}(?:notice to proceed|\bNTP\b|award)"),
+MORE = [("allowance", "Money to put in your price", "must", r"\b(?:allowance|placeholder|contingency)s?\b[^.]{0,80}\$\s?\d|\$\s?\d[\d,.]*[^.]{0,40}\ballowance\b"),
+        ("intent", "Letter needed before bidding", "must", r"\b(?:letter of intent|intent to bid|notice of intent to (?:bid|propose)|pre[- ]?qualif\w+)\b"),
+        ("how_to_send", "How to send it", "must", r"\b(?:e-?mailed?|faxed?|electronic\w*|digital|hard ?cop(?:y|ies)|paper|telephone|hand[- ]deliver\w*)\b[^.]{0,70}\b(?:not be (?:accepted|considered)|not (?:accepted|allowed|permitted|considered)|only|required|must|shall)|\bno (?:e-?mailed|faxed|paper|hard)\b[^.]{0,80}|\bsealed envelope|\b(?:one|two|three|four|\d)\s*\(?\d?\)?\s*(?:original|cop(?:y|ies)|paper)\b[^.]{0,80}|\bsubmitted (?:to|via|through|on|online|electronically|by e-?mail)\b|\bonly allow electronic\b|\bouter envelope\b|\bsingle (?:PDF|e-?mail)\b"),
+        ("held", "How long the price holds", "must", r"\b(?:withdraw\w*|irrevocable|firm|valid|good|held?|open to acceptance)\b[^.]{0,90}\b(?:\d{2,3}|thirty|forty|forty-five|sixty|ninety)\b[^.]{0,30}\bdays\b|\b(?:\d{2,3}|sixty|ninety)\b[^.]{0,24}\bdays\b[^.]{0,60}\b(?:withdraw|firm|irrevocable)"),
+        ("acknowledge", "Addenda to acknowledge", "must", r"\backnowledg\w*\b[^.]{0,80}\b(?:addend\w+|amendments?)|\b(?:addend\w+|amendments?)\b[^.]{0,80}\backnowledg\w*"),
+        ("visit", "Site visit", "must", r"\bsite visit (?:is )?(?:required|mandatory)|\bmandatory (?:pre[- ]?(?:bid|proposal)|site)|\battendance is (?:mandatory|required)|\bno site visits?\b|\bsite visits? may be arranged"),
+        ("license", "License or registration", "must", r"\blicen[cs]ed (?:as|to|by|in|with|contractor)|\blicen[cs]e requirements?\b|\bcontractors?'? registration\b|\bregistered (?:in|with|as)\b[^.]{0,60}\b(?:SAM|state|contractor|board)|\bactively registered\b|\bcontractor'?s? licen[cs]e\b|\bworks bond\b|\bcertified by (?:the )?SBA\b|\bVetCert\b|\bapprenticeship\b"),
+        ("safety_record", "Safety record", "must", r"\bexperience modification\b|\bEMR\b|\bOSHA (?:records?|300|logs?)\b"),
+        ("goals", "Small or local business forms and goals", "must", r"\b(?:MWBE|MBE|WBE|DBE|SBE|HUB|MBE/WBE|targeted small business|minority(?: and women)?[- ]owned|set[- ]aside|small business (?:enterprise|participation|goal))\b[^.]{0,120}\b(?:form|goal|participation|percent|%|required|must|shall|submit|only|information|concerns?|set[- ]aside)\b|\b100% (?:small business|set[- ]aside)"),
+        ("season", "When the work can be done", "must", r"\b(?:must|shall|will|is to) be (?:scheduled|completed|performed|done)\b[^.]{0,60}\b(?:months?|summer|winter|within|before|between|no later|days?|weekends?|after hours)\b"),
+        ("wages", "Wage rates", "must", r"\b(?:davis[- ]bacon|prevailing (?:rate of )?wages?|wage (?:determination|decision|requirements?))\b"),
+        ("warranty", "Warranty", "must", r"\b(?:\d{1,2}|one|two|five|ten|twenty)[- ]?(?:\(\d+\) ?)?(?:years?|months?)\b[^.]{0,40}\b(?:warrant|guarant)|\bwarrant(?:y|ed)\b[^.]{0,60}\b(?:\d{1,2}|one|two|five|ten|twenty)[- ]?(?:\(\d+\) ?)?(?:years?|months?)\b"),
+        ("bonding", "Bonds", "must", r"\bbid security\b|\b(?:payment|performance|bid) (?:and \w+ )?bonds?\b|bid guarantee"),
+        ("time", "Time allowed", "must", r"\b\d{1,4}\)?\s+(?:consecutive )?(?:calendar|working) days\b|\b(?:less than|within) \d{2,4} (?:calendar )?days\b|\bcompletion:? \d{2,4}\b|\b(?:substantially )?complet\w+ (?:on or )?(?:before|by)\b[^.]{0,60}\d|\bend on\b[^.]{0,30}\d{4}|\b\d{1,4}\)?\s+(?:calendar |working |business )?days\b[^.]{0,50}(?:notice to proceed|\bNTP\b|award)"),
         ("validity", "How long the price holds", "must", r"\b(?:price|offer|quote|bid|proposal)s?\b[^.]{0,50}\b(?:hold|valid|firm|good|remain)\b[^.]{0,40}\bdays\b"),
         ("insurance", "Insurance", "must", r"\b(?:liability|automobile|builder'?s risk|umbrella)\b[^.]{0,80}\binsurance\b|\binsurance\b[^.]{0,80}(?:\$|per occurrence|liability)|workers'? compensation|certificates? of insurance"),
         ("damages", "Liquidated damages", "must", r"liquidated damages[^.]{0,120}\$|\$[\d,.]+[^.]{0,60}(?:per|each) (?:calendar )?day[^.]{0,80}(?:late|delay|liquidated)"),
         ("evaluation", "How offers are judged", "info", r"\b(?:factors?|criteria)\b[^.]{0,120}\b(?:important|equal|weight|descending|order of)|(?:more|less|equally|equal in) important|(?:equal to|than) (?:cost or )?price\b|lowest[- ]priced? technically|\baward\b[^.]{0,60}\b(?:lowest|best|highest)\b|best[- ]value|tradeoff|\bpass/fail\b|\(?\d{1,3} points\)?"),
-        ("past_performance", "Past projects asked for", "must", r"\b(?:one|two|three|four|five|six|\d+)\b\)?\s+(?:\w+\s+){0,3}(?:projects?|contracts?|references|jobs)\b[^.]{0,90}\b(?:past|last|previous|within|completed|similar|since|finished|like this)"),
+        ("past_performance", "Past projects asked for", "must", r"\bfour \(4\) previous projects|\breferences\b[^.]{0,60}\b(?:three|four|five|\(?\d\)?)\b|\b\d to \d\b[^.]{0,40}\bprojects\b|\b(?:one|two|three|four|five|six|\d+)\b\)?\s+(?:\w+\s+){0,3}(?:projects?|contracts?|references|jobs)\b[^.]{0,90}\b(?:past|last|previous|within|completed|similar|since|finished|like this)"),
         ("people", "People and qualifications", "must", r"\b(?:superintendent|project manager|foreman|designer|engineer|inspector|safety officer|quality control manager|electrician|technician|installer|welder|personnel)\b[^.]{0,120}\b(?:shall|must|required to)\b[^.]{0,120}\b(?:hold|have|possess|be (?:a )?(?:licensed|certified|registered)|certif|licen[cs]e|years|OSHA)|\b(?:minimum|at least)\b[^.]{0,20}\byears\b[^.]{0,60}experience"),
         ("hours", "Working hours", "must", r"\b[0-2]\d[0-5]\d\s*(?:to|through|until|and|-|\u2013)\s*[0-2]\d[0-5]\d\b(?! ?(?:sq|feet))|(?:duty|working|work|business) hours\b[^.]{0,80}\d|\b(?:nights?|weekends?|federal holidays)\b[^.]{0,60}\b(?:work|only|prohibited|permitted|not)"),
         ("permits", "Permits and approvals", "must", r"\b(?:permits?|licenses?)\b[^.]{0,80}\b(?:obtain|responsib|required|shall|must)|\b(?:obtain|secure)\b[^.]{0,60}\bpermits?\b"),
@@ -91,6 +103,35 @@ MORE = [("bonding", "Bonds", "must", r"\b(?:payment|performance|bid) (?:and \w+ 
         ("reporting", "Reports and payroll", "must", r"certified payrolls?|daily reports?|progress (?:schedule|reports?|photographs?)|weekly (?:meetings?|reports?)"),
         ("restrictions", "Materials and security", "must", r"Buy American|Trade Agreements Act|\bBABA\b|background (?:check|investigation)|badg(?:e|ing)|escort|photograph(?:y|s) (?:is|are) (?:not|prohibited)|asbestos|lead[- ]based"),
         ("small_business", "Subcontracting rules", "must", r"limitations? on subcontracting|self[- ]perform|subcontracting plan|perform at least \d+")]
+
+
+NOISE = re.compile(r"\.{6,}|_{12,}|\(End of (?:clause|provision)\)|^\W*(?:Q\d+[.:]|QUESTION\b|\d+\.\s*QUESTION\b)|^\W*52\.\d{3}-\d+ [A-Z]", re.I)
+CLAUSE = re.compile(r"\b(?:FASCSA|WAWF|Buy American statute|solicitation provision|this clause|this provision|contracting officer may|commercial item|VECP|competitive range|subcontracts under this contract|electronic funds|payment request|covered (?:article|defense|telecom)\w*|convict labor|disputes?\b.{0,40}claim|non-Federal entity|mentor|invoices?|progress payments?|Wage and Hour|secondary site|public records act|protest|terminated for default|SAM exclusions|internal number|classification considered|profit, consideration|obtaining bonding|economically disadvantaged individuals)", re.I)
+CLAUSE_PAGE = re.compile(r"\b(?:52|852|252|1452)\.\d{3}-\d+\s+[A-Z]{2}|General Decision Number|Wage and Hour|\b2 CFR|Executive Order \d{5}|\(End of (?:clause|provision)\)")
+OWN = re.compile(r"\$\s?\d|\b\d{1,3}(?:\.\d+)?\s?(?:%|percent)|\b\d{1,4}\)?\s+(?:calendar |working |business )?days|\bscheduled for\b|\bnot required\b")   # a number of this job's own, inside a standard clause
+KEY = {"bonding", "time", "validity", "held", "insurance", "damages", "evaluation", "past_performance", "people", "hours", "permits", "allowance", "intent", "how_to_send", "acknowledge", "visit", "license", "safety_record", "goals", "season", "wages", "warranty", "submission", "forms", "format", "disqualifiers", "amendments", "small_business"}
+
+
+def running_heads(pages):
+    """Lines that repeat on many pages (a project name, a page number) say nothing about the page they are on."""
+    from collections import Counter
+    c = Counter(); n = len(pages)
+    for p in pages:
+        for l in {re.sub(r"\d+", "#", " ".join(x.split())) for x in (p["text"] or "").split("\n")[:8] + (p["text"] or "").split("\n")[-4:] if x.strip()}: c[l] += 1
+    return {l for l, k in c.items() if n >= 4 and k >= max(3, n * .4)}
+
+
+def unwrap(text, heads=()):
+    """Page text with running heads removed and wrapped lines joined, so a sentence that breaks across lines is one sentence. A line that
+    reads as a label, a list item or a heading keeps its own line."""
+    out = []
+    for l in (text or "").split("\n"):
+        l = " ".join(l.split())
+        if not l or re.sub(r"\d+", "#", l) in heads: out.append(""); continue
+        prev = out[-1] if out else ""
+        if prev and not re.search(r"[.:;?!|]$", prev) and not re.match(r"(?:[\u2022\u25d8\u25cf\u25aa*-]|\(?[a-z0-9]{1,3}[.)]\s|[A-Z0-9][A-Z0-9 &/,'-]{6,}$|[A-Z][\w /&'-]{2,40}:\s?|(?:A|Q)\d+\.)", l) and (len(prev) > 45 or l[0].islower()): out[-1] = prev + " " + l
+        else: out.append(l)
+    return "\n".join(x for x in out if x)
 
 
 def more(t):
@@ -101,40 +142,88 @@ def more(t):
         s = " ".join(s.split())
         if not 20 <= len(s) <= 700: continue
         for cat, lab, lv, pat in MORE:
-            if re.search(pat, s, re.I): out.append((cat, lab, "required" if lv == "must" and G.MUST.search(s) else "confirm", s)); break
+            if re.search(pat, s, re.I):
+                if len(s) > 330:                                                           # a run of short lines: keep the part that matched
+                    m = re.search(pat, s, re.I); a = max(0, m.start() - 110); b = min(len(s), m.end() + 170); s2 = s[a:b]; s = s2[s2.find(" ") + 1 if a else 0:s2.rfind(" ") if b < len(s) else len(s2)]
+                out.append((cat, lab, "required" if lv == "must" and G.MUST.search(s) else "confirm", s)); break
     return out
 
 
 def findings(x, o, notice):
-    """Possible requirements, each with its page and words, and whether the notice text already says it."""
+    """Possible requirements, each with its page and words, and whether the notice text already says it. key: the kind a bidder prices,
+    schedules or can be thrown out over; those come first, and the rest is kept apart as other wording."""
     from app import propgen as G
-    out = []; nt = _norm(notice); seen = set(); said = set(); badp = {n for n, w in coverage(x) if "blank" not in w}
+    out = []; nt = _norm(notice); seen = set(); badp = {n for n, w in coverage(x) if "blank" not in w}; heads = running_heads(x.get("pages") or []); per = {}
+    def add(cat, label, text, level, q, page, key):
+        k = _norm(q)[:110]
+        if not k or k in seen or NOISE.search(q) or q.rstrip().endswith("?"): return
+        if any(w in k or k in w for w in per.get(page, ())): return
+        seen.add(k); per.setdefault(page, []).append(k); out.append({"cat": cat, "label": label, "text": text, "level": level, "quote": q[:500], "page": page, "new": k[:90] not in nt, "from_drawing": page in badp, "key": key and not CLAUSE.search(q)})
     for p in x.get("pages") or []:
-        t = re.sub(r"(?<![.:;|])\n(?=[a-z(])", " ", p["text"])
-        if words(t) < 12: continue
+        raw = p["text"]
+        if words(raw) < 12 or len(re.findall(r"\.{6,}", raw)) > 8: continue                # nothing to read, or a contents page
+        std = len(CLAUSE_PAGE.findall(raw)) > 0; t = unwrap(raw, heads); lines = [l for l in t.split("\n") if l]
+        for l in lines:
+            for cat, lab, lv, q in more(l): add(cat, lab, lab + ".", lv, q, p["n"], cat in KEY and (not std or bool(OWN.search(q))))
         for i in G.requirement_items({"title": o.get("title"), "naics": o.get("naics")}, {}, {}, t)["items"]:
             q = i.get("quote") or ""
             if i["source"] == "missing" or not q or i["cat"] in ("format", "signatures", "attachments", "deadline", "questions", "site_visit") and not i["id"].startswith("duty_"): continue
-            k = (_norm(q)[:140], i["cat"]);
-            if k in seen: continue
-            seen.add(k); said.add(_norm(q)[:90]); out.append({"cat": i["cat"], "label": i["cat_label"], "text": i["text"], "level": i["level"], "quote": q[:500], "page": p["n"], "new": _norm(q)[:90] not in nt, "from_drawing": p["n"] in badp})
-            if len(out) >= 250: return out
-        for cat, lab, lv, q in more(t):
-            k = _norm(q)[:90]
-            if k in said: continue
-            said.add(k); out.append({"cat": cat, "label": lab, "text": lab + ".", "level": lv, "quote": q[:500], "page": p["n"], "new": k not in nt, "from_drawing": p["n"] in badp})
-            if len(out) >= 250: return out
+            if len(q) > 420 and "|" not in q: continue                                     # a whole page run together tells nobody anything
+            add(i["cat"], i["cat_label"], i["text"], i["level"], q, p["n"], i["cat"] in KEY and (not std or bool(OWN.search(q))))
+    out.sort(key=lambda f: (not f["key"], f["page"] or 0)); keyed = [f for f in out if f["key"]]
+    return (keyed[:220] + [f for f in out if not f["key"]][:max(30, 250 - len(keyed))])[:250]
+
+
+LAB = [("questions", r"\b(?:questions?|RFIs?|inquir(?:y|ies)|clarifications?|request\w* for information)\b(?! and answers)"), ("pre_bid", r"\bpre[- ]?(?:bid|proposal|quote)\b"), ("site_visit", r"\bsite[- ]?(?:visit|walk|meeting)|\bwalk[- ]?through"),
+       ("bid_deadline", r"\b(?:bids?|proposals?|offers?|quotes?|quotations?|submittals?|submissions?|IFB|RFP|ITB)\b[^.]{0,60}\b(?:due|deadline|received|submission|accepted|close|no later|until|submittals? due|by:?$)|\bdue date\b|\b(?:closing|bid opening|opening) (?:date|time)|\bbid opening\b|\bdeadline\b|\bopening date\b|\bconstruction deadline\b|\bbids? will be received by\b")]
+NOTDUE = re.compile(r"\b(?:award|issue[sd]?|dated|effective|notice to proceed|NTP|responses? to|answers? (?:to|sent)|addend\w+ (?:issu|sent)|contract execution|presentations?|interviews?|finalists?|expires?|begin construction|anticipated|estimated)\b", re.I)
+
+
+def labelled_dates(text, state):
+    """Dates in schedules and cover pages, where the label and the date sit on neighbouring lines and no sentence joins them."""
+    from app import events as E
+    L = [" ".join(l.split()) for l in (text or "").split("\n")]; L = [l for l in L if l]; out = []
+    for i, l in enumerate(L):
+        for m in re.finditer(E.DPAT, l, re.I):
+            d = E.p_date(m.group(0))
+            if not d: continue
+            here = l[:m.start()]; after = l[m.end():]; kind = quote = ""
+            for near in (here, l, " ".join(L[max(0, i - 1):i]) + " " + here, " ".join(L[max(0, i - 3):i]) + " " + here):
+                hits = [(max(x.start() for x in re.finditer(p, near, re.I)), k) for k, p in LAB if re.search(p, near, re.I)]
+                if not hits: continue
+                nd = [x.end() for x in re.finditer(E.DPAT, near[:len(near) - len(here)] if near.endswith(here) and near != here else "", re.I)]
+                hits = [h for h in hits if not nd or h[0] >= nd[-1]] or ([] if nd else hits)          # another date in between owns the label
+                if not hits: continue
+                kind = max(hits)[1]; quote = (near if near.endswith(here) and near != here else here) + l[m.start():]
+                if any(k in ("pre_bid", "site_visit") for _, k in hits) and kind == "bid_deadline": kind = next(k for _, k in hits if k in ("pre_bid", "site_visit"))
+                if any(k == "questions" for _, k in hits) and kind == "bid_deadline": kind = "questions"
+                if NOTDUE.search(near[-90:]) or NOTDUE.search(after[:40]): kind = ""
+                break
+            if not kind: continue
+            T = lambda z: next((t for t in re.finditer(E.TPAT, z, re.I)), None)
+            t = T(after[:70]); t = t if t else None
+            if not t: nx = (L[i + 1] if i + 1 < len(L) else ""); t = T(nx[:48]) if not re.search(E.DPAT, nx[:48], re.I) and (re.match(r"(?:time|at|by|\d)", nx, re.I) or not nx[:1].isupper()) else None
+            if not t: ts = list(re.finditer(E.TPAT, here[-60:], re.I)); t = ts[-1] if ts else None
+            if not t and i and re.match(r"\s*(?:time|date)\b", L[i - 1], re.I): t = T(L[i - 1])
+            hm, note = E.p_time(t.group(0)) if t else ("", ""); z = re.search(E.ZPAT, after[:90], re.I); tz, zs = E.p_zone(z.group(0) if z else "", state) if t else ("", "")
+            ctx = quote + " " + (L[i + 1] if i + 1 < len(L) else "")
+            out.append(E.make(kind, d, hm, tz, note=note, zstat=zs, mandatory=E._mandatory(ctx) if kind in ("pre_bid", "site_visit") else None, quote=quote[-400:], key="l"))
     return out
 
 
 def dates(x, o):
     from app import events as E
     out, seen = [], set()
+    heads = running_heads(x.get("pages") or [])
     for p in x.get("pages") or []:
-        for e in E.from_text(p["text"], o.get("pop_state") or "", offers=True):
+        st = o.get("pop_state") or ""; t = unwrap(p["text"], heads)
+        for e in E.from_text(p["text"], st, offers=True) + E.from_text(t, st, offers=True) + labelled_dates(p["text"], st):
             k = (e["kind"], e["date"], e["time"])
-            if k in seen: continue
-            seen.add(k); out.append({**e, "source": "attachment", "page": p["n"]})
+            if k in seen or (not e["time"] and any((a, b) == k[:2] for a, b, _ in seen)): continue
+            old = next((i for i, z in enumerate(out) if (z["kind"], z["date"]) == k[:2] and not z["time"]), None)      # the same day, now with its time
+            seen.add(k); new = {**e, "source": "attachment", "page": p["n"]}
+            if old is not None and e["time"]: out[old] = new
+            else: out.append(new)
     return out[:60]
 
 

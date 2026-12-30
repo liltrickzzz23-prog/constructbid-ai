@@ -115,7 +115,8 @@ def doc_choice(prop):
     return {"mode": c.get("mode") if c.get("mode") in ("one", "volumes", "none") and (vols or c.get("mode") != "volumes") else "one", "volumes": [{"key": v["key"], "title": v["title"]} for v in vols]}
 
 
-DOC_GROUPS = ("sections", "questions", "placeholders", "claims", "generated", "consistency")
+DOC_GROUPS = ("sections", "questions", "placeholders")                                # is every part written
+REVIEW_GROUPS = ("claims", "consistency", "generated")                              # has the contractor checked what it says
 
 
 def stages(prop, readiness, rs, elig=None):
@@ -131,13 +132,14 @@ def stages(prop, readiness, rs, elig=None):
     ask = [e for e in elig or [] if e["blocks_submission"]]; sub = prop.get("status") == "submitted"
     pack_done = not here and not paper and not read and not chg
     out = ([f"{names(here + paper)} to finish or attach"] if here or paper else []) + ([f"{names(planned)} to be sent separately, not sent yet"] if planned else []) + ([f"{e['label']} to confirm" for e in ask])
-    ready = doc_open == 0 and pack_done and not out
+    look = sum(len(g.get(k) or []) for k in REVIEW_GROUPS); fight = [i for i in g.get("consistency") or [] if i.get("kind") in ("contradiction", "missing")]
+    ready = doc_open == 0 and pack_done and not out and not look
     return [
-        {"id": "document", "label": "Proposal document", "done": doc_open == 0, "text": "Written and reviewed. It can be exported." if not doc_open else f"{n(doc_open, 'item')} still open in the text."},
-        {"id": "package", "label": "Submission package", "done": pack_done, "text": (("Every document meant for this package is in it." if any(r["in_package"] for r in req) or not req else "No forms are meant for this package.") + (f" {n(len(planned) + len(sent) + len(got), 'document')} {'goes' if len(planned) + len(sent) + len(got) == 1 else 'go'} separately." if planned or sent or got else "")) if pack_done
+        {"id": "document", "label": "Proposal document complete", "done": doc_open == 0, "text": "Every required section is written and no blank is left." if not doc_open else f"{n(doc_open, 'part')} still to write or fill in."},
+        {"id": "package", "label": "Required files present", "done": pack_done, "text": (("Every document meant for this package is in it." if any(r["in_package"] for r in req) or not req else "No forms are meant for this package.") + (f" {n(len(planned) + len(sent) + len(got), 'document')} {'goes' if len(planned) + len(sent) + len(got) == 1 else 'go'} separately." if planned or sent or got else "")) if pack_done
             else "; ".join(x for x in (f"{n(len(here) + len(paper), 'document')} not in it yet" if here or paper else "", "solicitation attachments not marked read" if read else "", f"{n(chg, 'solicitation change')} to check" if chg else "") if x) + "."},
-        {"id": "external", "label": "Left to do outside ConstructBid", "done": not out, "text": "Nothing recorded as outstanding." if not out else "; ".join(out)[:1].upper() + "; ".join(out)[1:] + "."},
-        {"id": "ready", "label": "Ready to submit", "done": ready, "text": "Nothing is left on this list. ConstructBid doesn't check compliance; read the whole solicitation before you send it." if ready else "Not yet. Finish the steps above first."},
+        {"id": "review", "label": "Your review complete", "done": not look and not ask, "text": "You have checked every drafted section and answered every question the app raised." if not look and not ask else (f"{n(len(fight), 'item')} {'disagrees' if len(fight) == 1 else 'disagree'} or {'is' if len(fight) == 1 else 'are'} missing. " if fight else "") + "; ".join(x for x in (f"{n(look, 'thing')} for you to check" if look else "", f"{', '.join(e['label'] for e in ask[:3])} to confirm" if ask else "") if x) + "."},
+        {"id": "ready", "label": "Ready for you to submit", "done": ready, "text": "Nothing is left on this list. That isn't a compliance check: read the whole solicitation, then send the offer yourself." if ready else "Not yet. " + ("; ".join(out)[:1].upper() + "; ".join(out)[1:] + "." if out and not look and not doc_open else "Finish the steps above first.")},
         {"id": "submitted", "label": "Submission recorded", "done": sub, "text": (f"You recorded it as submitted on {_day(prop.get('submitted_at'))}." + (f" {n(len(out), 'item')} above {'was' if len(out) == 1 else 'were'} still open." if out else "")) if sub else "Not recorded. You submit the offer yourself, then record it here."},
         {"id": "delivered", "label": "Delivery confirmed", "done": sub and bool(prop.get("submission_ref")) and not planned and not sent,
          "text": ("Your offer has a confirmation or receipt number recorded" + (f", and {names(got)} {'is' if len(got) == 1 else 'are'} confirmed received by you" if got else "") + ". ConstructBid didn't verify this.") if sub and prop.get("submission_ref") and not planned and not sent
