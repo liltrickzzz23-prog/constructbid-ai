@@ -101,14 +101,15 @@ def prepare(notices):
 
 def run(notices, limit=1050):
     procs = prepare(notices); prof = json.load(open(os.path.join(HERE, "cov_profiles.json"))); old_m, new_m = [], []
+    start = os.environ.get("SUPPLY_FROM") or ""; todo = [(rg, tr) for rg in REGIONS for tr in TRADES]     # "Region|Trade": only the variations from there on
+    if start: todo = todo[[f"{a}|{b}" for a, b in todo].index(start):]; prof = {}
     for pid, cd in prof.items():
         a = rows_for(procs, cd, "700"); b = rows_for(procs, cd); so, sn = stats(a, cd), stats(b, cd); old_m.append(so["strong"] / MONTHS); new_m.append(sn["strong"] / MONTHS); ka, kb = ({r["id"]: r["key"] for r in x} for x in (a, b)); mv = collections.Counter(f"{ka[i]}>{kb[i]}" for i in kb if ka.get(i) != kb[i])
         P("P22", pid, json.dumps({"name": cd["name"], "old": so, "new": sn, "moved": dict(mv)}))
-    for tag, v in (("old", old_m), ("new", new_m)): P("MEDIAN", tag, json.dumps({"median": round(statistics.median(v), 2), "under1": sum(x < 1 for x in v), "under2": sum(x < 2 for x in v), "four_plus": sum(x >= 4 for x in v), "none": sum(x == 0 for x in v)}))
-    for rg in REGIONS:
+    for tag, v in (("old", old_m), ("new", new_m)) if prof else (): P("MEDIAN", tag, json.dumps({"median": round(statistics.median(v), 2), "under1": sum(x < 1 for x in v), "under2": sum(x < 2 for x in v), "four_plus": sum(x >= 4 for x in v), "none": sum(x == 0 for x in v)}))
+    for rg in REGIONS if prof else ():
         for tr in TRADES: cd = company(rg, tr); P("REG", rg, "|", tr, "|", json.dumps(stats(rows_for(procs, cd), cd)))
-    for rg in REGIONS:
-        for tr in TRADES:
+    for rg, tr in todo:
             if time.time() - T0 > limit: P("time limit; variations stopped at", rg, tr); return
             out = {name: (lambda s: [s["strong_mo"], s["close_mo"], s["worth_reviewing_mo"], s["longest_gap"], s["within_radius"]])(stats(rows_for(procs, c), c)) for name, c in variations(rg, tr)}; P("VAR", rg, "|", tr, "|", json.dumps(out))
     P(f"done in {time.time() - T0:.0f}s; nothing stored")

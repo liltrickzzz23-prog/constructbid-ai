@@ -15,6 +15,7 @@ from app.database import init_db,SessionLocal,User,Company,Opportunity,Project,S
 from app import access as ACCESS
 from app import ingest as ING
 from app import geo as GEO
+from app import signin as SIGNIN
 
 JWT_SECRET=os.environ.get("JWT_SECRET","constructbid-secret")
 STRIPE_SECRET=os.environ.get("STRIPE_SECRET_KEY","")
@@ -881,25 +882,15 @@ def signup(d:SignupReq,background_tasks:BackgroundTasks):
         return{"token":ct(uid,cid),"user":{"id":uid,"email":us.email,"name":us.name,"company_id":cid},"company":{"id":cid,"name":co.name,"plan_status":"trial","trial_days_left":TRIAL_DAYS},"is_new":True}
     finally:se.close()
 
-_FAILS={}      # wrong passwords in the last 15 minutes, by address and connection. In memory: a restart clears it
-_NOBODY=bcrypt.hashpw(b"nobody",bcrypt.gensalt()).decode()
-def _login_blocked(email,ip,now=None):
-    import time;now=now or time.time()
-    if len(_FAILS)>5000:_FAILS.clear()
-    n=lambda k:len([t for t in _FAILS.get(k,[]) if now-t<900])
-    return n(("both",email,ip))>=8 or n(("email",email))>=30 or n(("ip",ip))>=60
-def _login_failed(email,ip,now=None):
-    import time;now=now or time.time()
-    for k in(("both",email,ip),("email",email),("ip",ip)):_FAILS[k]=[t for t in _FAILS.get(k,[]) if now-t<900][-60:]+[now]
+_NOBODY=hp(uuid.uuid4().hex)     # an unknown email takes as long to answer as a known one
 
 @app.post("/api/login")
-def login(d:LoginReq,request:Request):
-    se=SessionLocal();em=d.email.lower().strip();ip=_ip(request)
+def login(d:LoginReq,request:Request,response:_Resp):
+    em=d.email.lower().strip();ticket=SIGNIN.start(request,em);se=SessionLocal()    # refuses after too many wrong passwords
     try:
-        if _login_blocked(em,ip):raise HTTPException(429,"Too many wrong passwords. Wait 15 minutes, or use Forgot password.")
         u=se.query(User).filter(User.email==em).first()
-        if not vp(d.password,u.password_hash if u else _NOBODY) or not u:_login_failed(em,ip);raise HTTPException(401,"Invalid credentials")
-        _FAILS.pop(("both",em,ip),None)
+        if not vp(d.password,u.password_hash if u else _NOBODY) or not u:raise HTTPException(401,"Invalid credentials")
+        SIGNIN.succeeded(ticket);SIGNIN.remember(request,response,em)
         co=se.query(Company).filter(Company.id==u.company_id).first()
         pi=plan_info(co)
         return{"token":ct(u.id,u.company_id,u.session_version),"user":{"id":u.id,"email":u.email,"name":u.name,"company_id":u.company_id},"company":{"id":co.id,"name":co.name,"theme":co.theme or"dark-blue",**pi} if co else None}
@@ -951,7 +942,7 @@ def _reset_ip_ok(ip,limit=10,window=3600):
 
 # ---- Market coverage check (public, before sign-up). Read only; uses stored public SAM.gov notices.
 _COV_HITS={}
-def _ip(request):return(request.headers.get("x-forwarded-for") or (request.client.host if request.client else "") or "?").split(",")[0].strip()
+def _ip(request):return SIGNIN.connection(request)
 def _cov_ok(ip,limit=30,window=3600,kind="check"):
     import time
     k=kind+":"+ip;now=time.time();h=[t for t in _COV_HITS.get(k,[]) if now-t<window];ok=len(h)<limit
@@ -1665,7 +1656,7 @@ def create_opp(data:OppCreate,request:Request):
         dup=se.query(Opportunity).filter(Opportunity.company_id==u["company_id"],Opportunity.source=="manual",Opportunity.title==data.title,Opportunity.due_date==data.due_date,Opportunity.created_at>=datetime.utcnow()-timedelta(seconds=20)).first()
         if dup:                                                    # the same form sent twice
             c=se.query(Company).filter(Company.id==u["company_id"]).first();return{**o2d(dup),**score(o2d(dup),c2d(c) if c else{})}
-        o=Opportunity(id=f"opp-{uuid.uuid4().hex[:8]}",company_id=u["company_id"],**{k:v for k,v in data.dict().items() if k not in("due_time","due_zone")},response_deadline_raw=ROWN.raw_deadline(data.due_date,data.due_time or"",data.due_zone or"") or None,source="manual")
+        o=Opportunity(id=f"opp-{uuid.uuid4().hex[:16]}",company_id=u["company_id"],**{k:v for k,v in data.dict().items() if k not in("due_time","due_zone")},response_deadline_raw=ROWN.raw_deadline(data.due_date,data.due_time or"",data.due_zone or"") or None,source="manual")
         se.add(o);se.commit()
         c=se.query(Company).filter(Company.id==u["company_id"]).first()
         return{**o2d(o),**score(o2d(o),c2d(c) if c else{})}
@@ -1741,7 +1732,7 @@ def import_opps(req:ImportReq,request:Request):
             naics=r["naics"] if re.fullmatch(r"\d{6}",r["naics"] or "") else ""
             if len(out["preview"])<5:out["preview"].append({"row":r["row"],"title":r["title"][:120],"agency":r["agency"][:80],"due_date":due,"location":r["location"][:60]})
             if not req.dry_run:
-                se.add(Opportunity(id=f"opp-{uuid.uuid4().hex[:8]}",company_id=u["company_id"],title=r["title"][:300],agency=r["agency"][:200],naics=naics,
+                se.add(Opportunity(id=f"opp-{uuid.uuid4().hex[:16]}",company_id=u["company_id"],title=r["title"][:300],agency=r["agency"][:200],naics=naics,
                                    location=r["location"][:100],due_date=due,value=val,set_aside=r["set_aside"][:60],scope=r["scope"][:4000],source=("csv:"+re.sub(r"[^A-Za-z0-9 ._-]","",req.filename or "")[:50]).rstrip(":"),sam_sol_number=r["sol"][:80] or None))
             if k1:keyset.add(k1)
             keyset.add(k2);out["added"]+=1
