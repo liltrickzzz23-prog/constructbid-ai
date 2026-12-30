@@ -5,7 +5,7 @@
 | Item | State |
 |---|---|
 | Paid AI | **Off** since 2:33 AM |
-| Freeze fix | **Live** since 5:00 AM. First real import due about 11:01 AM. Not yet proven |
+| Freeze fix | **Live** since 5:00 AM. Passed its first real import at 11:01 AM. 24-hour and 72-hour checks still to come |
 | Second hotfix | Not deployed. Waiting on conditions, and on your approval of the combined commit |
 | Hardening release | Not deployed. Needs your approval |
 | Customer email | Off |
@@ -49,7 +49,25 @@
 
 Small speed differences like these vary from minute to minute. They only show that nothing got slower.
 
-**Not known yet:** how the site behaves during a real import, which is the point of the fix. In my test with 75,000 notices, the old version stopped answering for up to 19 seconds. I'll measure start and finish, rows, new and updated notices, matching, duplicates, memory, connections, page times and any interrupted request.
+**First real import, 11:01 AM: passed.**
+
+| | Result |
+|---|---|
+| Import | 11:01:04 to 11:01:34 AM, 30 seconds (42 the day before, on the old version) |
+| Rows read and kept | 72,709 of 72,709. Nothing cleaned up early, so full collection and the 180-day rule hold |
+| New notices | 1,322. 1,013 were marked closed. 75,059 stored in all |
+| Matching | 3 seconds. 7 companies, 26 opportunities added, 110 updated, 0 failed |
+| Slowest page during import and matching | **0.75 seconds**, against 0.70 just before it started |
+| Failed pages | 0 of 216. No server errors since the release |
+| Duplicates, waiting locks | None |
+| Database connections | 4 at most |
+| Memory | 116 MB before, 130 MB at its highest |
+| Processor | 0.29 of one core in the busiest minute |
+| Existing opportunities | None lost, no status or note changed |
+
+My page test ran every 2 seconds, so about 17 requests fell inside the import. On the old version, a 75,000-notice test stopped pages for up to 19 seconds.
+
+**One automatic check failed, and it was a false alarm.** The email log grew by 3. All 3 were alerts the app held back because customer email is off, and the site made no contact with the email service. Nothing was sent. The check counts held-back messages as if they were sent.
 
 The release also rebuilt the nightly backup and restore services, because they follow the same branch. Their own code didn't change. Tomorrow's backup will confirm it.
 
@@ -92,3 +110,7 @@ The release also rebuilt the nightly backup and restore services, because they f
 # 4. A production fault I found: SAM.gov keys have expired
 
 Every platform SAM.gov key is refused as invalid. The daily import doesn't use them, so contracts still arrive. Filling in a company from its UEI doesn't work. Only you can make a new key.
+
+# 5. A smaller finding: the sign-in secret is short
+
+Production's sign-in secret is 21 characters. The usual minimum is 32. I found this in a warning in the log, not by reading the secret. It isn't evidence of a break-in. Replacing it signs everyone out once, so I suggest doing it with the hardening release. It's a settings change and needs your approval.

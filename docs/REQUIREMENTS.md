@@ -270,7 +270,7 @@ Evidence: `cy5-*` are tests/test_zz_cycle5_*.py; `att` is tests/test_zz_attachme
 | ID | Pr | Requirement | Before | Now | Status | Evidence | Limits |
 |---|---|---|---|---|---|---|---|
 | Y1 | 1 | Paid AI off in production | On, no limit | ANTHROPIC_API_KEY removed 2:33 AM ET; 22 variables; AI answers "not configured" | VC | docs/cycle7/02; release_watch post | Key still exists in Mac's Anthropic account |
-| Y2 | 1 | Freeze fix c2bd618 released under the original conditions (X1) | Pending | Released Dec 30 5:00 AM ET (b1880261). Before: 11 of 11. After: 26 of 26 | Live, **real import not yet observed** | docs/cycle7/02 | First import, 24 h and 72 h checks |
+| Y2 | 1 | Freeze fix c2bd618 released under the original conditions (X1) | Pending | Released Dec 30 5:00 AM ET (b1880261). Before: 11 of 11. After: 26 of 26 | Live, first real import passed Dec 30 11:01 AM ET. **24 h and 72 h checks pending** | docs/cycle7/02 | First import, 24 h and 72 h checks |
 | Y3 | 1 | Second hotfix, combined so B can't remove A (X2) | Two sibling branches | hotfix-2-combined ee6b185, 112 tests | **Awaiting approval and the 72 h condition** | docs/cycle7/02; diff in the package | Not deployed |
 | Y4 | 1 | Production hardening package | None | hardening-1 d21a240: sessions, sign-ups, uploads, passwords, headers, /docs, pinned versions; 129 tests | Ready, **awaiting approval** | docs/cycle7/06 | Not deployed |
 | Y5 | 1 | Roofing inconsistency explained and prevented | Missed by app and by me | Promise is compared with price lines, blocked until fixed | VC on staging | docs/cycle7/07; tests/test_zz_cycle7_consistency.py | |
@@ -288,7 +288,7 @@ Evidence: `cy5-*` are tests/test_zz_cycle5_*.py; `att` is tests/test_zz_attachme
 | Y17 | 2 | Saved recompete list showed contracts that had ended | Wrong for up to 7 days | Dropped, days recounted | VC on staging | live_checks | On staging only |
 
 ## Counts, Dec 30 (Development Cycle 7)
-- Total requirements: 167 (152 earlier plus Y1 to Y17, with Y2 the same as X1 and Y3 the same as X2). Verified complete: 153. Live but not yet verified: 1 (Y2).
+- Total requirements: 167 (152 earlier plus Y1 to Y17, with Y2 the same as X1 and Y3 the same as X2). Verified complete: 153. Live, checks still running: 1 (Y2).
   Awaiting approval: 2 (Y3, Y4). Partially implemented: 4 (S1, B10, Y7, Y8). Verification outstanding: 4 (B4, B5, B6, B8 benchmark runs). Blocked: 1 (R8). Deferred: 2 (R10, S3).
 
 ## Counts, Dec 30 (Development Cycle 6)

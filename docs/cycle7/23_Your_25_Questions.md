@@ -2,7 +2,7 @@
 
 1. **Is paid AI off in production?** Yes, since 2:33 AM on December 30. I tested it afterwards. The key still exists in your Anthropic account, so delete it there.
 
-2. **Is the freeze fixed and verified in a real import?** Fixed and live since 5:00 AM. **Not verified in a real import yet.** The first is due about 11:01 AM and I'll watch it, then check again after 24 and 72 hours.
+2. **Is the freeze fixed and verified in a real import?** Yes, in one real import so far. At 11:01 AM it read 72,709 notices while the slowest page took 0.75 seconds and none failed. I'll call it proven only after the 24-hour and 72-hour checks.
 
 3. **Were the second hotfixes deployed?** No. They need 72 quiet hours after the freeze fix, good daily imports, a current backup and restore, then package A, 24 more hours, then the combined commit `ee6b185`. You need to approve that commit, because package B on its own would have removed package A.
 

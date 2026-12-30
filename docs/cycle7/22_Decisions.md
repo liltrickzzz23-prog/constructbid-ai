@@ -11,5 +11,6 @@
 | 7 | **Create the pilot site**, about $5 to $7 a month | **Wait** until one company says yes | Nothing lost |
 | 8 | **Send the Montgomery County question** | Your choice. Low value until customers ask for local bids | Nothing lost |
 | 9 | **Delete the old AI key** in your Anthropic account | **Yes** | It's unused, but it exists |
+| 10 | **Replace the short sign-in secret** along with the hardening release. Everyone signs in again once | **Yes** | A 21-character secret stays in use; 32 is the usual minimum |
 
 **Not needed now:** Virginia move (look again after January 12), the backup rehearsal on real data, buying anything.
