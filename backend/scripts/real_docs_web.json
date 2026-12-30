@@ -1,0 +1,298 @@
+[
+ {
+  "source": "agency website",
+  "notice": "web-henderson",
+  "trade": "roofing",
+  "agency": "Henderson County, NC",
+  "title": "HCPS roof replacements at FRMS and EHHS",
+  "posted": "2025-09-16",
+  "urls": [
+   "https://www.hendersoncountync.gov/sites/default/files/fileattachments/henderson_county/page/138463/25004_hcps_rfs_ifb.pdf",
+   "https://www.hendersoncountync.gov/sites/default/files/fileattachments/henderson_county/page/138463/25004_hcps_rfs_pm.pdf"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-wcs1384",
+  "trade": "roofing",
+  "agency": "Williamson County Schools, TN",
+  "title": "Maintenance Office and Textbook Facility roof",
+  "posted": "2025-10-06",
+  "urls": [
+   "https://docs.wcs.edu/pdf/purchasing/RFB-1384.pdf",
+   "https://docs.wcs.edu/pdf/purchasing/RFB-1384-Project-Manual.pdf"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-wcs1369",
+  "trade": "roofing",
+  "agency": "Williamson County Schools, TN",
+  "title": "Roof replacements at portions of five schools",
+  "posted": "2025-04-03",
+  "urls": [
+   "https://docs.wcs.edu/pdf/purchasing/RFB-1369.pdf"
+  ],
+  "use": "development"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-burnet",
+  "trade": "roofing",
+  "agency": "Burnet County, TX",
+  "title": "AgriLife and library roofs",
+  "posted": "2025-06-20",
+  "urls": [
+   "https://www.burnetcountytexas.org/upload/page/0077/25-5100-01%20AGRILIFE%20-%20HBL%20ROOF%20-%20FINAL.pdf"
+  ],
+  "use": "development"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-fcps004",
+  "trade": "roofing",
+  "agency": "Fairfax County Public Schools, VA",
+  "title": "Whitman Middle School roof",
+  "posted": "2026-07-01",
+  "urls": [
+   "https://www.fcps.edu/sites/default/files/media/pdf/OFM-MMB-004-27.pdf"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-washtx",
+  "trade": "roofing",
+  "agency": "Washington County, TX",
+  "title": "County jail roof overlay",
+  "posted": "2025-11-10",
+  "urls": [
+   "https://newtools.cira.state.tx.us/upload/page/0857/2025%20Bids%20and%20Proposals/Washington%20County%20Roof%20Project%20-%20ITB%20WC25-111025%20-%20Bid%20Packet.pdf"
+  ],
+  "use": "development"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-roanoke",
+  "trade": "roofing",
+  "agency": "Roanoke City Public Schools, VA",
+  "title": "On-call roof repair, IFB 3173",
+  "posted": "2025-04-01",
+  "urls": [
+   "https://www.rcps.info/cms/lib/VA50010994/Centricity/Domain/84/IFB%203173%20On-Call%20Roof%20Repair%20Final.pdf"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-alaska",
+  "trade": "hvac",
+  "agency": "State of Alaska, Military and Veterans Affairs",
+  "title": "HVAC replacement, IFQ 09-009-25",
+  "posted": "2025-01-01",
+  "urls": [
+   "https://aws.state.ak.us/OnlinePublicNotices/Notices/Attachment.aspx?id=155407"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-miami-switchgear",
+  "trade": "electrical",
+  "agency": "Miami-Dade County, FL",
+  "title": "Central Support Facility switchgear upgrade, I190058",
+  "posted": "2025-07-30",
+  "urls": [
+   "https://www.miamidade.gov/Apps/ISD/StratProc/ProcurementNAS/pdf_Files/MCC7360RPQNoI190058/PIOD_ITB_I190058.pdf",
+   "https://www.miamidade.gov/Apps/ISD/StratProc/ProcurementNAS/pdf_Files/MCC7360RPQNoI190058/I190058_AddendumNo1_w_Attachment.pdf"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-miami-westdade",
+  "trade": "renovation",
+  "agency": "Miami-Dade County, FL",
+  "title": "West Dade Government Center interior renovation, W230030-C",
+  "posted": "2025-08-20",
+  "urls": [
+   "https://www.miamidade.gov/Apps/ISD/StratProc/ProcurementNAS/pdf_Files/W230030C/W230030C_AddendumNo1.pdf",
+   "https://www.miamidade.gov/Apps/ISD/StratProc/ProcurementNAS/pdf_Files/W230030C/W230030C_AddendumNo_3.pdf",
+   "https://www.miamidade.gov/Apps/ISD/StratProc/ProcurementNAS/pdf_Files/W230030C/W230030C_AddendumNo_4.pdf"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-loudoun-blueseal",
+  "trade": "renovation",
+  "agency": "Loudoun County, VA",
+  "title": "Renovation of 101 Blue Seal Drive, RFQ 683929",
+  "posted": "2025-11-25",
+  "urls": [
+   "https://www.loudoun.gov/DocumentCenter/View/217992",
+   "https://www.loudoun.gov/DocumentCenter/View/218201"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-loudoun-office",
+  "trade": "general",
+  "agency": "Loudoun County, VA",
+  "title": "General Government Office Building phase I, RFQ 683898",
+  "posted": "2025-09-10",
+  "urls": [
+   "https://www.loudoun.gov/DocumentCenter/View/216775"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-aps-hvac",
+  "trade": "hvac",
+  "agency": "Arlington Public Schools, VA",
+  "title": "Hoffman Boston HVAC and renovation, 73FY25",
+  "posted": "2025-05-21",
+  "urls": [
+   "https://www.apsva.us/wp-content/uploads/sites/57/2025/07/ITB-73FY25-Addendum-No.-3.pdf",
+   "https://www.apsva.us/wp-content/uploads/sites/57/2025/07/ITB-73FY25-Addendum-No.4_FINAL.pdf",
+   "https://www.apsva.us/wp-content/uploads/sites/57/2025/08/ITB-73FY25-Addendum-No.5_FINAL-1.pdf"
+  ],
+  "use": "development"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-kent-generator",
+  "trade": "electrical",
+  "agency": "Kent County, DE",
+  "title": "911 building generator upgrade",
+  "posted": "2025-06-18",
+  "urls": [
+   "https://www.kentcountyde.gov/files/sharedassets/public/v/1/grants-rfp-bids_web/rfp-bids-rfq/public-safety/kent-county-911-public-safety-bldg-generator-upgrade-addendum-1.pdf"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-leesburg-hvac",
+  "trade": "hvac",
+  "agency": "Town of Leesburg, VA",
+  "title": "Town shop and fleet building HVAC, 100315-FY25-31",
+  "posted": "2024-11-21",
+  "urls": [
+   "https://leesburgva.gov/home/showpublisheddocument/42470/638677914743830000"
+  ],
+  "use": "development"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-roanokeco-boiler",
+  "trade": "hvac",
+  "agency": "Roanoke County, VA",
+  "title": "William Byrd Middle School boilers, 2023-095",
+  "posted": "2023-04-17",
+  "urls": [
+   "https://roanokecountyva.gov/DocumentCenter/View/26191"
+  ],
+  "use": "development"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-newportnews-hvac",
+  "trade": "hvac",
+  "agency": "Newport News Public Schools, VA",
+  "title": "Heritage High media center HVAC, IFB005-0-2026",
+  "posted": "2025-10-10",
+  "urls": [
+   "https://sbo.nn.k12.va.us/procurement/solicitations/IFB005-0-2026HMHHSHVAC-Addendum1.pdf"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-harrisga-generators",
+  "trade": "electrical",
+  "agency": "Harris County, GA",
+  "title": "2025 generator installations",
+  "posted": "2025-09-15",
+  "urls": [
+   "https://www.harriscountyga.gov/wp-content/uploads/2025/10/00100-Invitation-to-Bid.pdf"
+  ],
+  "use": "development"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-dallas-switchgear",
+  "trade": "electrical",
+  "agency": "Dallas County, TX",
+  "title": "Administration building switchgear, 2025-051-7076",
+  "posted": "2025-07-02",
+  "urls": [
+   "https://www.dallascounty.org/Assets/uploads/docs/purchasing/Annual-Quotes-Bids-RFPs/IFB-RFP-RFQ/2025/Bid%20Packet%202025-051-7076.pdf"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-cleveland",
+  "trade": "renovation",
+  "agency": "City of Cleveland, OH",
+  "title": "Lonnie Burton Recreation Center renovation, 140-2025",
+  "posted": "2025-11-12",
+  "urls": [
+   "https://www.clevelandohio.gov/sites/clevelandohio/files/fin/dps/bid/140-25_Addendum1.pdf"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-ogden",
+  "trade": "renovation",
+  "agency": "Ogden City, UT",
+  "title": "Community Services Building remodel",
+  "posted": "2025-08-13",
+  "urls": [
+   "https://www.ogdencity.gov/DocumentCenter/View/34871/Addendum-1"
+  ],
+  "use": "development"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-sanantonio",
+  "trade": "general",
+  "agency": "City of San Antonio, TX",
+  "title": "Fuel sump replacement, IFB 5921",
+  "posted": "2025-07-25",
+  "urls": [
+   "https://webapp1.sanantonio.gov/RFPFiles/IFB_5921_202507250419460.pdf"
+  ],
+  "use": "test"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-nelson",
+  "trade": "electrical",
+  "agency": "Nelson County, VA",
+  "title": "Generator replacement bid form",
+  "posted": "2025-09-05",
+  "urls": [
+   "https://www.nelsoncounty-va.gov/wp-content/uploads/2025/09/Attachment-A-Bid-Form-1.pdf"
+  ],
+  "use": "development"
+ },
+ {
+  "source": "agency website",
+  "notice": "web-willcounty",
+  "trade": "renovation",
+  "agency": "Will County, IL",
+  "title": "57 N Ottawa second floor renovation, 2025-79",
+  "posted": "2025-05-28",
+  "urls": [
+   "https://willcounty.gov/County-Offices/Administration/Purchasing/Current-Bids/FileId/108788"
+  ],
+  "use": "development"
+ }
+]
