@@ -332,7 +332,7 @@ def prop_get(pid: str, request: Request):
         from app import package as PK, docfmt as DF, consistency as CK
         dm = _doc_meta(se, u["company_id"]); rs = PK.rows({**out, "_changes": out["open_changes"]}, rv["req"], dm); sp = DF.spec(rv["req"])
         out["pack"] = {"rows": rs, "stages": PK.stages(out, out["readiness"], rs, out["eligibility"]), "docs": PK.doc_choice(out), "library": [{"id": k, **v} for k, v in dm.items()],
-                       "warnings": _pack_warnings(se, out, rs, u["company_id"]), "statuses": {k: v[0] for k, v in PK.STATUS.items()}}
+                       "warnings": _pack_warnings(se, out, rs, u["company_id"]) + (out["readiness"].get("carried") or []), "statuses": {k: v[0] for k, v in PK.STATUS.items()}}
         out["format"] = {"text": DF.describe(sp), "spec": {k: sp[k] for k in ("font", "size", "margin", "table_size", "header_size", "source", "stated", "limit")}, "estimate": DF.estimate(out, sp, len(rs))}
         tot = G.price_total(out["price_lines"])[0] or None
         out["pp_rank"] = CK.rank_pp(lib["past_performance"], od, o.description_text or o.scope or "", tot)
@@ -435,7 +435,7 @@ def prop_save(pid: str, d: PropSave, request: Request):
         if d.title is not None: p.title = _clip(d.title, 200) or p.title
         if d.forms is not None: p.forms = [{"name": _clip(f.get("name"), 200), "have": bool(f.get("have")), "note": _clip(f.get("note"), 300)} for f in d.forms[:40] if f.get("name")]
         if d.acks is not None: p.acks = {"amendments": [_clip(a, 6) for a in (d.acks.get("amendments") or [])][:40], "attachments_read": bool(d.acks.get("attachments_read")),
-                                            "checked": [_clip(a, 40) for a in (d.acks.get("checked") or [])][:60], "reasons": {_clip(k, 40): _clip(v, 200) for k, v in list((d.acks.get("reasons") or {}).items())[:60] if str(v or "").strip()}, "eligibility": _elig_acks(d.acks.get("eligibility"), (p.acks or {}).get("eligibility") or {})}
+                                            "checked": [_clip(a, 40) for a in (d.acks.get("checked") or [])][:60], "reasons": {_clip(k, 40): _clip(v, 200) for k, v in list((d.acks.get("reasons") or {}).items())[:60] if str(v or "").strip()}, "resolved": {_clip(k, 40): {"source": _clip(v.get("source"), 12), "follow": _clip(v.get("follow"), 8), "ref": _clip(v.get("ref"), 200)} for k, v in list((d.acks.get("resolved") or {}).items())[:20] if isinstance(v, dict) and v.get("source")}, "eligibility": _elig_acks(d.acks.get("eligibility"), (p.acks or {}).get("eligibility") or {})}
         if d.picks is not None: p.picks = {"past_performance": [_clip(a, 20) for a in (d.picks.get("past_performance") or [])][:20], "snippets": [_clip(a, 20) for a in (d.picks.get("snippets") or [])][:40]}
         if d.answers is not None:
             p.answers = {re.sub(r"[^a-z0-9_]", "", str(k))[:40]: _clip(v, 6000) for k, v in list(d.answers.items())[:80] if str(k).strip()}
@@ -736,7 +736,7 @@ def _export_ctx(se, pid, company_id):
     od, cd, rec, rv = _opp_ctx(se, o, company_id)
     ch = _tracked(se, p, o, rv); pd = {**prop2d(p, False), "_changes": ch}; from app import package as PK
     rv["_docs"] = PK.rows(pd, rv["req"], _doc_meta(se, company_id)); el = _elig(se, rv, p.acks, company_id)
-    rd = _readiness(se, pd, rv["req"], cd, o, company_id, ch, el); rv["_stages"] = PK.stages(pd, rd, rv["_docs"], el)
+    rd = _readiness(se, pd, rv["req"], cd, o, company_id, ch, el); rv["_stages"] = PK.stages(pd, rd, rv["_docs"], el); rv["_carried"] = rd.get("carried") or []
     return pd, rv, cd, rd
 
 
@@ -785,7 +785,7 @@ def prop_package(pid: str, request: Request, final: int = 0):
         for d in se.query(Document).filter(Document.company_id == u["company_id"], Document.id.in_(ids or {"-"})).all():
             b = PK.decode(d.file_data); size += len(b); raw[d.id] = (d.name, d.file_type, b)
         if size > MAX_ZIP: raise HTTPException(413, "The attached files are too large for one package. Set some to be sent separately.")
-        z, _, _ = PK.build_zip(p, rs, gen, raw, p["title"], cd.get("name") or "", bool(final), _pack_warnings(se, p, rs, u["company_id"]), rv["_stages"])
+        z, _, _ = PK.build_zip(p, rs, gen, raw, p["title"], cd.get("name") or "", bool(final), _pack_warnings(se, p, rs, u["company_id"]) + rv.get("_carried", []), rv["_stages"])
         return Response(z, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{PK._safe(p["title"], "Proposal")} package{tag}.zip"', "Cache-Control": "no-store"})
     finally: se.close()
 

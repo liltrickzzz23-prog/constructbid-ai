@@ -1,0 +1,68 @@
+"""Cycle 8: the original roofing mistake, price items that look alike, and a solicitation that contradicts itself."""
+import os, sys, copy, subprocess, json
+os.environ.setdefault("DATABASE_URL", "sqlite:////tmp/cb_c8.db")
+HERE = os.path.dirname(__file__); sys.path[:0] = [HERE, os.path.join(HERE, "..", "qa")]
+import pytest
+import consistency_eval as E
+from app import propgen as G, crosscheck as X, consistency as CK
+from fixtures_solicitations import CONFLICT_RFP_TEXT
+
+SENTENCE = "Wet insulation beyond what shows: moisture scan in the first week and a unit price in our offer."
+def test_the_original_cycle_6_roofing_proposal_names_wet_insulation_and_not_the_decking():
+    """Document 07 in Cycle 7 said the missing price was for rotten decking. It wasn't: decking had a price ($14.50 a square foot, 400 square feet). Wet insulation had none."""
+    p, req, c, pps, docs = E.build("small_roof"); before = copy.deepcopy(p["price_lines"])
+    assert any(SENTENCE.lower().rstrip(".") in " ".join((s["body"] or "").lower().split()) for s in p["sections"])
+    d = next(l for l in p["price_lines"] if "deck" in l["description"].lower()); assert (d["qty"], d["unit"], float(d["unit_price"])) == ("400", "SF", 14.5) and not any("insulation" in l["description"].lower() for l in p["price_lines"])
+    f = [x for x in X.review(p, req, c["company"], c["text"], [], pps) if "unit price" in x["text"]]; assert len(f) == 1 and f[0]["kind"] == "missing"
+    assert "\u201cWet insulation beyond what shows\u201d" in f[0]["text"] and "no price line covers it" in f[0]["text"] and "deck" not in f[0]["text"].lower() and p["price_lines"] == before
+
+def found(sentence, *lines):
+    p, req, c, pps, docs = E.build("small_roof")
+    for s in p["sections"]: s["body"] = (s["body"] or "").replace(SENTENCE, "").replace("a unit price in our offer", "a plan")
+    E.add(p, "technical", sentence); p["price_lines"] = [{"clin": f"{n + 1:04}", "description": d, "qty": "10", "unit": u, "unit_price": "5"} for n, (d, u) in enumerate(lines)]
+    return [x["text"] for x in X.review(p, req, c["company"], c["text"], [], pps) if x["text"].startswith("You promise")]
+ALIKE = [  # a promise, a line for something that only looks the same, and a line that does cover it
+ ("Extra roof insulation is replaced at the unit price in our offer.", "Roof decking replacement (unit price)", "Replace roof insulation (unit price)"),
+ ("Demolition of extra ceiling tile is done at the unit price in our offer.", "Install ceiling tile (unit price)", "Demolish ceiling tile (unit price)"),
+ ("Our offer has a unit price for installing owner-furnished pumps.", "Furnish pumps (material only)", "Install pumps (unit price)"),
+ ("Our offer includes unit prices for optional carpet.", "Carpet, base bid", "Carpet, option 1"),
+ ("Extra drywall labor is billed at the unit price in our offer.", "Drywall materials (unit price)", "Drywall labor (unit price)"),
+ ("Our offer has a unit price for disposal of contaminated soil.", "Truck hauling of contaminated soil", "Dispose of contaminated soil"),
+ ("Our offer has a unit price for temporary fencing.", "Permanent fencing", "Temporary fencing"),
+ ("We also give a price alternate 2 for skylights.", "Alternate 1, skylights", "Alternate 2, skylights"),
+ ("Our offer has a unit price for repairing concrete curb.", "Remove concrete curb", "Repair concrete curb"),
+ ("Our offer has a unit price for copper pipe.", "PVC pipe", "Copper pipe"),
+ ("Our offer has a unit price for fire dampers.", "Fire extinguishers", "Fire damper, each"),
+]
+@pytest.mark.parametrize("say,other,same", ALIKE)
+def test_items_that_look_alike_are_told_apart(say, other, same):
+    assert found(say, (other, "EA")), (say, other); assert not found(say, (other, "EA"), (same, "EA")), (say, same)
+COVERED = [("Extra wet insulation is replaced at the unit price in our offer.", "Remove and replace wet insulation beyond base quantity"), ("Our offer has a unit price for removing rotted blocking.", "Replace rotted wood blocking"), ("Additional rock excavation has a unit price in our offer.", "Rock excavation, per CY"),
+           ("Any extra ductwork is at the unit price in our offer.", "Additional ductwork"), ("Unforeseen asbestos removal is at the unit price in our offer.", "Asbestos abatement (unit price)"), ("Extra linear feet of gutter are at the unit price in our offer.", "Gutter replacement")]
+@pytest.mark.parametrize("say,line", COVERED)
+def test_a_line_that_covers_the_promise_in_other_words_is_accepted(say, line): assert not found(say, (line, "LF"))
+def test_written_out_numbers_count(): p, req, c, pps, docs = E.build("small_roof"); E.add(p, "overview", "You get a fifteen-year manufacturer warranty."); assert any("15-year" in x["text"] for x in X.review(p, req, c["company"], c["text"], [], pps))
+
+# ---- a solicitation that contradicts itself
+def rd(acks=None, **ans):
+    p, req, c, pps, docs = E.build("conflict"); p["answers"].update(ans)
+    if ans:
+        for s in p["sections"]: s["body"] = G.draft(s["key"], s["title"], req, c["company"], p["answers"], {"past_performance": pps}, {"sol_number": p["_sol"], "title": p["title"]}, p["price_lines"], "")[0]
+    p["acks"] = {**p["acks"], **(acks or {})}; p["_docs"] = docs; p["_pps"] = pps; r = G.readiness(p, req, c["company"], notice_text=c["text"]); return r, next(g for g in r["groups"] if g["id"] == "consistency")["items"]
+def ids(): return {c["key"]: c for c in CK.solicitation_conflicts(CONFLICT_RFP_TEXT)}
+def test_a_tick_or_a_reason_cannot_settle_what_the_solicitation_says_twice():
+    i = [c["id"] for c in ids().values()]; r, x = rd({"checked": i, "reasons": {k: "I checked, it's right" for k in i}}); assert len([y for y in x if y.get("settle")]) == 3 and not r["ready"]
+def test_a_written_answer_settles_it_and_needs_who_and_when():
+    c = ids()["pop"]; f = lambda **k: [y for y in rd({"resolved": {c["id"]: k}})[1] if y.get("settle") and y["settle"]["key"] == "pop"]
+    assert f(source="answer", follow="90", ref="") and f(source="answer", follow="100", ref="Email from the contracting officer, Jan 6") and f(source="yes", follow="90", ref="Email from the contracting officer")
+    assert not f(source="answer", follow="90", ref="Email from the contracting officer, January 6, 2027")
+def test_the_proposal_has_to_follow_the_answer():
+    c = ids(); a = lambda k, n: {"resolved": {c[k]["id"]: {"source": "answer", "follow": str(n), "ref": "Email from the contracting officer, January 6, 2027"}}}
+    assert any("longer than the 90 days" in y["text"] for y in rd(a("pop", 90), duration="110")[1]); assert not any("longer than" in y["text"] for y in rd(a("pop", 120), duration="110")[1])
+    assert any("still quotes the other one" in y["text"] for y in rd(a("pop", 120))[1]); assert any("good for 60 days" in y["text"] for y in rd(a("validity", 120), validity_days="60")[1])
+def test_following_the_stricter_one_without_an_answer_stays_on_show():
+    c = ids(); r, x = rd({"resolved": {v["id"]: {"source": "strict", "follow": "999", "ref": ""} for v in c.values()}}); assert not [y for y in x if y.get("settle")]
+    assert len([t for t in r["carried"] if "without an answer from the contracting officer" in t]) == 3 and {k["follow"] for k in r["settled"]} == {90, 120, 6}
+def test_a_file_with_unread_pages_holds_back_ready():
+    p, req, c, pps, docs = E.build("quote"); p["_docs"] = docs; p["_pps"] = pps; p["_doc_unread"] = [{"id": "d", "name": "Solicitation.pdf", "status": "partly_read", "unread_say": " (page 3)"}]
+    x = next(g for g in G.readiness(p, req, c["company"], notice_text=c["text"])["groups"] if g["id"] == "consistency")["items"]; assert any("(page 3)" in y["text"] and "deadline" in y["text"] for y in x)

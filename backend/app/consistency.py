@@ -4,7 +4,7 @@ import re, hashlib
 from datetime import date
 
 U = {"day": 1, "week": 7, "month": 30}
-W = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "eight": 8, "ten": 10, "twelve": 12}
+W = dict(zip("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(), range(1, 21))) | {"twenty-five": 25, "thirty": 30, "forty-five": 45, "sixty": 60, "ninety": 90}
 
 
 def _days(t):
@@ -30,8 +30,35 @@ LEADREF = re.compile(r"after (submittal|approval)|submittal approval", re.I)
 def _id(kind, *vals): return kind + "_" + hashlib.sha256("|".join(str(v) for v in vals).encode()).hexdigest()[:8]
 
 
-def notice_conflicts(notice):
-    """Places where one solicitation gives two different numbers for the same thing: [(what, first sentence, second sentence)]."""
+KIND = {"sum": "contradiction", "pop": "contradiction", "price": "contradiction", "dur": "contradiction", "notice": "contradiction", "follow": "contradiction", "pages": "contradiction", "pp": "missing"}   # the rest: only you can confirm
+WHY_MIN = 8
+def settled(acks, i):
+    """Has the contractor dealt with this finding? Two places that disagree, or something missing, take a written reason. A tick is enough for the rest."""
+    a = acks or {}; k = KIND.get(i.rsplit("_", 1)[0], "confirm")
+    return i in set(a.get("checked") or []) and (k == "confirm" or len(str((a.get("reasons") or {}).get(i) or "").strip()) >= WHY_MIN)
+
+
+# ------------------------------------------------------------------ a solicitation that gives two answers
+SOURCES = {"answer": "The contracting officer answered in writing", "amendment": "An amendment settled it", "strict": "No answer yet. I'm following the stricter one"}
+STRICTER = {"pop": min, "page_limit": min, "validity": max, "bid_bond": max, "font": max}
+def solicitation_conflicts(notice, acks=None):
+    """Each point on which one solicitation disagrees with itself, and how the contractor says it was settled. Nobody can settle it with a tick:
+    it takes what the buyer said (who, when, which number), or an open choice to follow the stricter reading, which stays on show as an open question."""
+    out = []; done = (acks or {}).get("resolved") or {}
+    for k, lab, (n1, a), (n2, b) in _pairs(notice):
+        i = _id("notice", lab, a, b); r = done.get(i) or {}; c = {"id": i, "key": k, "label": lab, "options": [{"n": n1, "quote": a}, {"n": n2, "quote": b}], "stricter": STRICTER[k](n1, n2) if k in STRICTER else None, "state": "open", "follow": None, "source": "", "ref": ""}
+        try: f = int(r.get("follow"))
+        except (TypeError, ValueError): f = None
+        src, ref = str(r.get("source") or ""), " ".join(str(r.get("ref") or "").split())
+        if src == "strict" and c["stricter"] is not None: c.update(state="assumed", follow=c["stricter"], source=src)
+        elif src in ("answer", "amendment") and f in (n1, n2) and len(ref) >= WHY_MIN: c.update(state="settled", follow=f, source=src, ref=ref[:200])
+        out.append(c)
+    return out
+
+
+def notice_conflicts(notice): return [(lab, a, b) for _, lab, (_, a), (_, b) in _pairs(notice)]
+def _pairs(notice):
+    """Places where one solicitation gives two different numbers for the same thing: [(key, what, (number, sentence), (number, sentence))]."""
     from app.attach import _facts, FACTS
     out = []; f = _facts(notice)
     for k, lab, _, _ in FACTS:
@@ -44,11 +71,11 @@ def notice_conflicts(notice):
             if part(a) != part(b): continue
         if k == "pop" and re.search(r"\b(phase|option|clin|item|building)\s*(no\.?\s*)?[\dIVX]", a + " " + b, re.I): continue
         cut = lambda t: t.rstrip(". ") if len(t) <= 150 else t[:148].rsplit(" ", 1)[0] + "\u2026"
-        out.append((lab.lower(), cut(a), cut(b)))
+        out.append((k, lab.lower(), (n1, cut(a)), (n2, cut(b))))
     return out
 
 
-def checks(prop, req, cd, total=None, pps=None):
+def checks(prop, req, cd, total=None, pps=None, show_all=False):
     """[{id, text, go}] for details that disagree or can't be reconciled without the contractor."""
     A = {k: str(v or "").strip() for k, v in (prop.get("answers") or {}).items()}; out = []
     secs = [s for s in prop.get("sections") or [] if s.get("included", True)]
@@ -64,6 +91,8 @@ def checks(prop, req, cd, total=None, pps=None):
         add(_id("sum", dur, known), f"Your phases add up to {sum(known)} days, but you said the work takes {dur}." + (" That can be right if phases overlap; say so in the schedule." if sum(known) > dur else ""), "schedule", "phases")
     pop = next((i for i in req.get("items") or [] if i["id"].startswith("constraint_period_of_performance")), None)
     limit = _days(pop["quote"]) if pop and re.search(r"day|week|month", pop["quote"], re.I) else None
+    SC_ = {c["key"]: c for c in solicitation_conflicts(prop.get("_notice") or "", prop.get("acks"))}
+    if "pop" in SC_: limit = SC_["pop"]["follow"]                                         # two answers: the one that was settled, or nothing to hold it to yet
     if dur and limit and dur > limit: add(_id("pop", dur, limit), f"Your {dur}-day duration is longer than the {limit} days the solicitation allows.", "schedule", "duration")
     if A.get("long_lead") or A.get("phases"):
         from app import schedule as SC
@@ -94,10 +123,18 @@ def checks(prop, req, cd, total=None, pps=None):
         k = at("past_performance"); body = next((s.get("body") or "" for s in secs if s["key"] == k), "")
         got = len(re.findall(r"^##\s", body, re.M))
         if n and k and body.strip() and got < n: out.append({"id": _id("pp", n, got), "text": f"The solicitation asks for {n} projects and this section has {got}.", "go": {"tab": "work", "section": k}})
-    for lab, a, b in notice_conflicts(prop.get("_notice") or ""):
-        out.append({"id": _id("notice", lab, a, b), "text": f"The solicitation contradicts itself on the {lab}: \u201c{a}\u201d and \u201c{b}\u201d. Ask the contracting officer in writing before the question deadline, and follow the answer you get.", "go": {"tab": "req"}})
-    ok = set((prop.get("acks") or {}).get("checked") or [])
-    return [c for c in out if c["id"] not in ok]
+    for c in SC_.values():
+        (x, y) = c["options"]
+        if c["state"] == "open":
+            out.append({"id": c["id"], "text": f"The solicitation contradicts itself on the {c['label']}: \u201c{x['quote']}\u201d and \u201c{y['quote']}\u201d. Ask the contracting officer in writing before the question deadline, and follow the answer you get.", "go": None, "settle": c}); continue
+        lose = y if c["follow"] == x["n"] else x; lq = " ".join(lose["quote"].lower().split()).rstrip("\u2026. ")
+        for s in secs:                                                                     # the proposal has to say what was settled
+            if len(lq) > 20 and lq in " ".join((s.get("body") or "").lower().split()): out.append({"id": _id("follow", c["id"], s["key"], c["follow"]), "text": f"You settled the {c['label']} on {c['follow']}, but \u201c{s['title']}\u201d still quotes the other one: \u201c{lose['quote']}\u201d.", "go": {"tab": "work", "section": s["key"]}})
+        v = A.get("validity_days", "")
+        if c["key"] == "validity" and v.isdigit() and int(v) < c["follow"]: add(_id("follow", c["id"], v, c["follow"]), f"Your offer is good for {v} days. You settled the {c['label']} on {c['follow']}.", "pricing" if at("pricing") else "cover", "validity_days")
+    acks = prop.get("acks") or {}; why = acks.get("reasons") or {}
+    out = [{**c, "kind": KIND.get(c["id"].rsplit("_", 1)[0], "confirm"), "answered": not c.get("settle") and settled(acks, c["id"]), "reason": str(why.get(c["id"]) or "")} for c in out]
+    return out if show_all else [c for c in out if not c["answered"]]
 
 
 # ------------------------------------------------------------------ past performance ranking

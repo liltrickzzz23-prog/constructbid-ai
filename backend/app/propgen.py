@@ -1193,7 +1193,7 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
         G["consistency"].append({"text": f"{c['label']}: the notice says {c['notice']}, but \u201c{c['doc']}\u201d says {c['document']}" + (f" (page {c['page']})" if c.get("page") else "") + ". Say which is right in the opportunity's Documents section.", "go": {"tab": "req", "opp_docs": True}, "kind": "contradiction"})
     for d_ in prop.get("_doc_unread") or []:
         if d_.get("amendment"): G["consistency"].append({"text": f"You haven't marked \u201c{d_['name']}\u201d as read. It may change the work, the price or the forms. Read it, then tick that you did.", "go": {"tab": "req", "opp_docs": True}, "kind": "confirm"}); continue
-        G["manual"].append({"text": f"\u201c{d_['name']}\u201d was {'only partly read' if d_['status'] == 'partly_read' else 'not read'} by ConstructBid. Read it yourself, then mark it as read.", "go": {"tab": "req", "opp_docs": True}})
+        G["consistency"].append({"text": f"\u201c{d_['name']}\u201d was {'only partly read' if d_['status'] == 'partly_read' else 'not read'} by ConstructBid{d_.get('unread_say') or ''}. A deadline, form or limit could be on a page it couldn't read. Read those pages yourself, then mark it as read.", "go": {"tab": "req", "opp_docs": True}, "kind": "confirm"})
     for s in secs:
         base = base_key(s["key"], s.get("title", ""))
         body = s.get("body") or ""
@@ -1238,9 +1238,11 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
         sk = next(s["key"] for s in secs if base_key(s["key"], s.get("title", "")) == "schedule")
         G["manual"] += [{"text": f["text"], "go": go("work", sk, f["field"])} for f in SC.analyze(answers, notice_text)["findings"] if f["level"] == "note"]
     from app import crosscheck as XC
-    OLD = {"sum": "contradiction", "pop": "contradiction", "price": "contradiction", "dur": "contradiction", "notice": "contradiction", "pages": "contradiction", "pp": "missing"}
-    for c in CK.checks(prop, req, cd, price_total(prop.get("price_lines"))[0] or None): G["consistency"].append({"text": c["text"], "go": c["go"], "confirm": c["id"], "kind": OLD.get(c["id"].rsplit("_", 1)[0], "confirm")})
     answered = []
+    for c in CK.checks(prop, req, cd, price_total(prop.get("price_lines"))[0] or None, show_all=True):
+        if c["answered"]: answered.append({"id": c["id"], "text": c["text"], "reason": c["reason"]}); continue
+        G["consistency"].append({"text": c["text"], "go": c["go"], "kind": c["kind"], **({"settle": c["settle"]} if c.get("settle") else {"confirm": c["id"], "why": c["kind"] in XC.NEEDS_REASON})})
+    SC2 = CK.solicitation_conflicts(notice_text, acks)
     for f in XC.review(prop, req, cd, notice_text, list(rs.values()), prop.get("_pps") or [], prop.get("_sheets") or []):
         if f["answered"]: answered.append({"id": f["id"], "text": f["text"], "reason": f["reason"]}); continue
         G["consistency" if f["kind"] in ("contradiction", "missing", "confirm") else "optional" if f["kind"] == "advisory" else "manual"].append({k: f[k] for k in ("text", "go", "go2", "kind", "a", "b")} | ({"confirm": f["id"], "why": f["kind"] in XC.NEEDS_REASON} if f["kind"] != "advisory" else {}))
@@ -1266,12 +1268,15 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
     psec = next((s for s in secs if base_key(s["key"], s.get("title", "")) == "pricing"), None)
     if psec and not (prop.get("price_lines") or []):
         G["sections"].append({"text": "No price entered. Add your price lines.", "go": go("work", psec["key"], "price_lines")})
-    sp = DF.spec(req); est = DF.estimate(prop, sp, len(rs)); lim = est["limit"]
+    sp = DF.spec(req); pl_ = next((c for c in SC2 if c["key"] == "page_limit" and c["follow"]), None)
+    if pl_ and sp.get("limit"): sp = {**sp, "limit": {**sp["limit"], "pages": pl_["follow"]}}
+    est = DF.estimate(prop, sp, len(rs)); lim = est["limit"]
     if lim:
         what = {"technical": "The technical volume", "past_performance": "The past performance volume", "pricing": "The price volume"}.get(lim["scope"], "The whole document")
         t = f"{what} is about {lim['estimate']} page{'s' if lim['estimate'] != 1 else ''} in {est['basis']}. The limit is {lim['pages']}."
         cid = CK._id("pages", lim["estimate"], lim["pages"])
-        if lim["over"] and cid not in set(acks.get("checked") or []): G["consistency"].append({"text": t + " Shorten it, or confirm the count in the finished file.", "go": go("export"), "confirm": cid, "kind": "contradiction"})
+        if lim["over"] and not CK.settled(acks, cid): G["consistency"].append({"text": t + " Shorten it, or say what the finished file's own count is.", "go": go("export"), "confirm": cid, "why": True, "kind": "contradiction"})
+        elif lim["over"]: answered.append({"id": cid, "text": t, "reason": str((acks.get("reasons") or {}).get(cid) or "")})
         else: G["manual"].append({"text": t + " This is an estimate; check the finished file.", "go": go("export")})
     elif any(i["cat"] == "page_limits" and i["source"] != "missing" for i in req["items"]):
         q_ = next(i for i in req["items"] if i["cat"] == "page_limits" and i["source"] != "missing")
@@ -1292,7 +1297,9 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
     blocking = sum(len(G[g]) for g in mandatory)
     order = {k: n for n, (k, _, _) in enumerate(XC.KINDS)}; G["consistency"].sort(key=lambda x: order.get(x.get("kind"), 9))
     G["manual"] += [{"text": f["text"], "go": f["go"] or go("work"), "kind": "unverifiable"} for f in XC.cannot_check()]
-    return {"ready": blocking == 0, "blocking": blocking, "answered": answered, "kinds": [{"id": k, "label": l, "blocks": b, "n": sum(1 for x in G["consistency"] if x.get("kind") == k)} for k, l, b in XC.KINDS[:3]], "deliveries": len(G["deliveries"]), "changes": len(G["changes"]),
+    say = [f"The solicitation gives two answers on the {c['label']} ({c['options'][0]['n']} or {c['options'][1]['n']}). You are following {c['follow']}, the stricter one, without an answer from the contracting officer." for c in SC2 if c["state"] == "assumed"]
+    say += [f"The app raised this and you kept it: {a['text'].rstrip()} Your reason: {a['reason'].rstrip('.')}." for a in answered if a["reason"]]
+    return {"ready": blocking == 0, "blocking": blocking, "answered": answered, "carried": say, "settled": [c for c in SC2 if c["state"] != "open"], "kinds": [{"id": k, "label": l, "blocks": b, "n": sum(1 for x in G["consistency"] if x.get("kind") == k)} for k, l, b in XC.KINDS[:3]], "deliveries": len(G["deliveries"]), "changes": len(G["changes"]),
             "groups": [{"id": g, "label": l, "mandatory": m, "items": G[g]} for g, l, m in GROUPS],
             "progress": {"done": req_done, "total": req_total, "note": "Counts only what this solicitation requires: required sections, forms, signatures, amendments and attachments."},
             "disclaimer": "This checklist finds common gaps. It does not check compliance with the solicitation and cannot guarantee the agency will accept your offer."}

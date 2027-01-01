@@ -180,6 +180,16 @@ def remove(did: str, request: Request):
     finally: se.close()
 
 
+def _unread_say(d):
+    """' (page 3 and pages 7 to 9)': which pages nobody has read."""
+    n = sorted({x["n"] for x in (d or {}).get("unread") or [] if isinstance(x.get("n"), int)}); runs = []
+    for x in n:
+        if runs and x == runs[-1][1] + 1: runs[-1][1] = x
+        else: runs.append([x, x])
+    w = (d or {}).get("ref") or "page"; p = [f"{w} {a}" if a == b else f"{w}s {a} to {b}" for a, b in runs[:6]]
+    return f" ({', '.join(p)}{' and more' if len(runs) > 6 else ''})" if p else ""
+
+
 def open_conflicts(se, company_id, oid):
     """For proposal readiness: differences nobody has settled, and documents nobody has read."""
     if not AT.on(): return [], []
@@ -191,8 +201,8 @@ def open_conflicts(se, company_id, oid):
         many = [{"doc": s["label"], "id": t["id"], "label": t["label"], "notice": t["says"][0]["value"], "document": s["value"], "page": s["page"], "set": True, "says": t["says"]} for t in c["topics"] if not t["decided"] for s in [next((x for x in reversed(t["says"]) if x["value"] != t["says"][0]["value"]), t["says"][-1])]]
         rest = [{"doc": n, "id": i, **k} for i, n, cs, *_ in rows for k in cs or [] if not k.get("decision") and k.get("kind") not in hit and not (k.get("kind") == "amendment" and c["docs"])]
         am = {d["id"] for d in c["docs"] if d["amendment"]}
-        return many + rest, [{"id": i, "name": n, "status": s, "amendment": i in am} for i, n, _, s, rv, _d_ in rows if not rv and (s != "read" or i in am)]
-    return ([{"doc": n, "id": i, **c} for i, n, cs, *_ in rows for c in cs or [] if not c.get("decision")], [{"id": i, "name": n, "status": s} for i, n, _, s, rv, _d_ in rows if not rv and s != "read"])
+        return many + rest, [{"id": i, "name": n, "status": s, "amendment": i in am, "unread_say": _unread_say(_d_)} for i, n, _, s, rv, _d_ in rows if not rv and (s != "read" or i in am)]
+    return ([{"doc": n, "id": i, **c} for i, n, cs, *_ in rows for c in cs or [] if not c.get("decision")], [{"id": i, "name": n, "status": s, "unread_say": _unread_say(_d_)} for i, n, _, s, rv, _d_ in rows if not rv and s != "read"])
 
 
 def controls(se, company_id, oid):

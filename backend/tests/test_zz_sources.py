@@ -197,7 +197,8 @@ def test_schedule_and_lead_time_must_agree():
 
 def test_confirming_a_detail_clears_it_until_it_changes():
     h = acct(); pid = _prop(h, ROOF_RFP, ROOF_RFP_TEXT); a = {**A, "duration": "130", "phases": ""}; g = put(h, pid, answers=a); c = lambda g: next(x for x in g["readiness"]["groups"] if x["id"] == "consistency")["items"]
-    i = next(x["confirm"] for x in c(g) if "130-day" in x["text"]); g = put(h, pid, acks={**g["acks"], "checked": [i]}); assert not any("130-day" in x["text"] for x in c(g))
+    i = next(x["confirm"] for x in c(g) if "130-day" in x["text"]); g = put(h, pid, acks={**g["acks"], "checked": [i]}); assert any("130-day" in x["text"] for x in c(g))      # a tick is not enough for two places that disagree
+    g = put(h, pid, acks={**g["acks"], "checked": [i], "reasons": {i: "The contracting officer extended it by phone"}}); assert not any("130-day" in x["text"] for x in c(g)) and any("130-day" in x for x in g["readiness"]["carried"])
     g = put(h, pid, answers={**a, "duration": "140"}); assert any("140-day" in x["text"] for x in c(g))
 
 def test_drafts_read_as_prose_not_repeated_we_will():

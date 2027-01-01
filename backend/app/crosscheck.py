@@ -74,11 +74,59 @@ def _lines(prop):
 
 def _subject(s):
     """What a price promise is about: 'Wet insulation beyond what shows: ... a unit price in our offer' is about wet insulation."""
-    m = re.search(rf"(?:{PRICE_WORD})\s+(?:for|on|to|covering)\s+(?:any |extra |additional )?(?P<x>[^.;,:]+)", s, re.I)
+    m = re.search(rf"(?:{PRICE_WORD})(?:\s+(?:no\.?\s*|#)?(?:\d+|[A-D])\b)?\s+(?:for|on|to|covering)\s+(?:any |extra |additional )?(?P<x>[^.;,:]+)", s, re.I)
     if m and stems(m.group("x")): return m.group("x")
     if ":" in s and stems(s.split(":", 1)[0]): return s.split(":", 1)[0]
     m = re.search(rf"^(?P<x>.*?)\b(?:{PRICE_WORD})", s, re.I); x = m.group("x") if m else s
-    return x if stems(x) else ""
+    x = re.split(r"\s+(?:is|are|was|were|gets?|has|have|will|can|may|comes?|carr(?:y|ies)|goes|costs?|be)\b", x, maxsplit=1)[0] or x
+    return x if stems(x) or _object(x) else ""
+
+
+# ---------------------------------------------------------------- is this price line about the same thing as the promise?
+# A price answers a promise only when the thing is the same AND nothing either side says sets them apart. Each group below holds words that
+# separate one price from another for the same thing. Compound work covers its parts: a line to "replace" something includes taking it out and putting it in.
+FACETS = {
+ "act": {"remove": r"demol\w*|remov\w*|tear[- ]?(?:off|out)|strip\w*|abat\w*|dismantl\w*", "dispose": r"dispos\w*|dump(?:ing|ster)?\w*|landfill|recycling", "haul": r"transport\w*|haul\w*|freight|truck(?:ing|ed)?|deliver(?:y|ies|ing)|shipping|hoisting",
+         "install": r"install\w*|erect\w*|setting|mounting|placement|placing|hang(?:ing)?", "supply": r"furnish\w*|suppl(?:y|ies|ied|ying)|purchas\w*|procur\w*|materials? only|equipment only", "replace": r"replac\w*|renew\w*|change[- ]?outs?|swap\w*", "repair": r"repair\w*|patch\w*|restor\w*|refinish\w*|seal(?:ing|er|ant)", "clean": r"clean\w*|wash\w*", "test": r"test(?:s|ing|ed)?\b|inspect\w*|commission\w*|survey\w*|scan\w*", "maintain": r"maintenance|servic(?:e|ing)\b"},
+ "cost": {"labor": r"labou?r|man[- ]?hours?|hourly|crew[- ]hours?", "material": r"materials?\b"},
+ "stay": {"temporary": r"temporar\w*|interim|protecti(?:on|ve)", "permanent": r"permanent\w*"},
+ "part": {"base": r"\bbase (?:bid|price|quantit\w+|work|contract)", "option": r"\boption(?:al|s)?\b", "alternate": r"\b(?:bid |add |deduct |price )?alternates?\b"},
+}
+COVERS = {"replace": {"remove", "install", "supply", "dispose", "replace"}}
+def facets(t):
+    t = re.sub(r"\b(?:owner|government|customer|agency|buyer|others)[- ](?:furnished|supplied|provided)\b", " ", t or "", flags=re.I); o = {}
+    for g, v in FACETS.items():
+        f = {k for k, p in v.items() if re.search(r"\b(?:" + p + ")", t or "", re.I)}
+        if g == "stay" and "permanent" in f: f.discard("temporary")
+        if f: o[g] = f
+    if {"install"} & o.get("act", set()) and "material" in o.get("cost", set()) and not o["act"] & {"supply"}: o.pop("cost")
+    return o
+_TAIL = r"\b(?:beyond|past|above|over|in excess|more than|not shown|that|which|where|if|when|found|discovered|encountered|per|as|at|in|on|from|under|behind|inside|during|due|needed|required|directed|for|with|by|outside)\b"
+_OBJ_DROP = {"extra", "additional", "further", "unit", "price", "prices", "rate", "rates", "allowance", "option", "optional", "alternate", "base", "quantity", "quantities", "bid", "work", "labor", "labour", "material", "materials", "only", "cost", "costs", "line", "item", "items", "complete", "areas", "area", "section", "sections", "the", "and", "any", "all", "our", "each", "existing", "new", "damaged", "rotten", "rusted", "hidden", "unforeseen", "temporary", "permanent"}
+def _object(t):
+    """The thing itself, last word first: 'additional wet insulation beyond the base quantity' is insulation (wet); 'replacement of rotted wood blocking' is blocking (wood, rotted)."""
+    t = re.sub(r"\([^)]*\)", " ", (t or "").lower()); m = re.match(r"^\W*(?:[\w-]+\s+){0,3}?(?:of|for)\s+(.+)$", t); t = m.group(1) if m and facets(t[:m.start(1)]) else t
+    t = re.sub(r"^\W*(?:\w+\s+){0,2}?(?:linear|square|cubic)\s+(?:feet|foot|yards?)\s+of\s+|\b(?:owner|government|customer|agency|buyer|others)[- ](?:furnished|supplied|provided)\b", " ", t)
+    for p in FACETS["act"].values(): t = re.sub(r"\b(?:" + p + r")(?:\s+(?:and|or|of))?\b", " ", t)
+    h = re.split(_TAIL, t.strip())[0]; w = [x for x in re.findall(r"[a-z]{3,}", h) if x not in _OBJ_DROP] or [x for x in re.findall(r"[a-z]{3,}", t) if x not in _OBJ_DROP and x not in _FIL]
+    return [re.sub(r"(?:ings?|ers?|es|s)$", "", x) if len(x) > 5 else x.rstrip("s") for x in reversed(w)]
+def _same_word(a, b): n = min(len(a), len(b)); return n >= 3 and a[:max(3, min(n, 6))] == b[:max(3, min(n, 6))]
+def covers(promise, line):
+    """(yes | near | no, why). 'near': the same kind of thing, but something sets them apart or the words don't settle it, so the contractor is asked."""
+    P, Q = _object(promise), _object(line); fp, fq = facets(promise), facets(line)
+    if not P: return "yes", ""
+    hit = [x for x in P if any(_same_word(x, y) for y in Q)]
+    if not hit: return "no", ""
+    for g in FACETS:
+        a, b = fp.get(g), fq.get(g)
+        if not a or not b: continue
+        wide = set().union(*(COVERS.get(x, {x}) for x in b))
+        if not a & wide and not (g == "act" and "replace" in a and b & {"install"}): return "near", f"{'/'.join(sorted(a))} is not {'/'.join(sorted(b))}"
+    na, nb = re.search(r"alternate\s+(?:no\.?\s*|#)?(\d+|[a-d])\b", promise, re.I), re.search(r"alternate\s+(?:no\.?\s*|#)?(\d+|[a-d])\b", line, re.I)
+    if na and nb and na.group(1).lower() != nb.group(1).lower(): return "near", "a different alternate"
+    if not any(_same_word(P[0], y) for y in Q): return "near", "it shares a word, but not the thing itself"
+    if len(P) > 1 and len(Q) > 1 and P[0] != "" and not any(_same_word(x, y) for x in P[1:] for y in Q[1:] if not _same_word(x, P[0])) and _same_word(P[0], Q[0]): return "near", "a different kind of the same thing"
+    return "yes", ""
 
 
 def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
@@ -104,12 +152,14 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
             if base[k] == "pricing" or not re.search(PRICE_WORD, s, re.I) or not re.search(PRICE_HERE, s, re.I): continue
             m = re.search(PRICE_WORD, s, re.I)
             if re.search(NOT + r"[^.;,]{0,25}$", s[:m.start()], re.I) or re.search(r"\b(?:government|agency|solicitation|schedule) (?:asks|requires|requests)\b", s, re.I): continue
-            sub = _subject(s); want = stems(sub, T) or stems(sub); unit = [l for l in L if l["by_unit"]]
-            hit = [l for l in unit if want & stems(l["desc"])] if want else unit
-            if hit: continue
-            what = _cut(sub, 60).strip(" ,") if want else ""
-            add("missing", "unit", (s, len(L)), f"You promise {'an allowance' if 'allowance' in m.group(0).lower() else 'an alternate price' if 'altern' in m.group(0).lower() else 'a unit price'}{' for \u201c' + what + '\u201d' if what else ''}, but no price line covers it." + (" Your price lines cover something else." if L else " There are no price lines yet.") + " Add the line, or change the sentence. ConstructBid won't fill in a price.",
-                (title[k], s), ("Price lines", have or "none"), PRICE_GO, work(k))
+            sub = _subject(s); said = (sub + " " + s[m.start():m.end() + 9]) if sub else ""; unit = [l for l in L if l["by_unit"]]
+            got = [(covers(said, l["desc"] + (" unit price" if l["by_unit"] else "")), l) for l in unit] if _object(said) else []
+            if not _object(said) and unit or any(c[0] == "yes" for c, _ in got): continue
+            near = next(((c[1], l) for c, l in got if c[0] == "near"), None)
+            what = _cut(sub, 60).strip(" ,") if sub else ""; kind_ = "an allowance" if "allowance" in m.group(0).lower() else "an alternate price" if "altern" in m.group(0).lower() else "a unit price"
+            if near: text = f"You promise {kind_}{' for \u201c' + what + '\u201d' if what else ''}. The closest price line is \u201c{_cut(near[1]['desc'], 70)}\u201d, which may be something else. Add the line, change the sentence, or say why that line covers it. ConstructBid won't fill in a price."
+            else: text = f"You promise {kind_}{' for \u201c' + what + '\u201d' if what else ''}, but no price line covers it." + (" Your price lines cover something else." if L else " There are no price lines yet.") + " Add the line, or change the sentence. ConstructBid won't fill in a price."
+            add("missing", "unit", (s, len(L)), text, (title[k], s), ("Price lines", near[1]["desc"] if near else have or "none"), PRICE_GO, work(k))
 
     # ---- 2. a file the text says is there, and 3. signed when nobody recorded a signature
     R = [r for r in rows or []]; there = " ".join(f"{r['name']} " + " ".join(str((f or {}).get("name") if isinstance(f, dict) else f) for f in (r.get("files") or [])) for r in R if r.get("in_package") or r.get("standing") in ("planned", "dispatched", "delivered"))
