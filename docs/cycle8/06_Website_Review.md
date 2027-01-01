@@ -29,7 +29,7 @@ subtitle: "ConstructBid AI, January 1, 2027. Nothing here is public."
 
 # The version for you to review
 
-The pictures are in `Website pages`. It says:
+The pictures are in `Website pages`: "Live now" is today's homepage, drawn from the live version's code. "Release package" is what would go public. "Staging version" belongs to the newer product. The new pages say:
 
 - We're looking for a few construction contractors for a pilot, **free for the companies we select**.
 - **Standard pricing hasn't been finalized.** No number anywhere.
