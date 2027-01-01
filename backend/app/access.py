@@ -10,7 +10,7 @@ from datetime import datetime
 from sqlalchemy.orm import object_session
 from app.database import CompanyAccess
 
-TRIAL_ENDED_MSG = "Your free trial has ended. Your saved work is still here. Upgrade to keep finding new contracts and use the AI tools."
+TRIAL_ENDED_MSG = "Your time to look around has ended. Your saved work is still here. Standard pricing isn't final yet: write to support@constructbidai.com to keep going."
 
 # Premium endpoints: finding new contracts, AI, and market research. Everything else (viewing and editing existing
 # work, billing, profile, team, documents) stays available so nobody loses access to their own data.

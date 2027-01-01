@@ -903,8 +903,8 @@ function accessBanner(){
   const a = S.me && S.me.company && S.me.company.access; if(!a) return '';
   if(a.active && a.reason==='past_due') return `<div class="banner" role="status" style="justify-content:space-between;flex-wrap:wrap">${ic('alert')}<span style="flex:1;min-width:240px"><b>Your last payment didn't go through.</b> Your access continues while Stripe retries the card. Update your payment method to avoid losing new matches and the AI tools.</span><button class="btn sm primary" data-billing>Update payment</button></div>`;
   if(a.active) return '';
-  const what = a.reason==='trial_expired' ? `Your free trial ended${a.ended_at?' '+fmtDate(a.ended_at.slice(0,10),{month:'short',day:'numeric'}):''}.` : 'Your subscription has ended.';
-  return `<div class="banner" role="status" style="justify-content:space-between;flex-wrap:wrap">${ic('alert')}<span style="flex:1;min-width:240px"><b>${esc(what)}</b> Your profile, saved opportunities, notes and statuses are all still here. Subscribe to get new contract matches, alerts and the AI tools again. Your dashboard fills with current matching contracts as soon as you do.</span><button class="btn sm primary" data-upgrade>Subscribe</button></div>`;
+  const what = a.reason==='trial_expired' ? `Your time to look around ended${a.ended_at?' '+fmtDate(a.ended_at.slice(0,10),{month:'short',day:'numeric'}):''}.` : 'Your subscription has ended.';
+  return `<div class="banner" role="status" style="justify-content:space-between;flex-wrap:wrap">${ic('alert')}<span style="flex:1;min-width:240px"><b>${esc(what)}</b> Your profile, saved opportunities, notes and statuses are all still here. ${PUB.price_final?'Subscribe to get new contract matches and alerts again. Your dashboard fills with current matching contracts as soon as you do.':'Standard pricing isn’t final yet, so there is nothing to buy today. Write to us to keep going.'}</span>${PUB.price_final?'<button class="btn sm primary" data-upgrade>Subscribe</button>':`<a class="btn sm primary" href="mailto:support@constructbidai.com?subject=ConstructBid%20pricing">Ask about pricing</a>`}</div>`;
 }
 async function upgrade(){
   try{ const d=await api('/api/create-checkout',{method:'POST'}); if(d && d.checkout_url) location.href=d.checkout_url; }
@@ -1652,7 +1652,7 @@ function shell(content){
           <button data-logout role="menuitem">${ic('out')}Log out</button></div>
         <button class="acctbtn" id="acctbtn" aria-haspopup="true" aria-expanded="false"><div class="avatar">${esc(init)}</div><div style="flex:1;min-width:0;font-size:13px;font-weight:600">${esc((co.name||'').trim())}<div style="font-size:12px;color:var(--side-text);font-weight:400">${esc(trial)}</div></div>${ic('more')}</button></div>
     </nav>
-    <main><div class="wrap">${co.plan_status==='expired'?`<div class="banner">${ic('alert')}Your free trial has ended. Some features are locked until you upgrade. <button class="linkbtn" data-go="company">View plans</button></div>`:''}${S.err?`<div class="banner">${ic('alert')}${esc(S.err)} <button class="linkbtn" data-reload>Try again</button></div>`:''}${content}</div></main>
+    <main><div class="wrap">${co.plan_status==='expired'?`<div class="banner">${ic('alert')}Your time to look around has ended. Your saved work is still here. ${PUB.price_final?'<button class="linkbtn" data-go="company">View plans</button>':'Standard pricing isn’t final yet. <a href="mailto:support@constructbidai.com?subject=ConstructBid%20pricing">Write to us</a> to keep going.'}</div>`:''}${S.err?`<div class="banner">${ic('alert')}${esc(S.err)} <button class="linkbtn" data-reload>Try again</button></div>`:''}${content}</div></main>
     <nav class="tabbar" aria-label="Main"><button class="${S.view==='today'?'on':''}" data-go="today">${ic('today')}Today</button><button class="${S.view==='opps'?'on':''}" data-go="opps">${ic('opps')}Matches</button><button class="${S.view==='pipe'?'on':''}" data-go="pipe">${ic('pipe')}Pipeline</button><button class="${S.view==='more'?'on':''}" data-go="more">${ic('more')}More</button></nav></div>`;
 }
 function viewMore(){
@@ -1672,7 +1672,7 @@ function viewLogin(){
     <div class="err" id="loginErr" role="alert"></div>
     <button class="btn primary" style="height:42px">Sign in</button>
     <p class="muted" style="font-size:13px;margin:0"><button type="button" class="linkbtn" data-auth="forgot">Forgot your password?</button></p>
-    <p class="muted" style="font-size:13px;margin:0">New to ConstructBid? <button type="button" class="linkbtn" data-auth="signup">Start a free trial</button> or <button type="button" class="linkbtn" data-auth="check">check your market first</button></p></form></div>`;
+    <p class="muted" style="font-size:13px;margin:0">New to ConstructBid? <button type="button" class="linkbtn" data-auth="signup">Create an account</button> or <button type="button" class="linkbtn" data-auth="check">check your market first</button></p></form></div>`;
 }
 const LOGO = `<div style="display:flex;gap:10px;align-items:center;font:700 20px var(--font-display)"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div>ConstructBid AI</div>`;
 function viewForgot(){
@@ -1828,8 +1828,8 @@ function viewCompany(){
   const {co,geo,em,team} = P.company; const me = S.me?.user||{};
   const certs = (co.certifications||[]).map(c=>String(c).toUpperCase());
   const has = k => certs.includes(k.toUpperCase());
-  const plan = co.plan_status==='active' ? `<b>Pro plan</b>, active.` : co.plan_status==='expired' ? `<b>Your free trial has ended.</b> Your saved work is kept; new matches and alerts are paused until you subscribe.` :
-    co.plan_status==='complimentary' ? `<b>Complimentary access</b>${co.access&&co.access.expires_at?` until ${esc(fmtDay(String(co.access.expires_at).slice(0,10)))}`:''}. No payment needed.` : `<b>Free trial</b>, ${plural(Math.max(0,co.trial_days_left||0),'day')} left.`;
+  const plan = co.plan_status==='active' ? `<b>Pro plan</b>, active.` : co.plan_status==='expired' ? `<b>Your time to look around has ended.</b> Your saved work is kept. New matches and alerts are paused.` :
+    co.plan_status==='complimentary' ? `<b>Complimentary access</b>${co.access&&co.access.expires_at?` until ${esc(fmtDay(String(co.access.expires_at).slice(0,10)))}`:''}. No payment needed.` : `<b>Looking around</b>, ${plural(Math.max(0,co.trial_days_left||0),'day')} left.`;
   return head + pageErr('company') + `
   <div class="cgrid">
     <form class="card fcard" id="coProfile">
@@ -1848,7 +1848,7 @@ function viewCompany(){
       </section>
       <section class="card fcard"><div class="sect"><h2>Email alerts</h2></div><p class="muted" style="margin:0;font-size:13px">${co.notify_enabled?`New-match alerts are on for ${(co.notify_min_score??75)>=75?'strong fits only':'strong fits and opportunities worth reviewing'}.`:'New-match alerts are off.'} Digest: ${esc({off:'off',daily:'daily',weekly:'weekly'}[co.digest_frequency||'weekly'])}.${(P.company.em||{}).delivery==='paused'?' Email delivery hasn\'t started yet.':''}</p><button class="btn" data-go="settings">${ic('settings')}Change in Settings</button></section>
       <section class="card fcard"><div class="sect"><h2>Plan</h2></div><p style="margin:0 0 12px">${plan}</p>
-        ${['active','past_due'].includes(co.plan_status)?`<button class="btn" data-billing>Manage billing</button>`:co.plan_status==='complimentary'?'':`<button class="btn primary" data-upgrade>Subscribe</button>`}</section>
+        ${['active','past_due'].includes(co.plan_status)?`<button class="btn" data-billing>Manage billing</button>`:co.plan_status==='complimentary'?'':PUB.price_final?`<button class="btn primary" data-upgrade>Subscribe</button>`:`<p class="muted" style="margin:0">Standard pricing isn’t final yet. Nothing is charged. <a href="mailto:support@constructbidai.com?subject=ConstructBid%20pricing">Ask about pricing</a></p>`}</section>
       <section class="card fcard"><div class="sect"><h2>Capability statement</h2></div><p class="muted" style="margin:0 0 12px;font-size:13px">A one-page PDF built from this profile and your Library. Nothing is written for you.</p><button class="btn" data-capstmt>${ic('doc')}Download PDF</button>${(P.capMissing||[]).length?`<p class="muted" style="font-size:12.5px;margin:10px 0 0">To make it stronger, add ${esc(P.capMissing.join('; '))}.</p>`:''}</section>
     </div>
   </div>
@@ -2224,7 +2224,7 @@ async function addOpp(f){
 function viewSignup(){
   return `<div class="login"><form id="signupForm">
     <div style="display:flex;gap:10px;align-items:center;font:700 20px var(--font-display)"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div>ConstructBid AI</div>
-    <div><b style="font-size:17px">Start your free trial</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Federal construction contracts matched to your trade, location and certifications. No card needed.</p></div>
+    <div><b style="font-size:17px">Create an account</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Look around for ${PUB.trial_days} days. No card needed, and nothing is charged. This isn't a pilot place; to ask about the pilot, email <a href="mailto:support@constructbidai.com?subject=ConstructBid%20pilot">support@constructbidai.com</a>.</p></div>
     <label>Your name<input name="name" autocomplete="name"></label>
     <label>Company name<input name="company" required autocomplete="organization"></label>
     <label>Work email<input name="email" type="email" autocomplete="email" required></label>
@@ -2239,7 +2239,7 @@ function viewSignup(){
 
 /* ---------- Market coverage check (before sign-up) ---------- */
 const COV={trades:[],states:[],nation:false,certs:[],services:'',bond:'',res:null,busy:false,err:'',opts:null,joined:'',stage:1};
-const PUB={price_usd:null,trial_days:14,legal_pages:false};
+const PUB={price_usd:null,price_final:false,trial_days:14,legal_pages:false};
 fetch('/api/public-config').then(r=>r.ok?r.json():null).then(d=>{ if(d){ Object.assign(PUB,d); if(!S.token) render(); } }).catch(()=>{});
 /* Checker answers carried into the account, so nothing is asked twice. Kept on this device only, cleared once applied. */
 function covSaved(){ try{ return JSON.parse(localStorage.getItem('cb_cov')||'null'); }catch{ return null; } }
@@ -2280,7 +2280,7 @@ function covResult(r){
       <div class="muted" style="font-size:13px">${esc(e.agency)}${e.place?' · '+esc(e.place):''} · posted ${esc(fmtDay(e.posted))}</div></div>`).join('')}</div>`
     :`<p class="muted" style="margin:0">No examples to show: nothing in the stored history was a strong match for this profile.</p>`;
   const cta = v.level==='good'
-    ? `<div class="obnav"><span class="muted" style="font-size:13px">${PUB.trial_days}-day free trial. No card needed. Your answers carry over, so you won't be asked again.</span><button class="btn primary" data-auth="signup">Start free trial</button></div>`
+    ? `<div class="obnav"><span class="muted" style="font-size:13px">Create an account to look around for ${PUB.trial_days} days. No card needed. Your answers carry over. This isn't a pilot place.</span><button class="btn primary" data-auth="signup">Create account</button></div>`
     : `<form class="covwait" id="covWait"><p style="margin:0"><b>${v.level==='limited'?'Want to wait for more coverage?':v.level==='unknown'?'Want the number when we have it?':'We recommend waiting.'}</b> Leave your email and we'll tell you when we cover more of your market. That's the only email we'll send.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><input name="email" type="email" required autocomplete="email" placeholder="you@company.com" aria-label="Email" style="flex:1 1 220px"><button class="btn primary">Join the list</button></div>
         <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
@@ -2289,7 +2289,7 @@ function covResult(r){
         <span class="fmsg ok" role="status">${esc(COV.joined)}</span>
         ${COV.code?`<p style="margin:0;font-size:13px">Your removal code: <b class="mono">${esc(COV.code)}</b>. Save it to delete your entry later.</p>`:''}
         <p class="muted" style="font-size:12.5px;margin:0"><button type="button" class="linkbtn" data-covremove>Remove my email from the list</button></p>
-        <p class="muted" style="font-size:13px;margin:0">Or <button type="button" class="linkbtn" data-auth="signup">start a free trial</button> and judge the leads yourself. Your answers carry over.</p></form>`;
+        <p class="muted" style="font-size:13px;margin:0">Or <button type="button" class="linkbtn" data-auth="signup">create an account</button> and judge the leads yourself. Your answers carry over.</p></form>`;
   return `<section class="card obcard" id="covRes" style="margin-top:18px" aria-live="polite">
     <div class="banner ${tone==='good'?'info':''}" style="margin:0;${tone==='good'?'background:var(--good-soft);color:var(--good)':tone==='urgent'?'background:var(--urgent-soft);color:var(--urgent)':''}"><b>${esc(v.title)}</b></div>
     <p style="margin:0">${esc(v.text)}</p>${rate}

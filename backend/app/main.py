@@ -841,7 +841,7 @@ def privacy_page():return _legal_page("privacy")
 def public_config():
     """What the signed-out pages need to show accurately: the advertised price, the trial length, and whether the
     Terms and Privacy pages are available (drafts are staging-only until Mac approves them)."""
-    return{"price_usd":advertised_price(),"trial_days":TRIAL_DAYS,"legal_pages":legal_pages_on(),"support_email":SUPPORT_EMAIL or "","attachments":os.environ.get("ATTACHMENTS_PROTOTYPE")=="1"}
+    return{"price_usd":advertised_price() if os.environ.get("PRICE_FINAL")=="1" else None,"price_final":os.environ.get("PRICE_FINAL")=="1","trial_days":TRIAL_DAYS,"legal_pages":legal_pages_on(),"support_email":SUPPORT_EMAIL or "","attachments":os.environ.get("ATTACHMENTS_PROTOTYPE")=="1"}
 
 @app.get("/api/status")
 def status():return{"app":"ConstructBid AI","version":"8.0.0","status":"running","build":(os.environ.get("RAILWAY_GIT_COMMIT_SHA") or "")[:7] or None}
