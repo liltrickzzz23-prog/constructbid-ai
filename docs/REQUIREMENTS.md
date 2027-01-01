@@ -287,6 +287,36 @@ Evidence: `cy5-*` are tests/test_zz_cycle5_*.py; `att` is tests/test_zz_attachme
 | Y16 | 1 | Minimum pilot product classified | None | Five classes, three obstacles, price recommendation | VC | docs/cycle7/20 | |
 | Y17 | 2 | Saved recompete list showed contracts that had ended | Wrong for up to 7 days | Dropped, days recounted | VC on staging | live_checks | On staging only |
 
+## Development Cycle 8 (assignment of Jan 1, 2027, 10:39 ET)
+Statuses as above. "VC on staging" means verified on staging only; production is unchanged at c2bd618.
+
+| ID | Requirement | Result | Evidence | Status | Left |
+|---|---|---|---|---|---|
+| Z1 | Missed 24-hour check done and explained | Done late, Jan 1. 0 lost, changed or duplicated | docs/cycle8/02; release_watch | VC | New-session tasks failed Dec 31 (access denied); cause not visible |
+| Z2 | Package A (17067fb) | Not released | RELEASE_RUNBOOK | Scheduled | Jan 2, if 72 hours hold |
+| Z3 | Combined hotfix (ee6b185) | Not released | 112 tests; rehearsal | Scheduled | 24 hours after A and an import |
+| Z4 | Hardening (d21a240) and new sign-in secret | Not released | 129 tests; rehearsal 139 of 139 | Scheduled | 24 hours after the combined fix; Mac's password confirmation |
+| Z5 | Roofing record corrected | Wet insulation, not decking; permanent test | test_zz_cycle8_checker; docs/cycle7/07 | VC | |
+| Z6 | Checker measured on new contradictions | First runs 13 of 36 and 6 of 33; 0 of 60 false | docs/cycle8/03 | Evaluated. **Not enough on its own** | Side-by-side review added |
+| Z7 | Conflicting solicitation needs evidence to clear | Written answer, amendment or the stricter value | docs/cycle8/03 | VC on staging | |
+| Z8 | Reader on new documents | 16 of 30 found. Critical 93 of 119 first run | qa/reader_eval; docs/cycle8/04 | Partial | 14 documents short; same author wrote the key |
+| Z9 | Dates labeled correctly | 39 of 71 first run; repaired | qa/reader_eval | Partial | Not yet proven on new documents |
+| Z10 | Real amendments | Six packages. Changes 13 of 33, then 32 of 33 | qa/amendment_packages | VC on staging | No federal amendment tested |
+| Z11 | Contractor demonstration | 30 of 30 checks, desktop and phone; recording | qa/contractor_demo | VC | No contractor has seen it |
+| Z12 | Journey defects | Nine fixed | docs/cycle8/09 | VC on staging | Needs a real person |
+| Z13 | Public pages without a price | Staging and branch website-pilot-copy | docs/cycle8/06 | Awaiting Mac's review | Testimonials |
+| Z14 | Help in Hampton Roads | Five options, email and phone script | docs/cycle8/07 | VC | Nobody contacted |
+| Z15 | Prospects rechecked, drafts rewritten | Five plus five local | docs/cycle8/08 | VC | Some sites not opened |
+| Z16 | Financial model v2 | 0 errors; recomputed separately | 19_Financial_Model.xlsx | VC | Assumptions untested |
+| Z17 | Strategy, tracker, pilot checklist | Written | docs/cycle8/11, 18 | VC | |
+| Z18 | SAM.gov and AI key steps | Written from official pages | docs/cycle8/12 | VC | Mac does them |
+| Z19 | Operations table with real last runs | Written | docs/cycle8/02 | VC | |
+| Z20 | Government data kept on hold | Nothing sent or switched on | docs/cycle8/10 | VC | |
+
+## Counts, Jan 1 (Development Cycle 8)
+- Total requirements: 187 (167 earlier plus Z1 to Z20). Verified complete: 167 (153 earlier plus Z1, Z5, Z7, Z10 to Z12, Z14 to Z20, and Y2, whose checks are now done). Scheduled: 3 (Z2, Z3, Z4; Z2 and Z3 carry out Y3, Z4 carries out Y4).
+  Awaiting Mac: 1 (Z13). Approved and waiting for their release: 2 (Y3, Y4). Evaluated or partial: 7 (Z6, Z8, Z9, S1, B10, Y7, Y8). Verification outstanding: 4 (B4, B5, B6, B8). Blocked: 1 (R8). Deferred: 2 (R10, S3).
+
 ## Counts, Dec 30 (Development Cycle 7)
 - Total requirements: 167 (152 earlier plus Y1 to Y17, with Y2 the same as X1 and Y3 the same as X2). Verified complete: 153. Live, checks still running: 1 (Y2).
   Awaiting approval: 2 (Y3, Y4). Partially implemented: 4 (S1, B10, Y7, Y8). Verification outstanding: 4 (B4, B5, B6, B8 benchmark runs). Blocked: 1 (R8). Deferred: 2 (R10, S3).

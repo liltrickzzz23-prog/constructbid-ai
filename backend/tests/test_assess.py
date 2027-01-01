@@ -87,6 +87,7 @@ def test_mandatory_past_site_visit_is_a_blocker_and_sole_source_is_not_a_lead():
     o = {"title": "Replace Chiller Building 5", "naics": "238220", "psc_code": "Z2JZ", "pop_state": "VA", "resource_links": []}
     r = A.assess(o, CO, dict(REC_STRONG), pub={"requirements": [], "documents": []}, text=t, today=TODAY)
     assert r["key"] == "blocker" and "mandatory site visit" in r["blocker"]["text"]
+    q = r["assess"]["brief"]["qualify"]; assert q["state"] == "unconfirmed" and q["word"] == "Only if you attended"   # we can't know whether they went
     s = A.assess(o, CO, dict(REC_STRONG), text="The agency intends to award a sole-source contract to ABC Mechanical.", today=TODAY)
     assert s["key"] == "weak"
 

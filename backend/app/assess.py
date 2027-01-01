@@ -380,7 +380,7 @@ def assess(o, cd, rec, pub=None, company_ai=None, text="", today=None):
     for s in visits:
         if s["passed"]:
             add("readiness", "blocker" if s["mandatory"] else "check",
-                f"The {'mandatory ' if s['mandatory'] else ''}{'site visit' if s['kind'] == 'site_visit' else 'pre-bid conference'} was {date.fromisoformat(s['date']).strftime('%b %-d')}." + ("" if s["mandatory"] else " The notice doesn't say attendance was required."), "notice_text", s["quote"])
+                f"The {'mandatory ' if s['mandatory'] else ''}{'site visit' if s['kind'] == 'site_visit' else 'pre-bid conference'} was {date.fromisoformat(s['date']).strftime('%b %-d')}." + (" If you didn't attend, you may not be able to bid." if s["mandatory"] else " The notice doesn't say attendance was required."), "notice_text", s["quote"])
         else:
             add("readiness", "check", f"{('Mandatory ' if s['mandatory'] else '') + (s['label'].lower() if s['mandatory'] else s['label'])} on {_dt(s)}." + (f" {s['confirm']}" if s["confirm"] else ""), "notice_text", s["quote"])
     for qd in qs:
@@ -483,7 +483,7 @@ def next_step(checks, o, cd):
             return f"Ask {asker} to confirm you meet this: {t.rstrip('.')[0].lower() + t.rstrip('.')[1:].replace('. Confirm you meet it', '')}."
         if c["dim"] == "readiness":
             if "site visit" in t.lower() or "conference" in t.lower():
-                if c["status"] == "blocker": return f"Ask {asker} whether firms that missed the mandatory visit can still bid."
+                if c["status"] == "blocker": return f"Confirm you attended the mandatory {'conference' if 'conference' in t.lower() else 'site visit'}. If you didn't, ask {asker} whether you can still bid."
                 m = re.search(r" on (.+?)\. ", t + " ")
                 return ("Plan to attend the mandatory " if "andatory" in t else "Decide whether to attend the ") + ("pre-bid conference" if "conference" in t.lower() else "site visit") + (f" on {m.group(1)}." if m else ".")
             if t.startswith("Questions are due"): return "Send your questions by " + t[len("Questions are due "):].split(". ")[0].rstrip(".") + "."
@@ -607,7 +607,8 @@ def brief(o, cd, rec, a):
     qb = pick(("eligibility", "location"), ("blocker",)); qc = pick(("eligibility",), ("check",)) + [c for c in checks if c["dim"] == "location" and c["status"] == "check" and c["source"] == "notice_text"]
     missed = [c for c in checks if c["dim"] == "readiness" and c["status"] == "blocker"]
     ok_line = next((c["text"] for c in checks if c["dim"] == "eligibility" and c["status"] == "ok"), "")
-    if qb or missed: q = {"state": "no", "word": "Not as things stand", "text": cap(strip((qb + missed)[0]["text"])), "more": len(qb + missed) - 1 + len(qc)}
+    if missed and not qb: q = {"state": "unconfirmed", "word": "Only if you attended", "text": cap(strip(missed[0]["text"])), "more": len(missed) - 1 + len(qc)}   # we can't know whether they went
+    elif qb: q = {"state": "no", "word": "Not as things stand", "text": cap(strip((qb + missed)[0]["text"])), "more": len(qb + missed) - 1 + len(qc)}
     elif qc: q = {"state": "unconfirmed", "word": "Not confirmed yet", "text": cap(strip(qc[0]["text"])), "more": len(qc) - 1}
     else: q = {"state": "yes_so_far", "word": "Nothing rules you out so far", "text": ((ok_line.rstrip(".") + ". ") if ok_line else "") + f"This covers {where} and your profile. The full solicitation decides.", "more": 0}
     # can we handle it: value against bonding, bonding asked for

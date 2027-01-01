@@ -311,3 +311,14 @@ Resume notes (read first if the session restarts):
   redrew; checklist saves landing out of order; matching and the daily import froze the whole site; market check over 90 s; first matches after 73 s.
 - Production facts to raise: the web service and database run in Singapore; the daily import blocks production while it runs (fixed on this branch only).
 - Still scheduled: D2 first import check Dec 29 18:41 UTC, storage check daily, Jan 1 retention, benchmark Jan 8, 10, 11, 12 and Feb 2.
+
+## Jan 1, 2027 — Development Cycle 8 (assignment sent 10:39 AM ET)
+- Production unchanged: c2bd618. Releases follow docs/cycle8/RELEASE_RUNBOOK.md: 17067fb (Jan 2), ee6b185 (Jan 3), d21a240 with a new sign-in secret (Jan 4), each only if its
+  conditions hold. Never redeploy 5115efc8 or older (paid AI on). Never merge improve-v2.
+- Staging: redesign-phase1, same as improve-v2. Website for review: branch website-pilot-copy (b866a83, on d21a240), not to be released without Mac's yes.
+- New: app/notice_facts.py (job size from the notice), qa/contractor_demo.py (`/tmp/vprod/bin/python qa/contractor_demo.py <out> [phone]`, DEMO_PACE), qa/amendment_packages.py,
+  qa/reader_eval. PRICE_FINAL=1 brings a public price back when Mac approves one.
+- A mandatory visit in the past is a question ("Only if you attended"), not a "no".
+- Measured on first sight: reader 79% and 76% of critical items; checker 13 of 36 and 6 of 33; amendments 13 of 33 changes. Later scores are after repairs.
+- Corrections to Cycle 7: wet insulation not decking; Hampton not Harrisonburg; the lead agent had emailed 244 companies; "three in four" was not a fair measure.
+- Don't add features until there is customer feedback.

@@ -78,7 +78,7 @@ The automated report says 17 of 18 passed. The one "fail" was a false alarm in m
 | Full notice collection | Keeps the record complete | Jan 1, nothing deleted | With each import | Working | None | None needed |
 | Nightly encrypted backup | Recovery | Jan 1, 3:18 AM | Jan 2, about 3:18 AM | Working | None | None needed |
 | Nightly restore test | Proves the backup works | Jan 1, 4:51 AM | Jan 2, about 4:51 AM | Working | None | None needed |
-| Daily storage and import check | Early warning | @@STORAGE_LAST@@ | @@STORAGE_NEXT@@ | @@STORAGE_STATUS@@ | December 31, access denied | I did that day's checks by hand |
+| Daily storage and import check | Early warning | None I can confirm. The last run failed | Jan 1, 2:43 PM | **Due after this was written.** I'll confirm it with tomorrow's check | December 31, access denied | I did that day's checks by hand |
 | Freeze fix, 24-hour check | Safety of the release | Done late, Jan 1 | Done | Passed | December 31 | Done in full, labeled late |
 | Retention check | Nothing deleted early | Jan 1 | June 2027 | Passed | None | None needed |
 | Freeze fix, 72-hour check and package A | Release | Not yet | Jan 2, 12:30 PM | Waiting | None | Reminder in this chat |

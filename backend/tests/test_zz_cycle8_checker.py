@@ -152,3 +152,11 @@ def test_a_solicitation_with_no_due_date_found_is_never_fully_read():
     from app import attach as A; import fixtures_attachments as F
     a = A.analyze("Solicitation.pdf", "pdf", F.pdf([["REQUEST FOR PROPOSALS 12-27", "The Contractor shall replace the roof of Building 4 and remove all debris.", "Offerors shall provide two references with their proposal."]]), {"title": "Roof"}, "")
     assert a["status"] == "partly_read" and a["detail"]["no_due"] and "No due date" in a["detail"]["notes"][0]
+
+
+def test_an_acknowledged_amendment_is_not_still_needed():
+    """Readiness said "ready" while the package step still listed the acknowledged amendment as needed."""
+    from app import package as PK
+    req = {"items": [{"id": "amend_0001", "cat": "amendments", "text": "Amendment 0001 must be acknowledged with your offer.", "quote": "", "level": "required"}]}
+    r = PK.rows({"acks": {"amendments": ["0001"]}}, req)[0]; assert r["settled"] and not r["next"] and "No signed copy" in r["detail"]
+    r = PK.rows({"acks": {}}, req)[0]; assert not r["settled"]

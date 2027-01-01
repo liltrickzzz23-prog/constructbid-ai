@@ -13,6 +13,7 @@ subtitle: "ConstructBid AI, January 1, 2027. The company, the job and every docu
 | Opportunity list | Nine made-up notices, loaded through the real import |
 | Signed forms in the package | Blank stand-ins marked fictional |
 | The written proposal | Made by the product from typed answers and fixed rules. **No paid AI** |
+| Lettering | The test copy couldn't load one of the web fonts, so letters may look slightly different on the live site |
 | Time shown | About three and a half minutes of recording. The answers are filled in by a script. **A person needs far longer** |
 
 No benchmark notice, customer information or real contractor was used. Play the recording or show the screenshots. Nobody needs a login.
@@ -33,7 +34,7 @@ No benchmark notice, customer information or real contractor was used. Play the 
 | Earlier jobs | A $742,000 clinic renovation and a $318,000 rooftop unit job |
 | Limits | Can't bond the big jobs. Uses subcontractors for electrical, sprinkler, crane and balancing. One superintendent, so one large job at a time |
 
-**The job:** renovate a clinic wing and replace three rooftop units in Bethesda. Site visit, bid bond, two volumes, and an amendment that moves the date and adds a price line. Final price: $764,620.
+**The job:** renovate a clinic wing and replace three rooftop units in Bethesda. Site visit already held, bid bond, two volumes, and an amendment that moves the date and adds a price line. Final price: $764,620.
 
 # Five-minute script
 
@@ -99,7 +100,7 @@ Pause on each screen. If they ask something, stop and answer. Their question is 
 | | |
 |---|---|
 | `Screen recording.mp4` | The whole journey, silent, with captions |
-| `Screenshots, computer` and `Screenshots, phone` | 25 steps on each |
+| `Screenshots computer` and `Screenshots phone` | 25 steps on each |
 | `Solicitation and attachments` | Solicitation, statement of work, price schedule, Amendment 0001 |
 | `Finished proposal` | Word and PDF |
 | `Submission package` | The ZIP the product makes |
