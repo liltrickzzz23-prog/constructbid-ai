@@ -32,7 +32,7 @@ def test_a_pdf_is_read_page_by_page_and_says_what_it_could_not_read():
 def test_a_conflict_holds_the_final_file_until_a_person_settles_it():
     h, c = acct(); oid = opp(c); pid = client.post("/api/proposals", headers=h, json={"opportunity_id": oid}).json()["id"]; d = up(h, oid, "sow.pdf", F.sow_pdf()).json()
     G = lambda: {g["id"]: g["items"] for g in client.get(f"/api/proposals/{pid}", headers=h).json()["readiness"]["groups"]}
-    a = [x for x in G()["consistency"] if "sow.pdf" in x["text"]]; assert len(a) == len(d["conflicts"]) >= 3 and any("Read it yourself" in x["text"] for x in G()["manual"])
+    a = [x for x in G()["consistency"] if "sow.pdf" in x["text"] and x["kind"] == "contradiction"]; assert len(a) == len(d["conflicts"]) >= 3 and any("Read those pages yourself" in x["text"] and x["kind"] == "confirm" for x in G()["consistency"])
     assert client.get(f"/api/proposals/{pid}/export.docx?final=1", headers=h).status_code == 409
     for x in d["conflicts"]: assert client.post(f"/api/attachments/{d['id']}/conflicts/{x['id']}", headers=h, json={"decision": "document"}).status_code == 200
     client.post(f"/api/attachments/{d['id']}/reviewed", headers=h, json={"reviewed": True}); assert not [x for x in G()["consistency"] + G()["manual"] if "sow.pdf" in x["text"]]

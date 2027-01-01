@@ -114,6 +114,7 @@ def test_lifecycle_is_consistent_everywhere(env):
         assert not g["readiness"]["ready"] and g["open_changes"] and httpx.get(base + f"/api/proposals/{pidA}/export.docx?final=1", headers=h).status_code == 409
         httpx.post(base + f"/api/proposals/{pidA}/changes", headers=h, json={"ids": [c["id"] for c in g["open_changes"]], "version": g["version"]}).raise_for_status()
         g = httpx.get(base + f"/api/proposals/{pidA}", headers=h).json()
+        httpx.put(base + f"/api/proposals/{pidA}", headers=h, json={"version": g["version"], "acks": {**g["acks"], "checked": [c["id"] for c in g["readiness"]["compare"]]}}).raise_for_status(); g = httpx.get(base + f"/api/proposals/{pidA}", headers=h).json()      # each requirement compared
         assert g["readiness"]["ready"], [x for x in g["readiness"]["groups"] if x["mandatory"] and x["items"]]
         # 9. record the external submission through the Export step
         reload(); pg.evaluate("id => go('proposal/'+id)", pidA); pg.wait_for_selector(".steps", timeout=15000)
