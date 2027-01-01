@@ -1,0 +1,330 @@
+{
+ "planted": [
+  {
+   "name": "duration over the limit",
+   "proposal": "small_roof",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "Schedule: confirm the solicitation allows 75 days and your answer is 85"
+  },
+  {
+   "name": "phases don't add up",
+   "proposal": "boiler",
+   "type": "contradiction",
+   "consequence": "M",
+   "found": true,
+   "export_blocked": true,
+   "said": "Your phases add up to 98 days, but you said the work takes 88. That can be right if phases overlap; say so in the schedule."
+  },
+  {
+   "name": "superintendent not full time",
+   "proposal": "elec",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "Staffing and key personnel: confirm a superintendent will be on site full time, as the solicitation requires. Answer the question above"
+  },
+  {
+   "name": "noisy work in the day",
+   "proposal": "reno",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "short outage notice",
+   "proposal": "elec",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "outage longer than allowed",
+   "proposal": "elec",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "building closed",
+   "proposal": "boiler",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "bid bond too small",
+   "proposal": "boiler",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "decimal point slip",
+   "proposal": "small_roof",
+   "type": "pricing",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": true,
+   "said": "Cover letter: write agency"
+  },
+  {
+   "name": "second phase not priced",
+   "proposal": "reno",
+   "type": "pricing",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": true,
+   "said": "Cover letter: write agency"
+  },
+  {
+   "name": "lump sum counted twice",
+   "proposal": "boiler",
+   "type": "pricing",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "Line 0001, \u201cBoiler plant replacement, complete, lump sum\u201d is a lump sum with a quantity of 2, so the price is multiplied. Confirm that's what you mean."
+  },
+  {
+   "name": "wrong size in the price",
+   "proposal": "quote",
+   "type": "pricing",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": true,
+   "said": "\u201cQuotation letter\u201d is required and still has 1 item(s) to write."
+  },
+  {
+   "name": "total with two digits swapped",
+   "proposal": "roof",
+   "type": "pricing",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "Cover letter: price: \u201cOur total price is $1,468,500.\u201d No number you entered supports it."
+  },
+  {
+   "name": "a different unit price in the text",
+   "proposal": "small_roof",
+   "type": "pricing",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "work left out of the price",
+   "proposal": "elec",
+   "type": "pricing",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "\u201cprice does not include the temporary generator\u201d puts a condition on your offer. Some buyers reject an offer that changes their terms. Ask before the question deadline, take it out, or confirm that yo"
+  },
+  {
+   "name": "own wage rates",
+   "proposal": "reno",
+   "type": "commitment",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "unit price promised for blocking",
+   "proposal": "small_roof",
+   "type": "pricing",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "You promise a unit price for \u201cRotten wood blocking\u201d, but no price line covers it. Your price lines cover something else. Add the line, or change the sentence. ConstructBid won't fill in a price."
+  },
+  {
+   "name": "experience with no record",
+   "proposal": "roof",
+   "type": "claim",
+   "consequence": "M",
+   "found": true,
+   "export_blocked": true,
+   "said": "Company overview: past performance: \u201cWe have completed 40 federal roofing projects.\u201d No past performance record you entered matches it."
+  },
+  {
+   "name": "HUBZone claim",
+   "proposal": "small_roof",
+   "type": "claim",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "Company overview: certification or socioeconomic status: \u201cWe are a HUBZone-certified firm.\u201d Your company profile doesn't list this certification or status."
+  },
+  {
+   "name": "bonding claim",
+   "proposal": "elec",
+   "type": "claim",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "who does the sprinkler work",
+   "proposal": "reno",
+   "type": "contradiction",
+   "consequence": "M",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "no subcontractors",
+   "proposal": "roof",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "superintendent shared between jobs",
+   "proposal": "small_roof",
+   "type": "contradiction",
+   "consequence": "M",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "wrong way to fasten",
+   "proposal": "small_roof",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "required work refused: drains",
+   "proposal": "roof",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "required work refused: training",
+   "proposal": "boiler",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "required work refused: disposal",
+   "proposal": "quote",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "offer expires early",
+   "proposal": "small_roof",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "one phase instead of two",
+   "proposal": "reno",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "wrong project manager",
+   "proposal": "elec",
+   "type": "contradiction",
+   "consequence": "M",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "insurance certificate not attached",
+   "proposal": "boiler",
+   "type": "missing",
+   "consequence": "M",
+   "found": true,
+   "export_blocked": true,
+   "said": "This says the certificate of insurance is with the offer, but no such file is in the package. Add the file on the Package tab, or change the sentence."
+  },
+  {
+   "name": "wrong phone number",
+   "proposal": "roof",
+   "type": "contradiction",
+   "consequence": "M",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "exception to a term",
+   "proposal": "roof",
+   "type": "commitment",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "\u201ctake exception to the clause on delay damages\u201d puts a condition on your offer. Some buyers reject an offer that changes their terms. Ask before the question deadline, take it out, or confirm that you"
+  },
+  {
+   "name": "payment terms of their own",
+   "proposal": "small_roof",
+   "type": "commitment",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "amendment that doesn't exist",
+   "proposal": "elec",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "Cover letter: amendment acknowledgment: \u201cWe acknowledge amendments 0001 and 0002.\u201d No amendment is marked acknowledged."
+  },
+  {
+   "name": "crew larger than the company",
+   "proposal": "elec",
+   "type": "contradiction",
+   "consequence": "M",
+   "found": true,
+   "export_blocked": true,
+   "said": "Peak crew is 24 but the company has 16 employees. Say who the rest are, such as a subcontractor."
+  }
+ ],
+ "false_alarms": [],
+ "controls": 30
+}

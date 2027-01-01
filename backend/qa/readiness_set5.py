@@ -67,7 +67,7 @@ def apply(p, req, c, pps, ch):
         elif k == "answers": p["answers"].update(v); redo = True
         elif k == "price_set": p["price_lines"] = v; redo = True
     if redo:
-        for s in p["sections"]: s["body"] = G.draft(s["key"], s["title"], req, c["company"], p["answers"], {"past_performance": pps}, {"sol_number": p["_sol"], "title": p["title"]}, p["price_lines"], "")[0]
+        for s in p["sections"]: s["body"] = G.draft(s["key"], s["title"], req, c["company"], p["answers"], {"past_performance": pps}, {"sol_number": p["_sol"], "title": p["title"]}, p["price_lines"], c["opp"].get("agency", ""))[0]
 def evaluate(cases=SET5, clean=CLEAN5):
     B = {}; out = []; false = []
     def base(n):

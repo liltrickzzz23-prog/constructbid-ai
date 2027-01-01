@@ -101,8 +101,8 @@ def facets(t):
         if f: o[g] = f
     if {"install"} & o.get("act", set()) and "material" in o.get("cost", set()) and not o["act"] & {"supply"}: o.pop("cost")
     return o
-_TAIL = r"\b(?:beyond|past|above|over|in excess|more than|not shown|that|which|where|if|when|found|discovered|encountered|per|as|at|in|on|from|under|behind|inside|during|due|needed|required|directed|for|with|by|outside)\b"
-_OBJ_DROP = {"extra", "additional", "further", "unit", "price", "prices", "rate", "rates", "allowance", "option", "optional", "alternate", "base", "quantity", "quantities", "bid", "work", "labor", "labour", "material", "materials", "only", "cost", "costs", "line", "item", "items", "complete", "areas", "area", "section", "sections", "the", "and", "any", "all", "our", "each", "existing", "new", "damaged", "rotten", "rusted", "hidden", "unforeseen", "temporary", "permanent"}
+_TAIL = r"\b(?:than|beyond|past|above|over|in excess|more than|not shown|that|which|where|if|when|found|discovered|encountered|per|as|at|in|on|from|under|behind|inside|during|due|needed|required|directed|for|with|by|outside)\b"
+_OBJ_DROP = {"more", "extra", "additional", "further", "unit", "price", "prices", "rate", "rates", "allowance", "option", "optional", "alternate", "base", "quantity", "quantities", "bid", "work", "labor", "labour", "material", "materials", "only", "cost", "costs", "line", "item", "items", "complete", "areas", "area", "section", "sections", "the", "and", "any", "all", "our", "each", "existing", "new", "damaged", "rotten", "rusted", "hidden", "unforeseen", "temporary", "permanent"}
 def _object(t):
     """The thing itself, last word first: 'additional wet insulation beyond the base quantity' is insulation (wet); 'replacement of rotted wood blocking' is blocking (wood, rotted)."""
     t = re.sub(r"\([^)]*\)", " ", (t or "").lower()); m = re.match(r"^\W*(?:[\w-]+\s+){0,3}?(?:of|for)\s+(.+)$", t); t = m.group(1) if m and facets(t[:m.start(1)]) else t
@@ -322,7 +322,7 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
     for k in own:
         for s in S[k]:
             m = re.search(r"\b(?:do(?:es)? not|don't|cannot|can't|won't|will not) (?:accept|agree to)\b[^.;]{0,60}|\b(?:take|takes|taking) exceptions?\b[^.;]{0,60}|\b(?:price|offer|quote|bid|proposal) (?:excludes?|does not include|doesn't include)\b[^.;]{0,60}|\brequires? (?:an? )?(?:\d+\s?(?:%|percent) )?(?:deposit|down payment|payment up front|advance payment)\b[^.;]{0,40}|\b(?:subject to|conditioned on|contingent (?:up)?on)\b[^.;]{0,60}", s, re.I)
-            if m and not re.search(r"\b(?:no|without|zero) (?:exceptions?|exclusions?)\b|substitut|deliver", s, re.I): add("confirm", "cond", (m.group(0)[:40],), f"\u201c{_cut(m.group(0), 80)}\u201d puts a condition on your offer. Some buyers reject an offer that changes their terms. Ask before the question deadline, take it out, or confirm that you mean it.", (title[k], s), None, work(k))
+            if m and not re.search(r"\b(?:no|without|zero) (?:exceptions?|exclusions?)\b|substitut|deliver|subject to (?:the )?(?:davis|service contract|buy american|[\w ]{0,20}\b(?:act|FAR|law|code|regulations?|wage)\b)", s, re.I): add("confirm", "cond", (m.group(0)[:40],), f"\u201c{_cut(m.group(0), 80)}\u201d puts a condition on your offer. Some buyers reject an offer that changes their terms. Ask before the question deadline, take it out, or confirm that you mean it.", (title[k], s), None, work(k))
 
     # ---- 11. a date or an approval the plan can't rest on
     due = str(prop.get("due_date") or "")[:10]
@@ -382,6 +382,10 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
         m = re.search(r"([A-Z][a-z]{2}) (\d{1,2}), (\d{4})", C["bid_deadline"]["value"]); from datetime import datetime as _dt
         d_ = _dt.strptime(m.group(0), "%b %d, %Y").date().isoformat() if m else ""
         if d_ and d_ != due: add("confirm", "ctldue", (d_, due), f"{C['bid_deadline']['label']} says offers are due {C['bid_deadline']['value']}, and you said it controls. ConstructBid still shows {_dl(due)}. Change the date on the opportunity so your reminders follow it.", (C["bid_deadline"]["label"], C["bid_deadline"]["value"]), ("Deadline shown", due), {"tab": "req", "opp_docs": True})
+
+    # ---- 14c. the contractor's words against the solicitation's requirements and the contractor's own answers
+    from app import against as AG
+    AG.check(add, work, S, base, own, title, notice, A, cd, L, pps, nn, covers, PRICE_GO)
 
     # ---- 15. worth a look, never blocks
     nd = {}
