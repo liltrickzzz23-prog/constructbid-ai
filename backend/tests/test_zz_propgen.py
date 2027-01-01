@@ -189,11 +189,11 @@ def test_readiness_and_final_export_only_when_ready():
     g2 = client.get(f"/api/proposals/{p['id']}", headers=h).json()
     open_ = {x["id"]: len(x["items"]) for x in g2["readiness"]["groups"] if x["mandatory"]}
     assert open_["documents"] and open_["signatures"] and not g2["readiness"]["ready"]          # SF 1449 not ready or signed yet
-    assert all(it["go"]["tab"] in ("req", "work", "pack", "export") for grp in g2["readiness"]["groups"] for it in grp["items"])   # every item links somewhere
+    assert all(it["go"]["tab"] in ("req", "work", "pack", "export") for grp in g2["readiness"]["groups"] for it in grp["items"] if it["go"])   # every item links somewhere
     assert client.put(f"/api/proposals/{p['id']}", headers=h, json={"version": g2["version"], "status": "ready"}).status_code == 409
     forms = [{**f, "have": True} for f in g2["forms"]]
     sig = [i["id"] for i in g2["req"]["items"] if i["cat"] == "signatures"]
-    client.put(f"/api/proposals/{p['id']}", headers=h, json={"version": g2["version"], "forms": forms, "signatures": sig})
+    client.put(f"/api/proposals/{p['id']}", headers=h, json={"version": g2["version"], "forms": forms, "signatures": sig, "acks": {**g2["acks"], "checked": [c["id"] for c in g2["readiness"]["compare"]]}})
     g3 = client.get(f"/api/proposals/{p['id']}", headers=h).json()
     assert g3["readiness"]["ready"], [x for x in g3["readiness"]["groups"] if x["mandatory"] and x["items"]]
     assert g3["readiness"]["progress"]["done"] == g3["readiness"]["progress"]["total"]

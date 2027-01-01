@@ -389,6 +389,11 @@ def _clean_package(se, pk, company_id):
     return out
 
 
+def CK_():
+    from app import consistency
+    return consistency
+
+
 def _pack_warnings(se, pd, rs, company_id):
     from app.database import PastPerformance
     w = []; txt = "\n".join(s.get("body") or "" for s in pd.get("sections") or [] if s.get("included", True))
@@ -435,7 +440,7 @@ def prop_save(pid: str, d: PropSave, request: Request):
         if d.title is not None: p.title = _clip(d.title, 200) or p.title
         if d.forms is not None: p.forms = [{"name": _clip(f.get("name"), 200), "have": bool(f.get("have")), "note": _clip(f.get("note"), 300)} for f in d.forms[:40] if f.get("name")]
         if d.acks is not None: p.acks = {"amendments": [_clip(a, 6) for a in (d.acks.get("amendments") or [])][:40], "attachments_read": bool(d.acks.get("attachments_read")),
-                                            "checked": [_clip(a, 40) for a in (d.acks.get("checked") or [])][:60], "reasons": {_clip(k, 40): _clip(v, 200) for k, v in list((d.acks.get("reasons") or {}).items())[:60] if str(v or "").strip()}, "resolved": {_clip(k, 40): {"source": _clip(v.get("source"), 12), "follow": _clip(v.get("follow"), 8), "ref": _clip(v.get("ref"), 200)} for k, v in list((d.acks.get("resolved") or {}).items())[:20] if isinstance(v, dict) and v.get("source")}, "eligibility": _elig_acks(d.acks.get("eligibility"), (p.acks or {}).get("eligibility") or {})}
+                                            "checked": [_clip(a, 40) for a in (d.acks.get("checked") or [])][:200], "reasons": {_clip(k, 40): _clip(v, 200) for k, v in list((d.acks.get("reasons") or {}).items())[:60] if str(v or "").strip()}, "resolved": {_clip(k, 40): {"source": _clip(v.get("source"), 12), "follow": _clip(v.get("follow"), 8), "ref": _clip(v.get("ref"), 200)} for k, v in list((d.acks.get("resolved") or {}).items())[:20] if isinstance(v, dict) and v.get("source")}, "eligibility": _elig_acks(d.acks.get("eligibility"), (p.acks or {}).get("eligibility") or {})}
         if d.picks is not None: p.picks = {"past_performance": [_clip(a, 20) for a in (d.picks.get("past_performance") or [])][:20], "snippets": [_clip(a, 20) for a in (d.picks.get("snippets") or [])][:40]}
         if d.answers is not None:
             p.answers = {re.sub(r"[^a-z0-9_]", "", str(k))[:40]: _clip(v, 6000) for k, v in list(d.answers.items())[:80] if str(k).strip()}
@@ -546,7 +551,7 @@ async def prop_suggest(pid: str, d: DraftReq, request: Request):
         od, cd, rec, rv = _opp_ctx(se, o, u["company_id"])
         sec = next((x for x in p.sections or [] if x.get("key") == d.key), {"key": d.key, "title": d.title or d.key})
         answers = {**(p.answers or {}), **{k: _clip(v, 6000) for k, v in (d.answers or {}).items()}}
-        picks = _picks_ctx(se, u["company_id"], p.picks); rv["_acked"] = _acked(p, rv["req"]); rv["_elig"] = _elig(se, rv, p.acks, u["company_id"])
+        picks = _picks_ctx(se, u["company_id"], p.picks); rv["req"] = CK_().followed(rv["req"], o.description_text or o.scope or "", p.acks); rv["_acked"] = _acked(p, rv["req"]); rv["_elig"] = _elig(se, rv, p.acks, u["company_id"])
         if d.mode == "improve":
             txt, sources = improve_text(d.text or sec.get("body") or ""), ["your own text, cleaned up (abbreviations, capitals, sentence endings)"]
         else:
@@ -586,7 +591,7 @@ def prop_draft_all(pid: str, request: Request):
     u = _M().gu(request); se = _se()
     try:
         p = _own_prop(se, pid, u["company_id"]); o = _own_opp(se, p.opportunity_id, u["company_id"])
-        od, cd, rec, rv = _opp_ctx(se, o, u["company_id"]); picks = _picks_ctx(se, u["company_id"], p.picks); rv["_acked"] = _acked(p, rv["req"]); rv["_elig"] = _elig(se, rv, p.acks, u["company_id"]); out = []
+        od, cd, rec, rv = _opp_ctx(se, o, u["company_id"]); picks = _picks_ctx(se, u["company_id"], p.picks); rv["req"] = CK_().followed(rv["req"], o.description_text or o.scope or "", p.acks); rv["_acked"] = _acked(p, rv["req"]); rv["_elig"] = _elig(se, rv, p.acks, u["company_id"]); out = []
         for s in p.sections or []:
             if s.get("included", True) is False or (s.get("body") or "").strip(): continue
             if G.base_key(s["key"], s.get("title", "")) == "past_performance" and not picks["past_performance"]: continue

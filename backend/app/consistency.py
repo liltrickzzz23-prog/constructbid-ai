@@ -56,6 +56,12 @@ def solicitation_conflicts(notice, acks=None):
     return out
 
 
+def followed(req, notice, acks):
+    """The requirement list without the sentence the contractor is no longer following, so a new draft can't quote it."""
+    norm = lambda t: " ".join((t or "").lower().split()).rstrip("\u2026. "); lose = [norm(o["quote"]) for c in solicitation_conflicts(notice, acks) if c["state"] != "open" for o in c["options"] if o["n"] != c["follow"]]
+    return {**req, "items": [i for i in req.get("items") or [] if not any(len(q) > 20 and norm(i.get("quote")) and (q in norm(i["quote"]) or norm(i["quote"]) in q) for q in lose)]} if lose else req
+
+
 def notice_conflicts(notice): return [(lab, a, b) for _, lab, (_, a), (_, b) in _pairs(notice)]
 def _pairs(notice):
     """Places where one solicitation gives two different numbers for the same thing: [(key, what, (number, sentence), (number, sentence))]."""

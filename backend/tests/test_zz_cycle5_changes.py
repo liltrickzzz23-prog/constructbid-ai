@@ -35,6 +35,7 @@ def ready(h, c):
         if s["included"]:
             t = client.post(f"/api/proposals/{pid}/suggest", headers=h, json={"key": s["key"]}).json()["text"]; s["body"] = re.sub(r"\[\[(ADD|CONFIRM):[^\]]*\]\]", "", t).strip() or "None."; s["reviewed"] = True
     g = put(h, pid, sections=secs, forms=[{**f, "have": True} for f in g["forms"]], signatures=[i["id"] for i in g["req"]["items"] if i["cat"] == "signatures"], acks={"amendments": [i["id"][6:] for i in g["req"]["items"] if i["id"].startswith("amend_")], "attachments_read": True})
+    g = put(h, pid, acks={**g["acks"], "checked": [c["id"] for c in g["readiness"]["compare"]]})
     if grp(g, "manual") and any("mandatory site visit" in x["text"] for x in grp(g, "manual")): pass
     assert g["readiness"]["ready"], [x for x in g["readiness"]["groups"] if x["mandatory"] and x["items"]]
     return oid, pid

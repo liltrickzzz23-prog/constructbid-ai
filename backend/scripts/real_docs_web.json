@@ -742,7 +742,8 @@
 "urls": [
 "https://bidcondocs.delaware.gov/RCCD/RCCD2653-BRSPRSROOF_itb.pdf"
 ],
-"use": "second fresh test, collected after the second round of reader changes"
+"use": "second fresh test, collected after the second round of reader changes",
+"collected": true
 },
 {
 "source": "agency website",
@@ -754,7 +755,8 @@
 "urls": [
 "https://www.fcps.edu/sites/default/files/media/pdf/OFM-MMB-004-27.pdf"
 ],
-"use": "second fresh test, collected after the second round of reader changes"
+"use": "second fresh test, collected after the second round of reader changes",
+"collected": true
 },
 {
 "source": "agency website",
@@ -766,7 +768,8 @@
 "urls": [
 "https://www.fcps.edu/sites/default/files/media/pdf/IFB-MMB-005-27.pdf"
 ],
-"use": "second fresh test, collected after the second round of reader changes"
+"use": "second fresh test, collected after the second round of reader changes",
+"collected": true
 },
 {
 "source": "agency website",
@@ -778,7 +781,8 @@
 "urls": [
 "https://www.niskayunaschools.org/wp-content/uploads/2026/05/IFB-NCSD-26-017-Roofing-Maintenance-and-Repairs.pdf"
 ],
-"use": "second fresh test, collected after the second round of reader changes"
+"use": "second fresh test, collected after the second round of reader changes",
+"collected": true
 },
 {
 "source": "agency website",
@@ -790,7 +794,8 @@
 "urls": [
 "https://evp.nc.gov/_entity/annotation/9a561daa-246b-f111-a824-001dd812e0a9/863ea987-6d3e-ed11-9daf-001dd805ec0b"
 ],
-"use": "second fresh test, collected after the second round of reader changes"
+"use": "second fresh test, collected after the second round of reader changes",
+"collected": true
 },
 {
 "source": "agency website",
@@ -802,7 +807,8 @@
 "urls": [
 "https://www.newaygocountymi.gov/wp-content/uploads/2026/03/Ed-Henning-Cabin-Electrical-2026-RFP-03-09-AV.pdf"
 ],
-"use": "second fresh test, collected after the second round of reader changes"
+"use": "second fresh test, collected after the second round of reader changes",
+"collected": true
 },
 {
 "source": "agency website",
@@ -814,7 +820,8 @@
 "urls": [
 "https://portal.fmpa.com/wp-content/uploads/2026/08/CI3-4kV-Switchgear-Generator-Relay-Upgrade-RFP.pdf"
 ],
-"use": "second fresh test, collected after the second round of reader changes"
+"use": "second fresh test, collected after the second round of reader changes",
+"collected": true
 },
 {
 "source": "agency website",
@@ -826,7 +833,8 @@
 "urls": [
 "https://purchasing.muni.org/Web%20E-Bid/Open/itb/2026B051%20-%20Provide%20Inspection%20and%20Preventative%20Maintenance%20of%20HVAC%20Systems/Bid%20Document%20and%20Specifications/ITB%202026B051%20-%20Signed.pdf"
 ],
-"use": "second fresh test, collected after the second round of reader changes"
+"use": "second fresh test, collected after the second round of reader changes",
+"collected": true
 },
 {
 "source": "agency website",
@@ -838,6 +846,443 @@
 "urls": [
 "https://www.gcec.com/wp-content/uploads/2026/06/GCEC-RFP-GCEC.TAFB_2026_01-Electric-Water-Engineering.pdf"
 ],
-"use": "second fresh test, collected after the second round of reader changes"
+"use": "second fresh test, collected after the second round of reader changes",
+"collected": true
+},
+{
+"source": "agency website",
+"notice": "c8-lakeca-roof",
+"trade": "roofing",
+"agency": "County of Lake, CA",
+"title": "Roof Replacements Project 2025, PS-25-100",
+"posted": "2025-08-22",
+"urls": [
+"https://lakecountyca.gov/DocumentCenter/View/14863/000101-FL---Roof-Replacements-Project-JRC?bidId="
+],
+"use": "validation"
+},
+{
+"source": "agency website",
+"notice": "c8-culpeper-roof",
+"trade": "roofing",
+"agency": "Culpeper County, VA",
+"title": "Galbreath-Marshall Building roof, IFB BG-25-2206, addendum 1",
+"posted": "2025-03-19",
+"urls": [
+"https://web.culpepercounty.gov/media/9711"
+],
+"use": "final"
+},
+{
+"source": "agency website",
+"notice": "c8-lewisclark-roof",
+"trade": "roofing",
+"agency": "Lewis and Clark County, MT",
+"title": "Courthouse roof and gutters",
+"posted": "2025-07-25",
+"urls": [
+"https://www.lccountymt.gov/files/assets/county/v/1/grants-and-procurement/documents/bids/courthouse-roof-and-gutter-replacement-ifb/courthouse-roof-and-gutter-replacement-ifb-project-manual.pdf"
+],
+"use": "final"
+},
+{
+"source": "agency website",
+"notice": "c8-rowan-roof",
+"trade": "roofing",
+"agency": "Rowan County, NC",
+"title": "Recycling Center roof, R25CLT-051",
+"posted": "2025-10-28",
+"urls": [
+"https://rowancountync.gov/DocumentCenter/View/54487/R25CLT-051---Project-Manual---Sealed-PostPDF?bidId="
+],
+"use": "final"
+},
+{
+"source": "agency website",
+"notice": "c8-parkhill-roof",
+"trade": "roofing",
+"agency": "Park Hill School District, MO",
+"title": "2025 summer roofing projects",
+"posted": "2025-01-08",
+"urls": [
+"https://resources.finalsite.net/images/v1736351189/parkhillk12mous/ltrnjkfovmejdacttrsz/RoofingSpecPackage-PHSD2025Projects.pdf"
+],
+"use": "final"
+},
+{
+"source": "agency website",
+"notice": "c8-champaign-roof",
+"trade": "roofing",
+"agency": "Champaign County Forest Preserve, IL",
+"title": "Salt Fork Center roof, request for bids as changed by addendum 1",
+"posted": "2025-05-19",
+"urls": [
+"https://www.champaignforests.org/Portals/0/adam/Content/9POEwmal2EegIny-jNzksA/Link/Request%20for%20Bids_Addendum%2001%20HL%20Salt%20Fork%20Center%20Roof%202025.05.19.pdf"
+],
+"use": "development"
+},
+{
+"source": "agency website",
+"notice": "c8-wake-roof",
+"trade": "roofing",
+"agency": "Wake County, NC",
+"title": "Crowder County Park roof, 25-043, addendum 1",
+"posted": "2025-04-24",
+"urls": [
+"https://s3.us-west-1.amazonaws.com/wakegov.com.if-us-west-1/s3fs-public/documents/2025-04/25-043%20Addendum%2001.pdf"
+],
+"use": "validation"
+},
+{
+"source": "agency website",
+"notice": "c8-chester-hvac",
+"trade": "hvac",
+"agency": "Chester Upland School District, PA",
+"title": "Main Street School cafeteria HVAC, addendum 2",
+"posted": "2025-02-03",
+"urls": [
+"https://resources.finalsite.net/images/v1759751934/chesteruplandsdorg/fad66mnava4myqlo2d0h/rfp-addendum.pdf"
+],
+"use": "final"
+},
+{
+"source": "agency website",
+"notice": "c8-albany-hvac",
+"trade": "hvac",
+"agency": "City School District of Albany, NY",
+"title": "RFB 0701-25 HVAC repair work",
+"posted": "2025-07-01",
+"urls": [
+"https://campussuite-storage.s3.amazonaws.com/prod/1558712/d5d32b58-674e-11e9-aaaf-0a6d339d5cd0/2977259/9a5389c2-568c-11f0-b237-0a58a9feac02/file/RFB%20HVAC.pdf"
+],
+"use": "final"
+},
+{
+"source": "agency website",
+"notice": "c8-ledyard-hvac",
+"trade": "hvac",
+"agency": "Ledyard Public Schools, CT",
+"title": "Juliet W. Long School HVAC rebid, addendum",
+"posted": "2025-02-25",
+"urls": [
+"https://www.ledyardct.org/DocumentCenter/View/848807/_ASI-PB-01-2025-02-24-J-Long-HVAC-Addenda1"
+],
+"use": "final"
+},
+{
+"source": "agency website",
+"notice": "c8-ventura-mound",
+"trade": "hvac",
+"agency": "Ventura Unified School District, CA",
+"title": "Mound Elementary HVAC, E5-25, addendum 1",
+"posted": "2025-02-05",
+"urls": [
+"https://resources.finalsite.net/images/v1752678141/venturausdorg/n53fepfdvm4he5lod5ep/MoundHVACE5-25BidAddendum01.pdf"
+],
+"use": "validation"
+},
+{
+"source": "agency website",
+"notice": "c8-ventura-montalvo",
+"trade": "hvac",
+"agency": "Ventura Unified School District, CA",
+"title": "Montalvo Elementary HVAC, E2-24, addendum 1",
+"posted": "2025-01-17",
+"urls": [
+"https://resources.finalsite.net/images/v1753208673/venturausdorg/fhsja9knmcpabjnps1bq/MontalvoESHVACE2-24BidAddendum01.pdf"
+],
+"use": "development"
+},
+{
+"source": "agency website",
+"notice": "c8-rockford-conklin",
+"trade": "general",
+"agency": "Rockford Board of Education, IL",
+"title": "IFB 25-21 Conklin school addition, addendum 2",
+"posted": "2025-03-27",
+"urls": [
+"https://core-docs.s3.us-east-1.amazonaws.com/documents/asset/uploaded_file/4629/rps/5472076/25-21_Addendum_Two_COMPLETE.pdf"
+],
+"use": "final"
+},
+{
+"source": "agency website",
+"notice": "c8-rockford-hvac",
+"trade": "hvac",
+"agency": "Rockford Board of Education, IL",
+"title": "IFB 25-04 HVAC inspection and maintenance",
+"posted": "2025-02-27",
+"urls": [
+"https://core-docs.s3.us-east-1.amazonaws.com/documents/asset/uploaded_file/4629/rps/5348320/a._25-04_HVAC_Maintenance_Bid.pdf"
+],
+"use": "validation"
+},
+{
+"source": "agency website",
+"notice": "c8-evanston-fleetwood",
+"trade": "renovation",
+"agency": "City of Evanston, IL",
+"title": "Bid 26-47 Fleetwood Jourdain Center interior",
+"posted": "2026-10-15",
+"urls": [
+"https://cityofevanston.org/Bid%2026-47%20Fleetwood%20Jourdain%20Center-Interior%20Improvements.pdf?t=202610150044130"
+],
+"use": "development"
+},
+{
+"source": "agency website",
+"notice": "c8-evanston-leahy",
+"trade": "renovation",
+"agency": "City of Evanston, IL",
+"title": "Bid 26-21 Leahy Park Fieldhouse",
+"posted": "2026-03-05",
+"urls": [
+"https://cityofevanston.org/Bid%2026-21%20Leahy%20Park%20Fieldhouse%20Renovation.pdf?t=202603041843410"
+],
+"use": "development"
+},
+{
+"source": "agency website",
+"notice": "c8-milwaukee-elec",
+"trade": "electrical",
+"agency": "City of Milwaukee, WI",
+"title": "Electrical maintenance services, 58084",
+"posted": "2025-12-09",
+"urls": [
+"https://city.milwaukee.gov/ImageLibrary/Groups/cityDCD/projects/Electrical-Maintenance-58084-FINAL.pdf"
+],
+"use": "validation"
+},
+{
+"source": "agency website",
+"notice": "c8-vineland",
+"trade": "renovation",
+"agency": "City of Vineland, NJ",
+"title": "Bid 2026-10 electric utility building alterations, addendum 3",
+"posted": "2026-05-04",
+"urls": [
+"https://bidinfo.vinelandcity.org/wp-content/uploads/2026/05/Addendum-No.-3.pdf"
+],
+"use": "validation"
+},
+{
+"source": "agency website",
+"notice": "c8-danville-road",
+"trade": "general",
+"agency": "City of Danville, VA",
+"title": "IFB 25-26-045 South Boston Road, addendum 1",
+"posted": "2026-02-18",
+"urls": [
+"https://danvilleva.gov/DocumentCenter/View/35281/25-26-045-SouthBostonRd-Add1-260218-Final-Post?bidId="
+],
+"use": "development"
+},
+{
+"source": "agency website",
+"notice": "c8-evansville",
+"trade": "renovation",
+"agency": "City of Evansville, IN",
+"title": "IFB-508-02-2026 CK Newsome Center",
+"posted": "2026-04-28",
+"urls": [
+"https://www.evansvillegov.org/egov/documents/1777403567_24328.pdf"
+],
+"use": "validation"
+},
+{
+"source": "agency website",
+"notice": "c8-mpls-elec",
+"trade": "electrical",
+"agency": "Minneapolis Public Schools, MN",
+"title": "Andersen United electrical, addendum 2",
+"posted": "2026-04-03",
+"urls": [
+"https://resources.finalsite.net/images/v1775505895/mplsk12mnus/hw8umcdsz1sqwebqencl/252012ANDEElectrical-Addendum2.pdf"
+],
+"use": "final"
+},
+{
+"source": "agency website",
+"notice": "c8-govnav-elec",
+"trade": "electrical",
+"agency": "Agency named in the file",
+"title": "Bid 27-008 electrical services",
+"posted": "2026-10-16",
+"urls": [
+"https://media.governmentnavigator.com/media/bid/1792171712_10_16_2026-27-008.pdf"
+],
+"use": "development"
+},
+{
+"source": "agency website",
+"notice": "c8-fed-praia",
+"trade": "general",
+"agency": "U.S. Embassy Praia",
+"title": "19CV1025Q0006 parking area gravel",
+"posted": "2025-08-08",
+"urls": [
+"https://cv.usembassy.gov/wp-content/uploads/sites/189/2025/08/A-Solicitation-Package-SF1442-19CV1025Q0006.pdf"
+],
+"use": "development"
+},
+{
+"source": "agency website",
+"notice": "c8-fed-jerusalem",
+"trade": "renovation",
+"agency": "U.S. Embassy Jerusalem",
+"title": "191S4025Q5958 office renovation",
+"posted": "2025-08-28",
+"urls": [
+"https://il.usembassy.gov/wp-content/uploads/sites/145/2025/08/Solicitation-191S4025Q5958.pdf"
+],
+"use": "development"
+},
+{
+"source": "agency website",
+"notice": "c8-fed-belmopan",
+"trade": "general",
+"agency": "U.S. Embassy Belmopan",
+"title": "19BH2025Q0017 amendment 1",
+"posted": "2025-06-09",
+"urls": [
+"https://bz.usembassy.gov/wp-content/uploads/sites/136/2025/06/SF-30_Amendment-P0001.pdf"
+],
+"use": "validation"
+},
+{
+"source": "agency website",
+"notice": "c8-fed-nairobi",
+"trade": "renovation",
+"agency": "U.S. Embassy Nairobi",
+"title": "19KE5025Q0095 renovation",
+"posted": "2025-09-09",
+"urls": [
+"https://ke.usembassy.gov/wp-content/uploads/sites/5/2025/09/Solicitation-Number-19KE5025Q0095-Nairobi-Renovation-and-General-Improvements.pdf"
+],
+"use": "final"
+},
+{
+"source": "agency website",
+"notice": "c8-fed-newdelhi",
+"trade": "roofing",
+"agency": "U.S. Embassy New Delhi",
+"title": "191N6526Q0039 amendment 1",
+"posted": "2026-04-28",
+"urls": [
+"https://in.usembassy.gov/wp-content/uploads/sites/241/2026/04/191N6526Q0039_SF-30_A0001_Solicitation-Amendment.pdf"
+],
+"use": "validation"
+},
+{
+"source": "agency website",
+"notice": "c8-fed-amman",
+"trade": "general",
+"agency": "U.S. Embassy Amman",
+"title": "19J01026R0002 amendment 1",
+"posted": "2026-02-25",
+"urls": [
+"https://jo.usembassy.gov/wp-content/uploads/sites/201/2026/02/SF-30-Amendment-of-Solicitation-0001.pdf"
+],
+"use": "final"
+},
+{
+"source": "agency website",
+"notice": "c8-fed-lima",
+"trade": "general",
+"agency": "U.S. Embassy Lima",
+"title": "Request for quotations, amendment 1",
+"posted": "2025-07-31",
+"urls": [
+"https://pe.usembassy.gov/wp-content/uploads/sites/74/2025/08/SF30-signed.pdf"
+],
+"use": "development"
+},
+{
+"source": "agency website, public Google Drive links on its bid page",
+"notice": "c8-acoe-hvac",
+"trade": "hvac",
+"agency": "Alameda County Office of Education, CA",
+"title": "Tyrrell upgrades HVAC, RFB 08-24/25: notice, instructions, addenda 1 and 2",
+"posted": "2025-04-15",
+"urls": [
+"https://drive.google.com/uc?export=download&id=18jtPJatmEd0H9llgpURKZQ7shxtYCWwS",
+"https://drive.google.com/uc?export=download&id=14rLAH0NqsLoxVM-0lMxR1b3vQTwEO4DD",
+"https://drive.google.com/uc?export=download&id=1EXtMUYqlzvEtg62ukLH3zSpbZ2L_TSF9",
+"https://drive.google.com/uc?export=download&id=12Ba6QX5n7Qyiq2Inn94TWmJMgSK_V_m8"
+],
+"use": "amendment packages"
+},
+{
+"source": "agency website, public Google Drive links on its bid page",
+"notice": "c8-acoe-paint",
+"trade": "renovation",
+"agency": "Alameda County Office of Education, CA",
+"title": "Tyrrell upgrades painting, RFB 07-24/25: notice, instructions, addenda 1 and 2",
+"posted": "2025-04-15",
+"urls": [
+"https://drive.google.com/uc?export=download&id=1tA5KzTbiyWOQQffZG-Qm_XzVaaQtegmJ",
+"https://drive.google.com/uc?export=download&id=1lbiied5Hpi-tYmttO0bVUDk_bSGXjh7W",
+"https://drive.google.com/uc?export=download&id=16hspZSk4-qxJk1XmN1q_Ak51EHvqG2Wa",
+"https://drive.google.com/uc?export=download&id=1tIO5qFxEJPffCWgdImYDpxo2wwnXJOah"
+],
+"use": "amendment packages"
+},
+{
+"source": "agency website, public Google Drive links on its bid page",
+"notice": "c8-acoe-elec",
+"trade": "electrical",
+"agency": "Alameda County Office of Education, CA",
+"title": "Tyrrell upgrades electrical, RFB 09-24/25: notice, instructions, addenda 1 and 2",
+"posted": "2025-04-15",
+"urls": [
+"https://drive.google.com/uc?export=download&id=1O1-4CmBM5K8aSYMZ7vnHfirz77q91iGk",
+"https://drive.google.com/uc?export=download&id=1fcgXhe656z4ueH17hnly0Bb-1PxRnKEb",
+"https://drive.google.com/uc?export=download&id=1SaTcj2coEkDoy9-1a9Rxo7109ceaDlV2",
+"https://drive.google.com/uc?export=download&id=1-y0Wa2dMs6R054HH9zKgd5QBsH7D0lhT"
+],
+"use": "amendment packages"
+},
+{
+"source": "agency website, public Google Drive links on its bid page",
+"notice": "c8-acoe-do1",
+"trade": "renovation",
+"agency": "Alameda County Office of Education, CA",
+"title": "District office first floor, RFB 01-25/26: notice, project manual, addenda 1 and 2",
+"posted": "2025-07-03",
+"urls": [
+"https://drive.google.com/uc?export=download&id=1zO0mhi3gPXDYds_vc3u793C7SgT5IfJX",
+"https://drive.google.com/uc?export=download&id=11Rj5IKTdImod3_lRB1FjRb4LvUd3u1ML",
+"https://drive.google.com/uc?export=download&id=1SS8YupiNW8PK7EDl4Vdz4rYdC0CgJOkX",
+"https://drive.google.com/uc?export=download&id=1xr9uvAeORmly7iTzSb4yx3--S2tXnK6M"
+],
+"use": "amendment packages"
+},
+{
+"source": "agency website, public Google Drive links on its bid page",
+"notice": "c8-acoe-do1re",
+"trade": "renovation",
+"agency": "Alameda County Office of Education, CA",
+"title": "District office first floor rebid, 02-25/26: notice, instructions, addendum 1",
+"posted": "2025-08-20",
+"urls": [
+"https://drive.google.com/uc?export=download&id=1o0FvNgBCBk7mVhCuZNoOSCEJtAPD2AKL",
+"https://drive.google.com/uc?export=download&id=1zTtjsHnd3BoVKdYIkPTKMW9YRzBtYgmO",
+"https://drive.google.com/uc?export=download&id=1E3hd7hJlMqOGDhinUHVgyQ6LsdJkFQ39"
+],
+"use": "amendment packages"
+},
+{
+"source": "agency website, public Google Drive links on its bid page",
+"notice": "c8-acoe-do2",
+"trade": "renovation",
+"agency": "Alameda County Office of Education, CA",
+"title": "District office second floor rebid, 08-23/24: notice, addenda 2 and 3",
+"posted": "2024-04-15",
+"urls": [
+"https://drive.google.com/uc?export=download&id=13Zdq8sRVwewqJCF5e02zoRxC1zt1PYwZ",
+"https://drive.google.com/uc?export=download&id=1XxooH0JJTmY4L86zymLPj7f1umiht3Oz",
+"https://drive.google.com/uc?export=download&id=1h1WWIxaN84bwCJiQi8fTELZQXb8E6LrU"
+],
+"use": "amendment packages"
 }
 ]

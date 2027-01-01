@@ -181,6 +181,7 @@ def build(password=None):
     se.add(DB.Opportunity(id=nid, company_id=CID, source="sam.gov", created_at=datetime.utcnow(), **{**sample, "scope": "", "title": "Replace Dedicated Outdoor Air Units, Example Lab (fictional)", "sam_sol_number": "DEMO27R1999", **due(27)})); se.commit()
     N.scan(se, CID); se.expire_all()
     # the offer goes in after its reminder went out, then the solicitation is amended
+    g_ = call("GET", f"/api/proposals/{sub}"); g_ = g_ if isinstance(g_, dict) else g_.json(); call("PUT", f"/api/proposals/{sub}", json={"version": g_["version"], "acks": {**g_["acks"], "checked": [*(g_["acks"].get("checked") or []), *[c["id"] for c in g_["readiness"]["compare"]]]}})      # the fictional contractor compared each requirement
     call("POST", f"/api/proposals/{sub}/submitted", json={"submitted_at": T.isoformat(), "method": "Email to the contracting officer", "ref": "Confirmation email received 1:12 PM (fictional)"})
     call("PUT", f"/api/opportunities/{ids['submitted']}", json={"bid_amount": 742000}) if "bid_amount" in M.OppUpdate.model_fields else edit("submitted", bid_amount=742000)
     x = se.get(DB.Opportunity, ids["submitted"]); edit("submitted", description_text=(x.description_text or "") + " Amendment 0001 is issued to correct the wage determination. Offerors shall acknowledge Amendment 0001.")

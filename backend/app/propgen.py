@@ -1246,6 +1246,11 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
     for f in XC.review(prop, req, cd, notice_text, list(rs.values()), prop.get("_pps") or [], prop.get("_sheets") or []):
         if f["answered"]: answered.append({"id": f["id"], "text": f["text"], "reason": f["reason"]}); continue
         G["consistency" if f["kind"] in ("contradiction", "missing", "confirm") else "optional" if f["kind"] == "advisory" else "manual"].append({k: f[k] for k in ("text", "go", "go2", "kind", "a", "b")} | ({"confirm": f["id"], "why": f["kind"] in XC.NEEDS_REASON} if f["kind"] != "advisory" else {}))
+    from app import compare as CP
+    cmp_ = CP.rows(prop, notice_text) if any((s.get("body") or "").strip() for s in secs) else []; seen_ = set(acks.get("checked") or [])
+    for c in cmp_: c["ok"] = c["id"] in seen_
+    left_ = [c for c in cmp_ if not c["ok"]]
+    if left_: G["consistency"].append({"text": f"Read {len(left_)} {'requirement' if len(left_) == 1 else 'requirements'} next to what you wrote. ConstructBid can't tell when two differently worded sentences disagree, so this check is yours.", "go": None, "kind": "confirm", "compare": True})
     for i in req["items"]:
         if i["cat"] == "forms":
             req_total += 1; x = rs[i["id"]]
@@ -1299,7 +1304,7 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
     G["manual"] += [{"text": f["text"], "go": f["go"] or go("work"), "kind": "unverifiable"} for f in XC.cannot_check()]
     say = [f"The solicitation gives two answers on the {c['label']} ({c['options'][0]['n']} or {c['options'][1]['n']}). You are following {c['follow']}, the stricter one, without an answer from the contracting officer." for c in SC2 if c["state"] == "assumed"]
     say += [f"The app raised this and you kept it: {a['text'].rstrip()} Your reason: {a['reason'].rstrip('.')}." for a in answered if a["reason"]]
-    return {"ready": blocking == 0, "blocking": blocking, "answered": answered, "carried": say, "settled": [c for c in SC2 if c["state"] != "open"], "kinds": [{"id": k, "label": l, "blocks": b, "n": sum(1 for x in G["consistency"] if x.get("kind") == k)} for k, l, b in XC.KINDS[:3]], "deliveries": len(G["deliveries"]), "changes": len(G["changes"]),
+    return {"ready": blocking == 0, "blocking": blocking, "answered": answered, "carried": say, "compare": cmp_, "settled": [c for c in SC2 if c["state"] != "open"], "kinds": [{"id": k, "label": l, "blocks": b, "n": sum(1 for x in G["consistency"] if x.get("kind") == k)} for k, l, b in XC.KINDS[:3]], "deliveries": len(G["deliveries"]), "changes": len(G["changes"]),
             "groups": [{"id": g, "label": l, "mandatory": m, "items": G[g]} for g, l, m in GROUPS],
             "progress": {"done": req_done, "total": req_total, "note": "Counts only what this solicitation requires: required sections, forms, signatures, amendments and attachments."},
             "disclaimer": "This checklist finds common gaps. It does not check compliance with the solicitation and cannot guarantee the agency will accept your offer."}

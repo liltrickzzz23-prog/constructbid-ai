@@ -78,10 +78,10 @@ class S(UI):
     def finals(self, n, name):
         RES.setdefault(n, {})["eligibility_ticked"] = self.eligibility(); RES[n]["eligibility"] = self.pg.evaluate("() => (PDX().eligibility||[]).map(e=>[e.label,e.state,e.text||e.say||''])"); self.shot(f"{n}-can-you-bid", True)
         self.tab("review"); self.shot(f"{n}-readiness", True); RES[n]["review_found"] = self.pg.evaluate("() => PDX().readiness.groups.flatMap(g=>g.items.filter(i=>i.kind).map(i=>[i.kind,i.text,i.a&&i.a.quote,i.b&&i.b.quote]))"); RES[n]["contractor_confirmed"] = []
-        for _ in range(8):
+        for _ in range(60):
             b = self.pg.query_selector(".xf [data-pconfirm]")
             if not b: break
-            RES[n]["contractor_confirmed"].append(b.evaluate("e => e.closest('.xf').querySelector('b').textContent")); b.click(); self.pg.wait_for_timeout(1300)
+            RES[n]["contractor_confirmed"].append(b.evaluate("e => e.closest('.xcmp') ? 'compared: ' + (e.closest('li').querySelector('.cm-a').textContent||'').slice(0,90) : e.closest('.xf').querySelector('b').textContent")); b.click(); self.pg.wait_for_timeout(1300)
         st = self.state(); r = RES.setdefault(n, {}); r["readiness"] = st
         self.tab("export"); wip = self.download("docx", f"{n}-{name}-working-draft.docx"); r["draft_notes_in_draft"] = "Working draft" in doc_text(wip) or "WORKING DRAFT" in doc_text(wip)
         if st["ready"]:
@@ -167,7 +167,7 @@ def go(base):
         MORE = {"5": ("small-roofing", TIDE, SROOF_RFP, SROOF_RFP_TEXT, "Department of the Army, Camp Example (fictional)", SROOF_ANS, SROOF_PRICE, TIDE_PP, ("quality", "safety", "staffing", "compliance")),
                 "6": ("renovation", ATLANTIC, RENO_RFP, RENO_RFP_TEXT, "GSA Example Region (fictional)", RENO_ANS, RENO_PRICE, RENO_PP, ("staffing", "management", "quality", "safety", "subcontracting", "compliance")),
                 "7": ("incomplete-company", ATLANTIC, RENO_RFP, RENO_RFP_TEXT, "GSA Example Region (fictional)", RENO_THIN, [], [], ()),
-                "8": ("conflicting-solicitation", ATLANTIC, CONFLICT_RFP, CONFLICT_RFP_TEXT, "National Institutes of Example (fictional)", CONF_ANS, CONF_PRICE, [], ("compliance",))}
+                "8": ("solicitation-conflict-answered-by-the-buyer", ATLANTIC, CONFLICT_RFP, CONFLICT_RFP_TEXT, "National Institutes of Example (fictional)", CONF_ANS, CONF_PRICE, [], ("compliance",))}
         for n, (nm, co, o, text, ag, ans, price, pps, inc) in MORE.items():
             if n not in ONLY: continue
             co = {k: v for k, v in co.items() if not (n == "7" and k in ("uei", "cage_code", "bonding_capacity", "aggregate_bonding"))}; e, p_, h = account(base, co, nm); i = import_opps(base, h, [(o, text, ag)])
@@ -180,6 +180,15 @@ def go(base):
                 RES.setdefault(n, {})["left"] = ui.finish_sections(); ui.tab("pack")
                 for a, b in ui.pg.evaluate("() => PDX().pack.rows.map(r=>[r.id,r.name])"): ui.attach(a, f"{b.split(' (')[0]} signed - FICTIONAL.pdf", FORM(b + " stand-in")); ui.status(a, "signed")
                 if n == "8": ui.tab("review"); ui.shot("8-readiness", True); RES[n]["before_answer"] = ui.state(); RES[n]["conflicts_shown"] = ui.pg.evaluate("() => PDX().readiness.groups.find(g=>g.id==='consistency').items.map(i=>i.text)")
+                if n == "8":                                                  # what each answer rests on. The emails are fictional, like the rest
+                    pid = ui.pg.evaluate("() => S.viewArg"); RES[n]["final_blocked_before_answer"] = {u_: httpx.get(f"{base}/api/proposals/{pid}/{u_}", headers=h).status_code for u_ in ("export.docx?final=1", "package.zip?final=1")}
+                    for want in ("90", "120", "6"):
+                        f = next(x for x in ui.pg.query_selector_all("form[data-psettle]") if x.query_selector(f'input[name=follow][value="{want}"]')); f.query_selector(f'input[name=follow][value="{want}"]').check(); f.query_selector("select[name=source]").select_option("answer"); f.query_selector("input[name=ref]").fill("FICTIONAL email from contracting officer Jordan Lee, January 12, 2027"); f.query_selector("button.primary").click(); ui.pg.wait_for_timeout(1500)
+                    ui.shot("8-after-answer", True); RES[n]["after_answer_before_redraft"] = ui.state()["open"]; ui.tab("work")          # the matrix still quoted the limit nobody follows now: the app said so
+                    for k, t in ui.sections():
+                        if k == "compliance": ui.section(k); ui.pg.fill("#pedit", ""); ui.draft("draft"); ui.resolve(); ui.reviewed()
+                    ui.save()
+                    RES[n]["after_answer"] = ui.state()
                 ui.finals(n, nm)
             RES[n]["errors"] = ui.errs; ui.b.close()
     json.dump(RES, open(os.path.join(OUT, "results.json"), "w"), indent=1)

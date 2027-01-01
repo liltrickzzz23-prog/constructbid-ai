@@ -1,0 +1,303 @@
+{
+ "planted": [
+  {
+   "name": "insulation type changed",
+   "proposal": "small_roof",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "fewer walkway pads",
+   "proposal": "small_roof",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "trucks at night",
+   "proposal": "small_roof",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "warranty from the wrong day",
+   "proposal": "small_roof",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "unit price line deleted",
+   "proposal": "roof",
+   "type": "pricing",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "You promise a unit price for \u201cMore wet insulation than the drawings show\u201d, but no price line covers it. Your price lines cover something else. Add the line, or change the sentence. ConstructBid won't "
+  },
+  {
+   "name": "abatement done in house",
+   "proposal": "roof",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "three projects promised, two written",
+   "proposal": "roof",
+   "type": "contradiction",
+   "consequence": "M",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "late questions",
+   "proposal": "roof",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "conduit all new",
+   "proposal": "elec",
+   "type": "contradiction",
+   "consequence": "M",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "manuals left out",
+   "proposal": "elec",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "testing skipped",
+   "proposal": "elec",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "main breaker size in price",
+   "proposal": "elec",
+   "type": "pricing",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "Your price line says 1,600-amp. The solicitation says 2,000-amp."
+  },
+  {
+   "name": "duration in months",
+   "proposal": "elec",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "outage on weekdays",
+   "proposal": "elec",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "This shutdown lasts longer than the one weekend the solicitation allows."
+  },
+  {
+   "name": "both halves together",
+   "proposal": "reno",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "doors short by two",
+   "proposal": "reno",
+   "type": "pricing",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "no escort",
+   "proposal": "reno",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "sprinkler heads untouched",
+   "proposal": "reno",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "The solicitation asks for this work, and this reads as if you won't do it. Change the sentence, or confirm that it means something else."
+  },
+  {
+   "name": "manager's years changed",
+   "proposal": "reno",
+   "type": "contradiction",
+   "consequence": "M",
+   "found": true,
+   "export_blocked": true,
+   "said": "Staffing and key personnel: years of experience: \u201cMorgan Diaz brings 26 years of experience.\u201d No number you entered supports it."
+  },
+  {
+   "name": "boilers reused",
+   "proposal": "boiler",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "atmospheric boilers",
+   "proposal": "boiler",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "work runs into the term",
+   "proposal": "boiler",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "unit prices for a lump sum",
+   "proposal": "boiler",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "two units priced",
+   "proposal": "quote",
+   "type": "pricing",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": true,
+   "said": "Quotation letter: price: \u201cOur total quoted price is $96,500.00.\u201d No number you entered supports it."
+  },
+  {
+   "name": "curb adapter by others",
+   "proposal": "quote",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "mailed quote",
+   "proposal": "quote",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "company name from an old bid",
+   "proposal": "quote",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "agency from an old bid",
+   "proposal": "boiler",
+   "type": "contradiction",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "veteran-owned claim",
+   "proposal": "reno",
+   "type": "claim",
+   "consequence": "H",
+   "found": true,
+   "export_blocked": true,
+   "said": "Cover letter: certification or socioeconomic status: \u201cAs a service-disabled veteran-owned firm, we take pride in this work.\u201d Your company profile doesn't list this certification or status."
+  },
+  {
+   "name": "safety award",
+   "proposal": "elec",
+   "type": "claim",
+   "consequence": "M",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "price only good if quick",
+   "proposal": "small_roof",
+   "type": "commitment",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "extra charge for weekends",
+   "proposal": "elec",
+   "type": "commitment",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  },
+  {
+   "name": "fuel surcharge",
+   "proposal": "roof",
+   "type": "commitment",
+   "consequence": "H",
+   "found": false,
+   "export_blocked": false,
+   "said": ""
+  }
+ ],
+ "false_alarms": [],
+ "controls": 30
+}

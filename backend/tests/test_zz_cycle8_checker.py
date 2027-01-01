@@ -66,3 +66,15 @@ def test_following_the_stricter_one_without_an_answer_stays_on_show():
 def test_a_file_with_unread_pages_holds_back_ready():
     p, req, c, pps, docs = E.build("quote"); p["_docs"] = docs; p["_pps"] = pps; p["_doc_unread"] = [{"id": "d", "name": "Solicitation.pdf", "status": "partly_read", "unread_say": " (page 3)"}]
     x = next(g for g in G.readiness(p, req, c["company"], notice_text=c["text"])["groups"] if g["id"] == "consistency")["items"]; assert any("(page 3)" in y["text"] and "deadline" in y["text"] for y in x)
+
+# ---- the contractor's words against the solicitation
+def test_fifth_and_sixth_sets_keep_what_they_reached_and_raise_nothing_on_good_sentences():
+    import readiness_set5 as A5, readiness_set6 as A6
+    for cases, clean, least in ((A5.SET5, A5.CLEAN5, 36), (A6.SET6, A6.CLEAN6, 13)):
+        out, false = A5.evaluate(cases, clean); assert sum(x["found"] for x in out) >= least and not false, false
+def test_every_requirement_is_read_next_to_the_contractors_words_and_a_change_opens_it_again():
+    from app import compare as CP
+    p, req, c, pps, docs = E.build("boiler"); p["_docs"] = docs; p["_pps"] = pps; R = lambda: G.readiness(p, req, c["company"], notice_text=c["text"]); r = R(); it = [i for g in r["groups"] for i in g["items"] if i.get("compare")]
+    assert len(it) == 1 and it[0]["kind"] == "confirm" and not r["ready"] and len(r["compare"]) >= 4
+    p["acks"] = {**p["acks"], "checked": [x["id"] for x in r["compare"]]}; assert not [i for g in R()["groups"] for i in g["items"] if i.get("compare")]
+    E.add(p, "technical", "One of the two old boilers stays as a standby."); r = R(); openr = [x for x in r["compare"] if not x["ok"]]; assert openr and any("remove two existing" in x["must"].lower() and any("standby" in y["text"] for y in x["yours"]) for x in openr)
