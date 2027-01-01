@@ -21,7 +21,7 @@ def engine():
 Q = {"users": "SELECT id,email,password_hash,company_id,coalesce(name,'') FROM users WHERE coalesce(company_id,'') NOT LIKE 'co-verify-%' ORDER BY id",
      "companies": "SELECT id,name,coalesce(plan_status,''),coalesce(stripe_customer_id,''),coalesce(stripe_subscription_id,''),coalesce(trial_ends_at::text,''),naics::text,regions::text,certifications::text,bonding_capacity FROM companies WHERE id NOT LIKE 'co-verify-%' ORDER BY id",
      "access": "SELECT * FROM company_access ORDER BY 1", "projects": "SELECT * FROM projects ORDER BY 1", "saved_searches": "SELECT * FROM saved_searches ORDER BY 1",
-     "documents": "SELECT id, md5(t::text) FROM documents t ORDER BY 1", "email_log": "SELECT count(*) FROM email_log", "alerts": "SELECT count(*) FROM admin_alerts"}
+     "documents": "SELECT id, md5(t::text) FROM documents t ORDER BY 1", "email_log": "SELECT count(*) FROM email_log WHERE status NOT LIKE 'suppressed%'", "alerts": "SELECT count(*) FROM admin_alerts"}
 DUP = "SELECT count(*) FROM (SELECT 1 FROM opportunities WHERE coalesce(sam_notice_id,'')<>'' GROUP BY company_id, sam_notice_id HAVING count(*)>1) x"
 
 def snap(c):
@@ -174,12 +174,13 @@ def emails():
         cols = [r[0] for r in c.execute(T("SELECT column_name FROM information_schema.columns WHERE table_name='email_log'"))]; P("columns", cols)
         tcol = "created_at" if "created_at" in cols else "sent_at"; keep = [x for x in cols if x in ("kind", "status", "mode", "reason", "template", "event", "created_at", "sent_at", "error", "provider_id")]
         for r in c.execute(T(f"SELECT {','.join(keep)}, CASE WHEN company_id LIKE 'co-verify-%' THEN 'internal test' ELSE 'other' END FROM email_log ORDER BY {tcol} DESC LIMIT 12")): P("email", dict(zip(keep + ["account"], [str(v)[:90] for v in r])))
+        for r in c.execute(T(f"SELECT status, coalesce(mode,'?'), kind, count(*), min({tcol}), max({tcol}), count(DISTINCT company_id) FROM email_log GROUP BY 1,2,3 ORDER BY 6 DESC")): P("email totals", [str(v)[:19] for v in r])
         cols = [r[0] for r in c.execute(T("SELECT column_name FROM information_schema.columns WHERE table_name='sent_items'"))]; P("sent_items columns", cols)
         t2 = "created_at" if "created_at" in cols else "sent_at"; P("sent_items by day", [[str(a)[:10], n] for a, n in c.execute(T(f"SELECT date({t2}), count(*) FROM sent_items GROUP BY 1 ORDER BY 1 DESC LIMIT 6"))])
 
 def main():
-    if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1" or MODE not in ("pre", "post", "import", "emails"): return
-    try: {"pre": pre, "post": post, "import": watch, "emails": emails}[MODE]()
+    if os.environ.get("COPY_TARGET_IS_PREVIEW") != "1" or not MODE or any(m not in ("pre", "post", "import", "emails") for m in MODE.split("+")): return
+    try: [{"pre": pre, "post": post, "import": watch, "emails": emails}[m]() for m in MODE.split("+")]
     except Exception as x: ok("the check ran to the end", False, f"{type(x).__name__}: {str(x)[:300]}")
     P("DONE", sum(a for a, _ in R), "passed,", sum(not a for a, _ in R), "failed", [n for a, n in R if not a])
 
