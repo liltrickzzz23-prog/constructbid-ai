@@ -3,6 +3,9 @@ title: "Outreach drafts for the first five"
 subtitle: "ConstructBid AI, December 30, 2026. Drafts for you to approve. Nothing has been sent and nobody has been contacted."
 ---
 
+> **Corrected January 1, 2027.** **Don't send these.** They say Harrisonburg and ask for six weeks. Use Cycle 8 report 08.
+
+
 **Don't send these yet.** The terms, privacy notice, pilot agreement and private pilot copy come first. The phone questions are fine sooner if you decide so, because they only ask how the company works today.
 
 # Valor Construction

@@ -126,6 +126,7 @@ def test_dates_keep_their_own_label():
     assert ("bid_deadline", "2027-07-30", "14:00") in dd("Bids must be sealed and filed at the County Office, 313 West Winton Avenue (Attention Purchasing) on July 30, 2027 before 02:00 PM on the clock designated by the Owner.")
     r = dd("Requests for Information related to this RFB must be submitted in writing via email to buyer@example.org, no later than 11 am on Monday, April 26, 2027."); assert r == {("questions", "2027-04-26", "11:00")}
     assert not any(k == "bid_deadline" for k, *_ in dd("A mandatory job walk is scheduled for Wednesday, April 21, 2027 @ 12 noon."))
+    assert not dd("The anticipated construction start is not later than May 31, 2027 and the deadline for completion is June 30, 2027.")
     assert dd("April 26, 2027 @ 11am Deadline for Requests for Information") == {("questions", "2027-04-26", "11:00")}
 
 

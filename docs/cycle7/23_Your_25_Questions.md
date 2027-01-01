@@ -1,5 +1,8 @@
 # Your 25 questions
 
+> **Corrected January 1, 2027.** Answers about the contradiction rate, legal contact and location are replaced by Cycle 8 report 13.
+
+
 1. **Is paid AI off in production?** Yes, since 2:33 AM on December 30. I tested it afterwards. The key still exists in your Anthropic account, so delete it there.
 
 2. **Is the freeze fixed and verified in a real import?** Yes, in one real import so far. At 11:01 AM it read 72,709 notices while the slowest page took 0.75 seconds and none failed. I'll call it proven only after the 24-hour and 72-hour checks.

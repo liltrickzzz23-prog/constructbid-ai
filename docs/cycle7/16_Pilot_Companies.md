@@ -3,6 +3,9 @@ title: "Pilot companies: 25 to consider, ten to rank, five to call"
 subtitle: "ConstructBid AI, December 30, 2026. From public pages only. Nobody has been contacted."
 ---
 
+> **Corrected January 1, 2027.** "Nobody has been contacted" was wrong. Mac's own Daily Lead Agent had emailed 244 local companies since November 8. None of the companies here is among them. Superior Structures is also much larger than described. See Cycle 8 report 08.
+
+
 # Call these five first
 
 | # | Company | Why |

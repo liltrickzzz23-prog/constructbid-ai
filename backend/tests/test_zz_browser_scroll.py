@@ -92,7 +92,7 @@ def test_checker_three_steps_then_signup_carries_answers(server):
         pg.wait_for_selector("[data-covstate=VA]"); pg.click("[data-covstate=VA]"); pg.click("[data-covstate=MD]"); pg.click("button.btn.primary")
         pg.wait_for_selector("#covBond"); pg.click("button.btn.primary")
         pg.wait_for_selector("#covRes")
-        assert "Is it worth $299 a month?" in pg.inner_text("#covRes")      # the advertised price comes from the server
+        assert "$" not in pg.inner_text("#covRes").replace("$0", "")      # no price is shown until it is final
         pg.click("#covRes [data-auth=signup]")
         pg.wait_for_selector("#signupForm")
         assert "market check answers" in pg.inner_text("#signupForm")

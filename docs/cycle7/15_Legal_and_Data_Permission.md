@@ -3,6 +3,9 @@ title: "Affordable legal help and Montgomery County's data"
 subtitle: "ConstructBid AI, December 30, 2026. Research only. Nobody has been contacted. I'm not a lawyer and this isn't legal advice."
 ---
 
+> **Corrected January 1, 2027.** Mac is in **Hampton**, not Harrisonburg, so this list points to the wrong region. Use Cycle 8 report 07.
+
+
 # The short answer
 
 **Call the Shenandoah Valley SBDC first. It's free, it's in Harrisonburg, and its website describes a lawyer whose practice is helping government contractors.** In the same week, apply to the University of Richmond's clinic, because it accepts new clients only in term time and says the wait can be months. If neither has moved by the end of January, pay a flat fee.

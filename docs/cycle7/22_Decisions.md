@@ -1,5 +1,8 @@
 # Decisions only you can make
 
+> **Corrected January 1, 2027.** The legal contact is now the Hampton Roads SBDC. See Cycle 8 report 07.
+
+
 | # | Decision | My advice | If you do nothing |
 |---|---|---|---|
 | 1 | **Approve the combined second hotfix**, commit `ee6b185`, to go out after package A | **Yes** | Password guessing stays unlimited in production |

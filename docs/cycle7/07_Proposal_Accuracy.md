@@ -1,10 +1,13 @@
 # Proposal accuracy: the roofing mistake and what now catches it
 
+> **Corrected January 1, 2027.** The missing price was for extra **wet insulation**, not rotten decking. Decking had a price. Also, "about three in four contradictions" was measured on examples the rules were tuned on. On new sets the first run caught 13 of 36 and 6 of 33. See Cycle 8 report 03.
+
+
 *All proposals here are for made-up companies. Nothing in this document is on the live site; it is on staging.*
 
 ## Why the roofing proposal contradicted itself, and why I missed it
 
-The Cycle 6 small-roof proposal said that rotten decking found during the work would be priced at a set price per square foot in the offer. The price sheet had no such line.
+The Cycle 6 small-roof proposal said that extra wet insulation found during the work would be replaced at the unit price in the offer. The price sheet had no such line. (Decking did have one.)
 
 - **Where the sentence came from:** the made-up contractor's own answer to "What could go wrong?". The app copied it word for word, as it should.
 - **Why the app said nothing:** it checked each section on its own. It never compared a promise in the text with the price lines.

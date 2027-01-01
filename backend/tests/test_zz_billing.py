@@ -138,7 +138,8 @@ def test_checkout_shows_price_renewal_cancel_and_refund_terms(stripe_mock, monke
     assert "$99 a month" in msg and "renews automatically" in msg and "Manage billing" in msg and "within 14 days" in msg and "/terms" in msg
     assert k["subscription_data"]["metadata"]["company_id"] == cid and k["allowed_payment_method_types"] == ["card"]
     assert "[PRICE-MISMATCH]" not in capsys.readouterr().out
-    assert "$99" in client.get("/").text and "$299" not in client.get("/").text
+    home = client.get("/").text                                        # no public price until Mac has approved one
+    assert "$99" not in home and "$299" not in home
     monkeypatch.setenv("PLAN_PRICE_USD", "299")
     client.post("/api/create-checkout", headers=h)
     assert "[PRICE-MISMATCH]" in capsys.readouterr().out

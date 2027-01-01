@@ -1,5 +1,8 @@
 # Development Cycle 7: summary
 
+> **Corrected January 1, 2027.** Four statements in Cycle 7 were wrong: the roofing item (wet insulation, not decking), Mac's city (Hampton), "nobody has been contacted", and "three in four contradictions". See Cycle 8 report 01.
+
+
 **My advice: stop adding features. The next useful fact is whether one real contractor will use this, and no more building can tell us that.**
 
 *December 30, 2026. "Staging" is the private test site. "Production" is what the public sees.*
