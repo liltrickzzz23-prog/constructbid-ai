@@ -106,11 +106,18 @@ def bonding_requirements(text):
         seg = text[m.start(): m.start() + 420]
         stop = re.search(r"(?<=[a-z0-9)])\.\s+(?=[A-Z])", seg[30:])
         seg = seg[: 30 + stop.start() + 1] if stop else seg
-        single = re.search(MONEY + r"[^$;]{0,40}?(single|per[- ]project|any one project|individual project)", seg, re.I)
+        single = re.search(MONEY + r"[^$;]{0,40}?(single|per[- ](?:project|contract)|any one project|individual project)", seg, re.I)
         agg = re.search(MONEY + r"[^$;]{0,25}?aggregate", seg, re.I)
         plain = None if (single or agg) else re.search(MONEY, seg, re.I)
-        if not single and not agg and not plain: continue
         before = text[max(0, m.start() - 220): m.start()]
+        # "a single project bonding capacity of $30,000,000" and "bonding capacity for a single project of $5 million": the words come before the
+        # amount (demonstration, Jan 1: this read as "the notice doesn't say whether single project or aggregate")
+        if plain and (re.search(r"\b(single|per|any one|individual)[- ](project|contract|job)\s*$", before, re.I) or re.search(r"\b(single|per|any one|individual)[- ](project|contract|job)\b", seg[:plain.start()], re.I)): single, plain = plain, None
+        elif plain and re.search(r"\baggregate\s*$", before, re.I): agg, plain = plain, None
+        if agg and not single:
+            f = re.search(MONEY, seg, re.I)
+            if f and f.start() < agg.start() and re.search(r"\b(single|per|any one|individual)[- ](project|contract|job)\b", before[-40:] + seg[:f.start()], re.I): single = f
+        if not single and not agg and not plain: continue
         first_money = (single or agg or plain).start()
         tr = TRACK_W.findall(before + " " + seg[:first_money])
         track = tr[-1] if tr else ""

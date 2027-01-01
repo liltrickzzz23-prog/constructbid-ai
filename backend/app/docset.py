@@ -70,6 +70,9 @@ def statements(pages, bad=()):
     return out
 
 
+def _nozone(v): return re.sub(r",? ?(?:time zone not stated|eastern|central|mountain|pacific|alaska|hawaii|local)\b(?: time)?", "", v or "", flags=re.I).strip()
+
+
 def compare(docs, notice="", o=None, decided=None):
     """docs: [{id, name, kind, pages, reviewed_at, added}]. Returns the documents in order, the topics on which they differ, and what each
     amendment says it changes. decided: {topic id: {"doc", "value", "at", "by"}} from the contractor."""
@@ -87,7 +90,9 @@ def compare(docs, notice="", o=None, decided=None):
         for d in D:
             for v, (pg, qt) in (d["facts"].get(k) or {}).items(): says.append({"doc": d["id"], "label": d["label"], "name": d["name"], "issued": d["issued"], "reviewed": d["reviewed"], "value": v, "page": pg, "quote": qt})
             if d["id"] == "notice" and k == "bid_deadline" and dl and k not in d["facts"]: says.append({"doc": "notice", "label": "Notice", "name": d["name"], "issued": d["issued"], "reviewed": True, "value": date.fromisoformat(dl["date"]).strftime("%a, %b %-d, %Y") + (f" at {dl['when']}" if dl.get("when") else ""), "page": None, "quote": "The deadline on the notice"})
-        vals = {re.sub(r"\W+", "", s["value"].lower()) for s in says}
+        # the same date and time, once with its time zone and once without, is one answer and not a disagreement
+        bare = {_nozone(s["value"]) for s in says if "time zone not stated" in s["value"]}
+        vals = {re.sub(r"\W+", "", (_nozone(s["value"]) if _nozone(s["value"]) in bare else s["value"]).lower()) for s in says}
         if len(vals) < 2 or len({s["doc"] for s in says}) < 2: continue
         i = hashlib.sha256((k + "|" + "|".join(sorted(vals))).encode()).hexdigest()[:10]; c = decided.get(i)
         if c and not any(s["doc"] == c.get("doc") and s["value"] == c.get("value") for s in says): c = None

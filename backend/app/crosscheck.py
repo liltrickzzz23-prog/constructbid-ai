@@ -381,7 +381,7 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
     if "bid_deadline" in C and due:
         m = re.search(r"([A-Z][a-z]{2}) (\d{1,2}), (\d{4})", C["bid_deadline"]["value"]); from datetime import datetime as _dt
         d_ = _dt.strptime(m.group(0), "%b %d, %Y").date().isoformat() if m else ""
-        if d_ and d_ != due: add("confirm", "ctldue", (d_, due), f"{C['bid_deadline']['label']} says offers are due {C['bid_deadline']['value']}, and you said it controls. ConstructBid still shows {_dl(due)}. Change the date on the opportunity so your reminders follow it.", (C["bid_deadline"]["label"], C["bid_deadline"]["value"]), ("Deadline shown", due), {"tab": "req", "opp_docs": True})
+        if d_ and d_ != due: add("confirm", "ctldue", (d_, due), f"{C['bid_deadline']['label']} says offers are due {C['bid_deadline']['value']}, and you said it controls. " + (f"SAM.gov\u2019s response date in ConstructBid is still {_dl(due)}. It changes when SAM.gov does, and until then your reminders use the earlier record. Check the notice on SAM.gov." if prop.get("_sam") else f"ConstructBid still shows {_dl(due)}. Change the date on the opportunity so your reminders follow it."), (C["bid_deadline"]["label"], C["bid_deadline"]["value"]), ("Deadline shown", due), {"tab": "req", "opp_docs": True})
 
     # ---- 14c. the contractor's words against the solicitation's requirements and the contractor's own answers
     from app import against as AG

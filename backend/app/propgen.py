@@ -767,6 +767,13 @@ def target(i, sections):
         return hit or at(TARGET[cat])
     return at(TARGET.get(cat, ()))
 
+def crosscheck_due(v):
+    """The day in a chosen deadline such as "Wed, Feb 10, 2027 at 2:00 p.m. Eastern", as YYYY-MM-DD."""
+    from datetime import datetime as _dt
+    m = re.search(r"([A-Z][a-z]{2}) (\d{1,2}), (\d{4})", v or "")
+    return _dt.strptime(m.group(0), "%b %d, %Y").date().isoformat() if m else ""
+
+
 def set_aside_text(t): return re.sub(r"\s*\((?:FAR|DFARS)[^)]*\)|\. Only eligible firms may submit\.?", "", t).rstrip(".")
 
 
@@ -1247,7 +1254,9 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
         if f["answered"]: answered.append({"id": f["id"], "text": f["text"], "reason": f["reason"]}); continue
         G["consistency" if f["kind"] in ("contradiction", "missing", "confirm") else "optional" if f["kind"] == "advisory" else "manual"].append({k: f[k] for k in ("text", "go", "go2", "kind", "a", "b")} | ({"confirm": f["id"], "why": f["kind"] in XC.NEEDS_REASON} if f["kind"] != "advisory" else {}))
     from app import compare as CP
-    cmp_ = CP.rows(prop, notice_text) if any((s.get("body") or "").strip() for s in secs) else []; seen_ = set(acks.get("checked") or [])
+    lost_ = [o["quote"].rstrip("\u2026. ") for c in SC2 if c["state"] != "open" for o in c["options"] if o["n"] != c["follow"]]; nt_ = notice_text or ""
+    for q in lost_: nt_ = re.sub(re.escape(q).replace("\\ ", r"\s+") + r"[^.]*\.?", " ", nt_)                       # a sentence nobody follows any more isn't something to compare with
+    cmp_ = CP.rows(prop, nt_) if any((s.get("body") or "").strip() for s in secs) else []; seen_ = set(acks.get("checked") or [])
     for c in cmp_: c["ok"] = c["id"] in seen_
     left_ = [c for c in cmp_ if not c["ok"]]
     if left_: G["consistency"].append({"text": f"Read {len(left_)} {'requirement' if len(left_) == 1 else 'requirements'} next to what you wrote. ConstructBid can't tell when two differently worded sentences disagree, so this check is yours.", "go": None, "kind": "confirm", "compare": True})
@@ -1304,7 +1313,8 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
     G["manual"] += [{"text": f["text"], "go": f["go"] or go("work"), "kind": "unverifiable"} for f in XC.cannot_check()]
     say = [f"The solicitation gives two answers on the {c['label']} ({c['options'][0]['n']} or {c['options'][1]['n']}). You are following {c['follow']}, the stricter one, without an answer from the contracting officer." for c in SC2 if c["state"] == "assumed"]
     say += [f"The app raised this and you kept it: {a['text'].rstrip()} Your reason: {a['reason'].rstrip('.')}." for a in answered if a["reason"]]
-    return {"ready": blocking == 0, "blocking": blocking, "answered": answered, "carried": say, "compare": cmp_, "settled": [c for c in SC2 if c["state"] != "open"], "kinds": [{"id": k, "label": l, "blocks": b, "n": sum(1 for x in G["consistency"] if x.get("kind") == k)} for k, l, b in XC.KINDS[:3]], "deliveries": len(G["deliveries"]), "changes": len(G["changes"]),
+    cd_ = (prop.get("_controls") or {}).get("bid_deadline"); due_says = crosscheck_due(cd_["value"]) if cd_ else ""
+    return {"due_controls": {"date": due_says, **cd_} if due_says and due_says != (prop.get("due_date") or "")[:10] else None, "ready": blocking == 0, "blocking": blocking, "answered": answered, "carried": say, "compare": cmp_, "settled": [c for c in SC2 if c["state"] != "open"], "kinds": [{"id": k, "label": l, "blocks": b, "n": sum(1 for x in G["consistency"] if x.get("kind") == k)} for k, l, b in XC.KINDS[:3]], "deliveries": len(G["deliveries"]), "changes": len(G["changes"]),
             "groups": [{"id": g, "label": l, "mandatory": m, "items": G[g]} for g, l, m in GROUPS],
             "progress": {"done": req_done, "total": req_total, "note": "Counts only what this solicitation requires: required sections, forms, signatures, amendments and attachments."},
             "disclaimer": "This checklist finds common gaps. It does not check compliance with the solicitation and cannot guarantee the agency will accept your offer."}

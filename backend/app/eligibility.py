@@ -79,7 +79,7 @@ def items(set_aside, naics, text, cd, docs=None, confirmed=None, today=None, fed
         prop = claim if day or state in ("verified", "open") else f"{claim} {ask}".strip() if state == "contractor" else ask
         out.append({"id": i, "label": label, "requirement": req, "quote": quote, "state": state, "state_label": STATES[state], "evidence": evidence, "proposal": prop, "next": "" if day else nxt, "confirmed_on": cf.get(i) if day else "",
                     "can_confirm": state in ("contractor", "confirm"), "blocks_submission": state not in ("open", "verified") and not day})
-    sa = (set_aside or "").strip(); field = None if not sa else "open" if re.fullmatch(r"(?i)none|n/a|full (?:&|and) open.*|no set aside used.*", sa) else program(sa) or "other"
+    sa = (set_aside or "").strip(); field = None if not sa else "open" if re.fullmatch(r"(?i)none|n/a|full (?:&|and) open.*|no set aside used.*", sa) else program(sa) or ("small" if re.fullmatch(r"(?i)(?:total |partial )?small business(?:es)?(?: \(sba\))?", sa) else "other")
     said = stated_in_text(text); kinds = [k for k, _ in said]; quote = f"SAM.gov set-aside field: {sa}" if field and federal else f"Set-aside: {sa}" if field else said[0][1] if said else ""
     nm = lambda k: "open competition" if k == "open" else NAME.get(k, k); narrow = [k for k in kinds if k not in ("small", "open")]; ask_co = "Ask the contracting officer in writing which one applies."
     if field and field != "other" and kinds and field not in kinds and not (kinds == ["small"] and field != "open"):

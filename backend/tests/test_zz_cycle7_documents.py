@@ -27,7 +27,7 @@ def test_the_contractor_settles_it_and_a_new_amendment_opens_it_again():
     assert client.post(f"/api/opportunities/{oid}/changes/{t['id']}", headers=h, json={"doc": s["doc"], "value": "made up"}).status_code == 400
     c = client.post(f"/api/opportunities/{oid}/changes/{t['id']}", headers=h, json={"doc": s["doc"], "value": s["value"]}).json(); assert next(x for x in c["topics"] if x["topic"] == "bid_deadline")["decided"]["value"] == s["value"]
     for i in ids: client.post(f"/api/attachments/{i}/reviewed", headers=h, json={"reviewed": True})
-    r = RD(h, pid); assert not any("Offer due:" in x for x in r) and any("still shows Mar 4, 2027" in x for x in r) and not any("haven't marked" in x for x in r)
+    r = RD(h, pid); assert not any("Offer due:" in x for x in r) and any("is still Mar 4, 2027" in x for x in r) and not any("haven't marked" in x for x in r)
     up(h, oid, "Amendment 0002.pdf", F.pdf(A2)); r = RD(h, pid); assert any("Offer due:" in x for x in r) and any("Amendment 0002" in x for x in r); assert client.get(f"/api/proposals/{pid}", headers=h).json()["sections"] == before
 
 def test_a_schedule_longer_than_the_document_that_controls_is_caught():

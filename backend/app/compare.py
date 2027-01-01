@@ -9,7 +9,7 @@ def rows(prop, notice, most=40):
     nn = _norm(notice); R = []
     for s in sents(notice):
         if MUST.search(s) and not ADMIN.search(s) and len(s) > 25 and nouns(s): R.append(s)
-    skip = re.compile(r"\b(?:submits this offer|sincerely|please direct|scope of work:|subject:|valid for \d+ calendar days|registration: uei|we replaced|we renovated|we completed)\b", re.I)
+    skip = re.compile(r"\b(?:submits this offer|sincerely|please direct|scope of work:|subject:|registration: uei|we replaced|we renovated|we completed)\b", re.I)
     T = [(x["title"], x["key"], s) for x in prop.get("sections") or [] if x.get("included", True) and x["key"] not in ("compliance", "acknowledgments", "documents", "past_performance") for s in sentences(x.get("body"), nn) if not skip.search(s) and len(s.split()) > 2 and not s.endswith(":") and re.search(r"[a-z]{3}", s) and not re.fullmatch(r"[A-Z][a-z]+ \d{1,2}, \d{4}|[A-Z][\w.]+(?: [A-Z][\w.]+){1,2},? (?:President|Owner|CEO|Vice President)|UEI [^.]*|[^.]*\(fictional\)", s)]
     for l in prop.get("price_lines") or []: T.append(("Price lines", "pricing", f"{l.get('clin') or ''} {l.get('description') or ''}, {l.get('qty') or ''} {l.get('unit') or ''}".strip()))
     N = [nouns(s) | _about(s) for *_, s in T]; W_ = [nouns(r) | _about(r) for r in R]; df = {}
@@ -31,6 +31,6 @@ def rows(prop, notice, most=40):
 
 
 # ideas that are said many ways: a clock time is about working hours, a month count about the period of performance
-IDEA = {"@hours": r"\b\d{1,2}(?::\d\d)?\s?[ap]\.?m\b|\bworking hours\b|\bnights?\b|\bweekends?\b|\bsaturdays?\b|\bsundays?\b|\bevenings?\b", "@length": r"\bperiod of performance\b|\bnotice to proceed\b|\b\w+ (?:weeks|months)\b|\bcalendar days\b", "@outage": r"\boutages?\b|\bshut ?downs?\b|\bpower to\b|\binterrupt\w*", "@price": r"\blump[- ]sum\b|\bfirm[- ]fixed\b|\bbill(?:ed)?\b|\bcharged?\b|\bsurcharge\b|\bprice\b", "@warranty": r"\bwarrant\w+|\bguarantee on\b|\bcoverage\b",
+IDEA = {"@hours": r"\b\d{1,2}(?::\d\d)?\s?[ap]\.?m\b|\bworking hours\b|\bnights?\b|\bweekends?\b|\bsaturdays?\b|\bsundays?\b|\bevenings?\b", "@length": r"\bperiod of performance\b|\bnotice to proceed\b|\b\w+ (?:weeks|months)\b|\bcalendar days\b", "@outage": r"\boutages?\b|\bshut ?downs?\b|\bpower to\b|\binterrupt\w*", "@price": r"\blump[- ]sum\b|\bfirm[- ]fixed\b|\bbill(?:ed)?\b|\bcharged?\b|\bsurcharge\b|\bprice\b", "@valid": r"\b(?:valid|acceptance period|expires?|good for)\b", "@warranty": r"\bwarrant\w+|\bguarantee on\b|\bcoverage\b",
         "@occupied": r"\boccupied\b|\bremain (?:open|in)\b|\bopen\b|\bclosed\b|\boccupants?\b|\bterm\b|\bbreak\b|\bsemester\b", "@access": r"\bescort\w*|\bclearance\b|\bbadges?\b|\bsign in\b|\baccess\b", "@phase": r"\bphase[sd]?\b|\bhal(?:f|ves)\b", "@hazard": r"\basbestos\b|\babat\w+|\blead paint\b|\bmastic\b|\bhazard\w*"}
 def _about(t): return {k for k, p in IDEA.items() if re.search(p, t or "", re.I)}

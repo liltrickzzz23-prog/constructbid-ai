@@ -45,13 +45,23 @@ def extract(kind, data):
 def words(t): return len(re.findall(r"[A-Za-z]{2,}", t or ""))
 
 
+KIND_NAMES = (("amendment", r"\bamend|\bamd\b|\baddend|sf[- ]?30\b"), ("wage", r"\bwages?\b|davis[- ]bacon"), ("pricing", r"price|pricing|bid schedule|clin\b"), ("drawing", r"drawing|\bdwg\b|\bsheets?\b|\bplans?\b"),
+              ("sow", r"\bsow\b|statement of work|scope of work|\bpws\b"), ("form", r"sf[- ]?(1442|1449|24|33|18)\b|bid form|offer form"), ("solicitation", r"solicit|\brfp\b|\brfq\b|\bifb\b|\bitb\b|\brfb\b|invitation (?:for|to) bid"), ("specification", r"\bspecs?\b|specification"))
+KIND_TITLES = (("wage", r"General Decision Number|^\W*WAGE DETERMINATION"), ("form", r"STANDARD FORM (?:1442|1449|24|33|18)\b"), ("solicitation", r"REQUEST FOR (?:PROPOSAL|QUOT|BID)|INVITATION (?:FOR|TO) BID|^\W*SOLICITATION\b"), ("pricing", r"PRICE SCHEDULE|BID SCHEDULE|SCHEDULE OF PRICES"),
+               ("sow", r"STATEMENT OF WORK|SCOPE OF WORK|PERFORMANCE WORK STATEMENT"), ("specification", r"SECTION \d{2} \d{2} \d{2}|SPECIFICATIONS"))
+
+
 def classify(name, pages):
-    n = (name or "").lower().replace("_", " "); t = " ".join(p["text"] for p in pages[:3])[:6000]
-    for k, a, b in (("amendment", r"\bamend|\bamd\b|sf[- ]?30", r"AMENDMENT OF SOLICITATION|STANDARD FORM 30"), ("wage", r"wage|davis", r"General Decision Number|WAGE DETERMINATION"), ("pricing", r"price|pricing|bid schedule|clin", r"PRICE SCHEDULE|BID SCHEDULE|SCHEDULE OF PRICES"),
-                    ("drawing", r"drawing|\bdwg\b|sheet|plans?\b", r"$^"), ("sow", r"\bsow\b|statement of work|scope of work|\bpws\b", r"STATEMENT OF WORK|SCOPE OF WORK|PERFORMANCE WORK STATEMENT"), ("specification", r"spec", r"SECTION \d{2} \d{2} \d{2}|SPECIFICATIONS"),
-                    ("form", r"sf[- ]?(1442|1449|24|33|18)|bid form|offer form", r"STANDARD FORM (1442|1449|24|33|18)|BID BOND"), ("solicitation", r"solicit|\brfp\b|\brfq\b|\bifb\b", r"REQUEST FOR (PROPOSAL|QUOT)|INVITATION FOR BID")):
+    """What a file is: an amendment if it says so, else by its name, else by how it opens, else by what it contains. A solicitation that merely mentions
+    its wage determination used to be labelled "Wage determination" (demonstration, Jan 1)."""
+    n = re.sub(r"[_+]|%20", " ", (name or "").lower()); t = " ".join(p["text"] for p in pages[:3])[:6000].strip(); top = t[:700]
+    if re.search(KIND_NAMES[0][1], n) or re.search(r"AMENDMENT OF SOLICITATION|STANDARD FORM 30\b|^\W*(?:AMENDMENT|ADDENDUM)\b", top, re.I): return "amendment"
+    for k, a in KIND_NAMES[1:]:
         if re.search(a, n): return k
-        if re.search(b, t, re.I): return k
+    for whole, part in enumerate((top, t)):
+        for k, b in KIND_TITLES:
+            if k == "wage" and whole: continue
+            if re.search(b, part, re.I): return k
     return "other"
 
 
@@ -129,6 +139,22 @@ CLAUSE = re.compile(r"\b(?:FASCSA|WAWF|Buy American statute|solicitation provisi
 CLAUSE_PAGE = re.compile(r"\b(?:52|852|252|1452)\.\d{3}-\d+\s+[A-Z]{2}|General Decision Number|Wage and Hour|\b2 CFR|Executive Order \d{5}|\(End of (?:clause|provision)\)")
 OWN = re.compile(r"\$\s?\d|\b\d{1,3}(?:\.\d+)?\s?(?:%|percent)|\b\d{1,4}\)?\s+(?:calendar |working |business )?days|\bscheduled for\b|\bnot required\b")   # a number of this job's own, inside a standard clause
 KEY = {"limits", "enclose", "markup", "firm", "testing", "respond", "attend", "late", "contact", "get_documents", "ask_by", "no_extras", "affidavit", "fee", "finish_by", "name_people", "bonding", "time", "validity", "held", "insurance", "damages", "evaluation", "past_performance", "people", "hours", "permits", "allowance", "intent", "how_to_send", "acknowledge", "visit", "license", "safety_record", "goals", "season", "wages", "warranty", "submission", "forms", "format", "disqualifiers", "amendments", "small_business"}
+
+
+# Cycle 8: wording met in the development and validation documents of January 1 (state, city and school bids), written as general forms
+MORE += [("value", "Estimated price", "info", r"\b(?:estimat\w+|engineer'?s estimate|budget)\b[^.]{0,90}\$\s?\d[\d,.]*(?: ?(?:million|thousand|[mk]\b))?"),
+         ("on_you", "Work or cost put on you", "must", r"\b(?:bidders?|contractors?|vendors?|offerors?|proposers?)\b (?:is|are|shall be|will be) (?:solely |fully |also )?(?:responsible for|required to)\b"),
+         ("phase_dates", "Dates the work must fit", "must", r"\bphase \w+\b[^.]{0,90}?(?:" + _DATE + r")|\b(?:start|completion|commencement)(?: date)?\b[^.]{0,50}?(?:" + _DATE + r")"),
+         ("disclose", "Things you must disclose", "must", r"\bhave you ever\b|\b(?:named|involved) in any (?:litigation|lawsuit|claim)|\blitigation\b[^.]{0,80}\blast\b[^.]{0,20}\byears\b|\bterminated by the owner\b"),
+         ("rejected_if", "Can get the offer rejected", "must", r"\bfailure to\b[^.]{0,160}\b(?:non-?responsive|reject\w*|disqualif\w*|not be considered)|\bmust be (?:acknowledged|completed|signed|submitted|included)\b[^.]{0,60}\b(?:to be considered|responsive)"),
+         ("exceptions", "Exceptions and alternates", "must", r"\b(?:variations?|exceptions?|deviations?)\b[^.]{0,80}\b(?:must|shall)\b[^.]{0,30}\b(?:noted|listed|stated|identified)|\balternate (?:bids?|proposals?)\b[^.]{0,40}\b(?:not|rejected|required)|\balternate (?:bid )?(?:no\.?|number|#) ?\d"),
+         ("attach_these", "Forms and papers to return", "must", r"\(attachment required\)|\bconflict of interest (?:questionnaire|disclosure|form)|\bcomplete,? sign,? and return|\bsignature (?:appears?|is required) on\b|\bfollowing (?:forms|documents)\b[^.]{0,60}\b(?:must|shall|submit|return|sign|include)"),
+         ("how_to_send", "How to send it", "must", r"\bno (?:fax|e-?mail|telephone)\b[^.]{0,50}\b(?:accepted|considered|allowed|submissions?)"),
+         ("limits", "Insurance", "must", r"\b(?:liability|umbrella|excess|workers'? comp\w*)\b[^.$]{0,70}\$\s?[\d,]{7,}"),
+         ("goals", "Small or local business forms and goals", "must", r"\b(?:minority|women|disadvantaged|veteran|local|small)\b[^.]{0,40}\b(?:business|firms?|enterprises?)\b[^.]{0,120}\b(?:\d{1,2} ?%|percent|identify|form|list)"),
+         ("license", "License or registration", "must", r"\b(?:properly|duly|appropriately) licensed\b|\blicensed under\b"),
+         ("protect", "Protecting people and property", "must", r"\b(?:overhead|dust|weather|fall) protection\b[^.]{0,80}\b(?:required|must|shall)|\btemporary fenc\w+")]
+KEY |= {"value", "on_you", "phase_dates", "disclose", "rejected_if", "exceptions", "attach_these", "protect"}
 
 
 def running_heads(pages):

@@ -78,3 +78,41 @@ def test_every_requirement_is_read_next_to_the_contractors_words_and_a_change_op
     assert len(it) == 1 and it[0]["kind"] == "confirm" and not r["ready"] and len(r["compare"]) >= 4
     p["acks"] = {**p["acks"], "checked": [x["id"] for x in r["compare"]]}; assert not [i for g in R()["groups"] for i in g["items"] if i.get("compare")]
     E.add(p, "technical", "One of the two old boilers stays as a standby."); r = R(); openr = [x for x in r["compare"] if not x["ok"]]; assert openr and any("remove two existing" in x["must"].lower() and any("standby" in y["text"] for y in x["yours"]) for x in openr)
+
+
+def test_job_size_stated_in_the_notice_is_read():
+    """Found by the contractor demonstration on Jan 1: "Estimated value: Not published" beside a notice that states its magnitude."""
+    from app import notice_facts as NF
+    yes = {"The magnitude of this project is between $1,000,000 and $5,000,000.": "range", "Magnitude of Construction: $250,000 to $500,000": "range", "The estimated magnitude is more than $10,000,000.": "over"}
+    for t, k in yes.items(): assert NF.magnitude(t)[1] == k, t
+    for t in ("The magnitude of this project is less than $25,000.", "The size standard is $45 million.", "Provide the magnitude of similar projects between $1,000,000 and $5,000,000.", ""): assert NF.magnitude(t) is None, t
+    given = {"requirements": [{"category": "magnitude", "text": "x"}]}; assert NF.enrich(given, next(iter(yes))) == (given, None)
+
+
+def test_bonding_named_before_the_amount():
+    from app import assess as A
+    for t, s, a in (("Offerors must have a single project bonding capacity of $30,000,000.", 3e7, None), ("Bonding capacity for a single project of $5 million and $10 million aggregate is required.", 5e6, 1e7), ("aggregate bonding capacity of $9,000,000", None, 9e6), ("bonding capacity of $4,000,000 is required", None, None)):
+        b = A.bonding_requirements(t)[0]; assert (b["single"], b["aggregate"]) == (s, a), t
+
+
+def test_document_kind_follows_its_name_and_heading():
+    from app import attach as A
+    pg = lambda t: [{"n": 1, "text": t}]
+    assert A.classify("Solicitation 75X.pdf", pg("Solicitation 75X. Davis-Bacon wage determination MD1 applies.")) == "solicitation"
+    assert A.classify("doc1.pdf", pg("General Decision Number: VA20260012")) == "wage"
+    assert A.classify("doc2.pdf", pg("ADDENDUM NO. 2. Invitation to Bid 7")) == "amendment"
+    assert A.classify("Davis Hall RFP.pdf", pg("REQUEST FOR PROPOSALS")) == "solicitation"
+
+
+def test_same_time_without_its_zone_is_not_a_disagreement():
+    from app import docset as D
+    d = lambda i, t: {"id": i, "name": i, "kind": "solicitation", "pages": [{"n": 1, "text": t}], "reviewed_at": None}
+    r = D.compare([d("a", "Mandatory site visit January 14, 2027, 9:00 a.m. Eastern time")], "A site visit will be held on January 14, 2027 at 9:00 a.m.; attendance is mandatory.")
+    assert not [t for t in r["topics"] if t["topic"] == "site_visit"]
+    r = D.compare([d("a", "Mandatory site visit January 15, 2027, 9:00 a.m. Eastern time")], "A site visit will be held on January 14, 2027 at 9:00 a.m.; attendance is mandatory.")
+    assert [t for t in r["topics"] if t["topic"] == "site_visit"]
+
+
+def test_small_business_set_aside_is_recognised():
+    from app import eligibility as E
+    i = E.items("Small Business", "236220", "", {"small_business": "yes"})[0]; assert "recognize" not in i["evidence"]

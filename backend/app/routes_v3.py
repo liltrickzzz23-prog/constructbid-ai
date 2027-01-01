@@ -181,7 +181,7 @@ def _tracked(se, p, o, rv):
 def _readiness(se, pd, req, cd, o, company_id, changes=None, elig=None):
     from app import routes_attach as RA
     cf, unread = RA.open_conflicts(se, company_id, o.id)
-    pd = {**pd, "due_date": o.due_date, "_docs": _doc_meta(se, company_id), "_changes": changes or [], "_doc_conflicts": cf, "_doc_unread": unread, "_elig": elig, "_sol": o.sam_sol_number or "", "_pps": _picks_ctx(se, company_id, pd.get("picks"))["past_performance"], "_sheets": _price_sheets(se, SimpleNamespace(opportunity_id=o.id), company_id), "_controls": RA.controls(se, company_id, o.id)}
+    pd = {**pd, "due_date": o.due_date, "_sam": o.source == "sam.gov", "_docs": _doc_meta(se, company_id), "_changes": changes or [], "_doc_conflicts": cf, "_doc_unread": unread, "_elig": elig, "_sol": o.sam_sol_number or "", "_pps": _picks_ctx(se, company_id, pd.get("picks"))["past_performance"], "_sheets": _price_sheets(se, SimpleNamespace(opportunity_id=o.id), company_id), "_controls": RA.controls(se, company_id, o.id)}
     return G.readiness(pd, req, cd, _facts_text(se, company_id) + " " + _price_facts(pd), notice_text=o.description_text or o.scope or "")
 
 

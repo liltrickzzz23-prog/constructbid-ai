@@ -2294,8 +2294,9 @@ def rec_for(d,cd,pub=None,ca=None,text=None):
     """The one recommendation every screen, alert and digest uses: the frozen engine (app/recommend.py, under benchmark)
     followed by the deterministic second-stage assessment (app/assess.py) that reads the notice text for requirements."""
     t=text if text is not None else (d.get("_text") or "")
-    from app import engine as ENGINE
-    r=ENGINE.recommend(d,cd,pub,ca,text=t)
+    from app import engine as ENGINE, notice_facts as NF
+    pub,mag=NF.enrich(pub,t)                 # the job size, when the notice's own text states it
+    r=NF.label(ENGINE.recommend(d,cd,pub,ca,text=t),mag)
     st=d.get("status") or "new"   # the frozen engine doesn't know the company's own stage; "Decide now" is wrong once pursued
     if st=="pursuing":r["next"]="Work through the bid checklist, then mark it submitted."
     elif st=="submitted":r["next"]="Wait for the award decision, then record won or lost."
