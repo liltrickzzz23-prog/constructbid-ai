@@ -303,7 +303,7 @@ Statuses as above. "VC on staging" means verified on staging only; production is
 | Z9 | Dates labeled correctly | 39 of 71 first run; repaired | qa/reader_eval | Partial | Not yet proven on new documents |
 | Z10 | Real amendments | Six packages. Changes 13 of 33, then 32 of 33 | qa/amendment_packages | VC on staging | No federal amendment tested |
 | Z11 | Contractor demonstration | 30 of 30 checks, desktop and phone; recording | qa/contractor_demo | VC | No contractor has seen it |
-| Z12 | Journey defects | Nine fixed | docs/cycle8/09 | VC on staging | Needs a real person |
+| Z12 | Journey defects | Ten fixed | docs/cycle8/09 | VC on staging | Needs a real person |
 | Z13 | Public pages without a price | Staging and branch website-pilot-copy | docs/cycle8/06 | Awaiting Mac's review | Testimonials |
 | Z14 | Help in Hampton Roads | Five options, email and phone script | docs/cycle8/07 | VC | Nobody contacted |
 | Z15 | Prospects rechecked, drafts rewritten | Five plus five local | docs/cycle8/08 | VC | Some sites not opened |

@@ -29,6 +29,7 @@ subtitle: "ConstructBid AI, January 1, 2027. The demonstration path, on a comput
 | "Small Business" on a notice wasn't recognized as a set-aside | Recognized |
 | A certification you hadn't confirmed read like a refusal | "Your profile doesn't show this certification. Confirm it first." |
 | An amendment never had to be acknowledged | Listed, and final files wait for it |
+| "Ready for you to submit" while the package still listed the acknowledged amendment as needed | The two now agree. It still says no signed copy is enclosed |
 | Messages covered the buttons at the bottom | Moved clear of them |
 | The sign-up screen and banners quoted $299 | Price removed until it's final |
 
