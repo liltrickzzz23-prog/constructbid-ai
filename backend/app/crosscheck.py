@@ -383,6 +383,16 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
         d_ = _dt.strptime(m.group(0), "%b %d, %Y").date().isoformat() if m else ""
         if d_ and d_ != due: add("confirm", "ctldue", (d_, due), f"{C['bid_deadline']['label']} says offers are due {C['bid_deadline']['value']}, and you said it controls. " + (f"SAM.gov\u2019s response date in ConstructBid is still {_dl(due)}. It changes when SAM.gov does, and until then your reminders use the earlier record. Check the notice on SAM.gov." if prop.get("_sam") else f"ConstructBid still shows {_dl(due)}. Change the date on the opportunity so your reminders follow it."), (C["bid_deadline"]["label"], C["bid_deadline"]["value"]), ("Deadline shown", due), {"tab": "req", "opp_docs": True})
 
+    # attended a visit that hasn't happened yet
+    if A.get("site_visit_done", "").lower() in ("yes", "y", "true"):
+        from app import events as _E2; from datetime import date as _dt2
+        v = next((x["date"] for x in _E2.from_text(notice) if x["kind"] in ("site_visit", "pre_bid") and not x.get("cancelled")), "")
+        if v and v > _dt2.today().isoformat(): add("contradiction", "visit", (v,), f"You answered that you attended the site visit, but the notice sets it for {_dl(v)}, which hasn't come yet.", ("Your answer", "Yes"), ("Notice", v), work("understanding", "site_visit_done"))
+
+    elif key_of("compliance") or secs:                                # a mandatory visit nobody has said they attended can get the whole offer thrown out, so "ready" waits for an answer
+        mv = next((i for i in req.get("items") or [] if i.get("cat") == "site_visit" and i.get("level") == "required"), None)
+        if mv: add("confirm", "visitneed", (mv.get("quote") or "",), "The site visit is mandatory, and you haven't said you attended. An offer from a firm that wasn't there can be rejected.", ("Notice", mv.get("quote") or ""), None, work("understanding", "site_visit_done"))
+
     # a date the contractor has said no longer controls, still in the text or an answer
     from app import events as _E
     for t_ in ("bid_deadline", "site_visit", "finish_by", "questions"):

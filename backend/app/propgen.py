@@ -1277,8 +1277,6 @@ def readiness(prop, req, cd, support_text="", today=None, notice_text=""):
             req_total += 1
             if not acks.get("attachments_read"): G["documents"].append({"text": "Solicitation attachments aren't marked as read.", "go": go("req", field="attachments")})
             else: req_done += 1
-        if i["cat"] == "site_visit" and i["level"] == "required" and str(answers.get("site_visit_done", "")).lower() not in ("yes", "y", "true"):
-            G["manual"].append({"text": "A mandatory site visit is listed. Answer whether you attended (Understanding of the project).", "go": go("work", "understanding", "site_visit_done")})
     psec = next((s for s in secs if base_key(s["key"], s.get("title", "")) == "pricing"), None)
     if psec and not (prop.get("price_lines") or []):
         G["sections"].append({"text": "No price entered. Add your price lines.", "go": go("work", psec["key"], "price_lines")})

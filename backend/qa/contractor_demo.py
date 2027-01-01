@@ -22,7 +22,7 @@ DB.init_db(); se=DB.SessionLocal(); f=tempfile.mktemp(suffix='.csv'); w=csv.Dict
 import hashlib
 for sol,title,na,city,st,z,sa,due,typ,text,ag in M.NOTICES:
     r=TS._row(hashlib.md5(sol.encode()).hexdigest(),sol,title,typ=typ,naics=na,due=due.isoformat()+'T14:00:00-05:00',desc=text,state=st,dept=ag,office='EXAMPLE CONTRACTING OFFICE (FICTIONAL)')
-    r.update(PopCity=city,PopState=st,PopZip=z,SetASideCode=sa,SetASide={'SBA':'Total Small Business Set-Aside (FAR 19.5)','SDVOSBC':'Service-Disabled Veteran-Owned Small Business (SDVOSB) Set-Aside (FAR 19.14)','8A':'8(a) Set-Aside (FAR 19.8)'}.get(sa,''),PostedDate=(M.D(-3)).isoformat(),ClassificationCode='Z2DB' if na=='236220' else 'Z2JZ',PrimaryContactFullname='Jordan Lee (fictional)',PrimaryContactEmail='contracting@example.gov',Link=''); w.writerow(r)
+    r.update(PopCity=city,PopState=st,PopZip=z,SetASideCode=sa,SetASide={'SBA':'Total Small Business Set-Aside (FAR 19.5)','SDVOSBC':'Service-Disabled Veteran-Owned Small Business (SDVOSB) Set-Aside (FAR 19.14)','8A':'8(a) Set-Aside (FAR 19.8)'}.get(sa,''),PostedDate=(M.D(-18 if sol==M.SOL else -3)).isoformat(),ClassificationCode='Z2DB' if na=='236220' else 'Z2JZ',PrimaryContactFullname='Jordan Lee (fictional)',PrimaryContactEmail='contracting@example.gov',Link=''); w.writerow(r)
 import gc; del w; gc.collect(); c=SY.import_extract_file(se,f); print(c)
 from datetime import datetime as DT
 se.add(DB.SyncRun(id='demo-import',kind='extract',trigger='scheduled',status='success',started_at=DT.utcnow(),finished_at=DT.utcnow(),counts=c)); se.commit()
@@ -105,11 +105,13 @@ def go():
             step("amendment-settled", "9. You decide: the amendment controls. Nothing was changed behind your back.", 3)
             # 11-13. the proposal
             pg.evaluate("i => { go('opps',{tab:'pursuing'}); openOpp(i) }", oid); pg.wait_for_selector("#panel .pf [data-propstart]", timeout=20000); pg.click("#panel .pf [data-propstart]"); pg.wait_for_selector("nav.steps", timeout=20000); pg.wait_for_timeout(900); pid = pg.evaluate("() => S.viewArg")
-            step("proposal-requirements", "11. Start a proposal. Every requirement is listed with its source.", 3.5); ui.tab("work"); ui.include("staffing", "compliance"); ui.save(); cap("12. Short questions, in your words. Earlier jobs and company answers are reused.")
+            step("proposal-requirements", "11. Start a proposal. Every requirement is listed with its source.", 3.5)
+            for cb in pg.query_selector_all("[data-pack]"): cb.is_checked() or cb.check()          # the amendment is acknowledged with the offer
+            ui.save(); ui.tab("work"); ui.include("staffing", "compliance"); ui.save(); cap("12. Short questions, in your words. Earlier jobs and company answers are reused.")
             ui.fill(M.ANS, M.PRICE); ui.section(next(k for k, t in ui.sections() if "past" in k)); step("past-performance", "12. Two earlier jobs, typed once, reused here.", 3); ui.section(next(k for k, t in ui.sections() if "pric" in k or "price" in t.lower())); step("pricing", "13. Your price lines. The app adds them up and never fills in a price.", 3); R["left"] = ui.finish_sections(); k_ = next(k for k, t in ui.sections() if "technical" in k); ui.section(k_); step("writing", "12. A draft made from your own answers. You edit it, you own it.", 3)
             for _ in range(3): pg.reload(); pg.wait_for_selector("nav.steps", timeout=30000); pg.wait_for_timeout(800); break
             ok("saved work survives a refresh", len(api("GET", f"/api/proposals/{pid}").json()["price_lines"]) == 2); ui.tab("pack")
-            for a, nm in pg.evaluate("() => PDX().pack.rows.map(r=>[r.id,r.name])"): ui.attach(a, f"{nm.split(' (')[0]} signed - FICTIONAL.pdf", FS.FORM(nm + " stand-in")); ui.status(a, "signed")
+            for a, nm in pg.evaluate("() => PDX().pack.rows.filter(r=>!r.id.startsWith('amend_')).map(r=>[r.id,r.name])"): ui.attach(a, f"{nm.split(' (')[0]} signed - FICTIONAL.pdf", FS.FORM(nm + " stand-in")); ui.status(a, "signed")
             ui.eligibility(); ui.tab("review"); R["before_fix"] = ui.state(); pg.evaluate("() => scrollTo(0,0)"); step("caught", "14. It stops you: the text promises a unit price for hidden ductwork. No price line has it.", 5); ok("the missing price line is caught", any("ductwork" in x.lower() and "unit price" in x.lower() for x in R["before_fix"]["open"]), R["before_fix"]["open"]); ok("final files are locked until it's fixed", api("GET", f"/api/proposals/{pid}/export.docx?final=1").status_code == 409)
             ui.tab("work"); ui.section(next(k for k, t in ui.sections() if "pric" in k or "price" in t.lower())); m = pg.evaluate("() => P.pdraft.price_lines.length"); pg.click("[data-pladd]"); pg.wait_for_timeout(200)
             for a, v in M.PRICE3.items(): pg.fill(f'[data-pl="{m}"][data-plk="{a}"]', v)
@@ -123,7 +125,7 @@ def go():
                 R.setdefault("confirmed", []).append(b.evaluate("e => e.closest('.xcmp') ? 'compared' : e.closest('.xf').querySelector('b').textContent")); b.evaluate("e => e.click()"); pg.wait_for_timeout(700)
             R["after"] = ui.state(); ok("nothing is left before export", R["after"]["ready"], R["after"]["open"]); pg.evaluate("() => scrollTo(0,0)"); step("ready", "16. Ready for you to submit. It never says “compliant”, because it can't know that.", 4)
             ui.tab("export"); f = ui.download("docx-final", "Finished proposal (fictional).docx"); step("export", "16. Download the Word file.", 2); ui.tab("pack"); step("package", "17. The package: what's in it, what goes separately, what's still yours to do.", 3.5); z = ui.package(True, "Submission package (fictional).zip"); R["zip"] = zipfile.ZipFile(z).namelist()
-            pg.evaluate("() => go('pipeline')"); pg.wait_for_timeout(1000); step("pipeline", "18. The pipeline: what you're pursuing, what you passed on, what's due next.", 3.5); cap("Recorded from the working product on a private test copy. The company, job and documents are fictional."); pg.wait_for_timeout(int(2500 * SLOW)); R["seconds"] = round(time.time() - T0[0]); ok("no errors on any page", not ui.errs, ui.errs[:5])
+            pg.evaluate("() => go('pipe')"); pg.wait_for_timeout(1000); step("pipeline", "18. The pipeline: what you're pursuing, what you passed on, what's due next.", 3.5); cap("Recorded from the working product on a private test copy. The company, job and documents are fictional."); pg.wait_for_timeout(int(2500 * SLOW)); R["seconds"] = round(time.time() - T0[0]); ok("no errors on any page", not ui.errs, ui.errs[:5])
             R["effort"] = ui.eff.d; tok = H; v = pg.video; cx.close()
             if v: shutil.move(v.path(), OUT + "/recording.webm"); shutil.rmtree(OUT + "/_v", ignore_errors=True)
             ui.b.close()

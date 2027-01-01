@@ -120,6 +120,13 @@ def _opp_ctx(se, o, company_id):
     rv["_elig_in"] = {"set_aside": d.get("set_aside"), "naics": d.get("naics"), "text": text, "cd": cd, "federal": rv["_federal"]}
     from app import revisions as RV
     rv["_snap"] = RV.snapshot(d, text, rv["req"], rv.get("sections_required"))
+    from app import routes_attach as RA
+    have = {i["id"] for i in rv["req"]["items"]}                       # an attached amendment must be acknowledged too; the notice text may never mention it
+    for n, kind, name in RA.attached_amendments(se, company_id, o.id):
+        if f"amend_{n:04d}" in have: continue
+        rv["req"]["items"].append({"id": f"amend_{n:04d}", "cat": "amendments", "cat_label": G.CAT_LABEL["amendments"], "text": f"{kind} {n:04d} must be acknowledged with your offer.", "level": "required", "level_label": G.LEVELS["required"], "quote": f"Your attached file \u201c{name}\u201d", "source": "attachment", "src": {"k": "text", "label": "Your file"}})
+        for c in rv["req"].get("categories") or []:
+            if c["cat"] == "amendments": c["n"] += 1
     return d, cd, rec, rv
 
 

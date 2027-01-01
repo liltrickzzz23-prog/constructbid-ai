@@ -198,6 +198,7 @@ button.fact:hover .l{color:var(--hero-text);text-decoration:underline}
 .empty h3{color:var(--text);font-size:17px;margin-bottom:6px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:500;opacity:0;transition:all .2s var(--ease);z-index:80;display:flex;gap:12px;align-items:center;pointer-events:none}
 .toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
+.toast.up{bottom:150px}
 .toast button{background:none;border:0;color:var(--mark);font-weight:700}
 .banner{display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:var(--r);background:var(--warn-soft);color:var(--warn);font-size:13.5px;margin-bottom:20px}
 
@@ -823,7 +824,7 @@ async function load(){
 /* ---------- Actions ---------- */
 let toastT;
 function toast(msg, undo){
-  const t=$('#toast'); t.innerHTML=esc(msg)+(undo?' <button id="undoBtn">Undo</button>':''); t.classList.add('show');
+  const t=$('#toast'); t.innerHTML=esc(msg)+(undo?' <button id="undoBtn">Undo</button>':''); t.classList.toggle('up',innerWidth<700||!!document.querySelector('#panel .pf')); t.classList.add('show');
   if(undo) $('#undoBtn').onclick=()=>{ t.classList.remove('show'); undo(); };
   clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'), undo?6000:3000);
 }
@@ -1333,7 +1334,7 @@ function glance(x){
       : mag? (()=>{ const src=String(mag.quote||mag.text); const mm=src.match(/\$\s?[\d,]+(?:\.\d+)?(?:\s?(?:K|M|million|thousand|billion))?(?:\s?(?:to|-|–)\s?\$\s?[\d,]+(?:\.\d+)?(?:\s?(?:K|M|million|thousand|billion))?)?/i);
           return cell('val','Estimated size', esc(mm?mm[0].replace(/\.00\b/g,''):clip(mag.text,64)), esc(clip(mag.text,110)), pv('ai')); })()
       : cell('val','Contract value','<span class="muted">Not published</span>', isSam(x)?'Most solicitations don’t list one':'', pv('missing'))}
-    ${cell('sa','Set-aside', esc(x.set_aside && x.set_aside!=='Full & Open' ? x.set_aside : (isSam(x)?'None (open to all)':'Not given')), x.fit.flags.disq?'<span style="color:var(--urgent)">Your profile doesn’t meet it</span>':'', pv(fk(x,'set_aside')))}
+    ${cell('sa','Set-aside', esc(x.set_aside && x.set_aside!=='Full & Open' ? x.set_aside : (isSam(x)?'None (open to all)':'Not given')), x.fit.flags.disq?'<span style="color:var(--warn)">Not confirmed in your profile</span>':'', pv(fk(x,'set_aside')))}
     ${cell('fit','Profile fit', `<span class="${x.fit.cls}">${esc(x.fit.label)}</span> <span class="muted" style="font-size:13px">${esc(((x.rec.assess||{}).trade_label)||tradeLabel(x.score||0))}</span>`, (((S.intel[x.id]||{}).company||{}).verdict==='Probably not a fit'?'<span style="color:var(--warn)">The AI review found possible blockers below</span>':'Profile match, not a chance of winning'), pv('calc'))}
     ${cell('stage','Stage', esc(x.closed?(x.fit.label==='Appears cancelled'?'Cancelled':'Closed'):x.stage.label), esc(x.closed?(x.days!==null&&x.days<0?'Deadline passed':x.sam_type||''):(x.sam_type&&!x.stage.label.toLowerCase().includes(x.sam_type.toLowerCase())?x.sam_type:'')), pv(isSam(x)?'sam':'calc'))}
     ${cell('naics','NAICS', esc(x.naics||'Not listed'), x.psc_code?'PSC '+esc(x.psc_code):'', pv(fk(x,'naics')))}
@@ -1608,7 +1609,7 @@ function renderPanel(){
     : x.status==='passed'? {t:'You passed on this contract.', b:`<button class="btn primary" data-status="new" data-id="${x.id}">${ic('undo')}Move back to review</button>`}
     : ['won','lost'].includes(x.status)? {t:`Result recorded: ${x.status}.`, b:`<button class="btn" data-status="submitted" data-id="${x.id}">${ic('undo')}Change result</button>`}
     : x.closed ? {t:'This notice is closed.', b:`<button class="btn" data-status="passed" data-id="${x.id}">Pass</button>`}
-    : {t: x.fit.flags.disq? 'Your profile doesn’t meet this set-aside.' : (x.stage.accepting||(!x.sam_notice_id&&!x.closed)) ? (x.days!==null&&x.days<=7&&x.days>=0? `Due in ${x.days===0?'less than a day':plural(x.days,'day')}.` : 'Ready to decide?') : 'Not taking bids yet.',
+    : {t: x.fit.flags.disq? 'Your profile doesn’t show this certification. Confirm it first.' : (x.stage.accepting||(!x.sam_notice_id&&!x.closed)) ? (x.days!==null&&x.days<=7&&x.days>=0? `Due in ${x.days===0?'less than a day':plural(x.days,'day')}.` : 'Ready to decide?') : 'Not taking bids yet.',
        b: (x.stage.accepting||(!x.sam_notice_id&&!x.closed)) ? `<button class="btn primary" data-status="pursuing" data-id="${x.id}">${ic('check')}Pursue</button><button class="btn" data-status="passed" data-id="${x.id}">Pass</button>` :
           `<button class="btn primary ${x.saved?'on':''}" data-save="${x.id}">${ic(x.saved?'saved':'save')}${x.saved?'Watching':'Watch for the solicitation'}</button><button class="btn quiet" data-status="passed" data-id="${x.id}">Pass</button>`};
   const steps=stepsFor(x); const inCmp=S.cmp.includes(x.id);

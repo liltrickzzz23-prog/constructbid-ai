@@ -180,6 +180,17 @@ def remove(did: str, request: Request):
     finally: se.close()
 
 
+def attached_amendments(se, company_id, oid):
+    """[(number, what it is, file name)] for the amendments and addenda the contractor attached. Each has to be acknowledged with the offer."""
+    if not AT.on(): return []
+    from app import docset as DS
+    c, rows = _set(se, company_id, oid); out = {}
+    for d in (c or {}).get("docs") or []:
+        m = re.match(r"(Amendment|Addendum) (\d+)$", d["label"] or "")
+        if d["amendment"] and m: out.setdefault(int(m.group(2)), (int(m.group(2)), m.group(1), d["name"]))
+    return [out[k] for k in sorted(out)]
+
+
 def _unread_say(d):
     """' (page 3 and pages 7 to 9)': which pages nobody has read."""
     n = sorted({x["n"] for x in (d or {}).get("unread") or [] if isinstance(x.get("n"), int)}); runs = []
