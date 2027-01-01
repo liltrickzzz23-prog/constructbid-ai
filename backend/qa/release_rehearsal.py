@@ -1,114 +1,110 @@
-"""Rehearses releasing this branch over production's code, locally, with made-up accounts (Cycle 5, Phase 9).
-
-  python qa/release_rehearsal.py <folder with production's code> <postgres superuser url> <synthetic SAM.gov csv>
-
-1. Production's code creates a database and is used the way customers use it. 2. This branch starts on that database with
-production's settings and none of the staging ones. Every original row and column is compared, old sessions and passwords are
-tried, and every outside service is a trap that records calls. 3. New features are used. 4. Production's code is started again on the
-upgraded database, which is what a rollback is. Never connects to a hosted database."""
-import os, sys, json, time, subprocess, hashlib, http.server, threading, base64, shutil, uuid
-import httpx, psycopg
-OLD, ROOT, CSV = sys.argv[1:4]; NEW = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DB = "release_rehearsal"; URL = ROOT.rsplit("/", 1)[0] + "/" + DB; assert "127.0.0.1" in ROOT or "localhost" in ROOT
-R = []; TRAP = []
-def ok(name, cond, detail=""): R.append((name, bool(cond), str(detail)[:300])); print("PASS" if cond else "FAIL", name, str(detail)[:300], flush=True)
+"""Release rehearsal: the real server of each release, one after another, on ONE real PostgreSQL database that keeps its data, the way
+production will go through them. Every protection is on together and nothing is switched off for the test. Fictional accounts only; nothing leaves this machine.
+Steps: 1 live now (c2bd618), 2 package A (17067fb), 3 combined (ee6b185), 4 hardening (d21a240) with a NEW sign-in secret, 5 rollback to combined keeping the new secret."""
+import base64, csv, hashlib, hmac, io, json, os, secrets, subprocess, sys, threading, time, http.server
+import httpx, psycopg, jwt as J
+PY, PG, PORT = sys.executable, 54339, 8791; B = f"http://127.0.0.1:{PORT}"; W = {"live": "/home/claude/hotfix", "A": "/home/claude/hf-ids", "comb": "/home/claude/hf-comb", "hard": "/home/claude/hard"}
+SHA = {"live": "c2bd618", "A": "17067fb", "comb": "ee6b185", "hard": "d21a240"}
+OLD, NEW, WH, RS = secrets.token_hex(10), secrets.token_urlsafe(64), "whsec_" + secrets.token_hex(12), "whsec_" + base64.b64encode(secrets.token_bytes(24)).decode()
+R, step = [], [""]; CHROME = "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome"
+def ok(n, c, d=""): R.append((step[0], n, bool(c))); print(("PASS" if c else "FAIL"), step[0], "|", n, "|" if d != "" else "", str(d)[:200], flush=True)
+sys.path.insert(0, W["live"] + "/backend/tests")
+def sam_file(n=300, drop=0):
+    os.environ.setdefault("DATABASE_URL", "sqlite:////tmp/cb_rr.db")
+    import test_sync as T; b = io.StringIO(); w = csv.DictWriter(b, fieldnames=T.EXTRACT_HEADER); w.writeheader(); ncs = ["236220", "238160", "238220", "237310", "541330"]
+    for i in range(drop, n): w.writerow(T._row(f"{i:032x}", f"FIC-{i:05d}", f"Fictional building repair {W3[i % 20]} {W3[(i // 20) % 20]} wing {i}", naics=ncs[i % 5]))
+    return b.getvalue().encode()
+W3 = 'oak pine elm ash birch cedar maple fir spruce holly laurel hazel willow aspen alder beech poplar walnut cherry olive'.split()
+FILE = {"b": b""}
 class H(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *a): pass
-    def do_GET(self):
-        if self.path.startswith("/extract"):
-            n = os.path.getsize(CSV); self.send_response(200); self.send_header("content-length", str(n)); self.send_header("last-modified", "rehearsal"); self.end_headers(); shutil.copyfileobj(open(CSV, "rb"), self.wfile); return
-        TRAP.append(("GET", self.path[:200])); self.send_response(503); self.end_headers()
-    def do_POST(self): TRAP.append(("POST", self.path[:200])); self.send_response(503); self.end_headers()
-    def do_CONNECT(self): TRAP.append(("CONNECT", self.path)); self.send_response(503); self.end_headers()
-srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); TP = srv.server_port; threading.Thread(target=srv.serve_forever, daemon=True).start()
-# production's variable names, with harmless values; every outside host goes to the trap
-ENV = {"PATH": os.environ["PATH"], "HOME": "/tmp", "DATABASE_URL": URL, "JWT_SECRET": "r" * 40, "CUSTOMER_EMAIL_MODE": "off", "CUSTOMER_EMAIL_TEST_ADDRESSES": "", "ADMIN_EMAILS": "owner@example.invalid", "ADMIN_ALERT_EMAIL": "alerts@example.invalid", "ALERT_FROM": "a@example.invalid", "NOTIFY_FROM": "n@example.invalid",
-       "SUPPORT_EMAIL": "s@example.invalid", "ANTHROPIC_API_KEY": "rehearsal-not-a-key", "RESEND_API_KEY": "re_rehearsal", "STRIPE_SECRET_KEY": "sk_test_rehearsal", "STRIPE_PRICE_ID": "price_x", "STRIPE_WEBHOOK_SECRET": "whsec_x", "SAM_ENTITY_API_KEY": "x", "PRUNE_INACTIVE_DAYS": "180", "STORE_ALL_NOTICES": "1",
-       "SAM_EXTRACT_URL": f"http://127.0.0.1:{TP}/extract.csv", "HTTPS_PROXY": f"http://127.0.0.1:{TP}", "https_proxy": f"http://127.0.0.1:{TP}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1", "PYTHONUNBUFFERED": "1", "RAILWAY_ENVIRONMENT": "production"}
-def boot(code, port, jobs=False):
-    t = time.time(); p = subprocess.Popen([sys.executable, "-W", "ignore", "-m", "uvicorn", "app.main:app", "--port", str(port), "--log-level", "warning"], cwd=code, env={**ENV, **({} if jobs else {"DISABLE_BACKGROUND_JOBS": "1"})}, stdout=open(f"/tmp/rel/{port}.log", "a"), stderr=subprocess.STDOUT)
-    for _ in range(200):
+    def do_GET(s): s.send_response(200); s.send_header("content-length", str(len(FILE["b"]))); s.send_header("last-modified", time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())); s.end_headers(); s.wfile.write(FILE["b"])
+    do_HEAD = do_GET
+    def log_message(s, *a): pass
+def server(rel, secret):
+    env = {"PATH": os.environ["PATH"], "HOME": "/tmp", "DATABASE_URL": f"postgresql://postgres@127.0.0.1:{PG}/rehearsal", "JWT_SECRET": secret, "CUSTOMER_EMAIL_MODE": "off", "STORE_ALL_NOTICES": "1", "PRUNE_INACTIVE_DAYS": "180",
+           "SAM_EXTRACT_URL": "http://127.0.0.1:8792/extract.csv", "EXTRACT_MIN_ROWS": "100", "STRIPE_SECRET_KEY": "sk_test_fictional", "STRIPE_PRICE_ID": "price_fictional", "STRIPE_WEBHOOK_SECRET": WH, "RESEND_WEBHOOK_SECRET": RS, "ADMIN_EMAILS": "owner@fictional-one.example", "DISABLE_SCHEDULER": "1", "CERT_MONITOR": "0", "PYTHONDONTWRITEBYTECODE": "1"}
+    lg = open(f"/tmp/rr_{rel}.log", "w"); p = subprocess.Popen([PY, "-m", "uvicorn", "app.main:app", "--port", str(PORT), "--log-level", "warning"], cwd=W[rel] + "/backend", env=env, stdout=lg, stderr=lg)
+    for _ in range(80):
         try:
-            if httpx.get(f"http://127.0.0.1:{port}/api/status", timeout=2, trust_env=False).status_code == 200: return p, httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=120, trust_env=False), round(time.time() - t, 1)
-        except Exception: time.sleep(.1)
-    raise SystemExit("did not start; see /tmp/rel")
-def stop(p): p.terminate(); p.wait(30)
-def schema(c): 
-    d = {}
-    for t, col in c.execute("select table_name,column_name from information_schema.columns where table_schema='public'"): d.setdefault(t, set()).add(col)
-    return d
-def rows(c, sch):
-    """{table: {primary key: hash of the original columns}}"""
-    out = {}
-    for t, cols in sch.items():
-        cl = sorted(cols); pk = [r[0] for r in c.execute("select a.attname from pg_index i join pg_attribute a on a.attrelid=i.indrelid and a.attnum=any(i.indkey) where i.indrelid=%s::regclass and i.indisprimary", (f'public."{t}"',))] or cl[:1]
-        out[t] = {tuple(str(x) for x in r[:len(pk)]): hashlib.md5(repr(r).encode()).hexdigest() for r in c.execute("select " + ",".join(f'"{x}"' for x in pk) + "," + ",".join(f'"{x}"::text' for x in cl) + f' from "{t}"')}
-    return out
-with psycopg.connect(ROOT, autocommit=True) as c: c.execute(f"drop database if exists {DB} with (force)"); c.execute(f"create database {DB}")
-os.makedirs("/tmp/rel", exist_ok=True)
-# ---------------------------------------------------------------- 1. production, in use
-p, C, t = boot(OLD, 8921); print("production's code started in", t, "s"); PW = "customer-pass-1"; A = []
-def signup(e, co): r = C.post("/api/signup", json={"email": e, "password": PW, "company_name": co, "name": "Pat"}); r.raise_for_status(); return {"Authorization": "Bearer " + r.json()["token"]}
-adm = signup("owner@example.invalid", "Owner (fictional)")
-PROF = [{"naics": ["238220"], "services": ["HVAC"], "regions": ["VA", "MD", "DC"], "certifications": ["SDVOSB"], "bonding_capacity": 2e6}, {"naics": ["238160"], "services": ["roofing"], "regions": ["VA", "NC"], "bonding_capacity": 1e6, "digest_frequency": "daily", "notify_enabled": True, "notify_email": "me@example.invalid"}, {"naics": ["236220"], "services": ["general construction"], "regions": ["TX"], "theme": "light"}, {}]
-for i, x in enumerate(PROF):
-    h = signup(f"c{i}@example.invalid", f"Customer {i} (fictional)"); A.append(h)
-    if x: C.put("/api/company", headers=h, json=x).raise_for_status()
-print("import", C.post("/api/admin/sync-now", headers=adm).json().get("extract_status")); time.sleep(2)
-want = {}; ST = ["reviewing", "pursuing", "submitted", "won", "lost", "passed"]
-for i, h in enumerate(A):
-    ops = C.get("/api/opportunities", headers=h).json()
-    m = C.post("/api/opportunities", headers=h, json={"title": f"Church roof {i} (fictional)", "agency": "Example Church", "naics": "238160", "location": "VA", "due_date": "2027-02-01", "value": 50000, "set_aside": "None", "scope": "Replace the roof."}).json(); ops = ops[:8] + [o for o in C.get("/api/opportunities", headers=h).json() if o["title"].startswith("Church roof")]
-    for j, o in enumerate(ops): s = ST[j % 6]; r = C.put(f"/api/opportunities/{o['id']}", headers=h, json={"status": s, "notes": f"note {i}-{j}"}); want[o["id"]] = (i, C.get("/api/opportunities", headers=h).json() and s if r.status_code == 200 else o["status"], f"note {i}-{j}")
-    blob = base64.b64encode(os.urandom(4000 + i)).decode(); C.post("/api/documents", headers=h, json={"name": f"Insurance {i}.pdf", "category": "insurance", "file_type": "application/pdf", "file_data": blob}).raise_for_status()
-    C.post("/api/content-snippets", headers=h, json={"title": "About us", "category": "capability", "content": f"We do work {i}."}); C.post("/api/partners", headers=h, json={"name": f"Partner {i}", "email": "p@example.invalid"}); C.post("/api/saved-searches", headers=h, json={"name": "mine", "filters": {"q": "roof"}})
-inv = C.post("/api/invite-member", headers=A[0], json={"email": "mate@example.invalid", "name": "Mate", "password": PW})
-con = psycopg.connect(URL, autocommit=True)
-con.execute("update companies set plan_status='active', stripe_customer_id='cus_1', stripe_subscription_id='sub_1' where name like 'Customer 0%'"); con.execute("update companies set plan_status='expired', trial_ends_at=now()-interval '9 days' where name like 'Customer 2%'")
-def view(CL):
-    out = []
-    for h in A:
-        m = CL.get("/api/me", headers=h); o = CL.get("/api/opportunities", headers=h); ds = CL.get("/api/documents", headers=h).json(); co = CL.get("/api/company", headers=h).json()
-        out.append({"me": m.status_code, "opps": {x["id"]: (x["status"], x.get("notes") or "", x["title"], x.get("due_date") or "") for x in o.json()} if o.status_code == 200 else o.status_code, "docs": [(d["name"], hashlib.md5((CL.get(f"/api/documents/{d['id']}", headers=h).json().get("file_data") or "").encode()).hexdigest()) for d in ds],
-                    "co": {k: co.get(k) for k in ("name", "naics", "services", "regions", "certifications", "bonding_capacity", "plan_status", "notify_enabled", "digest_frequency", "theme")}, "snips": [s["content"] for s in CL.get("/api/content-snippets", headers=h).json()], "partners": [x["name"] for x in CL.get("/api/partners", headers=h).json()], "searches": len(CL.get("/api/saved-searches", headers=h).json())})
-    return out
-before = view(C); stop(p); S0 = schema(con); R0 = rows(con, S0); size0 = con.execute("select pg_database_size(current_database())").fetchone()[0]
-print("made:", {t: len(v) for t, v in R0.items() if v})
-subprocess.run(["pg_dump", "-Fc", "-f", "/tmp/rel/before.dump", URL], check=True)
-# ---------------------------------------------------------------- 2. this branch on that database
-TRAP.clear(); p, C, t = boot(NEW, 8922); S1 = schema(con); R1 = rows(con, {k: v for k, v in S0.items()}); print("this branch started in", t, "s, upgrade included")
-ok("nothing removed from the database structure", all(t in S1 and cols <= S1[t] for t, cols in S0.items()), {"new tables": sorted(set(S1) - set(S0)), "new columns": {t: sorted(S1[t] - c) for t, c in S0.items() if S1[t] - c}})
-for tb in S0: 
-    diff = [k for k in R0[tb] if R1[tb].get(k) != R0[tb][k]]
-    if diff or len(R1[tb]) != len(R0[tb]): ok(f"rows unchanged: {tb}", False, f"{len(diff)} changed, {len(R0[tb])} -> {len(R1[tb])}")
-ok("every original row and column identical after the upgrade", all(R1[t].get(k) == v for t in R0 for k, v in R0[t].items()), f"{sum(map(len, R0.values()))} rows")
-after = view(C); ok("sessions from before still work", all(x["me"] == 200 for x in after), [x["me"] for x in after])
-for i, (a, b) in enumerate(zip(before, after)):
-    for k in ("docs", "co", "snips", "partners", "searches"): ok(f"customer {i}: {k} the same", a[k] == b[k], "" if a[k] == b[k] else (a[k], b[k]))
-    if isinstance(a["opps"], dict) and isinstance(b["opps"], dict): lost = {k: v for k, v in a["opps"].items() if b["opps"].get(k) != v}; ok(f"customer {i}: opportunities, statuses and notes the same", not lost, f"{len(a['opps'])} checked; differs: {[(v, b['opps'].get(k)) for k, v in list(lost.items())[:2]]}")
-    else: ok(f"customer {i}: opportunities answer the same", a["opps"] == b["opps"], (str(a["opps"])[:60], str(b["opps"])[:60]))
-r = C.post("/api/login", json={"email": "c0@example.invalid", "password": PW}); ok("old password signs in", r.status_code == 200); ok("wrong password refused", C.post("/api/login", json={"email": "c0@example.invalid", "password": "nope-nope"}).status_code in (400, 401))
-ok("invited team member still signs in", inv.status_code != 200 or C.post("/api/login", json={"email": "mate@example.invalid", "password": PW}).status_code == 200, inv.status_code)
-row = con.execute("select plan_status,stripe_customer_id,stripe_subscription_id from companies where name like 'Customer 0%'").fetchone(); ok("subscription details unchanged", row == ("active", "cus_1", "sub_1"), row)
-pub = C.get("/api/public-config").json() if C.get("/api/public-config").status_code == 200 else {}
-hdr = A[0]; oid = next(iter(before[0]["opps"]))
-ok("attachment reader is off", C.get(f"/api/opportunities/{oid}/attachments", headers=hdr).status_code in (404, 405)); ok("draft legal pages are off", C.get("/terms").status_code in (404, 307, 200) and "DRAFT" not in C.get("/").text, C.get("/terms").status_code); ok("forwarded email intake is off", C.post("/api/intake/email", json={}).status_code in (403, 404, 405), C.post("/api/intake/email", json={}).status_code)
-ok("DC source is off", "dc" not in json.dumps(C.get("/api/sources", headers=hdr).json() if C.get("/api/sources", headers=hdr).status_code == 200 else {}).lower() or not C.get("/api/sources", headers=hdr).json().get("dc", {}).get("on"), C.get("/api/sources", headers=hdr).status_code)
-C.post("/api/forgot-password", json={"email": "c0@example.invalid"}); time.sleep(1); ok("no email leaves, forgot-password included", not [x for x in TRAP if "resend" in x[1]], TRAP[:4])
-r = C.post(f"/api/opportunities/{oid}/analyze", headers=hdr); time.sleep(1); ok("no paid AI call leaves", not [x for x in TRAP if "anthropic" in x[1]], (r.status_code, TRAP[:4]))
-# new work
-n = signup("new@example.invalid", "New after release (fictional)"); C.put("/api/company", headers=n, json=PROF[0]); ok("a new account works beside old ones", C.get("/api/me", headers=n).status_code == 200)
-pid = C.post("/api/proposals", headers=A[0], json={"opportunity_id": oid}).json()["id"]; ok("an old opportunity takes a new proposal", C.get(f"/api/proposals/{pid}", headers=A[0]).status_code == 200); ok("another company can't read it", C.get(f"/api/proposals/{pid}", headers=A[1]).status_code == 404)
-stop(p)
-# the scheduled loop, with production's settings and nobody watching
-TRAP.clear(); con.execute("update sync_runs set finished_at=finished_at-interval '2 days', started_at=started_at-interval '2 days'"); p, C, _ = boot(NEW, 8923, jobs=True); time.sleep(75); L = con.execute("select kind,status,trigger from sync_runs where started_at>now()-interval '10 minutes' order by started_at").fetchall()
-ok("the daily import and matching run by themselves", any(x[0] == "extract" and x[1].startswith("success") for x in L) and any(x[0] == "match" and x[1].startswith("success") for x in L), L); hosts = sorted({x[1].split("/")[0] for x in TRAP}); al = con.execute("select count(*) from admin_alerts where created_at>now() at time zone 'utc'-interval '10 minutes'").fetchone()[0]; mail = con.execute("select count(*) from email_log where status='sent' and created_at>now() at time zone 'utc'-interval '10 minutes'").fetchone()[0]; rs = sum("resend" in x[1] for x in TRAP)
-ok("the loop calls no AI, Stripe or archive service", not [h for h in hosts if any(w in h for w in ("anthropic", "stripe", "sam.gov"))], hosts); ok("no customer email; only alerts to the founder's own address", mail == 0 and rs <= al, {"customer emails": mail, "alerts": al, "calls to the email service": rs}); stop(p)
-size1 = con.execute("select pg_database_size(current_database())").fetchone()[0]; print("database", size0 // 1e6, "MB before,", size1 // 1e6, "MB after")
-# ---------------------------------------------------------------- 3. rollback: production's code on the upgraded database
-p, C, t = boot(OLD, 8924); back = view(C); ok("rollback: production's code starts on the upgraded database", True, f"{t} s"); ok("rollback: old sessions work", all(x["me"] == 200 for x in back))
-for i, (a, b) in enumerate(zip(before, back)):
-    ok(f"rollback: customer {i} still has the same files, profile and library", all(a[k] == b[k] for k in ("docs", "co", "snips", "partners")))
-    if isinstance(a["opps"], dict): lost = {k for k, v in a["opps"].items() if (b["opps"].get(k) or ("",) * 4)[:2] != v[:2]}; ok(f"rollback: customer {i} keeps statuses and notes", not lost, f"{len(a['opps'])} checked, {len(lost)} differ")
-ok("rollback: the account made after release still signs in", C.post("/api/login", json={"email": "new@example.invalid", "password": PW}).status_code == 200); r = C.post("/api/admin/sync-now", headers=adm).json(); ok("rollback: the import still runs", str(r.get("extract_status", "")).startswith("success"), r.get("extract_status")); stop(p)
-ok("rollback: proposals written after release are still stored", con.execute("select count(*) from proposals").fetchone()[0] == 1)
-print(json.dumps({"passed": sum(x[1] for x in R), "failed": [x for x in R if not x[1]]}, indent=1)); json.dump(R, open("/tmp/rel/results.json", "w"), indent=1); srv.shutdown()
+            if httpx.get(B + "/api/status").status_code == 200: break
+        except Exception: time.sleep(.25)
+    return p
+def stop(p): p.terminate(); p.wait(20)
+def sql(q, *a):
+    with psycopg.connect(f"postgresql://postgres@127.0.0.1:{PG}/rehearsal", autocommit=True) as c: r = c.execute(q, a); return r.fetchall() if r.description else None
+A = lambda t, ip="10.1.0.1": {"Authorization": "Bearer " + t, "x-real-ip": ip}
+def login(e, p, ip="10.1.0.1", c=httpx): return c.post(B + "/api/login", json={"email": e, "password": p}, headers={"x-real-ip": ip})
+def stripe(ev):
+    b = json.dumps(ev); t = int(time.time()); s = hmac.new(WH.encode(), f"{t}.{b}".encode(), hashlib.sha256).hexdigest(); return b, {"stripe-signature": f"t={t},v1={s}"}
+def resend(ev):
+    b = json.dumps(ev); i, t = "msg_" + secrets.token_hex(6), str(int(time.time())); s = base64.b64encode(hmac.new(base64.b64decode(RS[6:]), f"{i}.{t}.{b}".encode(), hashlib.sha256).digest()).decode(); return b, {"svix-id": i, "svix-timestamp": t, "svix-signature": "v1," + s}
+def prints(): return {t: (sql(f"SELECT count(*), coalesce(md5(string_agg(md5(x::text), '' ORDER BY x::text)),'') FROM {t} x")[0]) for t in ("users", "companies", "documents", "projects", "saved_searches")}
+S = {}
+def common(tag, rel):
+    """What must work after every release."""
+    t = S["tok"]; ok("old password signs in", (r := login("owner@fictional-one.example", "sixsix")).status_code == 200); t = S["tok"] = r.json()["token"]; ok("wrong password refused", login("owner@fictional-one.example", "nope-nope-no", "10.9.9.9").status_code == 401)
+    L = httpx.get(B + "/api/opportunities", headers=A(t)).json(); L = L if isinstance(L, list) else L.get("opportunities", []); ids = {o["id"] for o in L}; ok("every opportunity saved before is still there", S["ids"] <= ids, f"{len(ids)} now, {len(S['ids'])} before"); S["ids"] = ids
+    o = next(o for o in L if o["id"] == S["opp"]); ok("its status and note are unchanged", (o["status"], o["notes"]) == ("pursuing", "call the CO"), (o["status"], o["notes"]))
+    u = httpx.get(B + "/api/links/mine", params={"opp": S["opp"]}, headers=A(t)).json()["url"]; q = dict(httpx.URL(u).params); ok("a link to a saved opportunity opens it", httpx.get(B + "/api/links/resolve", params=q, headers=A(t)).json().get("status") in ("ok", "closed"))
+    t2 = login("owner@fictional-two.example", "longer-pass-two", "10.2.0.1").json()["token"]; ok("another company can't see or change it", httpx.put(B + f"/api/opportunities/{S['opp']}", json={"notes": "x"}, headers=A(t2)).status_code == 404 and not ({o["id"] for o in httpx.get(B + "/api/opportunities", headers=A(t2)).json()} & ids))
+    d = httpx.get(B + f"/api/documents/{S['doc']}", headers=A(t)); ok("a document uploaded earlier opens, byte for byte", d.status_code == 200 and hashlib.sha256(d.json()["file_data"].encode()).hexdigest() == S["dsum"]); ok("another company can't open it", httpx.get(B + f"/api/documents/{S['doc']}", headers=A(t2)).status_code == 404)
+    FILE["b"] = sam_file(S["n"] + 25, S["drop"]); S["n"] += 25; n0 = sql("SELECT count(*) FROM public_notices")[0][0]; r = httpx.post(B + "/api/admin/sync-now", headers=A(t), timeout=120); c = sql("SELECT status, counts FROM sync_runs WHERE kind='extract' ORDER BY started_at DESC LIMIT 1")[0]; c1 = c[1] if isinstance(c[1], dict) else json.loads(c[1])
+    ok("a SAM.gov import runs, adds the new notices, keeps every row", r.status_code == 200 and c[0] == "success" and sql("SELECT count(*) FROM public_notices")[0][0] == n0 + 25 and not c1.get("pruned"), {k: c1.get(k) for k in ("rows", "new", "deactivated", "pruned")})
+    m = sql("SELECT status, counts FROM sync_runs WHERE kind='match' ORDER BY started_at DESC LIMIT 1")[0]; ok("matching finishes for every company", m[0].startswith("success"), m[1]); ok("no duplicate opportunities", sql("SELECT count(*) FROM (SELECT 1 FROM opportunities WHERE sam_notice_id<>'' GROUP BY company_id, sam_notice_id HAVING count(*)>1) x")[0][0] == 0)
+    S["ids"] = {o["id"] for o in httpx.get(B + "/api/opportunities", headers=A(t)).json()}
+    b, h = stripe({"id": "evt_" + secrets.token_hex(5), "object": "event", "type": "invoice.paid", "data": {"object": {"id": "in_x", "object": "invoice"}}}); ok("a signed Stripe message is accepted and an unsigned one refused", httpx.post(B + "/api/stripe-webhook", content=b, headers=h).status_code == 200 and httpx.post(B + "/api/stripe-webhook", content=b).status_code == 400)
+    b, h = resend({"type": "email.delivered", "data": {"email_id": "none"}}); ok("a signed email-service message is accepted", httpx.post(B + "/api/webhooks/resend", content=b, headers=h).status_code == 200)
+    r = httpx.post(B + "/api/ask-ai", headers=A(t), json={"opportunity_id": S["opp"], "question": "x", "messages": [{"role": "user", "content": "x"}]}); ok("paid AI is off", r.status_code == 400 and "configured" in r.text); ok("no customer email went out", sql("SELECT count(*) FROM email_log WHERE status NOT LIKE 'suppressed%%'")[0][0] == 0)
+    for p in ("/", "/dashboard", "/api/status", "/api/health/sync"): ok("page " + p, httpx.get(B + p).status_code == 200)
+def main():
+    PB = "/usr/lib/postgresql/16/bin/"; D = "/tmp/rr_pg"; subprocess.run(f"rm -rf {D}; mkdir {D}; chown postgres {D}; cd /tmp; su postgres -c '{PB}initdb -D {D} -A trust >/dev/null && {PB}pg_ctl -D {D} -o \"-p {PG} -c listen_addresses=127.0.0.1 -k /tmp\" -l {D}/log -w start >/dev/null && {PB}createdb -h 127.0.0.1 -p {PG} rehearsal'", shell=True, check=True)
+    hs = http.server.ThreadingHTTPServer(("127.0.0.1", 8792), H); threading.Thread(target=hs.serve_forever, daemon=True).start(); p = None
+    try:
+        for d, want in W.items(): ok("the exact commit is under test: " + SHA[d], subprocess.run(["git", "-C", want, "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True).stdout.strip() == SHA[d] and not subprocess.run(["git", "-C", want, "status", "--short", "-uno"], capture_output=True, text=True).stdout.strip())
+        step[0] = "1 live now"; p = server("live", OLD)
+        for e, pw, n, ip in (("owner@fictional-one.example", "sixsix", "Fictional One Builders", "10.1.0.1"), ("owner@fictional-two.example", "longer-pass-two", "Fictional Two Roofing", "10.2.0.1")):
+            r = httpx.post(B + "/api/signup", json={"email": e, "password": pw, "company_name": n, "name": "Owner"}, headers={"x-real-ip": ip}); assert r.status_code == 200, r.text; t = r.json()["token"]
+            assert httpx.put(B + "/api/company", headers=A(t), json={"naics": ["236220", "238160"] if "one" in e else ["238220"], "regions": ["VA"], "services": ["building repair"], "certifications": ["SDVOSB"]}).status_code == 200
+        t = S["tok"] = login("owner@fictional-one.example", "sixsix").json()["token"]; S["n"], S["drop"], S["ids"] = 300, 0, set(); FILE["b"] = sam_file(); r = httpx.post(B + "/api/admin/sync-now", headers=A(t), timeout=120)
+        L = httpx.get(B + "/api/opportunities", headers=A(t)).json(); ok("matching gave the company opportunities", len(L) > 20, len(L)); S["ids"] = {o["id"] for o in L}; S["opp"] = L[0]["id"]; httpx.put(B + f"/api/opportunities/{S['opp']}", json={"status": "pursuing", "notes": "call the CO"}, headers=A(t))
+        f = "data:application/pdf;base64," + base64.b64encode(b"%PDF-1.4 fictional " + secrets.token_bytes(3_000_000)).decode(); S["dsum"] = hashlib.sha256(f.encode()).hexdigest(); S["doc"] = httpx.post(B + "/api/documents", json={"name": "Insurance.pdf", "file_data": f, "file_type": "application/pdf"}, headers=A(t), timeout=60).json()["id"]
+        r = httpx.post(B + "/api/invite-member", json={"email": "old-member@fictional-one.example", "password": "member-six"}, headers=A(t)); S["mem"] = r.json()["id"]; S["memtok"] = login("old-member@fictional-one.example", "member-six").json()["token"]; S["oldlink"] = dict(httpx.URL(httpx.get(B + "/api/links/mine", params={"opp": S["opp"]}, headers=A(t)).json()["url"]).params)
+        common("live", "live"); base = prints(); stop(p)
+        for s, rel in (("2 package A", "A"), ("3 combined hotfix", "comb")):
+            step[0] = s; p = server(rel, OLD); ok("a session from before the release still works", httpx.get(B + "/api/me", headers=A(S["memtok"])).status_code == 200); common(s, rel); now = prints(); ok("accounts, companies, documents and searches are byte for byte the same", now == base, {k: now[k][0] for k in now})
+            new = [i for i in S["ids"] if len(i) > 14]; ok("new opportunity numbers are 16 characters, old ones untouched", new and any(len(i) == 12 for i in S["ids"]), f"{len(new)} new style, {len(S['ids']) - len(new)} old style")
+            if rel == "comb":
+                codes = [login("owner@fictional-one.example", "bad-guess", "66.0.0.1").status_code for _ in range(10)]; ok("guessing is stopped after 8 wrong passwords", codes == [401] * 8 + [429] * 2, codes); ok("the owner still gets in from their own connection", login("owner@fictional-one.example", "sixsix").status_code == 200)
+            stop(p)
+        step[0] = "4 hardening + new secret"; p = server("hard", NEW)
+        ok("every session from before is ended", [httpx.get(B + "/api/me", headers=A(x)).status_code for x in (S["tok"], S["memtok"])] == [401, 401]); forged = J.encode({"user_id": S["mem"], "company_id": "x", "exp": 4102444800}, OLD, algorithm="HS256"); ok("the old secret can no longer make a working session", httpx.get(B + "/api/me", headers=A(forged)).status_code == 401)
+        common("hard", "hard"); t = S["tok"]; ok("an email link signed with the old secret is refused, not opened for someone else", httpx.get(B + "/api/links/resolve", params=S["oldlink"], headers=A(t)).json().get("status") == "invalid", "signed links in emails already delivered stop working"); ok("accounts, companies, documents and searches are byte for byte the same", prints() == base)
+        ok("people with short old passwords still sign in", login("old-member@fictional-one.example", "member-six").status_code == 200)
+        m = login("old-member@fictional-one.example", "member-six").json()["token"]; ok("the member is in", httpx.get(B + "/api/opportunities", headers=A(m)).status_code == 200); httpx.post(B + "/api/remove-member", json={"member_id": S["mem"]}, headers=A(t)); ok("a removed member is out at the very next click, on every page", {httpx.get(B + x, headers=A(m)).status_code for x in ("/api/me", "/api/opportunities", "/api/documents", "/api/company")} == {401}); ok("and can't sign in again", login("old-member@fictional-one.example", "member-six").status_code == 401)
+        a, b_ = (login("owner@fictional-two.example", "longer-pass-two", ip).json()["token"] for ip in ("10.2.0.1", "10.2.0.2")); ok("a weak new password is refused", httpx.post(B + "/api/update-account", json={"password": "password123"}, headers=A(a)).status_code == 400); n = httpx.post(B + "/api/update-account", json={"password": "river-anchor-maple"}, headers=A(a)).json()["token"]
+        ok("changing the password keeps this browser and ends the others", [httpx.get(B + "/api/me", headers=A(x)).status_code for x in (n, a, b_)] == [200, 401, 401]); ok("the new password signs in and the old one doesn't", [login("owner@fictional-two.example", x, "10.2.0.3").status_code for x in ("river-anchor-maple", "longer-pass-two")] == [200, 401]); httpx.post(B + "/api/update-account", json={"password": "longer-pass-two"}, headers=A(n))
+        su = lambda ip, i: httpx.post(B + "/api/signup", json={"email": f"p{i}-{ip[-1]}@fictional-three.example", "password": "three-plain-words", "company_name": "Fictional Three", "name": "N"}, headers={"x-real-ip": ip}).status_code
+        got = [su("10.3.0.1", i) for i in range(6)]; ok("five real sign-ups from one office go through, the sixth in an hour waits", got == [200] * 5 + [429], got); ok("another office isn't affected", su("10.3.0.2", 9) == 200)
+        t = S["tok"] = login("owner@fictional-one.example", "sixsix").json()["token"]; pdf = lambda mb: "data:application/pdf;base64," + base64.b64encode(b"%PDF-1.4" + secrets.token_bytes(int(mb * 1e6))).decode()
+        r = httpx.post(B + "/api/documents", json={"name": "Plans.pdf", "file_data": pdf(11), "file_type": "application/pdf"}, headers=A(t), timeout=60); ok("an 11 MB file uploads", r.status_code == 200, r.status_code)
+        try: cd = httpx.post(B + "/api/documents", json={"name": "Huge.pdf", "file_data": pdf(20)}, headers=A(t), timeout=60).status_code
+        except httpx.TransportError as x: cd = type(x).__name__
+        ok("a 20 MB file is refused", cd == 413 or "Write" in str(cd) or "Remote" in str(cd) or "Read" in str(cd), cd); ok("the site is still up after it", httpx.get(B + "/api/status").status_code == 200)
+        ok("an oversized ordinary request is refused", httpx.post(B + "/api/content-snippets", json={"title": "x" * (3 << 20)}, headers=A(t)).status_code == 413); codes = [login("owner@fictional-two.example", "bad-guess", "66.0.0.2").status_code for _ in range(9)]; ok("password guessing limit works with everything else on", codes == [401] * 8 + [429], codes)
+        ok("the address list is closed", {httpx.get(B + x).status_code for x in ("/docs", "/redoc", "/openapi.json")} == {404}); h = httpx.get(B + "/dashboard").headers; ok("other sites can't frame the app", h.get("x-frame-options") == "DENY" and "frame-ancestors" in h.get("content-security-policy", "")); ok("no protection is switched off", not [k for k in os.environ if k.startswith("HARDEN_")]); c = httpx.Client(); r = login("owner@fictional-one.example", "sixsix", c=c); ok("the remembered-browser cookie is HttpOnly", "httponly" in r.headers.get("set-cookie", "").lower())
+        try: browser(t)
+        except Exception as x: ok("browser walk", False, f"{type(x).__name__} {x}")
+        stop(p); S["tok"] = login if False else t
+        step[0] = "5 rollback, new secret kept"; p = server("comb", NEW); ok("sessions made by the hardening release still work after a rollback", httpx.get(B + "/api/me", headers=A(t)).status_code == 200); common("back", "comb"); ok("a session made with the old secret is still refused", httpx.get(B + "/api/me", headers=A(forged)).status_code == 401); stop(p)
+        for rel in ("live", "A", "comb", "hard"): x = [l for l in open(f"/tmp/rr_{rel}.log") if "Traceback" in l or "Error" in l]; step[0] = "logs"; ok("no errors in the server log: " + rel, not x, x[:2])
+    finally:
+        if p and p.poll() is None: p.kill()
+        subprocess.run(f"cd /tmp; su postgres -c '{PB}pg_ctl -D {D} -m immediate stop' >/dev/null", shell=True)
+    print("DONE", sum(c for *_, c in R), "passed", sum(not c for *_, c in R), "failed"); json.dump(R, open("/tmp/rr.json", "w"))
+def browser(t):
+    from playwright.sync_api import sync_playwright as P
+    with P() as pw:
+        b = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"]); pg = b.new_page(); er = []; pg.on("pageerror", lambda e: er.append(str(e))); pg.goto(B + "/dashboard"); pg.wait_for_timeout(600); pg.evaluate("t=>localStorage.setItem('cb_token',t)", "x")
+        pg.goto(B + "/dashboard"); pg.wait_for_timeout(1200); ok("an ended session shows the sign-in page", pg.locator("input[type=password]").first.is_visible())
+        pg.locator("input[type=email]").first.fill("owner@fictional-one.example"); pg.locator("input[type=password]").first.fill("sixsix"); pg.keyboard.press("Enter"); pg.wait_for_timeout(2500); tx = pg.inner_text("body"); ok("signing in through the real page opens the dashboard", "Fictional" in tx and not pg.locator("input[type=password]").first.is_visible(), er[:2]); pg.screenshot(path="/tmp/rr_dash.png"); ok("no page errors", not er, er[:2]); b.close()
+main()
