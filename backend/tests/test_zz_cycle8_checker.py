@@ -116,3 +116,38 @@ def test_same_time_without_its_zone_is_not_a_disagreement():
 def test_small_business_set_aside_is_recognised():
     from app import eligibility as E
     i = E.items("Small Business", "236220", "", {"small_business": "yes"})[0]; assert "recognize" not in i["evidence"]
+
+
+def test_dates_keep_their_own_label():
+    """From real county and school packages (Cycle 8, Phase 3): a question deadline or job walk was also listed as the offer deadline."""
+    from app import attach as A
+    dd = lambda t: {(e["kind"], e["date"], e["time"]) for e in A.dates({"pages": [{"n": 1, "text": t}]}, {})}
+    assert dd("The Board will receive sealed bids at the Support Services offices at 9501 N. Main, not later than 1:00 P.M. on January 23, 2027.\nBidder qualifying documents must be submitted no later than 10:00 A.M. on January 9, 2027.") == {("bid_deadline", "2027-01-23", "13:00")}
+    assert ("bid_deadline", "2027-07-30", "14:00") in dd("Bids must be sealed and filed at the County Office, 313 West Winton Avenue (Attention Purchasing) on July 30, 2027 before 02:00 PM on the clock designated by the Owner.")
+    r = dd("Requests for Information related to this RFB must be submitted in writing via email to buyer@example.org, no later than 11 am on Monday, April 26, 2027."); assert r == {("questions", "2027-04-26", "11:00")}
+    assert not any(k == "bid_deadline" for k, *_ in dd("A mandatory job walk is scheduled for Wednesday, April 21, 2027 @ 12 noon."))
+    assert dd("April 26, 2027 @ 11am Deadline for Requests for Information") == {("questions", "2027-04-26", "11:00")}
+
+
+def test_ligatures_and_split_numbers_read_as_words():
+    from app import attach as A
+    assert A.plain({"pages": [{"n": 1, "text": "Non-collusion afﬁdavit, speciﬁcations"}]})["pages"][0]["text"] == "Non-collusion affidavit, specifications"
+    assert "ninety (90) days after" in A.unwrap("no bidder may withdraw its bid for a period of ninety\n(90) days after the date set for the opening")
+
+
+def test_an_addendum_lists_what_it_adds_and_an_old_date_is_caught():
+    from app import docset as D, crosscheck as X
+    q = [s["quote"] for s in D.statements([{"n": 1, "text": "ADDENDUM NO. 1\nBidders shall provide pricing for units to be installed at ground level.\nHallway skylight wells are not to be painted.\nAll other terms remain unchanged."}])]
+    assert any("ground level" in s for s in q) and any("not to be painted" in s for s in q) and not any("remain unchanged" in s for s in q)
+    d = lambda i, k, t: {"id": i, "name": i, "kind": k, "pages": [{"n": 1, "text": t}], "reviewed_at": None}
+    c = D.compare([d("s", "solicitation", "Completion Date: June 13th, 2027"), d("Addendum 1.pdf", "amendment", "ADDENDUM NO. 1. The date for Substantial Completion of the Work is June 6, 2027.")], "")
+    t = next(t for t in c["topics"] if t["topic"] == "finish_by"); v = next(s for s in t["says"] if "Jun 6" in s["value"])
+    c = D.compare([d("s", "solicitation", "Completion Date: June 13th, 2027"), d("Addendum 1.pdf", "amendment", "ADDENDUM NO. 1. The date for Substantial Completion of the Work is June 6, 2027.")], "", decided={t["id"]: {"doc": v["doc"], "value": v["value"]}})
+    f = X.review({"title": "t", "sections": [{"key": "technical", "title": "Technical Proposal", "body": "We will finish by June 13, 2027.", "included": True}], "answers": {}, "price_lines": [], "_controls": D.controls(c)}, {"items": []}, {}, "")
+    assert any("still says June 13, 2027" in x["text"] for x in f)
+
+
+def test_a_solicitation_with_no_due_date_found_is_never_fully_read():
+    from app import attach as A; import fixtures_attachments as F
+    a = A.analyze("Solicitation.pdf", "pdf", F.pdf([["REQUEST FOR PROPOSALS 12-27", "The Contractor shall replace the roof of Building 4 and remove all debris.", "Offerors shall provide two references with their proposal."]]), {"title": "Roof"}, "")
+    assert a["status"] == "partly_read" and a["detail"]["no_due"] and "No due date" in a["detail"]["notes"][0]

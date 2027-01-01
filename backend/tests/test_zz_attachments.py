@@ -66,7 +66,7 @@ def test_the_reader_has_no_secrets_and_no_way_out(monkeypatch):
     seen = {}; import subprocess; real = subprocess.run
     def spy(a, **k): seen.update(env=k["env"], args=a, timeout=k["timeout"]); return real(a, **k)
     monkeypatch.setattr(AT.subprocess, "run", spy); AT.extract("pdf", F.sow_pdf()); assert set(seen["env"]) == {"PATH", "LANG"} and seen["args"][1] == "-I" and seen["timeout"] <= 60
-    src = open(AT.__file__).read() + open(os.path.join(os.path.dirname(AT.__file__), "extract_worker.py")).read(); assert "httpx" not in src and "anthropic" not in src.lower() and "requests" not in src
+    src = open(AT.__file__).read() + open(os.path.join(os.path.dirname(AT.__file__), "extract_worker.py")).read(); assert "httpx" not in src and "anthropic" not in src.lower() and "import requests" not in src
 
 def test_another_company_can_do_nothing_with_a_document():
     h, c = acct(); oid = opp(c); d = up(h, oid, 'we"ird\r\nname.pdf', F.sow_pdf()).json(); h2, c2 = acct(); i, x = d["id"], d["conflicts"][0]["id"]

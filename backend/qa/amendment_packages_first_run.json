@@ -1,0 +1,1083 @@
+{
+ "web-miami-switchgear": {
+  "title": "Central Support Facility switchgear upgrade, I190058",
+  "source": "Miami-Dade County, FL",
+  "checks": [
+   [
+    "1 detects the revision",
+    "1 amendment(s) recognised",
+    true,
+    "[['The notice ConstructBid has', 'Notice', '', False, 0], ['PIOD_ITB_I190058.pdf', 'Solicitation', '2025-09-02', False, 0], ['I190058_AddendumNo1_w_Attachment.pdf', 'Addendum 1', '2025-08-27', True, 4]]"
+   ],
+   [
+    "2 shows what changed",
+    "bid_deadline: Sep 2, 2025 to Sep 16, 2025",
+    false,
+    "[]"
+   ],
+   [
+    "2 shows what changed",
+    "bid_deadline: only the real dates",
+    true,
+    "[]"
+   ],
+   [
+    "3 keeps the contractor's work",
+    "every typed section unchanged",
+    false,
+    ""
+   ],
+   [
+    "4 reopens the readiness review",
+    "the amendment has to be read",
+    true,
+    "[\"Site visit: the buyer's documents give different answers. Notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated. Addendum 1 says Tue, Aug 12, 2025. Say which one controls.\", \"Questions due: the buyer's documents give different answers. Notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern. Solicitation says Tue, Sep 2, 2025 at 2:00 p.m., time zone not stated. Addendum 1 says Mon, Aug 18"
+   ],
+   [
+    "4 reopens the readiness review",
+    "final files locked",
+    true,
+    ""
+   ],
+   [
+    "5 asks when it isn't clear which controls",
+    "nothing chosen for the contractor",
+    true,
+    ""
+   ],
+   [
+    "6 keeps old information out of the final",
+    "the old deadline in the record is flagged",
+    false,
+    "[\"Site visit: the buyer's documents give different answers. Notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated. Addendum 1 says Tue, Aug 12, 2025. Say which one controls.\", \"Questions due: the buyer's documents give different answers. Notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern. Solicitation says Tue, Sep 2, 2025 at 2:00 p.m., time zone not stated. Addendum 1 says Mon, Aug 18"
+   ],
+   [
+    "6 keeps old information out of the final",
+    "the proposal shows the new date",
+    false,
+    "None"
+   ]
+  ],
+  "saved": 422,
+  "ready_before": [
+   "Questions due: the notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern, but \u201cPIOD_ITB_I190058.pdf\u201d says Tue, Sep 2, 2025 at 2:00 p.m., time zone not stated (page 1). Say which is right in the opportunity's Documents section.",
+   "Site visit: the notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated, but \u201cPIOD_ITB_I190058.pdf\u201d says Tue, Aug 12, 2025 at 10:00 a.m., time zone not stated (page 3). Say which is right in the opportunity's Documents section.",
+   "Questions due: the notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern, but \u201cPIOD_ITB_I190058.pdf\u201d says Tue, Aug 19, 2025 at 2:00 p.m., time zone not stated (page 5). Say which is right in the opportunity's Documents section."
+  ],
+  "docs": [
+   [
+    "The notice ConstructBid has",
+    "Notice",
+    "",
+    false,
+    0
+   ],
+   [
+    "PIOD_ITB_I190058.pdf",
+    "Solicitation",
+    "2025-09-02",
+    false,
+    0
+   ],
+   [
+    "I190058_AddendumNo1_w_Attachment.pdf",
+    "Addendum 1",
+    "2025-08-27",
+    true,
+    4
+   ]
+  ],
+  "topics": [
+   [
+    "Site visit",
+    [
+     [
+      "Notice",
+      "Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated"
+     ],
+     [
+      "Addendum 1",
+      "Tue, Aug 12, 2025"
+     ]
+    ]
+   ],
+   [
+    "Questions due",
+    [
+     [
+      "Notice",
+      "Wed, Feb 17, 2027 at 2:00 p.m. Eastern"
+     ],
+     [
+      "Solicitation",
+      "Tue, Sep 2, 2025 at 2:00 p.m., time zone not stated"
+     ],
+     [
+      "Addendum 1",
+      "Mon, Aug 18, 2025"
+     ]
+    ]
+   ]
+  ],
+  "changes": {
+   "Addendum 1": [
+    "ONE DATE: August 27, 2025 DEPARTMENT: People and Internal Operations Department (PIOD) PIOD PROJECT NAME: Central Support Facility - Electrical Switchgear Upgrade PIOD PROJECT NUMBER: I190058 BID DUE DATE: September 16, ",
+    "All requirements of the Invitation to Bid not modified herein shall remain in full force and effect as originally set forth.",
+    "The Bid Due Date is extended from Tuesday, September 2, 2025 at 2 PM to Tuesday, September 16, 2025, at 2:00 PM.",
+    "Refer to Change #1 above."
+   ]
+  }
+ },
+ "web-osu-skoro": {
+  "title": "Skoro House improvements, ITB 2025-016603",
+  "source": "Oregon State University",
+  "checks": [
+   [
+    "1 detects the revision",
+    "1 amendment(s) recognised",
+    true,
+    "[['The notice ConstructBid has', 'Notice', '', False, 0], ['ITB 2025-016603 Skoro House Imps Construction Srvcs.pdf', 'Solicitation', '2024-09-17', False, 0], ['ITB 2025-016603 Skoro House Improvements Const Srvcs Add 1.pdf', 'Addendum 1', '2024-10-04', True, 7]]"
+   ],
+   [
+    "2 shows what changed",
+    "bid_deadline: Oct 8, 2024 to Oct 10, 2024",
+    true,
+    "['Tue, Oct 8, 2024 at 2:00 p.m. Pacific', 'Tue, Oct 8, 2024 at 2:00 p.m. Pacific', 'Thu, Oct 10, 2024 at 2:00 p.m. Pacific']"
+   ],
+   [
+    "2 shows what changed",
+    "bid_deadline: only the real dates",
+    true,
+    "['Tue, Oct 8, 2024 at 2:00 p.m. Pacific', 'Tue, Oct 8, 2024 at 2:00 p.m. Pacific', 'Thu, Oct 10, 2024 at 2:00 p.m. Pacific']"
+   ],
+   [
+    "3 keeps the contractor's work",
+    "every typed section unchanged",
+    false,
+    ""
+   ],
+   [
+    "4 reopens the readiness review",
+    "the amendment has to be read",
+    true,
+    "[\"Offer due: the buyer's documents give different answers. Notice says Tue, Oct 8, 2024 at 2:00 p.m. Pacific. Solicitation says Tue, Oct 8, 2024 at 2:00 p.m. Pacific. Addendum 1 says Thu, Oct 10, 2024 at 2:00 p.m. Pacific. Say which one controls.\", \"Site visit: the buyer's documents give different answers. Notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated. Solicitation says Tue, Se"
+   ],
+   [
+    "4 reopens the readiness review",
+    "final files locked",
+    true,
+    ""
+   ],
+   [
+    "5 asks when it isn't clear which controls",
+    "nothing chosen for the contractor",
+    true,
+    ""
+   ],
+   [
+    "6 keeps old information out of the final",
+    "the old deadline in the record is flagged",
+    true,
+    "[\"Site visit: the buyer's documents give different answers. Notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated. Solicitation says Tue, Sep 24, 2024 at 1:00 p.m. Pacific. Say which one controls.\", \"Questions due: the buyer's documents give different answers. Notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern. Solicitation says Tue, Oct 1, 2024 at 12:00 p.m. Pacific. Say which one con"
+   ],
+   [
+    "6 keeps old information out of the final",
+    "the proposal shows the new date",
+    true,
+    "2024-10-10"
+   ]
+  ],
+  "saved": 422,
+  "ready_before": [
+   "Questions due: the notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern, but \u201cITB 2025-016603 Skoro House Imps Construction Srvcs.pdf\u201d says Tue, Oct 1, 2024 at 12:00 p.m. Pacific (page 1). Say which is right in the opportunity's Documents section.",
+   "Site visit: the notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated, but \u201cITB 2025-016603 Skoro House Imps Construction Srvcs.pdf\u201d says Tue, Sep 24, 2024 at 1:00 p.m. Pacific (page 1). Say which is right in the opportunity's Documents section."
+  ],
+  "docs": [
+   [
+    "The notice ConstructBid has",
+    "Notice",
+    "",
+    false,
+    0
+   ],
+   [
+    "ITB 2025-016603 Skoro House Imps Construction Srvcs.pdf",
+    "Solicitation",
+    "2024-09-17",
+    false,
+    0
+   ],
+   [
+    "ITB 2025-016603 Skoro House Improvements Const Srvcs Add 1.pdf",
+    "Addendum 1",
+    "2024-10-04",
+    true,
+    7
+   ]
+  ],
+  "topics": [
+   [
+    "Offer due",
+    [
+     [
+      "Notice",
+      "Tue, Oct 8, 2024 at 2:00 p.m. Pacific"
+     ],
+     [
+      "Solicitation",
+      "Tue, Oct 8, 2024 at 2:00 p.m. Pacific"
+     ],
+     [
+      "Addendum 1",
+      "Thu, Oct 10, 2024 at 2:00 p.m. Pacific"
+     ]
+    ]
+   ],
+   [
+    "Site visit",
+    [
+     [
+      "Notice",
+      "Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated"
+     ],
+     [
+      "Solicitation",
+      "Tue, Sep 24, 2024 at 1:00 p.m. Pacific"
+     ]
+    ]
+   ],
+   [
+    "Questions due",
+    [
+     [
+      "Notice",
+      "Wed, Feb 17, 2027 at 2:00 p.m. Eastern"
+     ],
+     [
+      "Solicitation",
+      "Tue, Oct 1, 2024 at 12:00 p.m. Pacific"
+     ]
+    ]
+   ],
+   [
+    "Where offers go",
+    [
+     [
+      "Notice",
+      "roofing.bids@example.mil"
+     ],
+     [
+      "Solicitation",
+      "bids@oregonstate.edu"
+     ]
+    ]
+   ]
+  ],
+  "changes": {
+   "Addendum 1": [
+    "1 ISSUE DATE: October 4, 2024 CONTRACT ADMINISTRATOR: Matt Hausman, Construction Contract Officer Construction Contracts Administration Email: ConstructionContracts@oregonstate.edu This Addendum is hereby issued to infor",
+    "The following changes are hereby made: DUE DATE/TIME: Item 1 The Bid Due Date/Time has been extended to 10/10/2024 at 2:00 PM PT.",
+    "8 Please confirm that existing furnishings in areas that work occurs for this project will be removed by Owner.",
+    "27 Sheet C2.00 (on Change Of Use Plans) Note 24 indicates to provide a new wall pack light at the exterior.",
+    "POTENTIAL ADDITIONAL SCOPE TO BE PROCESSED AS CHANGE ORDERS IF DETERMINED NECESSARY: PHOTOMETRIC ANALYSIS OF EXISTING LIGHTING, INCLUDING STREET LIGHTS.",
+    "PHOTOMETRIC ANALYSIS OF ADDED WALL PACK OR LANDSCAPE LIGHTING POLE TO VERIFY LIGHT FIXTURE LOCATION AND SPECIFICATIONS.",
+    "COORDINATE DURING CONSTRUCTION.\u201d 28 G0.00 (on the Change Of Use Plans) indicates all permits associated with the project are to be paid for by contractor."
+   ]
+  }
+ },
+ "c8-acoe-hvac": {
+  "title": "Tyrrell upgrades HVAC, RFB 08-24/25: notice, instructions, addenda 1 and 2",
+  "source": "Alameda County Office of Education, CA",
+  "checks": [
+   [
+    "1 detects the revision",
+    "2 amendment(s) recognised",
+    true,
+    "[['The notice ConstructBid has', 'Notice', '', False, 0], ['RFB 08-24_25 ACOE - Tyrrell Project Upgrades - HVAC.pdf', 'Solicitation', '', False, 0], ['RFB _08-2425 Tyrell HVAC ADDENDUM 1.pdf', 'Addendum 1', '2025-05-01', True, 5], ['RFB _08-2425 Tyrell HVAC ADDENDUM 2.pdf', 'Addendum 2', '2025-05-08', True, 2]]"
+   ],
+   [
+    "2 shows what changed",
+    "units go on the ground, not the roof",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "the alternate is removed",
+    true,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "bid bond form added",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "damages of $500 a day added",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "finish by June 6, 2025",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "non-collusion affidavit added",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "subcontractor list added",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "revised bid form",
+    true,
+    ""
+   ],
+   [
+    "3 keeps the contractor's work",
+    "every typed section unchanged",
+    false,
+    ""
+   ],
+   [
+    "4 reopens the readiness review",
+    "the amendment has to be read",
+    true,
+    "[\"Offer due: the buyer's documents give different answers. Notice says Tue, May 13, 2025 at 12:00 p.m. Pacific. Solicitation says Tue, May 13, 2025 at 12:00 p.m., time zone not stated. Addendum 1 says Thu, May 1, 2025 at 2:00 p.m., time zone not stated. Addendum 1 says Tue, May 13, 2025 at 12:00 p.m., time zone not stated. Say which one controls.\", \"Site visit: the buyer's documents give different"
+   ],
+   [
+    "4 reopens the readiness review",
+    "final files locked",
+    true,
+    ""
+   ],
+   [
+    "5 asks when it isn't clear which controls",
+    "validity: 120 or 90",
+    false,
+    "[]"
+   ],
+   [
+    "5 asks when it isn't clear which controls",
+    "nothing chosen for the contractor",
+    true,
+    ""
+   ],
+   [
+    "6 keeps old information out of the final",
+    "a 90 day answer is caught after 120 is chosen",
+    false,
+    "the point was never raised"
+   ],
+   [
+    "6 keeps old information out of the final",
+    "the old June 13 finish date is put beside the new June 6 one",
+    false,
+    "[\"Offer due: the buyer's documents give different answers. Notice says Tue, May 13, 2025 at 12:00 p.m. Pacific. Solicitati\", \"Site visit: the buyer's documents give different answers. Notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not sta\", \"Questions due: the buyer's documents give different answers. Notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern. Solicit\"]"
+   ]
+  ],
+  "saved": 422,
+  "ready_before": [
+   "Bid due: the notice says Tue, May 13, 2025 at 12:00 p.m. Pacific, but \u201cRFB 08-24_25 ACOE - Tyrrell Project Upgrades - HVAC.pdf\u201d says Mon, Apr 28, 2025 at 11:00 a.m. Central (page 2). Say which is right in the opportunity's Documents section.",
+   "Site visit: the notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated, but \u201cRFB 08-24_25 ACOE - Tyrrell Project Upgrades - HVAC.pdf\u201d says Wed, Apr 23, 2025 at 12:00 p.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Site visit: the notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated, but \u201cRFB 08-24_25 ACOE - Tyrrell Project Upgrades - HVAC.pdf\u201d says Thu, May 1, 2025 at 2:00 p.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Questions due: the notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern, but \u201cRFB 08-24_25 ACOE - Tyrrell Project Upgrades - HVAC.pdf\u201d says Mon, Apr 28, 2025 at 11:00 a.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Questions due: the notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern, but \u201cRFB 08-24_25 ACOE - Tyrrell Project Upgrades - HVAC.pdf\u201d says Thu, May 1, 2025 at 2:00 p.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Bid due: the notice says Tue, May 13, 2025 at 12:00 p.m. Pacific, but \u201cRFB 08-24_25 ACOE - Tyrrell Project Upgrades - HVAC.pdf\u201d says Wed, Apr 23, 2025 at 12:00 p.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Site visit: the notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated, but \u201cRFB 08-24_25 ACOE - Tyrrell Project Upgrades - HVAC.pdf\u201d says Mon, Apr 28, 2025 at 11:00 a.m., time zone not stated (page 3). Say which is right in the opportunity's Documents section."
+  ],
+  "docs": [
+   [
+    "The notice ConstructBid has",
+    "Notice",
+    "",
+    false,
+    0
+   ],
+   [
+    "RFB 08-24_25 ACOE - Tyrrell Project Upgrades - HVAC.pdf",
+    "Solicitation",
+    "",
+    false,
+    0
+   ],
+   [
+    "RFB _08-2425 Tyrell HVAC ADDENDUM 1.pdf",
+    "Addendum 1",
+    "2025-05-01",
+    true,
+    5
+   ],
+   [
+    "RFB _08-2425 Tyrell HVAC ADDENDUM 2.pdf",
+    "Addendum 2",
+    "2025-05-08",
+    true,
+    2
+   ]
+  ],
+  "topics": [
+   [
+    "Offer due",
+    [
+     [
+      "Notice",
+      "Tue, May 13, 2025 at 12:00 p.m. Pacific"
+     ],
+     [
+      "Solicitation",
+      "Tue, May 13, 2025 at 12:00 p.m., time zone not stated"
+     ],
+     [
+      "Addendum 1",
+      "Thu, May 1, 2025 at 2:00 p.m., time zone not stated"
+     ],
+     [
+      "Addendum 1",
+      "Tue, May 13, 2025 at 12:00 p.m., time zone not stated"
+     ]
+    ]
+   ],
+   [
+    "Site visit",
+    [
+     [
+      "Notice",
+      "Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated"
+     ],
+     [
+      "Solicitation",
+      "Wed, Apr 23, 2025 at 12:00 p.m., time zone not stated"
+     ]
+    ]
+   ],
+   [
+    "Questions due",
+    [
+     [
+      "Notice",
+      "Wed, Feb 17, 2027 at 2:00 p.m. Eastern"
+     ],
+     [
+      "Solicitation",
+      "Mon, Apr 28, 2025 at 11:00 a.m., time zone not stated"
+     ]
+    ]
+   ]
+  ],
+  "changes": {
+   "Addendum 1": [
+    "Revised Bid Form: Included in this addendum is a copy of the revised bid form with a \ufb01eld for acknowledgement of receipt of this Addendum.",
+    "The previously identi\ufb01ed alternate for HVAC installation is no longer required and shall be removed from the bid.",
+    "Surety, for value received, hereby stipulates and agrees that no change, extension of time, alteration or addition to the terms of the Contract or the call for bids, or to the work to be performed",
+    "thereunder, or the specifications accompanying the same, shall in any way affect its obligation under this bond, and it does hereby waive notice of any such change, extension of time, alteration or addition to the terms ",
+    "The previously identified alternate for HVAC installation is no longer required and shall be removed from the bid."
+   ],
+   "Addendum 2": [
+    "Revised Bid Form: Included in this addendum is a copy of the revised bid form with a \ufb01eld for acknowledgement of receipt of this Addendum.",
+    "Failure of a listed subcontractor to be registered shall be grounds under Public Contract Code section 4107 for the Contractor, with the Owner's consent, to substitute a registered subcontractor for the unregistered subc"
+   ]
+  }
+ },
+ "c8-acoe-elec": {
+  "title": "Tyrrell upgrades electrical, RFB 09-24/25: notice, instructions, addenda 1 and 2",
+  "source": "Alameda County Office of Education, CA",
+  "checks": [
+   [
+    "1 detects the revision",
+    "2 amendment(s) recognised",
+    true,
+    "[['The notice ConstructBid has', 'Notice', '', False, 0], ['RFB 09-24_25 ACOE - Tyrrell Project Upgrades - Electrical.pdf', 'Solicitation', '', False, 0], ['RFB _09-2425 Tyrell Electrical ADDENDUM 1.pdf', 'Addendum 1', '2025-05-01', True, 5], ['RFB _09-2425 Tyrell Electrical ADDENDUM 2 5.8.2025.pdf', 'Addendum 2', '2025-05-08', True, 2]]"
+   ],
+   [
+    "2 shows what changed",
+    "units go on the ground, not the roof",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "the alternate is removed",
+    true,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "bid bond form added",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "damages of $500 a day added",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "finish by June 6, 2025",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "non-collusion affidavit added",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "subcontractor list added",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "revised bid form",
+    true,
+    ""
+   ],
+   [
+    "3 keeps the contractor's work",
+    "every typed section unchanged",
+    false,
+    ""
+   ],
+   [
+    "4 reopens the readiness review",
+    "the amendment has to be read",
+    true,
+    "[\"Offer due: the buyer's documents give different answers. Notice says Tue, May 13, 2025 at 12:00 p.m. Pacific. Solicitation says Tue, May 13, 2025 at 12:00 p.m., time zone not stated. Addendum 1 says Thu, May 1, 2025 at 2:00 p.m., time zone not stated. Addendum 1 says Tue, May 13, 2025 at 12:00 p.m., time zone not stated. Say which one controls.\", \"Site visit: the buyer's documents give different"
+   ],
+   [
+    "4 reopens the readiness review",
+    "final files locked",
+    true,
+    ""
+   ],
+   [
+    "5 asks when it isn't clear which controls",
+    "validity: 120 or 90",
+    false,
+    "[]"
+   ],
+   [
+    "5 asks when it isn't clear which controls",
+    "nothing chosen for the contractor",
+    true,
+    ""
+   ],
+   [
+    "6 keeps old information out of the final",
+    "a 90 day answer is caught after 120 is chosen",
+    false,
+    "the point was never raised"
+   ],
+   [
+    "6 keeps old information out of the final",
+    "the old June 13 finish date is put beside the new June 6 one",
+    false,
+    "[\"Offer due: the buyer's documents give different answers. Notice says Tue, May 13, 2025 at 12:00 p.m. Pacific. Solicitati\", \"Site visit: the buyer's documents give different answers. Notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not sta\", \"Questions due: the buyer's documents give different answers. Notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern. Solicit\"]"
+   ]
+  ],
+  "saved": 422,
+  "ready_before": [
+   "Bid due: the notice says Tue, May 13, 2025 at 12:00 p.m. Pacific, but \u201cRFB 09-24_25 ACOE - Tyrrell Project Upgrades - Electrical.pdf\u201d says Mon, Apr 28, 2025 at 11:00 a.m. Central (page 2). Say which is right in the opportunity's Documents section.",
+   "Site visit: the notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated, but \u201cRFB 09-24_25 ACOE - Tyrrell Project Upgrades - Electrical.pdf\u201d says Wed, Apr 23, 2025 at 1:00 p.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Site visit: the notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated, but \u201cRFB 09-24_25 ACOE - Tyrrell Project Upgrades - Electrical.pdf\u201d says Thu, May 1, 2025 at 2:00 p.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Questions due: the notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern, but \u201cRFB 09-24_25 ACOE - Tyrrell Project Upgrades - Electrical.pdf\u201d says Mon, Apr 28, 2025 at 11:00 a.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Questions due: the notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern, but \u201cRFB 09-24_25 ACOE - Tyrrell Project Upgrades - Electrical.pdf\u201d says Thu, May 1, 2025 at 2:00 p.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Bid due: the notice says Tue, May 13, 2025 at 12:00 p.m. Pacific, but \u201cRFB 09-24_25 ACOE - Tyrrell Project Upgrades - Electrical.pdf\u201d says Wed, Apr 23, 2025 at 1:00 p.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Site visit: the notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated, but \u201cRFB 09-24_25 ACOE - Tyrrell Project Upgrades - Electrical.pdf\u201d says Mon, Apr 28, 2025 at 11:00 a.m., time zone not stated (page 3). Say which is right in the opportunity's Documents section."
+  ],
+  "docs": [
+   [
+    "The notice ConstructBid has",
+    "Notice",
+    "",
+    false,
+    0
+   ],
+   [
+    "RFB 09-24_25 ACOE - Tyrrell Project Upgrades - Electrical.pdf",
+    "Solicitation",
+    "",
+    false,
+    0
+   ],
+   [
+    "RFB _09-2425 Tyrell Electrical ADDENDUM 1.pdf",
+    "Addendum 1",
+    "2025-05-01",
+    true,
+    5
+   ],
+   [
+    "RFB _09-2425 Tyrell Electrical ADDENDUM 2 5.8.2025.pdf",
+    "Addendum 2",
+    "2025-05-08",
+    true,
+    2
+   ]
+  ],
+  "topics": [
+   [
+    "Offer due",
+    [
+     [
+      "Notice",
+      "Tue, May 13, 2025 at 12:00 p.m. Pacific"
+     ],
+     [
+      "Solicitation",
+      "Tue, May 13, 2025 at 12:00 p.m., time zone not stated"
+     ],
+     [
+      "Addendum 1",
+      "Thu, May 1, 2025 at 2:00 p.m., time zone not stated"
+     ],
+     [
+      "Addendum 1",
+      "Tue, May 13, 2025 at 12:00 p.m., time zone not stated"
+     ]
+    ]
+   ],
+   [
+    "Site visit",
+    [
+     [
+      "Notice",
+      "Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated"
+     ],
+     [
+      "Solicitation",
+      "Wed, Apr 23, 2025 at 1:00 p.m., time zone not stated"
+     ]
+    ]
+   ],
+   [
+    "Questions due",
+    [
+     [
+      "Notice",
+      "Wed, Feb 17, 2027 at 2:00 p.m. Eastern"
+     ],
+     [
+      "Solicitation",
+      "Mon, Apr 28, 2025 at 11:00 a.m., time zone not stated"
+     ]
+    ]
+   ]
+  ],
+  "changes": {
+   "Addendum 1": [
+    "1 Project: Tyrrell Electrical Scope: Electrical to support HVAC units, new lighting in hall and restroom and add Eight - 20 amp circuits in room 20 Date: May 1, 2025 The following clarifications and revisions are hereby ",
+    "Revised Bid Form: Included in this addendum is a copy of the revised bid form with a field for acknowledgement of receipt of this Addendum.",
+    "The previously identified alternate for electrical installation is no longer required and shall be removed from the bid.",
+    "Surety, for value received, hereby stipulates and agrees that no change, extension of time, alteration or addition to the terms of the Contract or the call for bids, or to the work to be performed",
+    "thereunder, or the specifications accompanying the same, shall in any way affect its obligation under this bond, and it does hereby waive notice of any such change, extension of time, alteration or addition to the terms "
+   ],
+   "Addendum 2": [
+    "Revised Bid Form: Included in this addendum is a copy of the revised bid form with a \ufb01eld for acknowledgement of receipt of this Addendum.",
+    "Failure of a listed subcontractor to be registered shall be grounds under Public Contract Code section 4107 for the Contractor, with the Owner's consent, to substitute a registered subcontractor for the unregistered subc"
+   ]
+  }
+ },
+ "c8-acoe-paint": {
+  "title": "Tyrrell upgrades painting, RFB 07-24/25: notice, instructions, addenda 1 and 2",
+  "source": "Alameda County Office of Education, CA",
+  "checks": [
+   [
+    "1 detects the revision",
+    "2 amendment(s) recognised",
+    true,
+    "[['The notice ConstructBid has', 'Notice', '', False, 0], ['RFB 07-24_25 ACOE - Tyrrell Project Upgrades - Painting.pdf', 'Solicitation', '', False, 0], ['RFB _07-2425 Tyrell Painting ADDENDUM 1.pdf', 'Addendum 1', '2025-05-01', True, 4], ['RFB _07-2425 Tyrell Painting ADDENDUM 2 5.8.2025.pdf', 'Addendum 2', '2025-05-08', True, 2]]"
+   ],
+   [
+    "2 shows what changed",
+    "casework doors not painted",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "restroom skylight wells painted",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "hallway skylight wells not painted",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "bid bond form added",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "damages of $500 a day added",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "non-collusion affidavit added",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "revised bid form",
+    true,
+    ""
+   ],
+   [
+    "3 keeps the contractor's work",
+    "every typed section unchanged",
+    false,
+    ""
+   ],
+   [
+    "4 reopens the readiness review",
+    "the amendment has to be read",
+    true,
+    "[\"Offer due: the buyer's documents give different answers. Notice says Tue, May 13, 2025 at 12:00 p.m. Pacific. Solicitation says Tue, May 13, 2025 at 12:00 p.m., time zone not stated. Addendum 1 says Thu, May 1, 2025 at 2:00 p.m., time zone not stated. Addendum 1 says Tue, May 13, 2025 at 12:00 p.m., time zone not stated. Say which one controls.\", \"Site visit: the buyer's documents give different"
+   ],
+   [
+    "4 reopens the readiness review",
+    "final files locked",
+    true,
+    ""
+   ],
+   [
+    "5 asks when it isn't clear which controls",
+    "validity: 120 or 90",
+    false,
+    "[]"
+   ],
+   [
+    "5 asks when it isn't clear which controls",
+    "nothing chosen for the contractor",
+    true,
+    ""
+   ],
+   [
+    "6 keeps old information out of the final",
+    "a 90 day answer is caught after 120 is chosen",
+    false,
+    "the point was never raised"
+   ],
+   [
+    "6 keeps old information out of the final",
+    "the old June 13 finish date is put beside the new June 6 one",
+    false,
+    "[\"Offer due: the buyer's documents give different answers. Notice says Tue, May 13, 2025 at 12:00 p.m. Pacific. Solicitati\", \"Site visit: the buyer's documents give different answers. Notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not sta\", \"Questions due: the buyer's documents give different answers. Notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern. Solicit\"]"
+   ]
+  ],
+  "saved": 422,
+  "ready_before": [
+   "Bid due: the notice says Tue, May 13, 2025 at 12:00 p.m. Pacific, but \u201cRFB 07-24_25 ACOE - Tyrrell Project Upgrades - Painting.pdf\u201d says Mon, Apr 28, 2025 at 11:00 a.m. Central (page 2). Say which is right in the opportunity's Documents section.",
+   "Site visit: the notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated, but \u201cRFB 07-24_25 ACOE - Tyrrell Project Upgrades - Painting.pdf\u201d says Wed, Apr 23, 2025 at 11:00 a.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Site visit: the notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated, but \u201cRFB 07-24_25 ACOE - Tyrrell Project Upgrades - Painting.pdf\u201d says Thu, May 1, 2025 at 2:00 p.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Questions due: the notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern, but \u201cRFB 07-24_25 ACOE - Tyrrell Project Upgrades - Painting.pdf\u201d says Mon, Apr 28, 2025 at 11:00 a.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Questions due: the notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern, but \u201cRFB 07-24_25 ACOE - Tyrrell Project Upgrades - Painting.pdf\u201d says Thu, May 1, 2025 at 2:00 p.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Bid due: the notice says Tue, May 13, 2025 at 12:00 p.m. Pacific, but \u201cRFB 07-24_25 ACOE - Tyrrell Project Upgrades - Painting.pdf\u201d says Wed, Apr 23, 2025 at 11:00 a.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.",
+   "Site visit: the notice says Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated, but \u201cRFB 07-24_25 ACOE - Tyrrell Project Upgrades - Painting.pdf\u201d says Mon, Apr 28, 2025 at 11:00 a.m., time zone not stated (page 3). Say which is right in the opportunity's Documents section."
+  ],
+  "docs": [
+   [
+    "The notice ConstructBid has",
+    "Notice",
+    "",
+    false,
+    0
+   ],
+   [
+    "RFB 07-24_25 ACOE - Tyrrell Project Upgrades - Painting.pdf",
+    "Solicitation",
+    "",
+    false,
+    0
+   ],
+   [
+    "RFB _07-2425 Tyrell Painting ADDENDUM 1.pdf",
+    "Addendum 1",
+    "2025-05-01",
+    true,
+    4
+   ],
+   [
+    "RFB _07-2425 Tyrell Painting ADDENDUM 2 5.8.2025.pdf",
+    "Addendum 2",
+    "2025-05-08",
+    true,
+    2
+   ]
+  ],
+  "topics": [
+   [
+    "Offer due",
+    [
+     [
+      "Notice",
+      "Tue, May 13, 2025 at 12:00 p.m. Pacific"
+     ],
+     [
+      "Solicitation",
+      "Tue, May 13, 2025 at 12:00 p.m., time zone not stated"
+     ],
+     [
+      "Addendum 1",
+      "Thu, May 1, 2025 at 2:00 p.m., time zone not stated"
+     ],
+     [
+      "Addendum 1",
+      "Tue, May 13, 2025 at 12:00 p.m., time zone not stated"
+     ]
+    ]
+   ],
+   [
+    "Site visit",
+    [
+     [
+      "Notice",
+      "Wed, Feb 10, 2027 at 10:00 a.m., time zone not stated"
+     ],
+     [
+      "Solicitation",
+      "Wed, Apr 23, 2025 at 11:00 a.m., time zone not stated"
+     ]
+    ]
+   ],
+   [
+    "Questions due",
+    [
+     [
+      "Notice",
+      "Wed, Feb 17, 2027 at 2:00 p.m. Eastern"
+     ],
+     [
+      "Solicitation",
+      "Mon, Apr 28, 2025 at 11:00 a.m., time zone not stated"
+     ]
+    ]
+   ]
+  ],
+  "changes": {
+   "Addendum 1": [
+    "Revised Bid Form: Included in this addendum is a copy of the revised bid form with a field for acknowledgement of receipt of this Addendum.",
+    "\u25cb Product: Pro-Mar 200 \u25cb Sheen: Semi-Gloss \u25cb Color: TBD \u25cf Doors and Trim: \u25cb Product: Solo Interior \u25cb Sheen: Semi-Gloss \u25cb Color: TBD \u25cf Restrooms: \u25cb Product: Pro-Mar 200 \u25cb Sheen: Semi-Gloss \u25cb Color: Aesthetic White Please ",
+    "Surety, for value received, hereby stipulates and agrees that no change, extension of time, alteration or addition to the terms of the Contract or the call for bids, or to the work to be performed",
+    "thereunder, or the specifications accompanying the same, shall in any way affect its obligation under this bond, and it does hereby waive notice of any such change, extension of time, alteration or addition to the terms "
+   ],
+   "Addendum 2": [
+    "Revised Bid Form: Included in this addendum is a copy of the revised bid form with a \ufb01eld for acknowledgement of receipt of this Addendum.",
+    "Failure of a listed subcontractor to be registered shall be grounds under Public Contract Code section 4107 for the Contractor, with the Owner's consent, to substitute a registered subcontractor for the unregistered subc"
+   ]
+  }
+ },
+ "c8-acoe-do1": {
+  "title": "District office first floor, RFB 01-25/26: notice, project manual, addenda 1 and 2",
+  "source": "Alameda County Office of Education, CA",
+  "checks": [
+   [
+    "1 detects the revision",
+    "2 amendment(s) recognised",
+    true,
+    "[['The notice ConstructBid has', 'Notice', '', False, 0], ['To EBNews- 1st Floor - NOTICE TO BIDDERS - Final (1).pdf', 'Specification', '', False, 0], ['ACOE 1st FL TI_Addendum No.1.pdf', 'Addendum 1', '2025-07-18', True, 60], ['ACOE 1st FL TI_Addendum No.2.pdf', 'Addendum 2', '2025-07-24', True, 3]]"
+   ],
+   [
+    "2 shows what changed",
+    "operable partition track changed",
+    true,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "vinyl wall covering section added",
+    true,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "sheets replaced",
+    true,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "lock finish changed",
+    false,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "list all subcontractors with the bid",
+    true,
+    ""
+   ],
+   [
+    "2 shows what changed",
+    "extinguisher now wall mounted",
+    true,
+    ""
+   ],
+   [
+    "3 keeps the contractor's work",
+    "every typed section unchanged",
+    false,
+    ""
+   ],
+   [
+    "4 reopens the readiness review",
+    "the amendment has to be read",
+    true,
+    "[\"Font size: the buyer's documents give different answers. Notice says 12-point. Addendum 1 says 1-point. Say which one controls.\", \"Questions due: the notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern, but \u201cTo EBNews- 1st Floor - NOTICE TO BIDDERS - Final (1).pdf\u201d says Mon, Jul 21, 2025 at 11:00 a.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section.\", \"Yo"
+   ],
+   [
+    "4 reopens the readiness review",
+    "final files locked",
+    true,
+    ""
+   ],
+   [
+    "5 asks when it isn't clear which controls",
+    "nothing chosen for the contractor",
+    true,
+    ""
+   ]
+  ],
+  "saved": 422,
+  "ready_before": [
+   "Questions due: the notice says Wed, Feb 17, 2027 at 2:00 p.m. Eastern, but \u201cTo EBNews- 1st Floor - NOTICE TO BIDDERS - Final (1).pdf\u201d says Mon, Jul 21, 2025 at 11:00 a.m., time zone not stated (page 2). Say which is right in the opportunity's Documents section."
+  ],
+  "docs": [
+   [
+    "The notice ConstructBid has",
+    "Notice",
+    "",
+    false,
+    0
+   ],
+   [
+    "To EBNews- 1st Floor - NOTICE TO BIDDERS - Final (1).pdf",
+    "Specification",
+    "",
+    false,
+    0
+   ],
+   [
+    "ACOE 1st FL TI_Addendum No.1.pdf",
+    "Addendum 1",
+    "2025-07-18",
+    true,
+    60
+   ],
+   [
+    "ACOE 1st FL TI_Addendum No.2.pdf",
+    "Addendum 2",
+    "2025-07-24",
+    true,
+    3
+   ]
+  ],
+  "topics": [
+   [
+    "Font size",
+    [
+     [
+      "Notice",
+      "12-point"
+     ],
+     [
+      "Addendum 1",
+      "1-point"
+     ]
+    ]
+   ]
+  ],
+  "changes": {
+   "Addendum 1": [
+    "PROJECT MANUAL: 01\u2013 01: PROJECT MANUAL, SPECIFICATION SECTION 102238 \u2013 OPERABLE PANEL PARTITION, revise as follows: 2.3 OPERABLE PANEL PARTITION F.",
+    "No.17 track system 01 \u2013 02: PROJECT MANUAL, SPECIFICATION SECTION 000110 \u2013 TABLE OF CONTENTS, revise as follows: A.",
+    "Add section \u201c097216 RIGID SHEET VINYL WALL COVERING\u201d to Division 09 Finishes 01 \u2013 03: PROJECT MANUAL, SPECIFICATION SECTION 097216 \u2013 RIGID SHEET VINYL WALL COVERING, revise as follows: A.",
+    "Add section \u201c097216 RIGID SHEET VINYL WALL COVERING\u201d to Project Manual",
+    "J:\\133\\13333- ACOE - First Floor Improvements\\D-Bidding & CA\\Bidding\\Addenda DRAWINGS: 01 \u2013 04: DRAWINGS, SHEET A210 \u2013 ENLARGED FLOOR PLANS \u2013 DEMO AND PROP FIRST FLOOR, remove and replace sheet in its entirety.",
+    "Added keynote #2.58 to 7/A220.",
+    "Added Keynote #26.31 to 10/A220.",
+    "Added Room Capacity (RC-1) in conference room 101 and 102.",
+    "Added window \u2018B' between Open Office 105 and Open Office 106 E.",
+    "Added fire rated detail callout to the Wall Legend.",
+    "Added General Note \u2018K' & \u2018L'.",
+    "01 \u2013 05: DRAWINGS, SHEET A220 \u2013 ENLARGED FLOOR PLANS \u2013 DEMO AND PROP FIRST FLOOR, remove and replace sheet in its entirety.",
+    "Added keynote #2.51 to 7/A221.",
+    "01 \u2013 06: DRAWINGS, SHEET A620 \u2013 ENLARGED REFLECTED CEILING PLANS - DEMO AND PROP FIRST FLOOR, revise as follows: A.",
+    "In legend revise new suspended acoustical panel ceiling note to add \u201cPROVIDE ACOUSTICAL INSULATION AT PARTITION WALLS PER DETAIL 18/A800.\u201d 01 \u2013 07: DRAWINGS, SHEET A700 \u2013 SCHEDULES, remove and replace sheet in its entire",
+    "Added \u201cGlass Rating\u201d in Door Schedule.",
+    "Added Remark \u2018B' in Door Schedule.",
+    "Added window \u2018B' to Window schedule.",
+    "Added (E) Corridor 101 to Finish schedule E.",
+    "Added typical interior elevation for mounting height.",
+    "Added Diagrammatic Section for reference only.",
+    "01 \u2013 08: DRAWINGS, SHEET A800 \u2013 ARCHITECTURAL DETAILS, remove and replace sheet in its entirety.",
+    "Revised detail 18/A800 B.",
+    "Revised detail 28/A800 C.",
+    "Revised note on detail 12/A800 D.",
+    "Added detail 11/A800 \u2013 \u201cWall Rated Assembly (1-hr)\u201d 01\u2013 09: DRAWINGS, SHEET A801 \u2013 ARCHITECTURAL DETAILS, remove and replace sheet in its entirety.",
+    "Revised detail 26/A801 from recessed fire extinguisher to wall mount fire extinguisher.",
+    "01\u2013 10: DRAWINGS, SHEET A800 \u2013 ARCHITECTURAL DETAILS, remove and replace sheet in its entirety.",
+    "Added Maximum capacity of persons for each sign on detail 5/A802 MECHANICAL 01 \u2013 11: DRAWINGS, SHEET M001 \u2013 MECHANICAL SCHEDULES, LEGENDS, DETAILS AND NOTES, remove and replace sheet in its entirety.",
+    "Removed and replaced detail box #2.",
+    "01 \u2013 12: DRAWINGS, SHEET M220 \u2013 ENLARGED MECHANICAL FLOOR PLANS, remove and replace sheet in its entirety.",
+    "Revised Keynote #12.",
+    "Revised Keynote # 14.",
+    "Revised Keynote #15.",
+    "Revised new return air ductwork in detail box #2.",
+    "Revised new supply air ductwork in detail box #2.",
+    "Revised thermostat locations in detail box #2.",
+    "Added General Notes to sheet.",
+    "01 \u2013 13: DRAWINGS, SHEET M221 \u2013 ENLARGED MECHANICAL FLOOR PLANS, remove and replace sheet in its entirety.",
+    "Revised Keynote # 9.",
+    "Revised thermostat location in detail box #2.",
+    "ELECTRICAL 01 \u2013 14: DRAWINGS, SHEET E200 \u2013 OVERALL ELECTRICAL PLAN \u2013 FIRST FLOOR, remove and replace sheet in its entirety.",
+    "Removed redundant enlarged plan for the IDF Room West.",
+    "Added demolition notes.",
+    "01 \u2013 15: DRAWINGS, SHEET E200 \u2013 OVERALL ELECTRICAL PLAN \u2013 FIRST FLOOR, remove and replace sheet in its entirety.",
+    "Added reference callout tags for 1/E210 and 2/E210.",
+    "J:\\133\\13333- ACOE - First Floor Improvements\\D-Bidding & CA\\Bidding\\Addenda 01 \u2013 16: DRAWINGS, SHEET E210 \u2013 POWER PLANS \u2013 FIRST FLOOR, remove and replace sheet in its entirety.",
+    "Removed reference to the existing to be relocated room scheduler that does not currently exist.",
+    "Revised and added notes for the room schedulers for further clarification of scope intent.",
+    "Revised numbering for unchanged notes accordingly.",
+    "01 \u2013 17: DRAWINGS, SHEET E211 \u2013 ENLARGED POWER AND LIGHTING PLANS \u2013 FIRST FLOOR, remove and replace sheet in its entirety.",
+    "01 \u2013 18: DRAWINGS, SHEET E310 \u2013 LIGHTING PLANS \u2013 FIRST FLOOR, remove and replace sheet in its entirety.",
+    "01 \u2013 19: DRAWINGS, SHEET E410 \u2013 SIGNAL PLANS \u2013 FIRST FLOOR, remove and replace sheet in its entirety.",
+    "Revised and added notes for North wall TV AV connections to include HDMI Fiber cables and clarify intent.",
+    "01 \u2013 20: DRAWINGS, SHEET E411 \u2013 SIGNAL AND FIRE ALARM FLOOR PLANS \u2013 FIRST FLOOR, remove and replace sheet in its entirety.",
+    "01 \u2013 21: DRAWINGS, SHEET E510 \u2013 FIRE ALARM PLANS \u2013 FIRST FLOOR, remove and replace sheet in its entirety.",
+    "01 \u2013 22: DRAWINGS, SHEET E600 \u2013 ELECTRICAL DETAILS, remove and replace sheet in its entirety.",
+    "Added AV wiring diagram for reference and clarification of intent.",
+    "Replaced the light fixture mounting detail for T-bar ceiling applications.",
+    "Removed non-applicable or unnecessary details associated with the project scope."
+   ],
+   "Addendum 2": [
+    "RFI Questions: 02\u2013 01: \u201cAre we required to list all subcontractors at the time of bid submission, or may we add additional subcontractors after the project has been awarded?\u201d Owner response: Yes, list all subcontractors ",
+    "02 \u2013 05: \u201cHow the HVAC system is design to make the base bid complete, the ceiling in the alt area will have to be removed so the HVAC system can be complete.",
+    "PROJECT MANUAL: 02 \u2013 07: PROJECT MANUAL \u2013 SECTION 087100 DOOR HARDWARE, revise as follows: 2.4 LOCK CYLINDERS B."
+   ]
+  }
+ }
+}

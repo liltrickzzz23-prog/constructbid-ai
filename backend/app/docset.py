@@ -8,7 +8,7 @@ from app import attach as AT, events as E
 
 PART = {"bid_deadline": ("Offer due", ["package"]), "site_visit": ("Site visit", ["understanding"]), "questions": ("Questions due", []), "pop": ("Time to finish the work", ["schedule"]), "page_limit": ("Page limit", ["technical"]),
         "bid_bond": ("Bid guarantee", ["package"]), "font": ("Font size", ["technical"]), "validity": ("How long the offer stays valid", ["cover"]), "projects": ("Past projects asked for", ["past_performance"]),
-        "warranty": ("Warranty", ["technical"]), "damages": ("Late-completion charge", ["schedule", "pricing"]), "offer_to": ("Where offers go", ["package"])}
+        "warranty": ("Warranty", ["technical"]), "finish_by": ("Finish date", ["schedule"]), "damages": ("Late-completion charge", ["schedule", "pricing"]), "offer_to": ("Where offers go", ["package"])}
 UNIT = {k: u for k, _, _, u in AT.FACTS}
 CHANGE = re.compile(r"\b(?:is|are|has been|have been|shall be)?\s*(?:hereby )?(?:extended|changed|revised|deleted|removed|replaced|added|amended|modified|superseded|rescinded)\b|\b(?:delete|replace|add|change|revise|remove|omit|insert|substitute)\b[^.]{3,}|\bin lieu of\b|\bnow reads?\b|\bshall now\b|\bno longer\b", re.I)
 AREA = [("schedule", r"\b(?:calendar )?days\b|period of performance|completion|notice to proceed|schedule"), ("pricing", r"\bprice|\bCLIN|bid (?:form|schedule|item)|alternate|allowance|unit cost"), ("package", r"\bform\b|SF[- ]?\d+|bond|submi(?:t|ssion)|due date|bid (?:opening|date)|deadline|envelope|email"),
@@ -43,10 +43,13 @@ def _facts(pages, state, bad):
     for p in pages or []:
         t = p.get("text") or ""
         if p.get("n") in bad: continue
-        for e in E.from_text(t, state, offers=True):
+        for e in (AT.dates({"pages": [p]}, {"pop_state": state}) if p.get("n") is not None else E.from_text(t, state, offers=True)):
             if e["kind"] in ("bid_deadline", "site_visit", "questions") and not e.get("cancelled"): put(e["kind"], date.fromisoformat(e["date"]).strftime("%a, %b %-d, %Y") + (f" at {e['when']}" if e.get("when") else ""), p.get("n"), e.get("quote"))
         for k, vals in AT._facts(t).items():
             for v, q in vals.items(): put(k, f"{v}{UNIT.get(k, '')}", p.get("n"), q)
+        for m in re.finditer(r"\b(?:(?:substantial |final )?completion(?: date)?|complet\w+ (?:by|before|no later than))\b[^.]{0,70}?(" + E.DPAT + ")", " ".join(t.split()), re.I):
+            d = E.p_date(m.group(1))
+            if d and not re.search(r"\b(?:start|begin|within|award|questions?|bid|phase|rooms?|walk|visit)\b", m.group(0), re.I): put("finish_by", d.strftime("%a, %b %-d, %Y"), p.get("n"), m.group(0))
         for m in re.finditer(r"[^.\n]*\b(\d{1,2})[- ]?year[^.\n]{0,40}warrant[^.\n]*", t, re.I): put("warranty", f"{int(m.group(1))} years", p.get("n"), m.group(0))
         for m in re.finditer(r"[^.\n]*liquidated damages[^.\n]{0,160}?\$\s?([\d,]+(?:\.\d\d)?)[^.\n]*|[^.\n]*\$\s?([\d,]+(?:\.\d\d)?)[^.\n]{0,60}(?:per|each) (?:calendar )?day[^.\n]*liquidated[^.\n]*", t, re.I): put("damages", "$" + (m.group(1) or m.group(2)).rstrip(",") + " a day", p.get("n"), m.group(0))
         for m in re.finditer(r"[^.\n]*\b(?:submit|deliver|email|send)\w*\b[^.\n]{0,90}?\b([\w.+-]+@[\w-]+(?:\.[\w-]+)+)[^\n]{0,60}", t, re.I):
@@ -54,15 +57,22 @@ def _facts(pages, state, bad):
     return out
 
 
+# In the addendum itself (not its attached forms and drawings) a sentence that puts something on the bidder is part of what it changes, even with no "revised" in it
+ADDS = re.compile(r"\b(?:shall|must|will pay|agree that|can ?not be|(?:is|are) (?:not )?to be|(?:is|are|will be) (?:not )?required|included (?:in|with) this (?:addendum|amendment))\b|\$\s?\d", re.I)
+OURS = re.compile(r"\b(?:scope clarifications?|addend\w+|amendments?|clarif\w+|revis\w+|changes?)\b", re.I)
+FORM_PAGE = re.compile(r"KNOW ALL (?:PERSONS|MEN)|To Be Executed By|_{8,}[\s\S]*_{8,}[\s\S]*_{8,}|NOTICE OF EXEMPTION|CERTIFICATION\b", re.I)
+
+
 def statements(pages, bad=()):
     """What an amendment says it changes, sentence by sentence, with the part of a proposal it may touch."""
     from app import propgen as G
-    out, seen = [], set()
+    out, seen = [], set(); own = True
     for p in pages or []:
         t = re.sub(r"(?<![.:;|])\n(?=[a-z(])", " ", p.get("text") or "")
+        if FORM_PAGE.search(t) or (len(out) and p.get("n") and p["n"] > 3 and not OURS.search(t[:400])): own = False
         for s in G._sentences(t):
             s = " ".join(s.split())
-            if not 20 <= len(s) <= 600 or not CHANGE.search(s) or re.search(r"except as (?:provided|noted) (?:herein|above)|remain unchanged|all other terms|if by virtue of this amendment|must acknowledge receipt|may be (?:changed|modified)|hour and date specified", s, re.I): continue
+            if not 20 <= len(s) <= 600 or not (CHANGE.search(s) or own and ADDS.search(s)) or re.search(r"except as (?:provided|noted) (?:herein|above)|remain unchanged|all other terms|if by virtue of this amendment|must acknowledge receipt|may be (?:changed|modified)|hour and date specified", s, re.I): continue
             k = AT._norm(s)[:120]
             if k in seen: continue
             seen.add(k); out.append({"page": p.get("n"), "quote": s[:500], "part": next((a for a, pat in AREA if re.search(pat, s, re.I)), "")})
@@ -104,4 +114,4 @@ def compare(docs, notice="", o=None, decided=None):
 
 def controls(cmp):
     """{topic: chosen value}: what the contractor said controls, for checking the proposal against."""
-    return {t["topic"]: {"value": t["decided"]["value"], "label": next((s["label"] for s in t["says"] if s["doc"] == t["decided"]["doc"]), "")} for t in cmp["topics"] if t["decided"]}
+    return {t["topic"]: {"value": t["decided"]["value"], "label": next((s["label"] for s in t["says"] if s["doc"] == t["decided"]["doc"]), ""), "others": sorted({s["value"] for s in t["says"]} - {t["decided"]["value"]})} for t in cmp["topics"] if t["decided"]}

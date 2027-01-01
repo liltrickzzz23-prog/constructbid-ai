@@ -383,6 +383,16 @@ def review(prop, req, cd, notice="", rows=(), pps=(), sheets=()):
         d_ = _dt.strptime(m.group(0), "%b %d, %Y").date().isoformat() if m else ""
         if d_ and d_ != due: add("confirm", "ctldue", (d_, due), f"{C['bid_deadline']['label']} says offers are due {C['bid_deadline']['value']}, and you said it controls. " + (f"SAM.gov\u2019s response date in ConstructBid is still {_dl(due)}. It changes when SAM.gov does, and until then your reminders use the earlier record. Check the notice on SAM.gov." if prop.get("_sam") else f"ConstructBid still shows {_dl(due)}. Change the date on the opportunity so your reminders follow it."), (C["bid_deadline"]["label"], C["bid_deadline"]["value"]), ("Deadline shown", due), {"tab": "req", "opp_docs": True})
 
+    # a date the contractor has said no longer controls, still in the text or an answer
+    from app import events as _E
+    for t_ in ("bid_deadline", "site_visit", "finish_by", "questions"):
+        if t_ not in C: continue
+        iso = lambda v: (_E.p_date((re.search(_E.DPAT, v, re.I) or re.match("", "")).group(0)) if re.search(_E.DPAT, v, re.I) else None)
+        old = {iso(v) for v in C[t_].get("others") or []} - {None, iso(C[t_]["value"])}
+        for where, words_, go_ in [(title[k], " ".join(S[k]), work(k)) for k in S if base[k] not in ("compliance", "acknowledgments", "documents")] + [("Your answers", v, work("technical", k)) for k, v in A.items()]:
+            for m in re.finditer(_E.DPAT, words_, re.I):
+                if _E.p_date(m.group(0)) in old: add("contradiction", "ctlold", (t_, where, m.group(0)), f"{where} still says {m.group(0)}. {C[t_]['label']} changed that date to {C[t_]['value']}, and you said it controls.", (where, words_[max(0, m.start() - 90):m.end() + 40]), (C[t_]["label"], C[t_]["value"]), go_)
+
     # ---- 14c. the contractor's words against the solicitation's requirements and the contractor's own answers
     from app import against as AG
     AG.check(add, work, S, base, own, title, notice, A, cd, L, pps, nn, covers, PRICE_GO)

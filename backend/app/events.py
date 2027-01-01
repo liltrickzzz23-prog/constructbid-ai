@@ -25,7 +25,7 @@ ONE_ZONE = {**{s: "America/New_York" for s in "CT DC DE GA MA MD ME NC NH NJ NY 
 ZPAT = r"(?:" + "|".join(p for p, _ in ZWORDS) + r"|local(?: standard| prevailing)? time)"
 TPAT = r"(?:\d{1,2}(?::\d{2})?\s*(?:a\.?\s?m\.?|p\.?\s?m\.?)(?![a-z])|(?:[01]?\d|2[0-3]):[0-5]\d|(?:[01]\d|2[0-3])[0-5]\d\s*(?:hours|hrs\.?|h\b)|12:?0?0? noon|\bnoon\b|\bmidnight\b)"
 MON = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?"
-DPAT = r"(?:\d{1,2}/\d{1,2}/\d{2,4}|\d{4}-\d{2}-\d{2}|" + MON + r"\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+" + MON + r",?\s+\d{4})"
+DPAT = r"(?:\d{1,2}/\d{1,2}/\d{2,4}|\d{4}-\d{2}-\d{2}|" + MON + r",?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+" + MON + r",?\s+\d{4})"
 
 
 def p_date(s):
@@ -128,7 +128,7 @@ SUBJ = [("pre_bid", r"pre-?\s?(?:bid|proposal|quote)\s+(?:conference|meeting|wal
         ("amendment_ack", r"acknowledg\w*[^.]{0,40}amendments?|amendments?[^.]{0,40}acknowledg\w*"),
         ("submittal", r"\bbid samples?\b|past performance questionnaires?|\bPPQs?\b")]
 CUE = r"\b(?:due|by|no later than|NLT|not later than|deadline|before|until|on|at|scheduled|held|conducted|must|shall|will|close[sd]?|until|submitted|received|is|:)\b|:"
-SENT = re.compile(r"(?<=[a-z0-9)\]][.!?;])\s+(?=[A-Z0-9(])|\n+")
+SENT = re.compile(r"(?<=[a-z0-9)\]][.!?;])\s+(?=[A-Z0-9(])|(?<=\b[AP]M[.;])\s+(?=[A-Z])|(?<=\b[AP]M \.)\s+(?=[A-Z])|\n+")
 ABB = re.compile(r"\b(?:[ap]\.m|no|sept|jan|feb|mar|apr|aug|oct|nov|dec|st|ft|approx|u\.s)\.$", re.I)
 
 

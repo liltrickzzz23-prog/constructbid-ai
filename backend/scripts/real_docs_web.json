@@ -1302,7 +1302,8 @@
    "https://drive.google.com/uc?export=download&id=1zTtjsHnd3BoVKdYIkPTKMW9YRzBtYgmO",
    "https://drive.google.com/uc?export=download&id=1E3hd7hJlMqOGDhinUHVgyQ6LsdJkFQ39"
   ],
-  "use": "amendment packages"
+  "use": "amendment packages",
+  "collected": "2027-01-01"
  },
  {
   "source": "agency website, public Google Drive links on its bid page",
@@ -1316,6 +1317,7 @@
    "https://drive.google.com/uc?export=download&id=1XxooH0JJTmY4L86zymLPj7f1umiht3Oz",
    "https://drive.google.com/uc?export=download&id=1h1WWIxaN84bwCJiQi8fTELZQXb8E6LrU"
   ],
-  "use": "amendment packages"
+  "use": "amendment packages",
+  "collected": "2027-01-01"
  }
 ]
