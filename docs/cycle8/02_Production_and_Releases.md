@@ -3,7 +3,28 @@ title: "Production, releases and scheduled tasks"
 subtitle: "ConstructBid AI, January 1, 2027. All times Eastern."
 ---
 
-# Where production stands
+# Update, January 2: package A is live
+
+**Released January 2 at 12:39 PM,** after the 72-hour check passed. Production now runs `17067fb`.
+
+| Check, made January 2 between 12:30 and 12:43 PM | Result |
+|---|---|
+| Freeze fix, 72 hours | Passed. Four daily imports, no server errors, no restarts |
+| January 2 import | Finished 11:03 AM in 27 seconds. 66,781 notices, 2.5% fewer than the day before. Nothing deleted |
+| Saved work since before the freeze fix | 9,438 opportunities before, 9,501 now. None lost, changed or duplicated |
+| Backup | Made 3:21 AM, restored 4:47 AM. All 19 tables matched |
+| Paid AI, customer email | No AI key in the service. Email off. All 67 logged emails were held back |
+| Package A's tests | 96 passed, 1 skipped, on the exact library versions a fresh build used that day |
+| After release | 22 of 22 checks passed: sign-in, accounts, opportunities, saved numbers, matching, separation between companies, speed, email off |
+| Backup service after release | Restore test run again. Passed |
+
+**Found on the way:** five libraries had newer versions than the ones tested before, including the sign-in library. Package A doesn't pin versions, so I retested on the new ones before releasing. The combined fix has the same gap and needs the same retest. Hardening fixes it by pinning them.
+
+**Also seen:** automated scanners probed the site, most recently January 2 at 12:26 PM. Every private address refused them. They could read the public list of addresses, which hardening turns off.
+
+**The schedule moved** because the service restarted. Jobs now run at 12:39 and 6:39, morning and evening. The daily import is at about 12:39 PM.
+
+# Where production stood on January 1
 
 | | |
 |---|---|
@@ -16,7 +37,7 @@ subtitle: "ConstructBid AI, January 1, 2027. All times Eastern."
 | Customer email | Off. None has been sent since the log began on December 16 |
 | Database | 259 MB |
 
-**Nothing new has been released in this cycle.** The first release can't happen before tomorrow's 72-hour check.
+Nothing new had been released by January 1.
 
 # The checks that were missed
 
@@ -52,7 +73,7 @@ The automated report says 17 of 18 passed. The one "fail" was a false alarm in m
 
 | Step | Earliest | What has to be true |
 |---|---|---|
-| Package A, `17067fb` | January 2, 12:30 PM | 72 stable hours and every condition in your decision 1 |
+| Package A, `17067fb` | **Done, January 2, 12:39 PM** | Passed |
 | Combined fix, `ee6b185` | January 3, 2:15 PM | 24 stable hours after A, and one daily import |
 | Hardening, `d21a240`, with the new sign-in secret | January 4, 3:10 PM | 24 stable hours after the combined fix, one daily import, and your answer below |
 
@@ -78,10 +99,10 @@ The automated report says 17 of 18 passed. The one "fail" was a false alarm in m
 | Full notice collection | Keeps the record complete | Jan 1, nothing deleted | With each import | Working | None | None needed |
 | Nightly encrypted backup | Recovery | Jan 1, 3:18 AM | Jan 2, about 3:18 AM | Working | None | None needed |
 | Nightly restore test | Proves the backup works | Jan 1, 4:51 AM | Jan 2, about 4:51 AM | Working | None | None needed |
-| Daily storage and import check | Early warning | None I can confirm. The last run failed | Jan 1, 2:43 PM | **Due after this was written.** I'll confirm it with tomorrow's check | December 31, access denied | I did that day's checks by hand |
+| Daily storage and import check | Early warning | Jan 1, 2:44 PM | Jan 2, 2:43 PM | Working again | December 31, access denied | I did that day's checks by hand |
 | Freeze fix, 24-hour check | Safety of the release | Done late, Jan 1 | Done | Passed | December 31 | Done in full, labeled late |
 | Retention check | Nothing deleted early | Jan 1 | June 2027 | Passed | None | None needed |
-| Freeze fix, 72-hour check and package A | Release | Not yet | Jan 2, 12:30 PM | Waiting | None | Reminder in this chat |
+| Freeze fix, 72-hour check and package A | Release | Jan 2, 12:39 PM | Done | Passed and released | None | None needed |
 | Combined fix | Release | Not yet | Jan 3, 2:15 PM | Waiting | None | Reminder in this chat |
 | Hardening and secret | Release | Not yet | Jan 4, 3:10 PM | Waiting | None | Reminder in this chat |
 | Benchmark freeze checks | Protects the test | Checked by hand Jan 1: frozen and intact | Jan 8, 10 and 11 | Waiting | None | Three separate tries |

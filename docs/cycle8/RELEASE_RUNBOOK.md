@@ -10,8 +10,8 @@ Authority: Cycle 8 decisions 1, 2 and 3. Nothing else may be released.
 4. Last night's backup exists and its restore matched.
 5. `RELEASE_WATCH=post+emails` on staging: no opportunities lost, changed or duplicated; no accounts lost; no customer email sent.
 6. Paid AI variables and CUSTOMER_EMAIL_MODE are off in production.
-7. No import, backup or restore is running. Avoid 4, 10, 16 and 22 UTC, and 8 to 10 UTC.
-8. Rerun the commit's own tests in its worktree.
+7. No import, backup or restore is running. Runs are every 6 hours from the last restart (since January 2: 5:39, 11:39, 17:39 and 23:39 UTC; import at 17:39). Avoid those, and 8 to 10 UTC.
+8. Rerun the commit's own tests in its worktree (A: hf-ids, combined: hf-comb, hardening: hard). Check `git rev-parse HEAD` first. For the combined fix, use a new environment built from its requirements file the same day, because versions aren't pinned, and rehearse it with /tmp/relA.sh.
 9. Run `RELEASE_WATCH=pre` again and keep the result.
 
 Any "no" means stop, write down why, and move the step.
@@ -28,7 +28,7 @@ Sign-in for an existing account, opportunity list and its time, saved links and 
 
 | Step | Commit | Roll back to |
 |---|---|---|
-| A | `17067fbcb9e31d108889578318e1bd8030b81341` | `c2bd618` |
+| A | `17067fbcb9e31d108889578318e1bd8030b81341`, **live January 2, 12:39 PM ET**, deployment 7e925406 | `c2bd618`, deployment b1880261 |
 | Combined | `ee6b18516dcf2d36b9a548b614b46381dcb2a4b2` | `17067fb` |
 | Hardening | `d21a24031c68e06f8cd6ce451378d2efe40c164a` | `ee6b185`, keeping the new secret |
 

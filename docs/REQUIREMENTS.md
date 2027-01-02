@@ -293,7 +293,7 @@ Statuses as above. "VC on staging" means verified on staging only; production is
 | ID | Requirement | Result | Evidence | Status | Left |
 |---|---|---|---|---|---|
 | Z1 | Missed 24-hour check done and explained | Done late, Jan 1. 0 lost, changed or duplicated | docs/cycle8/02; release_watch | VC | New-session tasks failed Dec 31 (access denied); cause not visible |
-| Z2 | Package A (17067fb) | Not released | RELEASE_RUNBOOK | Scheduled | Jan 2, if 72 hours hold |
+| Z2 | Package A (17067fb) | **Live Jan 2, 12:39 PM ET.** 72-hour check passed; 22 of 22 after release | docs/cycle8/02 | VC in production | |
 | Z3 | Combined hotfix (ee6b185) | Not released | 112 tests; rehearsal | Scheduled | 24 hours after A and an import |
 | Z4 | Hardening (d21a240) and new sign-in secret | Not released | 129 tests; rehearsal 139 of 139 | Scheduled | 24 hours after the combined fix; Mac's password confirmation |
 | Z5 | Roofing record corrected | Wet insulation, not decking; permanent test | test_zz_cycle8_checker; docs/cycle7/07 | VC | |
@@ -314,7 +314,7 @@ Statuses as above. "VC on staging" means verified on staging only; production is
 | Z20 | Government data kept on hold | Nothing sent or switched on | docs/cycle8/10 | VC | |
 
 ## Counts, Jan 1 (Development Cycle 8)
-- Total requirements: 187 (167 earlier plus Z1 to Z20). Verified complete: 167 (153 earlier plus Z1, Z5, Z7, Z10 to Z12, Z14 to Z20, and Y2, whose checks are now done). Scheduled: 3 (Z2, Z3, Z4; Z2 and Z3 carry out Y3, Z4 carries out Y4).
+- Total requirements: 187 (167 earlier plus Z1 to Z20). Verified complete: 168 (Z2 released Jan 2; 153 earlier plus Z1, Z5, Z7, Z10 to Z12, Z14 to Z20, and Y2, whose checks are now done). Scheduled: 2 (Z3, Z4; Z3 finishes Y3, Z4 carries out Y4).
   Awaiting Mac: 1 (Z13). Approved and waiting for their release: 2 (Y3, Y4). Evaluated or partial: 7 (Z6, Z8, Z9, S1, B10, Y7, Y8). Verification outstanding: 4 (B4, B5, B6, B8). Blocked: 1 (R8). Deferred: 2 (R10, S3).
 
 ## Counts, Dec 30 (Development Cycle 7)

@@ -322,3 +322,8 @@ Resume notes (read first if the session restarts):
 - Measured on first sight: reader 79% and 76% of critical items; checker 13 of 36 and 6 of 33; amendments 13 of 33 changes. Later scores are after repairs.
 - Corrections to Cycle 7: wet insulation not decking; Hampton not Harrisonburg; the lead agent had emailed 244 companies; "three in four" was not a fair measure.
 - Don't add features until there is customer feedback.
+
+## Jan 2, 2027: package A released
+- 72-hour check passed. 17067fb live at 12:39 PM ET (deployment 7e925406; roll back to b1880261, c2bd618). 22 of 22 checks after release.
+- A fresh build pulls newer unpinned libraries (PyJWT 2.16, FastAPI 0.170.10 and others). Retest the combined fix on a same-day install before releasing it.
+- Import time moved to about 12:39 PM ET. Combined fix: Jan 3, 2:15 PM ET at the earliest.
